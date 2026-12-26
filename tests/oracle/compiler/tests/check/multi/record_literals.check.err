@@ -1,0 +1,13 @@
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/record_literals.ei:3:15
+  |
+3 |     let p = P { x: 1, y: 2 }
+  |               ^
+  help: a record is made by calling its type, with the fields in the order they are declared: `P(1, 2)`
+error[E0001]: expected `,` or `)`
+  --> compiler/tests/check/multi/record_literals.ei:4:16
+  |
+4 |     let q = P(x: 1, y: 2)
+  |                ^
+  help: a function's named argument is written with `=`: `f(x = 1)`; a record's fields are given in order, without names: `P(1, 2)`
+error: 2 errors

@@ -1,1 +1,1 @@
-{"error":"E0401","span":{"file":"compiler/tests/check/fail/e0401_yield_type.ei","line":3,"col":11},"message":"expected i64, found str"}
+{"error":"E0401","span":{"file":"compiler/tests/check/fail/e0401_yield_type.ei","line":3,"col":11},"message":"expected i64, found str","help":"std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result"}

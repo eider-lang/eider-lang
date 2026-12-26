@@ -1,0 +1,132 @@
+error[E0401]: expected List[u8], found str
+  --> compiler/tests/check/multi/first_mistakes.ei:10:26
+   |
+10 |     let a = fs.read_text("/etc/hostname")
+   |                          ^
+  help: `.bytes()` gives the bytes of a text: `"...".bytes()`
+error[E0401]: expected String, found str
+  --> compiler/tests/check/multi/first_mistakes.ei:11:10
+   |
+11 |     show("abc")
+   |          ^
+  help: a `str` is constant text; make a String of it with `String.from(...)`
+error[E0401]: expected String, found List[u8]
+  --> compiler/tests/check/multi/first_mistakes.ei:12:16
+   |
+12 |     show("abc".bytes())
+   |                ^
+  help: `String.from_bytes(...)` makes text of bytes: a Result, an Err when they are not valid UTF-8
+error[E0401]: expected String, found i32
+  --> compiler/tests/check/multi/first_mistakes.ei:13:10
+   |
+13 |     show(5)
+   |          ^
+  help: interpolation makes text of a value: `"{value}"`
+error[E0401]: expected str, found String
+  --> compiler/tests/check/multi/first_mistakes.ei:14:16
+   |
+14 |     lit(String.from("x"))
+   |                ^
+  help: a `str` is constant text, known when the program is built; take a `String` for text made while it runs
+error[E0401]: expected Option[i32], found i32
+  --> compiler/tests/check/multi/first_mistakes.ei:15:9
+   |
+15 |     opt(3)
+   |         ^
+  help: wrap the value: `Some(...)`
+error[E0401]: expected i32, found Result[i32, String]
+  --> compiler/tests/check/multi/first_mistakes.ei:17:9
+   |
+17 |     num(r1())
+   |         ^
+  help: the call may have failed: take the value out with `match`, `unwrap_or(default)`, or `?` in a function that returns a Result
+error[E0401]: expected i32, found str
+  --> compiler/tests/check/multi/first_mistakes.ei:18:9
+   |
+18 |     num("5")
+   |         ^
+  help: std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result
+error[E0401]: operator + needs integers, found str
+  --> compiler/tests/check/multi/first_mistakes.ei:19:17
+   |
+19 |     let j = "a" + "b"
+   |                 ^
+  help: text is joined by interpolation: `"{a}{b}"`; a String also has `append` and `push_str`
+error[E0401]: expected String, found str
+  --> compiler/tests/check/multi/first_mistakes.ei:20:32
+   |
+20 |     let k = String.from("a") + "b"
+   |                                ^
+  help: text is joined by interpolation: `"{a}{b}"`; a String also has `append` and `push_str`
+error[E0401]: operator + needs integers, found List[i32]
+  --> compiler/tests/check/multi/first_mistakes.ei:21:21
+   |
+21 |     let l = List[1] + List[2]
+   |                     ^
+  help: `xs.extend(ys)` adds a List's elements to another
+error[E0115]: type Map[String, i32] has no method `set`
+  --> compiler/tests/check/multi/first_mistakes.ei:23:7
+   |
+23 |     m.set(String.from("a"), 1)
+   |       ^
+  help: did you mean `insert`?
+  fix: at 23:7 delete 3 insert "insert"
+error[E0115]: type List[i32] has no method `enumerate`
+  --> compiler/tests/check/multi/first_mistakes.ei:25:16
+   |
+25 |     let e = xs.enumerate()
+   |                ^
+  help: to have the positions, loop over them: `for i in 0..xs.len() { ... xs[i] ... }`
+error[E0115]: type List[i32] has no method `sort`
+  --> compiler/tests/check/multi/first_mistakes.ei:26:16
+   |
+26 |     let f = xs.sort()
+   |                ^
+  help: std.sort does this: `import std.sort`, then `sort.sort(xs)`
+error[E0115]: type List[i32] has no method `lenght`
+  --> compiler/tests/check/multi/first_mistakes.ei:27:16
+   |
+27 |     let g = xs.lenght()
+   |                ^
+error[E0115]: type [i32; 3] has no method `len`
+  --> compiler/tests/check/multi/first_mistakes.ei:28:23
+   |
+28 |     let h = [1, 2, 3].len()
+   |                       ^
+  help: an array has a fixed length and no methods of its own; `List[1, 2, 3]` makes a List, which has `len`, `push`, `contains` and others
+error[E0115]: type str has no method `split`
+  --> compiler/tests/check/multi/first_mistakes.ei:29:19
+   |
+29 |     let i = "a b".split(" ")
+   |                   ^
+  help: std.strings does this: `import std.strings`, then `strings.split(text, ...)`
+error[E0115]: type P has no method `foo`
+  --> compiler/tests/check/multi/first_mistakes.ei:30:21
+   |
+30 |     let o = P(1, 2).foo()
+   |                     ^
+error[E0115]: type List[i32] has no method `append`
+  --> compiler/tests/check/multi/first_mistakes.ei:31:16
+   |
+31 |     let p = xs.append(3)
+   |                ^
+  help: did you mean `push`?
+  fix: at 31:16 delete 6 insert "push"
+error[E0115]: type i32 has no method `len`
+  --> compiler/tests/check/multi/first_mistakes.ei:32:23
+   |
+32 |     let q = xs.get(0).len()
+   |                       ^
+error[E0401]: expected String, found str
+  --> compiler/tests/check/multi/first_mistakes.ei:8:38
+  |
+8 | fn r2() -> Result[i32, String] { Err("no") }
+  |                                      ^
+  help: a `str` is constant text; make a String of it with `String.from(...)`
+error[E0401]: expected Result[i32, String], found i32
+  --> compiler/tests/check/multi/first_mistakes.ei:7:34
+  |
+7 | fn r1() -> Result[i32, String] { 3 }
+  |                                  ^
+  help: wrap the value: `Ok(...)`
+error: 22 errors

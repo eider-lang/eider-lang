@@ -14,4 +14,5 @@ error[E0401]: expected i32, found str
    |
 13 |     let n: i32 = shapes.name(c)
    |                  ^
+  help: std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result
 error: 3 errors
