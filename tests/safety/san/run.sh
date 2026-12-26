@@ -84,7 +84,8 @@ else
   echo "skip safety san: AddressSanitizer: $CC cannot build and run a program with -fsanitize=address"
 fi
 if works thread; then
-  reports thread race "ThreadSanitizer: data race" "Write of size 1 " "ead of size 1 "
+  # the access that came second is named first ("Write ... Previous read", or "Read ... Previous write"): both are right
+  reports thread race "ThreadSanitizer: data race" "rite of size 1 " "ead of size 1 "
   clean thread 4
 else
   echo "skip safety san: ThreadSanitizer: $CC cannot build and run a program with -fsanitize=thread"
