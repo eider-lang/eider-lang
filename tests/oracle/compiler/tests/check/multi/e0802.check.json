@@ -1,0 +1,5 @@
+{"error":"E0802","span":{"file":"compiler/tests/check/multi/e0802.ei","line":31,"col":13},"message":"call to unsafe function `danger2` is only allowed in an `unsafe` block or `unsafe fn`","help":"wrap the call: `unsafe { ... }`"}
+{"error":"E0802","span":{"file":"compiler/tests/check/multi/e0802.ei","line":25,"col":11},"message":"call to unsafe function `danger` is only allowed in an `unsafe` block or `unsafe fn`","help":"wrap the call: `unsafe { ... }`"}
+{"error":"E0802","span":{"file":"compiler/tests/check/multi/e0802.ei","line":19,"col":13},"message":"call to C function `abs2` is only allowed in an `unsafe` block or `unsafe fn`","help":"wrap the call: `unsafe { ... }`"}
+{"error":"E0802","span":{"file":"compiler/tests/check/multi/e0802.ei","line":12,"col":5},"message":"call to C function `srand` is only allowed in an `unsafe` block or `unsafe fn`","help":"wrap the call: `unsafe { ... }`"}
+{"error":"E0802","span":{"file":"compiler/tests/check/multi/e0802.ei","line":6,"col":8},"message":"call to C function `abs` is only allowed in an `unsafe` block or `unsafe fn`","help":"wrap the call: `unsafe { ... }`"}

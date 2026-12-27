@@ -1,0 +1,17 @@
+error[E0822]: attribute keys are integers, f64, bool or str, not f32
+  --> compiler/tests/check/multi/e0822.ei:9:18
+  |
+9 | attr scale { by: f32 = 1.0 }
+  |                  ^
+error[E0822]: key `name` needs a value (str)
+  --> compiler/tests/check/multi/e0822.ei:5:8
+  |
+5 | @[json(name)]
+  |        ^
+  help: write `name = ...`
+error[E0822]: `derive` goes on a trait, alone, or on a record or enum, naming traits
+  --> compiler/tests/check/multi/e0822.ei:13:3
+   |
+13 | @[derive(Enc)]
+   |   ^
+error: 3 errors

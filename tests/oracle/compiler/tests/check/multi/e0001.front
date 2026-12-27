@@ -1,0 +1,1 @@
+{"error":"E0001","span":{"file":"./compiler/tests/check/multi/e0001.ei","line":10,"col":13},"message":"expected digits in the exponent of a float literal"}

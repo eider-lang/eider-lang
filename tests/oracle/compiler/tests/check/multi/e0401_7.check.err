@@ -1,0 +1,112 @@
+error[E0401]: function `f8` must return u8, but its body ends without producing one
+  --> compiler/tests/check/multi/e0401_7.ei:126:1
+    |
+126 | }
+    | ^
+  help: add a `return` or end the body with an expression of that type
+error[E0401]: expected str, found i32
+  --> compiler/tests/check/multi/e0401_7.ei:120:20
+    |
+120 |     let b = "a" == 1
+    |                    ^
+error[E0401]: expected str, found String
+  --> compiler/tests/check/multi/e0401_7.ei:115:9
+    |
+115 |     a < b
+    |         ^
+  help: both sides must be Strings: make one of the `str` with `String.from(...)`
+error[E0401]: expected u64, found u32
+  --> compiler/tests/check/multi/e0401_7.ei:110:10
+    |
+110 |     a << n
+    |          ^
+  help: there are no implicit conversions; use an explicit cast: `value as u64`
+error[E0401]: `return` needs a value of type i32
+  --> compiler/tests/check/multi/e0401_7.ei:105:5
+    |
+105 |     return
+    |     ^
+error[E0401]: this function returns (), it can't return a value
+  --> compiler/tests/check/multi/e0401_7.ei:100:12
+    |
+100 |     return 1
+    |            ^
+error[E0401]: expected u8, found bool
+  --> compiler/tests/check/multi/e0401_7.ei:95:23
+   |
+95 |     if c { 1 } else { true }
+   |                       ^
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_7.ei:88:21
+   |
+88 |         0 => return 1
+   |                     ^
+error[E0401]: expected String, found i32
+  --> compiler/tests/check/multi/e0401_7.ei:82:23
+   |
+82 |     let t = s.replace(1)
+   |                       ^
+  help: interpolation makes text of a value: `"{value}"`
+error[E0401]: expected String, found i32
+  --> compiler/tests/check/multi/e0401_7.ei:74:21
+   |
+74 |         n = p.[x] + 1
+   |                     ^
+  help: text is joined by interpolation: `"{a}{b}"`; a String also has `append` and `push_str`; in the `comptime for` iteration over field `b` of P; while specializing `f2` (`eiderc expand` prints it)
+error[E0401]: `Ref[i32].update` needs a closure of type fn(inout i32) -> R, found fn(i32) -> i32
+  --> compiler/tests/check/multi/e0401_7.ei:65:14
+   |
+65 |     r.update(f)
+   |              ^
+error[E0401]: expected i32, found str
+  --> compiler/tests/check/multi/e0401_7.ei:58:11
+   |
+58 |     r.set("x")
+   |           ^
+  help: std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result
+error[E0401]: `print` needs `Show`, which Ref[String] doesn't implement
+  --> compiler/tests/check/multi/e0401_7.ei:52:11
+   |
+52 |     print(a)
+   |           ^
+  help: a Ref is a shared handle: it has no equality, order, hash or text; compare or print what it holds, inside `read`
+error[E0401]: can't put () in a Ref
+  --> compiler/tests/check/multi/e0401_7.ei:46:21
+   |
+46 |     let r = Ref.new(())
+   |                     ^
+error[E0401]: `==` needs `Eq`, which Ref[i32] doesn't implement
+  --> compiler/tests/check/multi/e0401_7.ei:41:15
+   |
+41 |     let s = a == b
+   |               ^
+  help: a Ref is a shared handle: it has no equality, order, hash or text; compare or print what it holds, inside `read`
+error[E0401]: expected str, found i32
+  --> compiler/tests/check/multi/e0401_7.ei:32:9
+   |
+32 |         0..=3 => 1
+   |         ^
+error[E0401]: range bounds must be integers, found bool
+  --> compiler/tests/check/multi/e0401_7.ei:26:14
+   |
+26 |     for i in true..false { }
+   |              ^
+error[E0401]: expected u8, found u32
+  --> compiler/tests/check/multi/e0401_7.ei:21:17
+   |
+21 |     for i in n..m { }
+   |                 ^
+  help: there are no implicit conversions; use an explicit cast: `value as u8`
+error[E0401]: operator += can't keep a value in the range of Pct (0..=100)
+  --> compiler/tests/check/multi/e0401_7.ei:14:5
+   |
+14 |     p += 1
+   |     ^
+  help: arithmetic on a ranged value gives its base type; compute, then check: `Pct.try_from(...)`
+error[E0401]: `as` can't check a value against the range of Port (1..=65535)
+  --> compiler/tests/check/multi/e0401_7.ei:7:15
+  |
+7 |     let p = n as Port
+  |               ^
+  help: `Port.try_from(x)` gives `Some` when x (a u16) is in the range, `None` otherwise
+error: 20 errors

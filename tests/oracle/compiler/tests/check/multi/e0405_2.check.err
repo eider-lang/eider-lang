@@ -1,0 +1,32 @@
+error[E0405]: `Circle` takes 1 value(s), but 2 were given
+  --> compiler/tests/check/multi/e0405_2.ei:36:13
+   |
+36 |     let s = Circle(1, 2)
+   |             ^
+error[E0405]: `R` takes 0 value(s), but 1 were given
+  --> compiler/tests/check/multi/e0405_2.ei:30:13
+   |
+30 |     let c = R(1)
+   |             ^
+error[E0405]: `Greeter.hello` takes the value it is called on as its first argument
+  --> compiler/tests/check/multi/e0405_2.ei:24:19
+   |
+24 |     print(Greeter.hello())
+   |                   ^
+  help: write `Trait.method(value, ...)`; it is `value.method(...)` with the trait named
+error[E0405]: this closure takes 2 parameter(s), but 1 are expected here
+  --> compiler/tests/check/multi/e0405_2.ei:18:14
+   |
+18 |     m.update(|x, y| x)
+   |              ^
+error[E0405]: `update` takes exactly one closure
+  --> compiler/tests/check/multi/e0405_2.ei:12:7
+   |
+12 |     m.update()
+   |       ^
+error[E0405]: `spawn` takes exactly one closure
+  --> compiler/tests/check/multi/e0405_2.ei:5:13
+  |
+5 |     let t = spawn(|| -> i32 1, || -> i32 2)
+  |             ^
+error: 6 errors

@@ -1,0 +1,74 @@
+error[E0001]: expected digits in the exponent of a float literal
+  --> compiler/tests/check/multi/e0001.ei:10:13
+   |
+10 |     let x = 1.5e+
+   |             ^
+error[E0001]: integer literal too large
+  --> compiler/tests/check/multi/e0001.ei:31:13
+   |
+31 |     let x = 340282366920938463463374607431768211456
+   |             ^
+error[E0001]: integer literal too large
+  --> compiler/tests/check/multi/e0001.ei:32:13
+   |
+32 |     let y = 0xffffffffffffffffffffffffffffffffff
+   |             ^
+error[E0001]: only named functions can be called
+  --> compiler/tests/check/multi/e0001.ei:6:15
+  |
+6 |     print(l[0](2)) }
+  |               ^
+error[E0001]: a float can't be a pattern (NaN != NaN, so a match on one would be unsound); compare with `==` or a range check in an `if`
+  --> compiler/tests/check/multi/e0001.ei:17:9
+   |
+17 |         0.5 => {}
+   |         ^
+error[E0001]: a generator can't take an `inout` parameter: it runs after the call has returned
+  --> compiler/tests/check/multi/e0001.ei:23:16
+   |
+23 | gen fn a(inout n: i64) -> i64 {
+   |                ^
+error[E0001]: expected the number of digits after `.` in a format spec, like `.2`
+  --> compiler/tests/check/multi/e0001.ei:38:18
+   |
+38 |     let s = "{x:.}"
+   |                  ^
+error[E0001]: a format precision is at most 400
+  --> compiler/tests/check/multi/e0001.ei:44:20
+   |
+44 |     let s = "{x:.401}"
+   |                    ^
+error[E0001]: a `range` belongs to a `distinct` type: `type Port = distinct u16 range 1..=65535`
+  --> compiler/tests/check/multi/e0001.ei:48:14
+   |
+48 | type R = i32 range 0..=5
+   |              ^
+error[E0001]: only a named type without type parameters can have constants; use a module `const`
+  --> compiler/tests/check/multi/e0001.ei:53:5
+   |
+53 |     pub const N: i32 = 1
+   |     ^
+error[E0001]: the constant's type is not known: import its module before the `impl`
+  --> compiler/tests/check/multi/e0001.ei:58:19
+   |
+58 | impl shapes.Dot { pub const N: i32 = 1 }
+   |                   ^
+error[E0001]: `var` was removed: write `let mut`
+  --> compiler/tests/check/multi/e0001.ei:62:5
+   |
+62 |     var n = 1
+   |     ^
+  help: `var x = e` made a mutable variable that owned a copy of `e`: write `let mut x = e` for a fresh value, `let mut x = e.copy()` for a copy of a place (a `let mut` of a place is an alias of it) and `let (mut a, mut b) = e` for a pattern
+error[E0001]: `var` was removed: write `let mut`
+  --> compiler/tests/check/multi/e0001.ei:69:5
+   |
+69 |     var (a, b) = (1, 2)
+   |     ^
+  help: `var x = e` made a mutable variable that owned a copy of `e`: write `let mut x = e` for a fresh value, `let mut x = e.copy()` for a copy of a place (a `let mut` of a place is an alias of it) and `let (mut a, mut b) = e` for a pattern
+error[E0001]: `yield` belongs in a generator
+  --> compiler/tests/check/multi/e0001.ei:75:5
+   |
+75 |     yield 3
+   |     ^
+  help: declare the function with `gen fn name(...) -> T`: each `yield` gives one T
+error: 14 errors

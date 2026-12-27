@@ -1,0 +1,101 @@
+error[E0405]: `spawn` takes exactly one closure
+  --> compiler/tests/check/multi/e0405.ei:98:13
+   |
+98 |     let t = spawn()
+   |             ^
+error[E0405]: `Chan[String].send` takes 1 argument(s), but 0 were given
+  --> compiler/tests/check/multi/e0405.ei:93:7
+   |
+93 |     c.send()
+   |       ^
+error[E0405]: `Mutex.new` takes exactly one argument
+  --> compiler/tests/check/multi/e0405.ei:87:19
+   |
+87 |     let m = Mutex.new()
+   |                   ^
+error[E0405]: `Task[i32].join` takes 0 argument(s), but 1 were given
+  --> compiler/tests/check/multi/e0405.ei:82:13
+   |
+82 |     print(t.join(1))
+   |             ^
+error[E0405]: `Chan.new` takes no arguments
+  --> compiler/tests/check/multi/e0405.ei:76:29
+   |
+76 |     let c: Chan[i32] = Chan.new(1)
+   |                             ^
+error[E0405]: `String.slice` takes 2 argument(s), but 1 were given
+  --> compiler/tests/check/multi/e0405.ei:71:7
+   |
+71 |     s.slice(1)
+   |       ^
+error[E0405]: `P` takes 2 value(s), but 1 were given
+  --> compiler/tests/check/multi/e0405.ei:66:13
+   |
+66 |     let p = P(1)
+   |             ^
+error[E0405]: `panic` takes exactly one message
+  --> compiler/tests/check/multi/e0405.ei:60:5
+   |
+60 |     panic("a", "b")
+   |     ^
+error[E0405]: `now_ms` takes no arguments
+  --> compiler/tests/check/multi/e0405.ei:55:13
+   |
+55 |     let t = now_ms(1)
+   |             ^
+error[E0405]: `Sq.get` takes 1 argument(s), but 0 were given
+  --> compiler/tests/check/multi/e0405.ei:51:15
+   |
+51 |     let b = a.get() }
+   |               ^
+error[E0405]: `Map[i32, i32].keys` takes 0 argument(s), but 1 were given
+  --> compiler/tests/check/multi/e0405.ei:44:15
+   |
+44 |     let k = m.keys(1)
+   |               ^
+error[E0405]: `print` takes exactly one argument
+  --> compiler/tests/check/multi/e0405.ei:37:5
+   |
+37 |     print(1, 2)
+   |     ^
+error[E0405]: `len` takes exactly one argument
+  --> compiler/tests/check/multi/e0405.ei:31:13
+   |
+31 |     let n = len()
+   |             ^
+error[E0405]: `Map[i32, i32].insert` takes 2 argument(s), but 1 were given
+  --> compiler/tests/check/multi/e0405.ei:27:7
+   |
+27 |     m.insert(1) }
+   |       ^
+error[E0405]: `List[i32].map` takes exactly one closure
+  --> compiler/tests/check/multi/e0405.ei:23:15
+   |
+23 |     let s = l.map(1, 2) }
+   |               ^
+error[E0405]: `List[i32].push` takes 1 argument(s), but 0 were given
+  --> compiler/tests/check/multi/e0405.ei:19:7
+   |
+19 |     l.push() }
+   |       ^
+error[E0405]: `List.new` takes no arguments
+  --> compiler/tests/check/multi/e0405.ei:15:51
+   |
+15 | fn heap_list_new_args() { let a: List[i32] = List.new(1) }
+   |                                                   ^
+error[E0405]: `fold` takes an initial value and a closure
+  --> compiler/tests/check/multi/e0405.ei:12:15
+   |
+12 |     let s = l.fold(1) }
+   |               ^
+error[E0405]: `Box.new` takes exactly one argument
+  --> compiler/tests/check/multi/e0405.ei:8:38
+  |
+8 | fn heap_box_new_args() { let b = Box.new(1, 2) }
+  |                                      ^
+error[E0405]: `f` takes 1 argument(s), but 2 were given
+  --> compiler/tests/check/multi/e0405.ei:5:13
+  |
+5 |     let y = f(1, 2) }
+  |             ^
+error: 20 errors

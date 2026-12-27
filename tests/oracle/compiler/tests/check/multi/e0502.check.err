@@ -1,0 +1,16 @@
+error[E0502]: division by zero
+  --> compiler/tests/check/multi/e0502.ei:4:29
+  |
+4 | const A: i32 = comptime 1 / 0
+  |                             ^
+error[E0502]: division by zero
+  --> compiler/tests/check/multi/e0502.ei:12:28
+   |
+12 | fn f2(n: u32) -> u32 { n % 0 }
+   |                            ^
+error[E0502]: division by zero
+  --> compiler/tests/check/multi/e0502.ei:9:27
+  |
+9 | fn f(n: i32) -> i32 { n / Z }
+  |                           ^
+error: 3 errors

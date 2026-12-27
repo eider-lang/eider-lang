@@ -1,0 +1,4 @@
+{"error":"E0116","span":{"file":"compiler/tests/check/multi/e0116.ei","line":6,"col":8},"message":"`Map[i32, i32]` already has a built-in `keys`","help":"built-in methods can't be replaced; give this method another name"}
+{"error":"E0116","span":{"file":"compiler/tests/check/multi/e0116.ei","line":11,"col":8},"message":"`List[T]` already has a built-in `new`","help":"built-in methods can't be replaced; give this method another name"}
+{"error":"E0116","span":{"file":"compiler/tests/check/multi/e0116.ei","line":17,"col":8},"message":"`str` already has a built-in `slice`","help":"built-in methods can't be replaced; give this method another name"}
+{"error":"E0116","span":{"file":"compiler/tests/check/multi/e0116.ei","line":22,"col":8},"message":"`String` already has a built-in `from_bytes`","help":"built-in methods can't be replaced; give this method another name"}

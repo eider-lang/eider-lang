@@ -1,0 +1,36 @@
+error[E0504]: constant initializers must be literals or compile-time integer expressions
+  --> compiler/tests/check/multi/e0504.ei:4:19
+  |
+4 | const B: bool = 1 < 2
+  |                   ^
+error[E0504]: constant initializers must be literals or compile-time integer expressions
+  --> compiler/tests/check/multi/e0504.ei:8:18
+  |
+8 | const B2: bool = A
+  |                  ^
+error[E0504]: constant initializers must be literals or compile-time integer expressions
+  --> compiler/tests/check/multi/e0504.ei:11:20
+   |
+11 | const X: f64 = 1.0 + 2.0
+   |                    ^
+error[E0504]: constants can't own heap memory; build the value in a function instead
+  --> compiler/tests/check/multi/e0504.ei:14:26
+   |
+14 | const N: String = String.from("x")
+   |                          ^
+error[E0504]: constants can't own heap memory; build the value in a function instead
+  --> compiler/tests/check/multi/e0504.ei:17:23
+   |
+17 | const N2: List[i32] = 5
+   |                       ^
+error[E0504]: constant initializers must be literals or compile-time integer expressions
+  --> compiler/tests/check/multi/e0504.ei:21:14
+   |
+21 | const O: P = P(0)
+   |              ^
+error[E0504]: constant initializers must be literals or compile-time integer expressions
+  --> compiler/tests/check/multi/e0504.ei:25:25
+   |
+25 | impl P2 { const U: P2 = P2(1) }
+   |                         ^
+error: 7 errors

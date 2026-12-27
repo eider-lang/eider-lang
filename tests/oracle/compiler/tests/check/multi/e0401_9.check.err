@@ -1,0 +1,62 @@
+error[E0401]: expected i64, found str
+  --> compiler/tests/check/multi/e0401_9.ei:75:11
+   |
+75 |     yield "x"
+   |           ^
+  help: std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result
+error[E0401]: expected i32, found bool
+  --> compiler/tests/check/multi/e0401_9.ei:70:12
+   |
+70 |     return true
+   |            ^
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_9.ei:65:11
+   |
+65 |     while 0 { }
+   |           ^
+error[E0401]: expected u32, found bool
+  --> compiler/tests/check/multi/e0401_9.ei:61:56
+   |
+61 | fn variant_wrong_generic() { let a: Option[u32] = Some(true) }
+   |                                                        ^
+error[E0401]: `R2` is a variant of C2, but the value has type P
+  --> compiler/tests/check/multi/e0401_9.ei:56:9
+   |
+56 |         R2(n) => n
+   |         ^
+error[E0401]: `Z` is a variant of B, but the value has type A
+  --> compiler/tests/check/multi/e0401_9.ei:46:9
+   |
+46 |         Z => 1
+   |         ^
+error[E0401]: expected str, found C
+  --> compiler/tests/check/multi/e0401_9.ei:38:18
+   |
+38 |     let s: str = R
+   |                  ^
+error[E0401]: tuple pattern used on a value of type i32
+  --> compiler/tests/check/multi/e0401_9.ei:29:9
+   |
+29 |         () => {}
+   |         ^
+error[E0401]: cannot bind a value of type ()
+  --> compiler/tests/check/multi/e0401_9.ei:21:14
+   |
+21 |         0 => g()
+   |              ^
+error[E0401]: tuple pattern used on a value of type i32
+  --> compiler/tests/check/multi/e0401_9.ei:13:9
+   |
+13 |         (a, b) => 1
+   |         ^
+error[E0401]: tuple elements can't be ()
+  --> compiler/tests/check/multi/e0401_9.ei:8:34
+  |
+8 | fn tup_unit_elem() { let p = (1, f()) }
+  |                                  ^
+error[E0401]: tuple pattern used on a value of type i32
+  --> compiler/tests/check/multi/e0401_9.ei:4:29
+  |
+4 | fn tup_pat_nontuple() { let (a, b) = 5 }
+  |                             ^
+error: 12 errors

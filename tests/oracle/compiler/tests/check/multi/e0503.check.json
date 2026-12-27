@@ -1,0 +1,4 @@
+{"error":"E0503","span":{"file":"compiler/tests/check/multi/e0503.ei","line":25,"col":15},"message":"index 2 is out of bounds for an array of length 2"}
+{"error":"E0503","span":{"file":"compiler/tests/check/multi/e0503.ei","line":19,"col":17},"message":"index 3 is out of bounds for an array of length 3"}
+{"error":"E0503","span":{"file":"compiler/tests/check/multi/e0503.ei","line":13,"col":15},"message":"index 5 is out of bounds for an array of length 5"}
+{"error":"E0503","span":{"file":"compiler/tests/check/multi/e0503.ei","line":6,"col":7},"message":"index 4 is out of bounds for an array of length 4"}

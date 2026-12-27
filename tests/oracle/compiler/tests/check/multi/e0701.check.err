@@ -1,0 +1,37 @@
+error[E0701]: Chan[i32] can't be a Map key: it doesn't implement `Hash`
+  --> compiler/tests/check/multi/e0701.ei:32:12
+   |
+32 |     let m: Map[Chan[i32], i32] = Map.new()
+   |            ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0701]: R can't be a Map key: it doesn't implement `Hash` (its part Chan[u32] doesn't)
+  --> compiler/tests/check/multi/e0701.ei:28:32
+   |
+28 | fn heap_map_key_rec() { let a: Map[R, i32] = Map.new() }
+   |                                ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0701]: List[Chan[i32]] can't be a Map key: it doesn't implement `Hash` (its part Chan[i32] doesn't)
+  --> compiler/tests/check/multi/e0701.ei:24:28
+   |
+24 | fn heap_map_key() { let a: Map[List[Chan[i32]], i32] = Map.new() }
+   |                            ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0701]: f64 can't be a Map key: it doesn't implement `Hash`
+  --> compiler/tests/check/multi/e0701.ei:20:12
+   |
+20 |     let m: Map[f64, i32] = Map.new()
+   |            ^
+  help: floats have no hash: 0.0 == -0.0 but their bits differ, and NaN != NaN; key by `x.to_bits()` if exact bits are meant, or by a rounded integer
+error[E0701]: K can't be a Map key: it doesn't implement `Hash` (its part f64 doesn't)
+  --> compiler/tests/check/multi/e0701.ei:15:12
+   |
+15 |     let m: Map[K, i32] = Map.new()
+   |            ^
+  help: floats have no hash: 0.0 == -0.0 but their bits differ, and NaN != NaN; key by `x.to_bits()` if exact bits are meant, or by a rounded integer
+error[E0701]: Name can't be a Map key: Name has its own `Eq` but a derived `Hash`
+  --> compiler/tests/check/multi/e0701.ei:9:12
+  |
+9 |     let m: Map[Name, i32] = Map.new()
+  |            ^
+  help: equal keys must hash alike: implement `Hash` for it too
+error: 6 errors

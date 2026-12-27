@@ -1,0 +1,17 @@
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":130,"col":9},"message":"refutable pattern in `let`: `(_, _)` is not matched","help":"use `match`, `if let`, or `let ... else { ... }` for patterns that can fail"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":122,"col":5},"message":"non-exhaustive match: `(false, false)` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":114,"col":5},"message":"non-exhaustive match: `_` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":110,"col":5},"message":"non-exhaustive match: `P2(_, false)` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":101,"col":5},"message":"non-exhaustive match: `P(false, false)` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":92,"col":5},"message":"non-exhaustive match: `100` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":88,"col":5},"message":"non-exhaustive match: `None` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":81,"col":5},"message":"non-exhaustive match: `B2` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":72,"col":5},"message":"non-exhaustive match: `_` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":65,"col":5},"message":"match has no arms"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":57,"col":5},"message":"non-exhaustive match: `Circle(false)` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":47,"col":5},"message":"non-exhaustive match: `A(Some(_))` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":37,"col":5},"message":"non-exhaustive match: `_` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":29,"col":5},"message":"non-exhaustive match: `Some(_)` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":24,"col":9},"message":"refutable pattern in `for`: `(_, true)` is not matched","help":"match on each element inside the loop instead"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":15,"col":5},"message":"non-exhaustive match: `false` is not handled","help":"add an arm for it, or a `_` arm"}
+{"error":"E0101","span":{"file":"compiler/tests/check/multi/e0101.ei","line":10,"col":13},"message":"non-exhaustive match: `_` is not handled","help":"add an arm for it, or a `_` arm"}

@@ -1,0 +1,107 @@
+error[E0401]: branches have different types: i32 and bool
+  --> compiler/tests/check/multi/e0401_5.ei:162:14
+    |
+162 |         _ => false
+    |              ^
+error[E0401]: `map` needs a closure that returns a value
+  --> compiler/tests/check/multi/e0401_5.ei:156:19
+    |
+156 |     let m = l.map(|x| print(x)) }
+    |                   ^
+error[E0401]: expected a closure taking i32, found i32
+  --> compiler/tests/check/multi/e0401_5.ei:152:19
+    |
+152 |     let m = l.map(5) }
+    |                   ^
+error[E0401]: expected i32, found bool
+  --> compiler/tests/check/multi/e0401_5.ei:148:20
+    |
+148 |     let m = l.map(|x: bool| 1) }
+    |                    ^
+error[E0401]: expected C, found i32
+  --> compiler/tests/check/multi/e0401_5.ei:143:16
+    |
+143 |     let c: C = R2
+    |                ^
+error[E0401]: expected bool, found fn() -> bool
+  --> compiler/tests/check/multi/e0401_5.ei:132:9
+    |
+132 |         || b
+    |         ^
+  help: to continue the line above, put `||` at its end
+error[E0401]: expected bool, found fn() -> bool
+  --> compiler/tests/check/multi/e0401_5.ei:124:13
+    |
+124 |             || true
+    |             ^
+  help: to continue the line above, put `||` at its end
+error[E0401]: `len` needs an array, List, Map or String, found i32
+  --> compiler/tests/check/multi/e0401_5.ei:116:17
+    |
+116 |     let n = len(5)
+    |                 ^
+error[E0401]: `{...}` in a string literal needs `Show`, which T doesn't implement (its part fn(i32) -> i32 doesn't)
+  --> compiler/tests/check/multi/e0401_5.ei:111:13
+    |
+111 |     print("{T(|x| x)}")
+    |             ^
+  help: fn values have no equality, order, hash or text
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_5.ei:103:9
+    |
+103 |         0 => 1
+    |         ^
+error[E0401]: expected usize, found i32
+  --> compiler/tests/check/multi/e0401_5.ei:97:15
+   |
+97 |     let y = a[i]
+   |               ^
+  help: there are no implicit conversions; use an explicit cast: `value as usize`
+error[E0401]: cannot index a value of type i32
+  --> compiler/tests/check/multi/e0401_5.ei:90:14
+   |
+90 |     let y = x[0]
+   |              ^
+error[E0401]: cannot bind a value of type ()
+  --> compiler/tests/check/multi/e0401_5.ei:84:13
+   |
+84 |     let x = if c { 1 }
+   |             ^
+error[E0401]: branches have different types: i32 and ()
+  --> compiler/tests/check/multi/e0401_5.ei:78:13
+   |
+78 |     let n = if let V(k) = s { k }
+   |             ^
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_5.ei:72:8
+   |
+72 |     if 1 { }
+   |        ^
+error[E0401]: `sum` needs a List of integers or floats, found List[bool]
+  --> compiler/tests/check/multi/e0401_5.ei:68:15
+   |
+68 |     let s = l.sum() }
+   |               ^
+error[E0401]: `print` needs `Show`, which List[Mutex[i32]] doesn't implement (its part Mutex[i32] doesn't)
+  --> compiler/tests/check/multi/e0401_5.ei:64:11
+   |
+64 |     print(l) }
+   |           ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0401]: expected Box[u32], found Box[i32]
+  --> compiler/tests/check/multi/e0401_5.ei:55:28
+   |
+55 |     let inv = Inv(s, l, m, b)
+   |                            ^
+error[E0401]: `==` needs `Eq`, which R doesn't implement (its part Mutex[i32] doesn't)
+  --> compiler/tests/check/multi/e0401_5.ei:11:15
+   |
+11 |     let s = r == r }
+   |               ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0401]: expected Option[bool], found Option[i32]
+  --> compiler/tests/check/multi/e0401_5.ei:5:29
+  |
+5 |     let x: Option[bool] = m.get(1) }
+  |                             ^
+error: 20 errors

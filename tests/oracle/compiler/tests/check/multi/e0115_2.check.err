@@ -1,0 +1,44 @@
+error[E0115]: type Option[i32] has no method `frob`
+  --> compiler/tests/check/multi/e0115_2.ei:53:15
+   |
+53 |     let y = x.frob() }
+   |               ^
+  help: take the value out first: `match`, `unwrap_or(default)` or `?`
+error[E0115]: trait `Greeter2` has no method `nope`
+  --> compiler/tests/check/multi/e0115_2.ei:48:20
+   |
+48 |     print(Greeter2.nope(Cat2(1)))
+   |                    ^
+error[E0115]: type Dog has no method `hello` from trait `Greeter`
+  --> compiler/tests/check/multi/e0115_2.ei:40:19
+   |
+40 |     print(Greeter.hello(Dog(1)))
+   |                   ^
+  help: the trait must be implemented for the type of the first argument
+error[E0115]: `Maker.make` has no `self`
+  --> compiler/tests/check/multi/e0115_2.ei:31:17
+   |
+31 |     print(Maker.make())
+   |                 ^
+  help: an associated function is called on a type: `Type.name(...)`
+error[E0115]: `Task` has no associated function `new`
+  --> compiler/tests/check/multi/e0115_2.ei:25:18
+   |
+25 |     let t = Task.new()
+   |                  ^
+error[E0115]: type Mutex[i32] has no method `len`
+  --> compiler/tests/check/multi/e0115_2.ei:20:13
+   |
+20 |     print(m.len())
+   |             ^
+error[E0115]: type Mutex[i32] has no method `size`
+  --> compiler/tests/check/multi/e0115_2.ei:14:13
+   |
+14 |     print(m.size())
+   |             ^
+error[E0115]: type Chan[i32] has no method `get`
+  --> compiler/tests/check/multi/e0115_2.ei:6:13
+  |
+6 |     print(c.get())
+  |             ^
+error: 8 errors

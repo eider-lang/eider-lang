@@ -1,0 +1,20 @@
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":98,"col":13},"message":"`spawn` takes exactly one closure"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":93,"col":7},"message":"`Chan[String].send` takes 1 argument(s), but 0 were given"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":87,"col":19},"message":"`Mutex.new` takes exactly one argument"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":82,"col":13},"message":"`Task[i32].join` takes 0 argument(s), but 1 were given"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":76,"col":29},"message":"`Chan.new` takes no arguments"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":71,"col":7},"message":"`String.slice` takes 2 argument(s), but 1 were given"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":66,"col":13},"message":"`P` takes 2 value(s), but 1 were given"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":60,"col":5},"message":"`panic` takes exactly one message"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":55,"col":13},"message":"`now_ms` takes no arguments"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":51,"col":15},"message":"`Sq.get` takes 1 argument(s), but 0 were given"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":44,"col":15},"message":"`Map[i32, i32].keys` takes 0 argument(s), but 1 were given"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":37,"col":5},"message":"`print` takes exactly one argument"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":31,"col":13},"message":"`len` takes exactly one argument"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":27,"col":7},"message":"`Map[i32, i32].insert` takes 2 argument(s), but 1 were given"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":23,"col":15},"message":"`List[i32].map` takes exactly one closure"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":19,"col":7},"message":"`List[i32].push` takes 1 argument(s), but 0 were given"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":15,"col":51},"message":"`List.new` takes no arguments"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":12,"col":15},"message":"`fold` takes an initial value and a closure"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":8,"col":38},"message":"`Box.new` takes exactly one argument"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405.ei","line":5,"col":13},"message":"`f` takes 1 argument(s), but 2 were given"}

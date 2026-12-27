@@ -1,0 +1,3 @@
+{"error":"E0117","span":{"file":"compiler/tests/check/multi/e0117.ei","line":22,"col":20},"message":"`x` is str here but i32 in the first alternative: every alternative of an or-pattern binds the same names with the same types"}
+{"error":"E0117","span":{"file":"compiler/tests/check/multi/e0117.ei","line":14,"col":15},"message":"`mut x` in an or-pattern: its alternatives bind copies, which can't be mutable aliases"}
+{"error":"E0117","span":{"file":"compiler/tests/check/multi/e0117.ei","line":6,"col":13},"message":"`k` is bound by this alternative but not by the first: every alternative of an or-pattern binds the same names"}

@@ -1,0 +1,105 @@
+error[E0401]: expected bool, found str
+  --> compiler/tests/check/multi/e0401.ei:53:26
+   |
+53 | attr json { skip: bool = "yes" }
+   |                          ^
+error[E0401]: `as` only converts between numeric types (integers and floats), not to bool
+  --> compiler/tests/check/multi/e0401.ei:111:15
+    |
+111 |     let x = 1 as bool
+    |               ^
+error[E0401]: `as` only converts between numeric types (integers and floats), not from bool
+  --> compiler/tests/check/multi/e0401.ei:106:18
+    |
+106 |     let x = true as i32
+    |                  ^
+error[E0401]: expected usize, found u32
+  --> compiler/tests/check/multi/e0401.ei:101:12
+    |
+101 |     s.byte(i)
+    |            ^
+  help: there are no implicit conversions; use an explicit cast: `value as usize`
+error[E0401]: branches have different types: i32 and bool
+  --> compiler/tests/check/multi/e0401.ei:95:29
+   |
+95 |     let x = if c { 1 } else { true }
+   |                             ^
+error[E0401]: branches have different types: i32 and u8
+  --> compiler/tests/check/multi/e0401.ei:90:29
+   |
+90 |     let x = if c { 1 } else { 2 as u8 }
+   |                             ^
+error[E0401]: operator ~ needs an integer, found bool
+  --> compiler/tests/check/multi/e0401.ei:85:5
+   |
+85 |     ~a
+   |     ^
+error[E0401]: expected bool, found u8
+  --> compiler/tests/check/multi/e0401.ei:80:19
+   |
+80 |     let y: bool = { x }
+   |                   ^
+error[E0401]: operator & needs integers, found bool
+  --> compiler/tests/check/multi/e0401.ei:74:7
+   |
+74 |     a & b
+   |       ^
+error[E0401]: operator |= needs integers, found String
+  --> compiler/tests/check/multi/e0401.ei:69:5
+   |
+69 |     s |= s
+   |     ^
+error[E0401]: cannot bind a value of type ()
+  --> compiler/tests/check/multi/e0401.ei:63:13
+   |
+63 |     let x = g()
+   |             ^
+error[E0401]: this expression never produces a value
+  --> compiler/tests/check/multi/e0401.ei:57:13
+   |
+57 |     let x = panic("no")
+   |             ^
+error[E0401]: expected u8, found u64
+  --> compiler/tests/check/multi/e0401.ei:49:14
+   |
+49 |     x = 1000 as u64
+   |              ^
+  help: there are no implicit conversions; use an explicit cast: `value as u8`
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401.ei:43:12
+   |
+43 |     assert 1
+   |            ^
+error[E0401]: expected u8, found u32
+  --> compiler/tests/check/multi/e0401.ei:38:30
+   |
+38 |     let a: [u8; 2] = [1, 300 as u32]
+   |                              ^
+  help: there are no implicit conversions; use an explicit cast: `value as u8`
+error[E0401]: expected [i32; 2], found [i32; 3]
+  --> compiler/tests/check/multi/e0401.ei:33:23
+   |
+33 |     let a = [1, 2] == [1, 2, 3]
+   |                       ^
+error[E0401]: expected u8, found bool
+  --> compiler/tests/check/multi/e0401.ei:28:7
+   |
+28 |     f(true)
+   |       ^
+error[E0401]: expected i32, found u64
+  --> compiler/tests/check/multi/e0401.ei:22:18
+   |
+22 |     let b: i32 = a
+   |                  ^
+  help: there are no implicit conversions; use an explicit cast: `value as i32`
+error[E0401]: argument of type (i32, bool) doesn't match parameter type `Pair[T]`
+  --> compiler/tests/check/multi/e0401.ei:14:20
+   |
+14 |     let x = second(t)
+   |                    ^
+error[E0401]: operator + needs integers, found bool
+  --> compiler/tests/check/multi/e0401.ei:5:18
+  |
+5 |     let x = true + false
+  |                  ^
+error: 20 errors

@@ -1,0 +1,105 @@
+error[E0401]: `==` needs `Eq`, which Map[i32, Mutex[i32]] doesn't implement (its part Mutex[i32] doesn't)
+  --> compiler/tests/check/multi/e0401_4.ei:102:15
+    |
+102 |     let s = a == a }
+    |               ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0401]: expected i32, found bool
+  --> compiler/tests/check/multi/e0401_4.ei:98:12
+   |
+98 |     l.push(true) }
+   |            ^
+error[E0401]: `==` needs `Eq`, which List[Map[i32, Mutex[i32]]] doesn't implement (its part Mutex[i32] doesn't)
+  --> compiler/tests/check/multi/e0401_4.ei:94:15
+   |
+94 |     let s = a == a }
+   |               ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0401]: `<` needs `Ord`, which List[Map[i32, i32]] doesn't implement (its part Map[i32, i32] doesn't)
+  --> compiler/tests/check/multi/e0401_4.ei:90:15
+   |
+90 |     let b = a < a }
+   |               ^
+error[E0401]: expected usize, found bool
+  --> compiler/tests/check/multi/e0401_4.ei:86:19
+   |
+86 |     let x = l.get(true) }
+   |                   ^
+error[E0401]: `len` needs an array, List, Map or String, found bool
+  --> compiler/tests/check/multi/e0401_4.ei:82:34
+   |
+82 | fn heap_len_bool() { let x = len(true) }
+   |                                  ^
+error[E0401]: cannot index a value of type String
+  --> compiler/tests/check/multi/e0401_4.ei:79:14
+   |
+79 |     let b = s[0] }
+   |              ^
+error[E0401]: expected usize, found bool
+  --> compiler/tests/check/multi/e0401_4.ei:75:15
+   |
+75 |     let b = l[true] }
+   |               ^
+error[E0401]: can't iterate over a value of type Box[i32]
+  --> compiler/tests/check/multi/e0401_4.ei:71:14
+   |
+71 |     for x in m {} }
+   |              ^
+  help: iterate over a List, an array, a Map, a range (`for i in 0..n`) or a type that implements `Iter`
+error[E0401]: `as` only converts between numeric types (integers and floats), not from String
+  --> compiler/tests/check/multi/e0401_4.ei:67:15
+   |
+67 |     let x = s as u32 }
+   |               ^
+error[E0401]: can't box ()
+  --> compiler/tests/check/multi/e0401_4.ei:63:38
+   |
+63 | fn heap_box_unit() { let b = Box.new(f3()) }
+   |                                      ^
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_4.ei:59:49
+   |
+59 | fn heap_box_hint() { let b: Box[bool] = Box.new(1) }
+   |                                                 ^
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_4.ei:53:14
+   |
+53 |         k if k => 1
+   |              ^
+error[E0401]: argument of type Result[i32, String] doesn't match parameter type `Result[T, E2]`
+  --> compiler/tests/check/multi/e0401_4.ei:47:17
+   |
+47 |     print(plain(a).is_ok())
+   |                 ^
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_4.ei:33:53
+   |
+33 | fn gen_hint_mismatch() { let x: Box22[bool] = Box22(1) }
+   |                                                     ^
+error[E0401]: expected i32, found bool
+  --> compiler/tests/check/multi/e0401_4.ei:29:43
+   |
+29 | fn gen_field_mismatch() { let x = Box2(1, true) }
+   |                                           ^
+error[E0401]: expected W[bool], found W[i32]
+  --> compiler/tests/check/multi/e0401_4.ei:25:22
+   |
+25 |     let b: W[bool] = a }
+   |                      ^
+error[E0401]: expected i32, found bool
+  --> compiler/tests/check/multi/e0401_4.ei:20:37
+   |
+20 | fn gen_conflict() { let x = same(1, true) }
+   |                                     ^
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_4.ei:14:26
+   |
+14 | fn f[T](x: T) -> T { x + 1 }
+   |                          ^
+error[E0401]: `E` has no `From` conversion from bool
+  --> compiler/tests/check/multi/e0401_4.ei:10:20
+   |
+10 |     let e = E.from(true)
+   |                    ^
+  help: implement `From[...]` for it with that source type
+error: 20 errors

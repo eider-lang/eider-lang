@@ -1,0 +1,20 @@
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":4,"col":25},"message":"expected i32, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":8,"col":27},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":13,"col":26},"message":"expected i32, found i64","help":"there are no implicit conversions; use an explicit cast: `value as i32`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":106,"col":23},"message":"expected List[u8], found str","help":"`.bytes()` gives the bytes of a text: `\"...\".bytes()`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":101,"col":14},"message":"can't iterate over a value of type i32","help":"iterate over a List, an array, a Map, a range (`for i in 0..n`) or a type that implements `Iter`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":97,"col":36},"message":"can't iterate over a value of type R","help":"iterate over a List, an array, a Map, a range (`for i in 0..n`) or a type that implements `Iter`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":93,"col":20},"message":"expected (), found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":89,"col":27},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":85,"col":30},"message":"expected i32, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":81,"col":47},"message":"expected fn(i32) -> i32, found fn(i32) -> bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":77,"col":53},"message":"expected fn(i32) -> i32, found fn(inout i32) -> i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":71,"col":15},"message":"operator +% needs integers, found f64","help":"floats have no wrapping operators: + - * already don't trap"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":65,"col":19},"message":"expected f64, found i32","help":"integers and floats don't mix implicitly; convert with `value as f64`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":59,"col":18},"message":"expected f64, found an integer literal","help":"integers and floats don't mix implicitly; write a float literal like `1.0`, or convert with `as`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":54,"col":17},"message":"expected f32, found f64","help":"f32 and f64 don't mix implicitly; convert with `value as f32`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":47,"col":18},"message":"expected f64, found an integer literal","help":"integers and floats don't mix implicitly; write a float literal like `1.0`, or convert with `as`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":41,"col":15},"message":"`<` needs `Ord`, which P doesn't implement (its part f64 doesn't)","help":"floats are only partially ordered (NaN is unordered), so a record or tuple holding one has no derived order; order floats with `a.total_cmp(b)` (std/math) or compare them with `<` directly"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":32,"col":9},"message":"the constant `HALF` is a float, which can't be a pattern","help":"floats compare with IEEE `==` (NaN != NaN), so a match on one would be unsound; test it with `==` or a range check in an `if`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":24,"col":11},"message":"expected f64, found an integer literal","help":"integers and floats don't mix implicitly; write a float literal like `1.0`, or convert with `as`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_3.ei","line":18,"col":17},"message":"`as` only converts between numeric types (integers and floats), not to str"}

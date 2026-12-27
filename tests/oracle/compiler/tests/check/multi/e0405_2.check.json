@@ -1,0 +1,6 @@
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405_2.ei","line":36,"col":13},"message":"`Circle` takes 1 value(s), but 2 were given"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405_2.ei","line":30,"col":13},"message":"`R` takes 0 value(s), but 1 were given"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405_2.ei","line":24,"col":19},"message":"`Greeter.hello` takes the value it is called on as its first argument","help":"write `Trait.method(value, ...)`; it is `value.method(...)` with the trait named"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405_2.ei","line":18,"col":14},"message":"this closure takes 2 parameter(s), but 1 are expected here"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405_2.ei","line":12,"col":7},"message":"`update` takes exactly one closure"}
+{"error":"E0405","span":{"file":"compiler/tests/check/multi/e0405_2.ei","line":5,"col":13},"message":"`spawn` takes exactly one closure"}

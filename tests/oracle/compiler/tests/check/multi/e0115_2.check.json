@@ -1,0 +1,8 @@
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115_2.ei","line":53,"col":15},"message":"type Option[i32] has no method `frob`","help":"take the value out first: `match`, `unwrap_or(default)` or `?`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115_2.ei","line":48,"col":20},"message":"trait `Greeter2` has no method `nope`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115_2.ei","line":40,"col":19},"message":"type Dog has no method `hello` from trait `Greeter`","help":"the trait must be implemented for the type of the first argument"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115_2.ei","line":31,"col":17},"message":"`Maker.make` has no `self`","help":"an associated function is called on a type: `Type.name(...)`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115_2.ei","line":25,"col":18},"message":"`Task` has no associated function `new`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115_2.ei","line":20,"col":13},"message":"type Mutex[i32] has no method `len`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115_2.ei","line":14,"col":13},"message":"type Mutex[i32] has no method `size`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115_2.ei","line":6,"col":13},"message":"type Chan[i32] has no method `get`"}

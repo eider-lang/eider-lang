@@ -1,0 +1,20 @@
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":59,"col":16},"message":"expected u8, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":7,"col":19},"message":"expected str, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":76,"col":25},"message":"expected i32, found str","help":"std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":113,"col":18},"message":"`as` only converts between numeric types (integers and floats), not from bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":108,"col":15},"message":"operator & needs integers, found f64","help":"bit operations are for integers; to inspect a float's bits use `to_bits`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":103,"col":28},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":98,"col":18},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":91,"col":27},"message":"`?` can't convert the error type error.Failure into bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":85,"col":13},"message":"cannot infer the element type of an empty array"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":72,"col":7},"message":"`List[fn()].contains` needs `Eq`, which fn() doesn't implement","help":"fn values have no equality, order, hash or text"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":65,"col":9},"message":"expected i32, found u8","help":"there are no implicit conversions; use an explicit cast: `value as i32`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":55,"col":18},"message":"expected i32, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":46,"col":19},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":39,"col":5},"message":"operator += needs integers, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":33,"col":17},"message":"cannot compare values of type ()"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":28,"col":30},"message":"expected fn(i32) -> bool, found fn(i32)"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":24,"col":45},"message":"expected i32, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":20,"col":30},"message":"expected fn(i32) -> bool, found fn(i32) -> i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":16,"col":15},"message":"`==` needs `Eq`, which fn(i32) -> i32 doesn't implement","help":"fn values have no equality, order, hash or text"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_2.ei","line":12,"col":15},"message":"expected i32, found bool"}

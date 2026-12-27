@@ -1,0 +1,72 @@
+error[E0409]: cannot infer the closure's return type
+  --> compiler/tests/check/multi/e0409.ei:52:22
+   |
+52 |     let t = spawn(|| { 1 })
+   |                      ^
+  help: write it: `|x| -> i32 { ... }`
+error[E0409]: cannot infer the element type of `Chan`
+  --> compiler/tests/check/multi/e0409.ei:47:29
+   |
+47 |     let c: List[i32] = Chan.new()
+   |                             ^
+  help: annotate the binding, e.g. `let c: Chan[i32] = Chan.new()`
+error[E0409]: cannot infer type parameter `E` of `Result`
+  --> compiler/tests/check/multi/e0409.ei:43:27
+   |
+43 | fn none_infer() { let x = Ok(1) }
+   |                           ^
+  help: add a type annotation, e.g. `let x: Option[i32] = None`
+error[E0409]: cannot infer type parameter `T` of `W.mk`
+  --> compiler/tests/check/multi/e0409.ei:40:15
+   |
+40 |     let x = w.mk() }
+   |               ^
+  help: add a type annotation to the binding that receives the result
+error[E0409]: cannot infer the type arguments of `Map`
+  --> compiler/tests/check/multi/e0409.ei:32:37
+   |
+32 | fn heap_map_new_bad() { let a = Map.new() }
+   |                                     ^
+  help: annotate the binding, e.g. `let x: Map[str, i32] = Map.new()`
+error[E0409]: cannot infer the type arguments of `List`
+  --> compiler/tests/check/multi/e0409.ei:29:39
+   |
+29 | fn heap_list_new_bad() { let a = List.new() }
+   |                                       ^
+  help: annotate the binding, e.g. `let x: List[i32] = List.new()`
+error[E0409]: cannot infer type parameter `T` of `none`
+  --> compiler/tests/check/multi/e0409.ei:26:31
+   |
+26 | fn gen_infer_fail() { let x = none() }
+   |                               ^
+  help: add a type annotation to the binding that receives the result (it reaches through `?`), or write the type argument: `none[...](...)`
+error[E0409]: generic function `id` can't be used as a value; wrap it in a closure
+  --> compiler/tests/check/multi/e0409.ei:22:46
+   |
+22 | fn fnval_generic() { let f: fn(i32) -> i32 = id }
+   |                                              ^
+error[E0409]: cannot infer type parameter `A` of `T2`
+  --> compiler/tests/check/multi/e0409.ei:18:16
+   |
+18 |     let b = T2.Y }
+   |                ^
+  help: add a type annotation, e.g. `let x: Option[i32] = None`
+error[E0409]: cannot infer the type arguments of `List`
+  --> compiler/tests/check/multi/e0409.ei:12:18
+   |
+12 |     let x = List.default()
+   |                  ^
+  help: annotate the binding that receives it, e.g. `let xs: List[i32] = List.default()`
+error[E0409]: cannot infer the closure's return type
+  --> compiler/tests/check/multi/e0409.ei:8:42
+  |
+8 | fn clo_block_no_ret() { let f = |x: i32| { x } }
+  |                                          ^
+  help: write it: `|x| -> i32 { ... }`
+error[E0409]: cannot infer the closure's return type
+  --> compiler/tests/check/multi/e0409.ei:5:22
+  |
+5 |     let f = |x: i32| { k = 2 } }
+  |                      ^
+  help: write it: `|x| -> i32 { ... }`
+error: 12 errors

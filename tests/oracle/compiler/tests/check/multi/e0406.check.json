@@ -1,0 +1,3 @@
+{"error":"E0406","span":{"file":"compiler/tests/check/multi/e0406.ei","line":14,"col":41},"message":"`?` on a Result needs the enclosing function to return a Result, but it returns Option[u32]"}
+{"error":"E0406","span":{"file":"compiler/tests/check/multi/e0406.ei","line":9,"col":35},"message":"`?` needs a Result or Option, found E"}
+{"error":"E0406","span":{"file":"compiler/tests/check/multi/e0406.ei","line":4,"col":34},"message":"`?` needs a Result or Option, found i32"}

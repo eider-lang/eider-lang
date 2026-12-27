@@ -1,0 +1,113 @@
+error[E0401]: expected i32, found bool
+  --> compiler/tests/check/multi/e0401_3.ei:4:25
+  |
+4 | const A: i32 = comptime true
+  |                         ^
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_3.ei:8:27
+  |
+8 | const A2: bool = comptime 1
+  |                           ^
+error[E0401]: expected i32, found i64
+  --> compiler/tests/check/multi/e0401_3.ei:13:26
+   |
+13 | const A3: i32 = comptime f()
+   |                          ^
+  help: there are no implicit conversions; use an explicit cast: `value as i32`
+error[E0401]: expected List[u8], found str
+  --> compiler/tests/check/multi/e0401_3.ei:106:23
+    |
+106 |     String.from_bytes("abc")
+    |                       ^
+  help: `.bytes()` gives the bytes of a text: `"...".bytes()`
+error[E0401]: can't iterate over a value of type i32
+  --> compiler/tests/check/multi/e0401_3.ei:101:14
+    |
+101 |     for x in 5 { }
+    |              ^
+  help: iterate over a List, an array, a Map, a range (`for i in 0..n`) or a type that implements `Iter`
+error[E0401]: can't iterate over a value of type R
+  --> compiler/tests/check/multi/e0401_3.ei:97:36
+   |
+97 | fn for_record_no_iter() { for x in R(1) {} }
+   |                                    ^
+  help: iterate over a List, an array, a Map, a range (`for i in 0..n`) or a type that implements `Iter`
+error[E0401]: expected (), found i32
+  --> compiler/tests/check/multi/e0401_3.ei:93:20
+   |
+93 |     l.for_each(|x| x) }
+   |                    ^
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_3.ei:89:27
+   |
+89 |     let m = l.fold(true, |a: i32, x| a) }
+   |                           ^
+error[E0401]: expected i32, found bool
+  --> compiler/tests/check/multi/e0401_3.ei:85:30
+   |
+85 |     let m = l.fold(0, |a, x| true) }
+   |                              ^
+error[E0401]: expected fn(i32) -> i32, found fn(i32) -> bool
+  --> compiler/tests/check/multi/e0401_3.ei:81:47
+   |
+81 | fn fnval_mismatch() { let f: fn(i32) -> i32 = neg }
+   |                                               ^
+error[E0401]: expected fn(i32) -> i32, found fn(inout i32) -> i32
+  --> compiler/tests/check/multi/e0401_3.ei:77:53
+   |
+77 | fn fnval_inout_mismatch() { let f: fn(i32) -> i32 = bump }
+   |                                                     ^
+error[E0401]: operator +% needs integers, found f64
+  --> compiler/tests/check/multi/e0401_3.ei:71:15
+   |
+71 |     let b = a +% 2.5
+   |               ^
+  help: floats have no wrapping operators: + - * already don't trap
+error[E0401]: expected f64, found i32
+  --> compiler/tests/check/multi/e0401_3.ei:65:19
+   |
+65 |     let x = 1.5 * n
+   |                   ^
+  help: integers and floats don't mix implicitly; convert with `value as f64`
+error[E0401]: expected f64, found an integer literal
+  --> compiler/tests/check/multi/e0401_3.ei:59:18
+   |
+59 |     let x: f64 = 1
+   |                  ^
+  help: integers and floats don't mix implicitly; write a float literal like `1.0`, or convert with `as`
+error[E0401]: expected f32, found f64
+  --> compiler/tests/check/multi/e0401_3.ei:54:17
+   |
+54 |     let c = a + b
+   |                 ^
+  help: f32 and f64 don't mix implicitly; convert with `value as f32`
+error[E0401]: expected f64, found an integer literal
+  --> compiler/tests/check/multi/e0401_3.ei:47:18
+   |
+47 |     let b = a == 1
+   |                  ^
+  help: integers and floats don't mix implicitly; write a float literal like `1.0`, or convert with `as`
+error[E0401]: `<` needs `Ord`, which P doesn't implement (its part f64 doesn't)
+  --> compiler/tests/check/multi/e0401_3.ei:41:15
+   |
+41 |     let b = a < P(2.0)
+   |               ^
+  help: floats are only partially ordered (NaN is unordered), so a record or tuple holding one has no derived order; order floats with `a.total_cmp(b)` (std/math) or compare them with `<` directly
+error[E0401]: the constant `HALF` is a float, which can't be a pattern
+  --> compiler/tests/check/multi/e0401_3.ei:32:9
+   |
+32 |         HALF => {}
+   |         ^
+  help: floats compare with IEEE `==` (NaN != NaN), so a match on one would be unsound; test it with `==` or a range check in an `if`
+error[E0401]: expected f64, found an integer literal
+  --> compiler/tests/check/multi/e0401_3.ei:24:11
+   |
+24 |     a <<= 2
+   |           ^
+  help: integers and floats don't mix implicitly; write a float literal like `1.0`, or convert with `as`
+error[E0401]: `as` only converts between numeric types (integers and floats), not to str
+  --> compiler/tests/check/multi/e0401_3.ei:18:17
+   |
+18 |     let x = 1.5 as str
+   |                 ^
+error: 20 errors

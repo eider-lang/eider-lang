@@ -1,0 +1,37 @@
+error[E0604]: only the package that defines `i32` can implement `Default` for it (it is defined by the language core)
+  --> compiler/tests/check/multi/e0604.ei:4:1
+  |
+4 | impl Default for i32 {
+  | ^
+  help: implement the trait in the type's own package, or wrap the type in a record of your own
+error[E0604]: only the package that defines `String` can implement `From` for it
+  --> compiler/tests/check/multi/e0604.ei:10:1
+   |
+10 | impl From[i32] for String {
+   | ^
+  help: convert in a function of your own, or wrap the type in a record of your own
+error[E0604]: only the package that defines `i32` can implement `Show` for it (it is defined by the language core)
+  --> compiler/tests/check/multi/e0604.ei:15:1
+   |
+15 | impl Show for i32 {
+   | ^
+  help: implement the trait in the type's own package, or wrap the type in a record of your own
+error[E0604]: only the package that defines `List[P]` can implement `Hash` for it (it is defined by the language core)
+  --> compiler/tests/check/multi/e0604.ei:21:1
+   |
+21 | impl Hash for List[P] {
+   | ^
+  help: implement the trait in the type's own package, or wrap the type in a record of your own
+error[E0604]: only the package that defines `T` can implement `Eq` for it (it is defined by no package: a type parameter stands for every type)
+  --> compiler/tests/check/multi/e0604.ei:26:1
+   |
+26 | impl[T] Eq for T {
+   | ^
+  help: implement the trait in the type's own package, or wrap the type in a record of your own
+error[E0604]: only the package that defines `Option[i32]` can implement `Ord` for it (it is defined by the language core)
+  --> compiler/tests/check/multi/e0604.ei:31:1
+   |
+31 | impl Ord for Option[i32] {
+   | ^
+  help: implement the trait in the type's own package, or wrap the type in a record of your own
+error: 6 errors

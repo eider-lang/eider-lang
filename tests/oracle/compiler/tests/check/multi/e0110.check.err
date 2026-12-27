@@ -1,0 +1,85 @@
+error[E0110]: unknown name `B`
+  --> compiler/tests/check/multi/e0110.ei:10:25
+   |
+10 | const A: i32 = comptime B + 1
+   |                         ^
+  help: it is a comptime constant whose value depends on this one (a cycle of comptime constants)
+error[E0110]: unknown name `missing`
+  --> compiler/tests/check/multi/e0110.ei:94:5
+   |
+94 |     missing = 1
+   |     ^
+error[E0110]: unknown name `nope`
+  --> compiler/tests/check/multi/e0110.ei:89:28
+   |
+89 |     let s = "üé€"; let y = nope
+   |                            ^
+error[E0110]: unknown name `P`
+  --> compiler/tests/check/multi/e0110.ei:84:13
+   |
+84 |     let p = P
+   |             ^
+error[E0110]: unknown constant `D2.M`
+  --> compiler/tests/check/multi/e0110.ei:76:12
+   |
+76 |         D2.M => print(1)
+   |            ^
+error[E0110]: unknown constant `D.M`
+  --> compiler/tests/check/multi/e0110.ei:68:13
+   |
+68 |     print(D.M)
+   |             ^
+error[E0110]: unknown constant `T.MAX`
+  --> compiler/tests/check/multi/e0110.ei:58:11
+   |
+58 |         T.MAX => 1
+   |           ^
+  help: a constant can't be read through a type parameter; name the type itself
+error[E0110]: unknown name `inner`
+  --> compiler/tests/check/multi/e0110.ei:52:11
+   |
+52 |     print(inner)
+   |           ^
+error[E0110]: unknown name `second`
+  --> compiler/tests/check/multi/e0110.ei:45:17
+   |
+45 | fn b() -> i32 { second }
+   |                 ^
+error[E0110]: unknown name `first`
+  --> compiler/tests/check/multi/e0110.ei:44:17
+   |
+44 | fn a() -> i32 { first }
+   |                 ^
+error[E0110]: unknown constant `u32.max`
+  --> compiler/tests/check/multi/e0110.ei:40:15
+   |
+40 |     print(u32.max)
+   |               ^
+  help: `u32` has `MIN`, `MAX` and `BITS`
+error[E0110]: unknown constant `u32.MAXX`
+  --> compiler/tests/check/multi/e0110.ei:33:13
+   |
+33 |         u32.MAXX => print("m")
+   |             ^
+  help: `u32` has `MIN`, `MAX` and `BITS`
+error[E0110]: `neg` is a function; call it with `neg(...)`
+  --> compiler/tests/check/multi/e0110.ei:27:28
+   |
+27 | fn fnval_noexp() { let f = neg }
+   |                            ^
+error[E0110]: `g` is a function; call it with `g(...)`
+  --> compiler/tests/check/multi/e0110.ei:22:13
+   |
+22 |     let f = g
+   |             ^
+error[E0110]: unknown name `foo.bar`
+  --> compiler/tests/check/multi/e0110.ei:16:13
+   |
+16 |     let x = foo__bar
+   |             ^
+error[E0110]: unknown name `R`
+  --> compiler/tests/check/multi/e0110.ei:6:5
+  |
+6 |     R = G
+  |     ^
+error: 16 errors

@@ -1,0 +1,20 @@
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":53,"col":26},"message":"expected bool, found str"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":111,"col":15},"message":"`as` only converts between numeric types (integers and floats), not to bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":106,"col":18},"message":"`as` only converts between numeric types (integers and floats), not from bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":101,"col":12},"message":"expected usize, found u32","help":"there are no implicit conversions; use an explicit cast: `value as usize`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":95,"col":29},"message":"branches have different types: i32 and bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":90,"col":29},"message":"branches have different types: i32 and u8"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":85,"col":5},"message":"operator ~ needs an integer, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":80,"col":19},"message":"expected bool, found u8"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":74,"col":7},"message":"operator & needs integers, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":69,"col":5},"message":"operator |= needs integers, found String"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":63,"col":13},"message":"cannot bind a value of type ()"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":57,"col":13},"message":"this expression never produces a value"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":49,"col":14},"message":"expected u8, found u64","help":"there are no implicit conversions; use an explicit cast: `value as u8`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":43,"col":12},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":38,"col":30},"message":"expected u8, found u32","help":"there are no implicit conversions; use an explicit cast: `value as u8`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":33,"col":23},"message":"expected [i32; 2], found [i32; 3]"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":28,"col":7},"message":"expected u8, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":22,"col":18},"message":"expected i32, found u64","help":"there are no implicit conversions; use an explicit cast: `value as i32`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":14,"col":20},"message":"argument of type (i32, bool) doesn't match parameter type `Pair[T]`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401.ei","line":5,"col":18},"message":"operator + needs integers, found bool"}

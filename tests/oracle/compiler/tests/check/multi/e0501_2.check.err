@@ -1,0 +1,129 @@
+error[E0501]: 200 + 200 = 400 doesn't fit in u8
+  --> compiler/tests/check/multi/e0501_2.ei:5:17
+  |
+5 | const B: u8 = A + A
+  |                 ^
+  help: use the wrapping operator `+%` if overflow is intended
+error[E0501]: 2 + 254 = 256 doesn't fit in u8
+  --> compiler/tests/check/multi/e0501_2.ei:8:17
+  |
+8 | const X: u8 = 2 + 2 * 127
+  |                 ^
+  help: use the wrapping operator `+%` if overflow is intended
+error[E0501]: -9223372036854775808 / -1 = 9223372036854775808 doesn't fit in i64
+  --> compiler/tests/check/multi/e0501_2.ei:12:19
+   |
+12 | const X2: i64 = M / -1
+   |                   ^
+  help: use the wrapping operator `*%` if overflow is intended
+error[E0501]: 16 * 16 = 256 doesn't fit in u8
+  --> compiler/tests/check/multi/e0501_2.ei:15:19
+   |
+15 | const X3: u8 = 16 * 16
+   |                   ^
+  help: use the wrapping operator `*%` if overflow is intended
+error[E0501]: negating -2147483648 overflows i32
+  --> compiler/tests/check/multi/e0501_2.ei:19:16
+   |
+19 | const N: i32 = -M2
+   |                ^
+error[E0501]: 4294967295 + 1 = 4294967296 doesn't fit in u32
+  --> compiler/tests/check/multi/e0501_2.ei:22:25
+   |
+22 | const A2: u32 = u32.MAX + 1
+   |                         ^
+  help: use the wrapping operator `+%` if overflow is intended
+error[E0501]: literal 256 doesn't fit in u8 (max 255)
+  --> compiler/tests/check/multi/e0501_2.ei:26:15
+   |
+26 | const C: u8 = 256
+   |               ^
+error[E0501]: 110 is outside the range of Pct (0..=100)
+  --> compiler/tests/check/multi/e0501_2.ei:68:20
+   |
+68 | const B2: Pct = A3 + 50
+   |                    ^
+error[E0501]: 4 * 100 = 400 doesn't fit in u8
+  --> compiler/tests/check/multi/e0501_2.ei:99:28
+   |
+99 | const X4: u8 = (250 +% 10) * 100
+   |                            ^
+  help: use the wrapping operator `*%` if overflow is intended
+error[E0111]: unknown type `Nope`
+  --> compiler/tests/check/multi/e0501_2.ei:25:9
+   |
+25 | fn f(x: Nope) {}
+   |         ^
+error[E0501]: literal 301 doesn't fit in u8 (max 255)
+  --> compiler/tests/check/multi/e0501_2.ei:31:31
+   |
+31 |     fn m2(self) { let q: u8 = 301 } }
+   |                               ^
+error[E0501]: literal 300 doesn't fit in u8 (max 255)
+  --> compiler/tests/check/multi/e0501_2.ei:30:36
+   |
+30 | impl S { fn m1(self) { let q: u8 = 300 }
+   |                                    ^
+error[E0501]: literal 300 doesn't fit in u8 (max 255)
+  --> compiler/tests/check/multi/e0501_2.ei:95:17
+   |
+95 |     let y: u8 = 300
+   |                 ^
+error[E0501]: 1 - 2 = -1 doesn't fit in u32
+  --> compiler/tests/check/multi/e0501_2.ei:88:20
+   |
+88 |     let x: u32 = 1 - 2
+   |                    ^
+  help: use the wrapping operator `-%` if overflow is intended
+error[E0501]: literal 18446744073709551616 doesn't fit in u64 (max 18446744073709551615)
+  --> compiler/tests/check/multi/e0501_2.ei:83:18
+   |
+83 |     let x: u64 = 18446744073709551616
+   |                  ^
+error[E0501]: 2147483647 + 1 = 2147483648 doesn't fit in i32
+  --> compiler/tests/check/multi/e0501_2.ei:78:25
+   |
+78 |     let x = (2147483647 + 1) % 2
+   |                         ^
+  help: use the wrapping operator `+%` if overflow is intended
+error[E0501]: 0 is outside the range of Port (1..=65535)
+  --> compiler/tests/check/multi/e0501_2.ei:73:19
+   |
+73 |     let p: Port = 0
+   |                   ^
+error[E0501]: pattern bound 300 doesn't fit in u8
+  --> compiler/tests/check/multi/e0501_2.ei:60:9
+   |
+60 |         0..=300 => 1
+   |         ^
+error[E0501]: pattern 256 doesn't fit in u8
+  --> compiler/tests/check/multi/e0501_2.ei:52:9
+   |
+52 |         256 => 1
+   |         ^
+error[E0501]: literal 301 doesn't fit in u8 (max 255)
+  --> compiler/tests/check/multi/e0501_2.ei:44:35
+   |
+44 | fn b2[T](x: T) -> T { let q: u8 = 301
+   |                                   ^
+error[E0501]: literal 300 doesn't fit in u8 (max 255)
+  --> compiler/tests/check/multi/e0501_2.ei:42:35
+   |
+42 | fn a2[T](x: T) -> T { let q: u8 = 300
+   |                                   ^
+error[E0501]: literal 300 doesn't fit in u8 (max 255)
+  --> compiler/tests/check/multi/e0501_2.ei:36:34
+   |
+36 | fn b[T](x: T) -> T { let q: u8 = 300
+   |                                  ^
+error[E0501]: literal 303 doesn't fit in u8 (max 255)
+  --> compiler/tests/check/multi/e0501_2.ei:38:22
+   |
+38 | fn d() { let q: u8 = 303 }
+   |                      ^
+error[E0501]: literal 302 doesn't fit in u8 (max 255)
+  --> compiler/tests/check/multi/e0501_2.ei:32:23
+   |
+32 | fn f2() { let q: u8 = 302 }
+   |                       ^
+error: 24 errors

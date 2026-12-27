@@ -1,0 +1,14 @@
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":10,"col":13},"message":"expected digits in the exponent of a float literal"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":31,"col":13},"message":"integer literal too large"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":32,"col":13},"message":"integer literal too large"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":6,"col":15},"message":"only named functions can be called"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":17,"col":9},"message":"a float can't be a pattern (NaN != NaN, so a match on one would be unsound); compare with `==` or a range check in an `if`"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":23,"col":16},"message":"a generator can't take an `inout` parameter: it runs after the call has returned"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":38,"col":18},"message":"expected the number of digits after `.` in a format spec, like `.2`"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":44,"col":20},"message":"a format precision is at most 400"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":48,"col":14},"message":"a `range` belongs to a `distinct` type: `type Port = distinct u16 range 1..=65535`"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":53,"col":5},"message":"only a named type without type parameters can have constants; use a module `const`"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":58,"col":19},"message":"the constant's type is not known: import its module before the `impl`"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":62,"col":5},"message":"`var` was removed: write `let mut`","help":"`var x = e` made a mutable variable that owned a copy of `e`: write `let mut x = e` for a fresh value, `let mut x = e.copy()` for a copy of a place (a `let mut` of a place is an alias of it) and `let (mut a, mut b) = e` for a pattern"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":69,"col":5},"message":"`var` was removed: write `let mut`","help":"`var x = e` made a mutable variable that owned a copy of `e`: write `let mut x = e` for a fresh value, `let mut x = e.copy()` for a copy of a place (a `let mut` of a place is an alias of it) and `let (mut a, mut b) = e` for a pattern"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/e0001.ei","line":75,"col":5},"message":"`yield` belongs in a generator","help":"declare the function with `gen fn name(...) -> T`: each `yield` gives one T"}

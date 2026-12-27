@@ -1,0 +1,24 @@
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":5,"col":17},"message":"200 + 200 = 400 doesn't fit in u8","help":"use the wrapping operator `+%` if overflow is intended"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":8,"col":17},"message":"2 + 254 = 256 doesn't fit in u8","help":"use the wrapping operator `+%` if overflow is intended"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":12,"col":19},"message":"-9223372036854775808 / -1 = 9223372036854775808 doesn't fit in i64","help":"use the wrapping operator `*%` if overflow is intended"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":15,"col":19},"message":"16 * 16 = 256 doesn't fit in u8","help":"use the wrapping operator `*%` if overflow is intended"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":19,"col":16},"message":"negating -2147483648 overflows i32"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":22,"col":25},"message":"4294967295 + 1 = 4294967296 doesn't fit in u32","help":"use the wrapping operator `+%` if overflow is intended"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":26,"col":15},"message":"literal 256 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":68,"col":20},"message":"110 is outside the range of Pct (0..=100)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":99,"col":28},"message":"4 * 100 = 400 doesn't fit in u8","help":"use the wrapping operator `*%` if overflow is intended"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":25,"col":9},"message":"unknown type `Nope`"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":31,"col":31},"message":"literal 301 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":30,"col":36},"message":"literal 300 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":95,"col":17},"message":"literal 300 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":88,"col":20},"message":"1 - 2 = -1 doesn't fit in u32","help":"use the wrapping operator `-%` if overflow is intended"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":83,"col":18},"message":"literal 18446744073709551616 doesn't fit in u64 (max 18446744073709551615)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":78,"col":25},"message":"2147483647 + 1 = 2147483648 doesn't fit in i32","help":"use the wrapping operator `+%` if overflow is intended"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":73,"col":19},"message":"0 is outside the range of Port (1..=65535)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":60,"col":9},"message":"pattern bound 300 doesn't fit in u8"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":52,"col":9},"message":"pattern 256 doesn't fit in u8"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":44,"col":35},"message":"literal 301 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":42,"col":35},"message":"literal 300 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":36,"col":34},"message":"literal 300 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":38,"col":22},"message":"literal 303 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501_2.ei","line":32,"col":23},"message":"literal 302 doesn't fit in u8 (max 255)"}

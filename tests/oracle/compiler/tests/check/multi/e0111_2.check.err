@@ -1,0 +1,109 @@
+error[E0111]: unknown type `AlsoMissing`
+  --> compiler/tests/check/multi/e0111_2.ei:15:15
+   |
+15 | type T = { x: AlsoMissing }
+   |               ^
+error[E0111]: the range bound 300 doesn't fit in u8
+  --> compiler/tests/check/multi/e0111_2.ei:18:19
+   |
+18 | type R = distinct u8 range 0..=300
+   |                   ^
+error[E0111]: the range 9..=1 is empty
+  --> compiler/tests/check/multi/e0111_2.ei:21:20
+   |
+21 | type R2 = distinct i32 range 9..=1
+   |                    ^
+  help: write the smaller bound first
+error[E0111]: a `range` is for a distinct integer type, not f64
+  --> compiler/tests/check/multi/e0111_2.ei:24:20
+   |
+24 | type R3 = distinct f64 range 0..=1
+   |                    ^
+  help: floats have no range types; check the value where it is made
+error[E0111]: unknown type `Widget`
+  --> compiler/tests/check/multi/e0111_2.ei:60:15
+   |
+60 | type P = { x: Widget }
+   |               ^
+error[E0111]: `E` is a type alias; an impl names the type itself
+  --> compiler/tests/check/multi/e0111_2.ei:46:6
+   |
+46 | impl E { const N: i32 = 1 }
+   |      ^
+  help: write the impl for the type the alias stands for
+error[E0111]: unknown type `Nope`
+  --> compiler/tests/check/multi/e0111_2.ei:4:9
+  |
+4 | fn f(x: Nope) -> i32 { 1 }
+  |         ^
+error[E0111]: unknown type `Nope`
+  --> compiler/tests/check/multi/e0111_2.ei:49:6
+   |
+49 | impl Nope { const N: i32 = 1 }
+   |      ^
+error[E0111]: unknown type `Nope`
+  --> compiler/tests/check/multi/e0111_2.ei:11:10
+   |
+11 | fn f2(x: Nope) {}
+   |          ^
+error[E0111]: unknown type `Missing`
+  --> compiler/tests/check/multi/e0111_2.ei:14:10
+   |
+14 | fn f3(x: Missing) {}
+   |          ^
+error[E0111]: unknown type `Self`
+  --> compiler/tests/check/multi/e0111_2.ei:27:10
+   |
+27 | fn f4(x: Self) {}
+   |          ^
+error[E0111]: `Chan` can't hold ()
+  --> compiler/tests/check/multi/e0111_2.ei:35:10
+   |
+35 | fn f5(c: Chan[()]) {}
+   |          ^
+error[E0111]: type `Mutex` takes 1 type argument(s), but 2 were given
+  --> compiler/tests/check/multi/e0111_2.ei:38:10
+   |
+38 | fn f6(m: Mutex[i32, i32]) {}
+   |          ^
+error[E0111]: type `Task` needs type arguments: `Task[...]`
+  --> compiler/tests/check/multi/e0111_2.ei:41:10
+   |
+41 | fn f7(t: Task) {}
+   |          ^
+error[E0111]: parameters can't have type ()
+  --> compiler/tests/check/multi/e0111_2.ei:52:7
+   |
+52 | fn f8(x: ()) {}
+   |       ^
+error[E0111]: array length must be at least 1
+  --> compiler/tests/check/multi/e0111_2.ei:71:10
+   |
+71 | fn f9(a: [i32; 0]) {}
+   |          ^
+error[E0111]: unknown type `Nope`
+  --> compiler/tests/check/multi/e0111_2.ei:63:6
+   |
+63 | impl Nope { fn f(self) {} }
+   |      ^
+error[E0111]: unknown type `Nope`
+  --> compiler/tests/check/multi/e0111_2.ei:67:12
+   |
+67 |     let x: Nope = 1
+   |            ^
+error[E0111]: unknown type `int`
+  --> compiler/tests/check/multi/e0111_2.ei:56:18
+   |
+56 |     let x = 1 as int
+   |                  ^
+error[E0111]: type `W` needs 1 type argument(s): `W[...]`
+  --> compiler/tests/check/multi/e0111_2.ei:31:12
+   |
+31 | fn a[T](x: W) -> T { x }
+   |            ^
+error[E0401]: expected i32, found bool
+  --> compiler/tests/check/multi/e0111_2.ei:9:18
+  |
+9 |     let x: i32 = true
+  |                  ^
+error: 21 errors

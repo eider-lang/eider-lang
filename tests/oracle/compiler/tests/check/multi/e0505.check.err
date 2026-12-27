@@ -1,0 +1,25 @@
+error[E0505]: shift count 70 is out of range for i64 (0 to 63)
+  --> compiler/tests/check/multi/e0505.ei:10:23
+   |
+10 | const BIG: i64 = 1 << 70
+   |                       ^
+  help: a shift count must be at least 0 and less than the type's width in bits
+error[E0505]: shift count 8 is out of range for u8 (0 to 7)
+  --> compiler/tests/check/multi/e0505.ei:19:22
+   |
+19 |     let x: u8 = 1 << 8
+   |                      ^
+  help: a shift count must be at least 0 and less than the type's width in bits
+error[E0505]: shift count -1 is out of range for i32 (0 to 31)
+  --> compiler/tests/check/multi/e0505.ei:14:10
+   |
+14 |     x >> -1
+   |          ^
+  help: a shift count must be at least 0 and less than the type's width in bits
+error[E0505]: shift count 64 is out of range for u64 (0 to 63)
+  --> compiler/tests/check/multi/e0505.ei:6:11
+  |
+6 |     x <<= 64
+  |           ^
+  help: a shift count must be at least 0 and less than the type's width in bits
+error: 4 errors

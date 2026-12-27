@@ -1,0 +1,32 @@
+error[E0603]: unknown trait `Display`
+  --> compiler/tests/check/multi/e0603.ei:4:6
+  |
+4 | fn f[T: Display + Order](x: T) {}
+  |      ^
+error[E0603]: unknown trait `Order`
+  --> compiler/tests/check/multi/e0603.ei:4:6
+  |
+4 | fn f[T: Display + Order](x: T) {}
+  |      ^
+error[E0603]: unknown trait `Nope`
+  --> compiler/tests/check/multi/e0603.ei:7:7
+  |
+7 | fn f2[T: Nope](x: T) {}
+  |       ^
+error[E0603]: `From` takes the type it converts from: `impl From[Source] for Target`
+  --> compiler/tests/check/multi/e0603.ei:12:6
+   |
+12 | impl From for E {
+   |      ^
+  help: e.g. `impl From[stream.Error] for AppError { fn from(value: stream.Error) -> AppError { ... } }`
+error[E0603]: trait `Show` takes no type arguments
+  --> compiler/tests/check/multi/e0603.ei:19:6
+   |
+19 | impl Show[i32] for E2 {
+   |      ^
+error[E0603]: unknown trait `Shape`
+  --> compiler/tests/check/multi/e0603.ei:25:6
+   |
+25 | impl Shape for Sq { fn area(self) -> u32 { 1 } }
+   |      ^
+error: 6 errors

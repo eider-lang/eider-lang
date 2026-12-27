@@ -1,0 +1,61 @@
+error[E0108]: type `T` contains itself and would have infinite size
+  --> compiler/tests/check/multi/e0108.ei:4:6
+  |
+4 | type T = { kids: [T; 2] }
+  |      ^
+  help: use an index into a List, or Box[T], to express recursion
+error[E0108]: type `N` contains itself and would have infinite size
+  --> compiler/tests/check/multi/e0108.ei:7:6
+  |
+7 | type N = { v: i64, next: Option[N] }
+  |      ^
+  help: use an index into a List, or Box[T], to express recursion
+error[E0108]: type `E` contains itself and would have infinite size
+  --> compiler/tests/check/multi/e0108.ei:15:6
+   |
+15 | type E = | Leaf | Node(l: E, r: E)
+   |      ^
+  help: use an index into a List, or Box[T], to express recursion
+error[E0108]: type `Tree` contains itself and would have infinite size
+  --> compiler/tests/check/multi/e0108.ei:22:6
+   |
+22 | type Tree = | Leaf2 | Node2(left: Tree, v: i32)
+   |      ^
+  help: use an index into a List, or Box[T], to express recursion
+error[E0108]: type `A` contains itself and would have infinite size
+  --> compiler/tests/check/multi/e0108.ei:36:6
+   |
+36 | type A = { b: Option[B], n: i32 }
+   |      ^
+  help: use an index into a List, or Box[T], to express recursion
+error[E0108]: type `A2` contains itself and would have infinite size
+  --> compiler/tests/check/multi/e0108.ei:45:6
+   |
+45 | type A2 = { b: B2, n: i32 }
+   |      ^
+  help: use an index into a List, or Box[T], to express recursion
+error[E0108]: type `N3` contains itself and would have infinite size
+  --> compiler/tests/check/multi/e0108.ei:49:10
+   |
+49 | pub type N3 = { v: i64, next: Option[N3] }
+   |          ^
+  help: use an index into a List, or Box[T], to express recursion
+error[E0108]: type `N4` contains itself and would have infinite size
+  --> compiler/tests/check/multi/e0108.ei:58:6
+   |
+58 | type N4 = { v: i64, next: (i64, Option[N4]) }
+   |      ^
+  help: use an index into a List, or Box[T], to express recursion
+error[E0108]: type `N2[i32]` contains itself and would have infinite size
+  --> compiler/tests/check/multi/e0108.ei:29:6
+   |
+29 | type N2[T] = { v: T, next: Option[N2[T]] }
+   |      ^
+  help: use an index into a List, or Box[T], to express recursion
+error[E0108]: type `L[i32]` contains itself and would have infinite size
+  --> compiler/tests/check/multi/e0108.ei:25:6
+   |
+25 | type L[T] = | Nil | Cons(h: T, t: L[T])
+   |      ^
+  help: use an index into a List, or Box[T], to express recursion
+error: 10 errors

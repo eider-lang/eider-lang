@@ -1,0 +1,4 @@
+{"error":"E0505","span":{"file":"compiler/tests/check/multi/e0505.ei","line":10,"col":23},"message":"shift count 70 is out of range for i64 (0 to 63)","help":"a shift count must be at least 0 and less than the type's width in bits"}
+{"error":"E0505","span":{"file":"compiler/tests/check/multi/e0505.ei","line":19,"col":22},"message":"shift count 8 is out of range for u8 (0 to 7)","help":"a shift count must be at least 0 and less than the type's width in bits"}
+{"error":"E0505","span":{"file":"compiler/tests/check/multi/e0505.ei","line":14,"col":10},"message":"shift count -1 is out of range for i32 (0 to 31)","help":"a shift count must be at least 0 and less than the type's width in bits"}
+{"error":"E0505","span":{"file":"compiler/tests/check/multi/e0505.ei","line":6,"col":11},"message":"shift count 64 is out of range for u64 (0 to 63)","help":"a shift count must be at least 0 and less than the type's width in bits"}

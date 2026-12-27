@@ -1,0 +1,20 @@
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":118,"col":15},"message":"type P4 has no method `take`","help":"`take()` leaves the type's `Default` value behind (\"\", empty, None, 0, false, or derived for a record whose fields all have one), and this type has none; implement `Default` for it, or use `x.replace(v)`, which leaves v"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":110,"col":15},"message":"type Level has no method `take`","help":"`take()` leaves the type's `Default` value behind (\"\", empty, None, 0, false, or derived for a record whose fields all have one), and this type has none; implement `Default` for it, or use `x.replace(v)`, which leaves v"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":103,"col":11},"message":"type str has no method `chars`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":98,"col":9},"message":"type str has no method `push_byte`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":94,"col":37},"message":"type Sq4 has no method `get`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":89,"col":16},"message":"type P3 has no method `make`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":84,"col":32},"message":"`Sq3.get` takes `self`; call it as `value.get(...)`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":78,"col":7},"message":"type Ref[i32] has no method `swap`","help":"a Ref has `read(f)`, `update(f)`, `get()` and `set(v)`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":72,"col":15},"message":"type P2 has no method `get`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":65,"col":17},"message":"type i32 has no method `max`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":60,"col":15},"message":"type [i32; 3] has no method `len`","help":"an array has a fixed length and no methods of its own; `List[1, 2, 3]` makes a List, which has `len`, `push`, `contains` and others"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":55,"col":15},"message":"type Sq2 has no method `get`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":50,"col":29},"message":"type i32 has no method `get`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":46,"col":21},"message":"type W[bool] has no method `twice`","help":"`twice` is a method of W[i32] only"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":34,"col":15},"message":"type String has no method `foo`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":30,"col":42},"message":"`String` has no associated function `new`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":26,"col":7},"message":"`drop` of R2 can't be called","help":"it runs by itself, once, when the value's last holder goes"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":18,"col":15},"message":"type P has no method `default`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":12,"col":15},"message":"type R has no method `v`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/multi/e0115.ei","line":7,"col":15},"message":"`Sq.new` is an associated function; call it as `Type.new(...)`"}

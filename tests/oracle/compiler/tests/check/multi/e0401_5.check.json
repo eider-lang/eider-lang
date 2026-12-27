@@ -1,0 +1,20 @@
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":162,"col":14},"message":"branches have different types: i32 and bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":156,"col":19},"message":"`map` needs a closure that returns a value"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":152,"col":19},"message":"expected a closure taking i32, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":148,"col":20},"message":"expected i32, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":143,"col":16},"message":"expected C, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":132,"col":9},"message":"expected bool, found fn() -> bool","help":"to continue the line above, put `||` at its end"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":124,"col":13},"message":"expected bool, found fn() -> bool","help":"to continue the line above, put `||` at its end"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":116,"col":17},"message":"`len` needs an array, List, Map or String, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":111,"col":13},"message":"`{...}` in a string literal needs `Show`, which T doesn't implement (its part fn(i32) -> i32 doesn't)","help":"fn values have no equality, order, hash or text"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":103,"col":9},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":97,"col":15},"message":"expected usize, found i32","help":"there are no implicit conversions; use an explicit cast: `value as usize`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":90,"col":14},"message":"cannot index a value of type i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":84,"col":13},"message":"cannot bind a value of type ()"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":78,"col":13},"message":"branches have different types: i32 and ()"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":72,"col":8},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":68,"col":15},"message":"`sum` needs a List of integers or floats, found List[bool]"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":64,"col":11},"message":"`print` needs `Show`, which List[Mutex[i32]] doesn't implement (its part Mutex[i32] doesn't)","help":"Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":55,"col":28},"message":"expected Box[u32], found Box[i32]"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":11,"col":15},"message":"`==` needs `Eq`, which R doesn't implement (its part Mutex[i32] doesn't)","help":"Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_5.ei","line":5,"col":29},"message":"expected Option[bool], found Option[i32]"}

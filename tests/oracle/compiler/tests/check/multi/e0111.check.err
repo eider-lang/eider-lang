@@ -1,0 +1,112 @@
+error[E0111]: type alias `A` refers to itself
+  --> compiler/tests/check/multi/e0111.ei:5:15
+  |
+5 | type A = List[A]
+  |               ^
+  help: an alias is another name for a type; a recursive type needs a record or an enum (`type Tree = { kids: List[Tree] }`)
+error[E0111]: type alias `A2` refers to itself
+  --> compiler/tests/check/multi/e0111.ei:18:16
+   |
+18 | type B = (i32, A2)
+   |                ^
+  help: an alias is another name for a type; a recursive type needs a record or an enum (`type Tree = { kids: List[Tree] }`)
+error[E0111]: type alias `B` refers to itself
+  --> compiler/tests/check/multi/e0111.ei:17:18
+   |
+17 | type A2 = Option[B]
+   |                  ^
+  help: an alias is another name for a type; a recursive type needs a record or an enum (`type Tree = { kids: List[Tree] }`)
+error[E0111]: unknown type `Req`
+  --> compiler/tests/check/multi/e0111.ei:27:13
+   |
+27 | type H = fn(Req) -> i32
+   |             ^
+error[E0111]: records need at least one field
+  --> compiler/tests/check/multi/e0111.ei:40:6
+   |
+40 | type E = {}
+   |      ^
+error[E0111]: `Pt` is a type alias; an impl names the type itself
+  --> compiler/tests/check/multi/e0111.ei:11:6
+   |
+11 | impl Pt {
+   |      ^
+  help: write the impl for the type the alias stands for
+error[E0111]: type `Pair` needs 1 type argument(s): `Pair[...]`
+  --> compiler/tests/check/multi/e0111.ei:23:9
+   |
+23 | fn f(p: Pair) -> i32 { 1 }
+   |         ^
+error[E0111]: unknown type `Nope.Item`
+  --> compiler/tests/check/multi/e0111.ei:30:18
+   |
+30 | fn f2(a: i32) -> Nope.Item { 1 }
+   |                  ^
+  help: `T.Item` names an associated type of a type parameter, of `Self` or of a type without type parameters
+error[E0111]: type `A3` has no associated type `Item`
+  --> compiler/tests/check/multi/e0111.ei:37:27
+   |
+37 | fn first(a: A3) -> Option[A3.Item] { None }
+   |                           ^
+  help: it is declared by a trait (`type Item`) and defined in the type's impl of it (`type Item = i32`)
+error[E0111]: parameters can't have type ()
+  --> compiler/tests/check/multi/e0111.ei:43:18
+   |
+43 | extern "c" fn f3(x: ())
+   |                  ^
+error[E0111]: unknown type `Nope`
+  --> compiler/tests/check/multi/e0111.ei:46:13
+   |
+46 | fn f4(g: fn(Nope) -> i32) {}
+   |             ^
+error[E0111]: type `Box23` needs 1 type argument(s): `Box23[...]`
+  --> compiler/tests/check/multi/e0111.ei:58:10
+   |
+58 | fn f5(b: Box23) {}
+   |          ^
+error[E0111]: type `List` needs type arguments: `List[...]`
+  --> compiler/tests/check/multi/e0111.ei:80:11
+   |
+80 | fn f6(xs: List) {}
+   |           ^
+error[E0111]: type `Option` needs 1 type argument(s): `Option[...]`
+  --> compiler/tests/check/multi/e0111.ei:83:12
+   |
+83 | fn f7() -> Option { 1 }
+   |            ^
+error[E0111]: unknown type `Nope`
+  --> compiler/tests/check/multi/e0111.ei:77:25
+   |
+77 | impl S2 { fn f(self, x: Nope) {} }
+   |                         ^
+error[E0111]: unknown type `Nope`
+  --> compiler/tests/check/multi/e0111.ei:71:30
+   |
+71 | impl[T] S[T] { fn f(self, x: Nope) {} }
+   |                              ^
+error[E0111]: `List` can't hold ()
+  --> compiler/tests/check/multi/e0111.ei:67:30
+   |
+67 | fn heap_list_unit() { let a: List[()] = List.new() }
+   |                              ^
+error[E0111]: type `List` needs type arguments: `List[...]`
+  --> compiler/tests/check/multi/e0111.ei:64:32
+   |
+64 | fn heap_list_noargs() { let a: List = List.new() }
+   |                                ^
+error[E0111]: type `List` takes 1 type argument(s), but 2 were given
+  --> compiler/tests/check/multi/e0111.ei:61:30
+   |
+61 | fn heap_list_args() { let a: List[i32, i32] = List.new() }
+   |                              ^
+error[E0111]: type `Box22` takes 1 type argument(s), but 2 were given
+  --> compiler/tests/check/multi/e0111.ei:54:31
+   |
+54 | fn gen_wrong_arity() { let x: Box22[i32, i32] = Box22(1) }
+   |                               ^
+error[E0111]: type `Box2` needs 1 type argument(s): `Box2[...]`
+  --> compiler/tests/check/multi/e0111.ei:50:30
+   |
+50 | fn gen_needs_args() { let x: Box2 = Box2(1) }
+   |                              ^
+error: 21 errors

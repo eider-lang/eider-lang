@@ -1,0 +1,6 @@
+{"error":"E0603","span":{"file":"compiler/tests/check/multi/e0603.ei","line":4,"col":6},"message":"unknown trait `Display`"}
+{"error":"E0603","span":{"file":"compiler/tests/check/multi/e0603.ei","line":4,"col":6},"message":"unknown trait `Order`"}
+{"error":"E0603","span":{"file":"compiler/tests/check/multi/e0603.ei","line":7,"col":7},"message":"unknown trait `Nope`"}
+{"error":"E0603","span":{"file":"compiler/tests/check/multi/e0603.ei","line":12,"col":6},"message":"`From` takes the type it converts from: `impl From[Source] for Target`","help":"e.g. `impl From[stream.Error] for AppError { fn from(value: stream.Error) -> AppError { ... } }`"}
+{"error":"E0603","span":{"file":"compiler/tests/check/multi/e0603.ei","line":19,"col":6},"message":"trait `Show` takes no type arguments"}
+{"error":"E0603","span":{"file":"compiler/tests/check/multi/e0603.ei","line":25,"col":6},"message":"unknown trait `Shape`"}

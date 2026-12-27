@@ -1,0 +1,112 @@
+error[E0401]: expected u64, found u32
+  --> compiler/tests/check/multi/e0401_6.ei:76:20
+   |
+76 | const A: u64 = u32.MAX
+   |                    ^
+  help: there are no implicit conversions; use an explicit cast: `value as u64`
+error[E0401]: expected Pct, found i32
+  --> compiler/tests/check/multi/e0401_6.ei:125:20
+    |
+125 |     let q: Pct = p + 1
+    |                    ^
+  help: there are no implicit conversions; use an explicit cast: `value as Pct`
+error[E0401]: `print` needs `Show`, which P doesn't implement (its part Mutex[i32] doesn't)
+  --> compiler/tests/check/multi/e0401_6.ei:118:11
+    |
+118 |     print(P(Mutex.new(1)))
+    |           ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0401]: `print` needs `Show`, which S doesn't implement (its part fn() doesn't)
+  --> compiler/tests/check/multi/e0401_6.ei:112:13
+    |
+112 |     print(S.B)
+    |             ^
+  help: fn values have no equality, order, hash or text
+error[E0401]: `None` is a variant of Option, but the value has type i32
+  --> compiler/tests/check/multi/e0401_6.ei:104:9
+    |
+104 |         None => 1
+    |         ^
+error[E0401]: `Some` is a variant of Option, but the value has type C
+  --> compiler/tests/check/multi/e0401_6.ei:96:9
+   |
+96 |         Some(x) => 1
+   |         ^
+error[E0401]: expected str, found i32
+  --> compiler/tests/check/multi/e0401_6.ei:89:11
+   |
+89 |     panic(1)
+   |           ^
+error[E0401]: `<` needs `Ord`, which Mutex[bool] doesn't implement
+  --> compiler/tests/check/multi/e0401_6.ei:84:15
+   |
+84 |     let x = m < m
+   |               ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0401]: `print` needs `Show`, which Option[Mutex[i32]] doesn't implement (its part Mutex[i32] doesn't)
+  --> compiler/tests/check/multi/e0401_6.ei:79:32
+   |
+79 | fn opt_print() uses io { print(Some(Mutex.new(1))) }
+   |                                ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0401]: expected u64, found u32
+  --> compiler/tests/check/multi/e0401_6.ei:70:13
+   |
+70 |         u32.MAX => print("m")
+   |             ^
+  help: there are no implicit conversions; use an explicit cast: `value as u64`
+error[E0401]: the constant `f64.NAN` is a float, which can't be a pattern
+  --> compiler/tests/check/multi/e0401_6.ei:61:13
+   |
+61 |         f64.NAN => print("m")
+   |             ^
+  help: floats compare with IEEE `==` (NaN != NaN), so a match on one would be unsound; test it with `==` or a range check in an `if`
+error[E0401]: the constant `f64.MAX` is a float, which can't be a pattern
+  --> compiler/tests/check/multi/e0401_6.ei:53:13
+   |
+53 |         f64.MAX => print("m")
+   |             ^
+  help: floats compare with IEEE `==` (NaN != NaN), so a match on one would be unsound; test it with `==` or a range check in an `if`
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_6.ei:47:14
+   |
+47 |     let x = !1
+   |              ^
+error[E0401]: cannot negate a value of type u8
+  --> compiler/tests/check/multi/e0401_6.ei:43:22
+   |
+43 | fn f2(x: u8) -> u8 { -x }
+   |                      ^
+error[E0401]: cannot negate an unsigned integer (u32)
+  --> compiler/tests/check/multi/e0401_6.ei:39:18
+   |
+39 |     let x: u32 = -1
+   |                  ^
+error[E0401]: cannot negate a value of type bool
+  --> compiler/tests/check/multi/e0401_6.ei:34:13
+   |
+34 |     let x = -true
+   |             ^
+error[E0401]: expected i32, found bool
+  --> compiler/tests/check/multi/e0401_6.ei:29:17
+   |
+29 |     let a = [1, true]
+   |                 ^
+error[E0401]: function `f` must return i32, but its body ends without producing one
+  --> compiler/tests/check/multi/e0401_6.ei:25:1
+   |
+25 | }
+   | ^
+  help: add a `return` or end the body with an expression of that type
+error[E0401]: expected i64, found str
+  --> compiler/tests/check/multi/e0401_6.ei:18:21
+   |
+18 |         print(e.[m]("x"))
+   |                     ^
+  help: std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result; in the `comptime for` iteration over method `hi`; while specializing `method_at_arg` (`eiderc expand` prints it)
+error[E0401]: cannot match on a value of type ()
+  --> compiler/tests/check/multi/e0401_6.ei:6:11
+  |
+6 |     match g() {
+  |           ^
+error: 20 errors

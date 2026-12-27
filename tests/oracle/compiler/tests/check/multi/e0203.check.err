@@ -1,0 +1,24 @@
+error[E0203]: unknown capability `disk`
+  --> compiler/tests/check/multi/e0203.ei:4:24
+  |
+4 | extern "c" fn f() uses disk
+  |                        ^
+  help: known capabilities: io, clock, fs, net, threads, ffi, sysadmin, python, js, wasm; or a type parameter with a trait bound, for what its implementation needs
+error[E0203]: unknown capability `telepathy`
+  --> compiler/tests/check/multi/e0203.ei:7:18
+  |
+7 | fn f2() uses io, telepathy {}
+  |                  ^
+  help: known capabilities: io, clock, fs, net, threads, ffi, sysadmin, python, js, wasm; or a type parameter with a trait bound, for what its implementation needs
+error[E0203]: unknown capability `T`
+  --> compiler/tests/check/multi/e0203.ei:28:28
+   |
+28 | fn show[T](x: T) -> T uses T { x }
+   |                            ^
+  help: known capabilities: io, clock, fs, net, threads, ffi, sysadmin, python, js, wasm; or a type parameter with a trait bound, for what its implementation needs
+error[E0203]: no trait that bounds `R` has a method `close`
+  --> compiler/tests/check/multi/e0203.ei:19:45
+   |
+19 | fn drain[R: Reader](inout r: R) -> i64 uses R.close { r.read() }
+   |                                             ^
+error: 4 errors

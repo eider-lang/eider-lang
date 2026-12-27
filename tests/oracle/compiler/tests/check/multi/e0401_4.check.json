@@ -1,0 +1,20 @@
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":102,"col":15},"message":"`==` needs `Eq`, which Map[i32, Mutex[i32]] doesn't implement (its part Mutex[i32] doesn't)","help":"Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":98,"col":12},"message":"expected i32, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":94,"col":15},"message":"`==` needs `Eq`, which List[Map[i32, Mutex[i32]]] doesn't implement (its part Mutex[i32] doesn't)","help":"Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":90,"col":15},"message":"`<` needs `Ord`, which List[Map[i32, i32]] doesn't implement (its part Map[i32, i32] doesn't)"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":86,"col":19},"message":"expected usize, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":82,"col":34},"message":"`len` needs an array, List, Map or String, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":79,"col":14},"message":"cannot index a value of type String"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":75,"col":15},"message":"expected usize, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":71,"col":14},"message":"can't iterate over a value of type Box[i32]","help":"iterate over a List, an array, a Map, a range (`for i in 0..n`) or a type that implements `Iter`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":67,"col":15},"message":"`as` only converts between numeric types (integers and floats), not from String"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":63,"col":38},"message":"can't box ()"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":59,"col":49},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":53,"col":14},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":47,"col":17},"message":"argument of type Result[i32, String] doesn't match parameter type `Result[T, E2]`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":33,"col":53},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":29,"col":43},"message":"expected i32, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":25,"col":22},"message":"expected W[bool], found W[i32]"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":20,"col":37},"message":"expected i32, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":14,"col":26},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":10,"col":20},"message":"`E` has no `From` conversion from bool","help":"implement `From[...]` for it with that source type"}

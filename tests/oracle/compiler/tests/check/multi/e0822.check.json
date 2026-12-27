@@ -1,0 +1,3 @@
+{"error":"E0822","span":{"file":"compiler/tests/check/multi/e0822.ei","line":9,"col":18},"message":"attribute keys are integers, f64, bool or str, not f32"}
+{"error":"E0822","span":{"file":"compiler/tests/check/multi/e0822.ei","line":5,"col":8},"message":"key `name` needs a value (str)","help":"write `name = ...`"}
+{"error":"E0822","span":{"file":"compiler/tests/check/multi/e0822.ei","line":13,"col":3},"message":"`derive` goes on a trait, alone, or on a record or enum, naming traits"}

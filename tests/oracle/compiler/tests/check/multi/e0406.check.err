@@ -1,0 +1,16 @@
+error[E0406]: `?` on a Result needs the enclosing function to return a Result, but it returns Option[u32]
+  --> compiler/tests/check/multi/e0406.ei:14:41
+   |
+14 | fn f3() -> Option[u32] { let x = half(1)?
+   |                                         ^
+error[E0406]: `?` needs a Result or Option, found E
+  --> compiler/tests/check/multi/e0406.ei:9:35
+  |
+9 | fn f2() -> Option[u32] { let x = A?
+  |                                   ^
+error[E0406]: `?` needs a Result or Option, found i32
+  --> compiler/tests/check/multi/e0406.ei:4:34
+  |
+4 | fn f() -> Option[u32] { let x = 5?
+  |                                  ^
+error: 3 errors

@@ -1,0 +1,12 @@
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":112,"col":11},"message":"unreachable arm: everything it matches is already handled above"}
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":100,"col":9},"message":"unreachable arm: everything it matches is already handled above"}
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":91,"col":9},"message":"unreachable arm: everything it matches is already handled above"}
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":83,"col":9},"message":"unreachable arm: everything it matches is already handled above"}
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":74,"col":9},"message":"unreachable arm: everything it matches is already handled above"}
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":63,"col":13},"message":"unreachable arm: everything it matches is already handled above"}
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":53,"col":9},"message":"unreachable arm: everything it matches is already handled above"}
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":44,"col":12},"message":"unreachable arm: everything it matches is already handled above"}
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":35,"col":9},"message":"unreachable arm: everything it matches is already handled above"}
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":26,"col":9},"message":"unreachable arm: everything it matches is already handled above"}
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":17,"col":9},"message":"unreachable arm: everything it matches is already handled above"}
+{"error":"E0102","span":{"file":"compiler/tests/check/multi/e0102.ei","line":8,"col":9},"message":"unreachable arm: everything it matches is already handled above"}

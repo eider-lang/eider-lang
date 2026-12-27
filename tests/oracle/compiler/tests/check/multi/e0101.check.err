@@ -1,0 +1,102 @@
+error[E0101]: refutable pattern in `let`: `(_, _)` is not matched
+  --> compiler/tests/check/multi/e0101.ei:130:9
+    |
+130 |     let (1, b) = p }
+    |         ^
+  help: use `match`, `if let`, or `let ... else { ... }` for patterns that can fail
+error[E0101]: non-exhaustive match: `(false, false)` is not handled
+  --> compiler/tests/check/multi/e0101.ei:122:5
+    |
+122 |     match p {
+    |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: non-exhaustive match: `_` is not handled
+  --> compiler/tests/check/multi/e0101.ei:114:5
+    |
+114 |     match s {
+    |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: non-exhaustive match: `P2(_, false)` is not handled
+  --> compiler/tests/check/multi/e0101.ei:110:5
+    |
+110 |     match p { P2(_, true) => {} } }
+    |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: non-exhaustive match: `P(false, false)` is not handled
+  --> compiler/tests/check/multi/e0101.ei:101:5
+    |
+101 |     match p {
+    |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: non-exhaustive match: `100` is not handled
+  --> compiler/tests/check/multi/e0101.ei:92:5
+   |
+92 |     match b {
+   |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: non-exhaustive match: `None` is not handled
+  --> compiler/tests/check/multi/e0101.ei:88:5
+   |
+88 |     match x { Some(_) => {} } }
+   |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: non-exhaustive match: `B2` is not handled
+  --> compiler/tests/check/multi/e0101.ei:81:5
+   |
+81 |     match c {
+   |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: non-exhaustive match: `_` is not handled
+  --> compiler/tests/check/multi/e0101.ei:72:5
+   |
+72 |     match x {
+   |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: match has no arms
+  --> compiler/tests/check/multi/e0101.ei:65:5
+   |
+65 |     match n {
+   |     ^
+error[E0101]: non-exhaustive match: `Circle(false)` is not handled
+  --> compiler/tests/check/multi/e0101.ei:57:5
+   |
+57 |     match s {
+   |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: non-exhaustive match: `A(Some(_))` is not handled
+  --> compiler/tests/check/multi/e0101.ei:47:5
+   |
+47 |     match t {
+   |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: non-exhaustive match: `_` is not handled
+  --> compiler/tests/check/multi/e0101.ei:37:5
+   |
+37 |     match n {
+   |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: non-exhaustive match: `Some(_)` is not handled
+  --> compiler/tests/check/multi/e0101.ei:29:5
+   |
+29 |     match o {
+   |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: refutable pattern in `for`: `(_, true)` is not matched
+  --> compiler/tests/check/multi/e0101.ei:24:9
+   |
+24 |     for (1, b) in ps {}
+   |         ^
+  help: match on each element inside the loop instead
+error[E0101]: non-exhaustive match: `false` is not handled
+  --> compiler/tests/check/multi/e0101.ei:15:5
+   |
+15 |     match b {
+   |     ^
+  help: add an arm for it, or a `_` arm
+error[E0101]: non-exhaustive match: `_` is not handled
+  --> compiler/tests/check/multi/e0101.ei:10:13
+   |
+10 |     let n = match 1 { 2 => 3 }
+   |             ^
+  help: add an arm for it, or a `_` arm
+error: 17 errors

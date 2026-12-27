@@ -1,0 +1,101 @@
+error[E0107]: `P` is already defined
+  --> compiler/tests/check/multi/e0107.ei:6:6
+  |
+6 | type P = i32
+  |      ^
+error[E0107]: `str` is already defined
+  --> compiler/tests/check/multi/e0107.ei:30:6
+   |
+30 | type str = { x: i32 }
+   |      ^
+error[E0107]: `A5` is already defined
+  --> compiler/tests/check/multi/e0107.ei:55:6
+   |
+55 | type A5 = | B2 | C
+   |      ^
+error[E0107]: `Result` is already defined
+  --> compiler/tests/check/multi/e0107.ei:94:6
+   |
+94 | type Result = { ok: bool }
+   |      ^
+error[E0107]: variant `Some` is already defined (variant names must be unique)
+  --> compiler/tests/check/multi/e0107.ei:97:16
+   |
+97 | type Maybe = | Some | Nothing
+   |                ^
+error[E0107]: duplicate field `x`
+  --> compiler/tests/check/multi/e0107.ei:51:29
+   |
+51 | type P2 = { x: i32, y: i32, x: bool }
+   |                             ^
+error[E0107]: duplicate field `w`
+  --> compiler/tests/check/multi/e0107.ei:58:29
+   |
+58 | type S = | Circle(r: u32) | Rect(w: u32, w: u32)
+   |                             ^
+error[E0107]: associated type `Item` is declared twice in this trait
+  --> compiler/tests/check/multi/e0107.ei:23:10
+   |
+23 |     type Item
+   |          ^
+error[E0107]: `len` is already defined
+  --> compiler/tests/check/multi/e0107.ei:27:4
+   |
+27 | fn len(x: i32) -> i32 { x }
+   |    ^
+error[E0107]: `abs` is already defined
+  --> compiler/tests/check/multi/e0107.ei:62:15
+   |
+62 | extern "c" fn abs(n: i32) -> i32
+   |               ^
+error[E0107]: `abs2` is already defined
+  --> compiler/tests/check/multi/e0107.ei:66:15
+   |
+66 | extern "c" fn abs2(n: i64) -> i64
+   |               ^
+error[E0107]: `P3` is already defined
+  --> compiler/tests/check/multi/e0107.ei:70:4
+   |
+70 | fn P3() {}
+   |    ^
+error[E0107]: `X` is already defined
+  --> compiler/tests/check/multi/e0107.ei:74:4
+   |
+74 | fn X() {}
+   |    ^
+error[E0107]: associated type `Item` is defined twice in this impl
+  --> compiler/tests/check/multi/e0107.ei:16:10
+   |
+16 |     type Item = u8
+   |          ^
+error[E0107]: `From[i32]` is already implemented for `E2`
+  --> compiler/tests/check/multi/e0107.ei:82:1
+   |
+82 | impl From[i32] for E2 {
+   | ^
+error[E0107]: `A2` is already defined
+  --> compiler/tests/check/multi/e0107.ei:34:7
+   |
+34 | const A2: i32 = 2
+   |       ^
+error[E0107]: `f` is already defined
+  --> compiler/tests/check/multi/e0107.ei:39:7
+   |
+39 | const f: i32 = 2
+   |       ^
+error[E0107]: `A3` is already defined
+  --> compiler/tests/check/multi/e0107.ei:44:7
+   |
+44 | const A3: i32 = 1
+   |       ^
+error[E0107]: `A4` is already defined
+  --> compiler/tests/check/multi/e0107.ei:48:7
+   |
+48 | const A4: i32 = 2
+   |       ^
+error[E0107]: label `outer` is already the label of an enclosing loop
+  --> compiler/tests/check/multi/e0107.ei:89:9
+   |
+89 |         outer: while true { break outer }
+   |         ^
+error: 20 errors

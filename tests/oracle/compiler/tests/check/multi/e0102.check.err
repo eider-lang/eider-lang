@@ -1,0 +1,61 @@
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:112:11
+    |
+112 |         D.N => print("b")
+    |           ^
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:100:9
+    |
+100 |         5 => 2
+    |         ^
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:91:9
+   |
+91 |         V(_) => 3
+   |         ^
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:83:9
+   |
+83 |         Some(3) => {} } }
+   |         ^
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:74:9
+   |
+74 |         R2 | G2 => 3
+   |         ^
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:63:13
+   |
+63 |         u32.MAX => print("m")
+   |             ^
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:53:9
+   |
+53 |         9223372036854775807 => print("literal")
+   |         ^
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:44:12
+   |
+44 |         u8.MAX => print("m")
+   |            ^
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:35:9
+   |
+35 |         _ => 3
+   |         ^
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:26:9
+   |
+26 |         2 => 2
+   |         ^
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:17:9
+   |
+17 |         10 => 2
+   |         ^
+error[E0102]: unreachable arm: everything it matches is already handled above
+  --> compiler/tests/check/multi/e0102.ei:8:9
+  |
+8 |         R => 2
+  |         ^
+error: 12 errors

@@ -1,0 +1,36 @@
+error[E0830]: `variants(...)` takes an enum type, not P4
+  --> compiler/tests/check/multi/e0830.ei:52:32
+   |
+52 |     comptime for x in variants(P4) {}
+   |                                ^
+  help: while specializing `f4` (`eiderc expand` prints it)
+error[E0830]: a `comptime for` that builds P3 goes over its fields
+  --> compiler/tests/check/multi/e0830.ei:47:38
+   |
+47 | fn f3() -> P3 { P3(comptime for x in fields(Q2) { 1 }) }
+   |                                      ^
+error[E0830]: `m` is a reflected method; call it: `x.[m](...)`
+  --> compiler/tests/check/multi/e0830.ei:40:18
+   |
+40 |         print(e.[m])
+   |                  ^
+  help: in the `comptime for` iteration over method `hi`; while specializing `method_at_uncalled` (`eiderc expand` prints it)
+error[E0830]: a `comptime for` that gives the arguments of `m` goes over its parameters: `fields(m)`
+  --> compiler/tests/check/multi/e0830.ei:29:39
+   |
+29 |         print(e.[m](comptime for f in fields(E) { 1 }))
+   |                                       ^
+  help: in the `comptime for` iteration over method `hi`; while specializing `method_args_spread` (`eiderc expand` prints it)
+error[E0830]: a reflected field has `name` and `index`, not `ty`
+  --> compiler/tests/check/multi/e0830.ei:17:17
+   |
+17 |         print(x.ty)
+   |                 ^
+  help: in the `comptime for` iteration over field `a` of P2; while specializing `f2` (`eiderc expand` prints it)
+error[E0830]: `x` is a field of P, but this value has type Q
+  --> compiler/tests/check/multi/e0830.ei:8:9
+  |
+8 |         q.[x]
+  |         ^
+  help: in the `comptime for` iteration over field `a` of P; while specializing `f` (`eiderc expand` prints it)
+error: 6 errors

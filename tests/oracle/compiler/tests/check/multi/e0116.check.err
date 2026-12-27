@@ -1,0 +1,25 @@
+error[E0116]: `Map[i32, i32]` already has a built-in `keys`
+  --> compiler/tests/check/multi/e0116.ei:6:8
+  |
+6 |     fn keys(self) -> i32 { 1 }
+  |        ^
+  help: built-in methods can't be replaced; give this method another name
+error[E0116]: `List[T]` already has a built-in `new`
+  --> compiler/tests/check/multi/e0116.ei:11:8
+   |
+11 |     fn new() -> i32 { 0 }
+   |        ^
+  help: built-in methods can't be replaced; give this method another name
+error[E0116]: `str` already has a built-in `slice`
+  --> compiler/tests/check/multi/e0116.ei:17:8
+   |
+17 |     fn slice(self, a: usize) -> str { self }
+   |        ^
+  help: built-in methods can't be replaced; give this method another name
+error[E0116]: `String` already has a built-in `from_bytes`
+  --> compiler/tests/check/multi/e0116.ei:22:8
+   |
+22 |     fn from_bytes(x: i32) -> i32 { x }
+   |        ^
+  help: built-in methods can't be replaced; give this method another name
+error: 4 errors

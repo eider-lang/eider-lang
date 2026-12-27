@@ -1,0 +1,67 @@
+error[E0124]: this closure is never called: its value is dropped
+  --> compiler/tests/check/multi/e0124.ei:129:9
+    |
+129 |         || b
+    |         ^
+  help: to continue the line above, put `||` at its end
+error[E0124]: this closure is never called: its value is dropped
+  --> compiler/tests/check/multi/e0124.ei:112:17
+    |
+112 |                 || o.parts.contains(String.from("("))
+    |                 ^
+  help: to continue the line above, put `||` at its end
+error[E0124]: this closure is never called: its value is dropped
+  --> compiler/tests/check/multi/e0124.ei:94:13
+   |
+94 |             || n
+   |             ^
+  help: bind it with `let`, pass it to a function or return it
+error[E0124]: this closure is never called: its value is dropped
+  --> compiler/tests/check/multi/e0124.ei:83:14
+   |
+83 |         1 => || n
+   |              ^
+  help: bind it with `let`, pass it to a function or return it
+error[E0124]: this closure is never called: its value is dropped
+  --> compiler/tests/check/multi/e0124.ei:74:13
+   |
+74 |             || seen
+   |             ^
+  help: to continue the line above, put `||` at its end
+error[E0124]: this closure is never called: its value is dropped
+  --> compiler/tests/check/multi/e0124.ei:63:9
+   |
+63 |         |x: i32| x + n
+   |         ^
+  help: bind it with `let`, pass it to a function or return it
+error[E0124]: this line is a value of its own, which is dropped: it does not continue the line above
+  --> compiler/tests/check/multi/e0124.ei:51:9
+   |
+51 |         - b * 2 + 1
+   |         ^
+  help: to continue the line above, put `-` at its end
+error[E0124]: this line is a value of its own, which is dropped: it does not continue the line above
+  --> compiler/tests/check/multi/e0124.ei:42:9
+   |
+42 |         - i // not subtracted
+   |         ^
+  help: to continue the line above, put `-` at its end
+error[E0124]: this line is a value of its own, which is dropped: it does not continue the line above
+  --> compiler/tests/check/multi/e0124.ei:27:9
+   |
+27 |         - b
+   |         ^
+  help: to continue the line above, put `-` at its end
+error[E0124]: this closure is never called: its value is dropped
+  --> compiler/tests/check/multi/e0124.ei:16:13
+   |
+16 |             || b
+   |             ^
+  help: to continue the line above, put `||` at its end
+error[E0124]: this closure is never called: its value is dropped
+  --> compiler/tests/check/multi/e0124.ei:7:9
+  |
+7 |         || x
+  |         ^
+  help: bind it with `let`, pass it to a function or return it
+error: 11 errors

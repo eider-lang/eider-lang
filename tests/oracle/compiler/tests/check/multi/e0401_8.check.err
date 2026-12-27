@@ -1,0 +1,110 @@
+error[E0401]: expected (i32, bool), found (i32, i32)
+  --> compiler/tests/check/multi/e0401_8.ei:117:42
+    |
+117 | fn tup_mismatch() { let p: (i32, bool) = (1, 2) }
+    |                                          ^
+error[E0401]: `<` needs `Ord`, which (i32, Mutex[i32]) doesn't implement (its part Mutex[i32] doesn't)
+  --> compiler/tests/check/multi/e0401_8.ei:114:15
+    |
+114 |     let b = p < p }
+    |               ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0401]: `?` can't convert the error type A into B
+  --> compiler/tests/check/multi/e0401_8.ei:108:17
+    |
+108 |     let x = f3()?
+    |                 ^
+  help: implement `From[A]` for B (in its package), or convert with `match`
+error[E0401]: `?` can't convert the error type str into bool
+  --> compiler/tests/check/multi/e0401_8.ei:99:47
+   |
+99 | fn f2() -> Result[u32, bool] { let x = half(1)?
+   |                                               ^
+error[E0401]: expected fn(i32) -> i32, found fn(i32) -> bool
+  --> compiler/tests/check/multi/e0401_8.ei:94:14
+   |
+94 |     m.update(|x: i32| -> bool true)
+   |              ^
+error[E0401]: expected i32, found i64
+  --> compiler/tests/check/multi/e0401_8.ei:88:15
+   |
+88 |     m.update(|x: i64| -> i64 x)
+   |               ^
+  help: there are no implicit conversions; use an explicit cast: `value as i32`
+error[E0401]: expected fn(i32) -> i32, found i32
+  --> compiler/tests/check/multi/e0401_8.ei:82:14
+   |
+82 |     m.update(5)
+   |              ^
+error[E0401]: `spawn` needs a closure with no parameters, found fn(i32) -> i32
+  --> compiler/tests/check/multi/e0401_8.ei:76:19
+   |
+76 |     let t = spawn(|x: i32| -> i32 x)
+   |                   ^
+error[E0401]: `spawn` needs a closure with no parameters, found i32
+  --> compiler/tests/check/multi/e0401_8.ei:71:19
+   |
+71 |     let t = spawn(5)
+   |                   ^
+error[E0401]: expected i32, found bool
+  --> compiler/tests/check/multi/e0401_8.ei:66:11
+   |
+66 |     m.set(true)
+   |           ^
+error[E0401]: expected i32, found str
+  --> compiler/tests/check/multi/e0401_8.ei:60:12
+   |
+60 |     c.send("x")
+   |            ^
+  help: std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result
+error[E0401]: expected i32, found Option[i32]
+  --> compiler/tests/check/multi/e0401_8.ei:54:20
+   |
+54 |     let x: i32 = c.recv()
+   |                    ^
+  help: the value may be absent: take it out with `match`, `unwrap_or(default)`, or `?` in a function that returns an Option
+error[E0401]: `print` needs `Show`, which Task[i32] doesn't implement
+  --> compiler/tests/check/multi/e0401_8.ei:48:11
+   |
+48 |     print(t)
+   |           ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0401]: can't put () in a Mutex
+  --> compiler/tests/check/multi/e0401_8.ei:42:23
+   |
+42 |     let m = Mutex.new(nothing())
+   |                       ^
+error[E0401]: expected i64, found bool
+  --> compiler/tests/check/multi/e0401_8.ei:36:35
+   |
+36 |     let m: Mutex[i64] = Mutex.new(true)
+   |                                   ^
+error[E0401]: expected String, found i32
+  --> compiler/tests/check/multi/e0401_8.ei:31:23
+   |
+31 |     let s: String = t.join()
+   |                       ^
+  help: interpolation makes text of a value: `"{value}"`
+error[E0401]: expected Mutex[i32], found Mutex[bool]
+  --> compiler/tests/check/multi/e0401_8.ei:25:20
+   |
+25 |     print(first(x, y))
+   |                    ^
+error[E0401]: `==` needs `Eq`, which List[Chan[i32]] doesn't implement (its part Chan[i32] doesn't)
+  --> compiler/tests/check/multi/e0401_8.ei:17:13
+   |
+17 |     print(a == b)
+   |             ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0401]: `==` needs `Eq`, which Mutex[i32] doesn't implement
+  --> compiler/tests/check/multi/e0401_8.ei:10:13
+   |
+10 |     print(a == b)
+   |             ^
+  help: Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text
+error[E0401]: expected bool, found i32
+  --> compiler/tests/check/multi/e0401_8.ei:4:18
+  |
+4 | fn f() -> bool { 1 }
+  |                  ^
+error: 20 errors

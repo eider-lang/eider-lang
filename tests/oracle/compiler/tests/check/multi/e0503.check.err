@@ -1,0 +1,21 @@
+error[E0503]: index 2 is out of bounds for an array of length 2
+  --> compiler/tests/check/multi/e0503.ei:25:15
+   |
+25 |     let x = a[len(a)]
+   |               ^
+error[E0503]: index 3 is out of bounds for an array of length 3
+  --> compiler/tests/check/multi/e0503.ei:19:17
+   |
+19 |     let x = a[1 + 2]
+   |                 ^
+error[E0503]: index 5 is out of bounds for an array of length 5
+  --> compiler/tests/check/multi/e0503.ei:13:15
+   |
+13 |     let x = a[I]
+   |               ^
+error[E0503]: index 4 is out of bounds for an array of length 4
+  --> compiler/tests/check/multi/e0503.ei:6:7
+  |
+6 |     a[4] = 1
+  |       ^
+error: 4 errors

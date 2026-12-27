@@ -1,0 +1,21 @@
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":22,"col":27},"message":"0 - 1 = -1 doesn't fit in u32","help":"use the wrapping operator `-%` if overflow is intended"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":26,"col":25},"message":"literal 300 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":95,"col":34},"message":"literal 300 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":97,"col":22},"message":"literal 302 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":91,"col":22},"message":"literal -2147483649 doesn't fit in i32"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":84,"col":9},"message":"pattern -1 doesn't fit in u8"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":78,"col":18},"message":"literal -2147483649 doesn't fit in i32"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":74,"col":22},"message":"literal 300 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":71,"col":26},"message":"literal 300 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":67,"col":15},"message":"literal 18446744073709551616 doesn't fit in usize (max 18446744073709551615)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":61,"col":13},"message":"literal 170141183460469231731687303715884105727 doesn't fit in i32 (max 2147483647)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":56,"col":35},"message":"literal 256 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":51,"col":17},"message":"literal 511 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":45,"col":35},"message":"literal 300 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":41,"col":13},"message":"literal 1e400 doesn't fit in f64 (max 1.7976931348623157e308)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":36,"col":13},"message":"literal 3.5e38 doesn't fit in f32 (max 3.4028235e38)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":31,"col":18},"message":"literal 1e39 doesn't fit in f32 (max 3.4028235e38)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":19,"col":27},"message":"literal 256 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":15,"col":13},"message":"literal 300 doesn't fit in u8 (max 255)"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":10,"col":26},"message":"300 doesn't fit in u8"}
+{"error":"E0501","span":{"file":"compiler/tests/check/multi/e0501.ei","line":5,"col":18},"message":"literal 18446744073709551616 doesn't fit in u64 (max 18446744073709551615)"}

@@ -1,0 +1,20 @@
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":126,"col":1},"message":"function `f8` must return u8, but its body ends without producing one","help":"add a `return` or end the body with an expression of that type"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":120,"col":20},"message":"expected str, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":115,"col":9},"message":"expected str, found String","help":"both sides must be Strings: make one of the `str` with `String.from(...)`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":110,"col":10},"message":"expected u64, found u32","help":"there are no implicit conversions; use an explicit cast: `value as u64`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":105,"col":5},"message":"`return` needs a value of type i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":100,"col":12},"message":"this function returns (), it can't return a value"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":95,"col":23},"message":"expected u8, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":88,"col":21},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":82,"col":23},"message":"expected String, found i32","help":"interpolation makes text of a value: `\"{value}\"`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":74,"col":21},"message":"expected String, found i32","help":"text is joined by interpolation: `\"{a}{b}\"`; a String also has `append` and `push_str`; in the `comptime for` iteration over field `b` of P; while specializing `f2` (`eiderc expand` prints it)"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":65,"col":14},"message":"`Ref[i32].update` needs a closure of type fn(inout i32) -> R, found fn(i32) -> i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":58,"col":11},"message":"expected i32, found str","help":"std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":52,"col":11},"message":"`print` needs `Show`, which Ref[String] doesn't implement","help":"a Ref is a shared handle: it has no equality, order, hash or text; compare or print what it holds, inside `read`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":46,"col":21},"message":"can't put () in a Ref"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":41,"col":15},"message":"`==` needs `Eq`, which Ref[i32] doesn't implement","help":"a Ref is a shared handle: it has no equality, order, hash or text; compare or print what it holds, inside `read`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":32,"col":9},"message":"expected str, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":26,"col":14},"message":"range bounds must be integers, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":21,"col":17},"message":"expected u8, found u32","help":"there are no implicit conversions; use an explicit cast: `value as u8`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":14,"col":5},"message":"operator += can't keep a value in the range of Pct (0..=100)","help":"arithmetic on a ranged value gives its base type; compute, then check: `Pct.try_from(...)`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_7.ei","line":7,"col":15},"message":"`as` can't check a value against the range of Port (1..=65535)","help":"`Port.try_from(x)` gives `Some` when x (a u16) is in the range, `None` otherwise"}

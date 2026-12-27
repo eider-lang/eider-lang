@@ -1,0 +1,15 @@
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":6,"col":10},"message":"associated type `Item` in an inherent impl","help":"associated types are defined in an impl of the trait that declares them"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":15,"col":1},"message":"impl of `Container` is missing associated type `Item`"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":26,"col":10},"message":"trait `Container2` has no associated type `Item`"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":37,"col":8},"message":"method `get` doesn't match the signature in trait `Container3`"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":43,"col":8},"message":"method `default` doesn't match the signature in trait `Default`"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":50,"col":8},"message":"`from` can't declare capabilities","help":"`?` converts errors wherever it is written; do the work that needs a capability before returning the error"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":60,"col":8},"message":"method `from` doesn't match the signature in trait `From`: it is `fn from(value: u8) -> E2`","help":"a conversion takes the value to convert and returns the target"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":66,"col":8},"message":"method `next` doesn't match the signature in trait `Iter`"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":75,"col":1},"message":"impl of `T` is missing method `f`"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":87,"col":8},"message":"method `mk` doesn't match the signature in trait `Mk`"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":94,"col":8},"message":"trait `Area` has no method `other`"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":99,"col":22},"message":"method `f` doesn't match the signature in trait `T1`"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":105,"col":1},"message":"impl of `Area2` is missing method `name`"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":110,"col":23},"message":"method `f` doesn't match the signature in trait `T12`"}
+{"error":"E0602","span":{"file":"compiler/tests/check/multi/e0602.ei","line":115,"col":23},"message":"method `f` doesn't match the signature in trait `T13`"}

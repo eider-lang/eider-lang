@@ -1,0 +1,21 @@
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":15,"col":15},"message":"unknown type `AlsoMissing`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":18,"col":19},"message":"the range bound 300 doesn't fit in u8"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":21,"col":20},"message":"the range 9..=1 is empty","help":"write the smaller bound first"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":24,"col":20},"message":"a `range` is for a distinct integer type, not f64","help":"floats have no range types; check the value where it is made"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":60,"col":15},"message":"unknown type `Widget`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":46,"col":6},"message":"`E` is a type alias; an impl names the type itself","help":"write the impl for the type the alias stands for"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":4,"col":9},"message":"unknown type `Nope`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":49,"col":6},"message":"unknown type `Nope`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":11,"col":10},"message":"unknown type `Nope`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":14,"col":10},"message":"unknown type `Missing`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":27,"col":10},"message":"unknown type `Self`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":35,"col":10},"message":"`Chan` can't hold ()"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":38,"col":10},"message":"type `Mutex` takes 1 type argument(s), but 2 were given"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":41,"col":10},"message":"type `Task` needs type arguments: `Task[...]`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":52,"col":7},"message":"parameters can't have type ()"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":71,"col":10},"message":"array length must be at least 1"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":63,"col":6},"message":"unknown type `Nope`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":67,"col":12},"message":"unknown type `Nope`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":56,"col":18},"message":"unknown type `int`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":31,"col":12},"message":"type `W` needs 1 type argument(s): `W[...]`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0111_2.ei","line":9,"col":18},"message":"expected i32, found bool"}

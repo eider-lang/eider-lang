@@ -1,0 +1,25 @@
+error[E0606]: `Drop` can only be implemented for a record, for all its instances: `impl Drop for W[T]` doesn't qualify
+  --> compiler/tests/check/multi/e0606.ei:5:1
+  |
+5 | impl[T: Eq] Drop for W[T] {
+  | ^
+  help: write `impl[T] Drop for R[T]` for a generic record; an enum that needs cleanup can hold a record that has it
+error[E0606]: `drop` can't declare capabilities other than `ffi`: it runs wherever the value's last holder goes
+  --> compiler/tests/check/multi/e0606.ei:12:8
+   |
+12 |     fn drop(inout self) uses io { print(self.n) }
+   |        ^
+  help: do the work that needs a capability in a method the program calls before the value goes; `ffi` alone is allowed, to release a C resource of the package
+error[E0606]: `Drop` can only be implemented for a record, for all its instances: `impl Drop for E` doesn't qualify
+  --> compiler/tests/check/multi/e0606.ei:17:1
+   |
+17 | impl Drop for E {
+   | ^
+  help: write `impl[T] Drop for R[T]` for a generic record; an enum that needs cleanup can hold a record that has it
+error[E0606]: `Drop` can only be implemented for a record, for all its instances: `impl Drop for W2[i32]` doesn't qualify
+  --> compiler/tests/check/multi/e0606.ei:23:1
+   |
+23 | impl Drop for W2[i32] {
+   | ^
+  help: write `impl[T] Drop for R[T]` for a generic record; an enum that needs cleanup can hold a record that has it
+error: 4 errors

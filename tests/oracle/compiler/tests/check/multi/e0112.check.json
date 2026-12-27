@@ -1,0 +1,5 @@
+{"error":"E0112","span":{"file":"compiler/tests/check/multi/e0112.ei","line":27,"col":29},"message":"unknown function `Self`"}
+{"error":"E0112","span":{"file":"compiler/tests/check/multi/e0112.ei","line":21,"col":24},"message":"`g` has type i32, so it can't be called"}
+{"error":"E0112","span":{"file":"compiler/tests/check/multi/e0112.ei","line":17,"col":13},"message":"`f` has type i32, so it can't be called"}
+{"error":"E0112","span":{"file":"compiler/tests/check/multi/e0112.ei","line":10,"col":13},"message":"unknown function `C`"}
+{"error":"E0112","span":{"file":"compiler/tests/check/multi/e0112.ei","line":5,"col":13},"message":"`f` has type i32, so it can't be called"}

@@ -1,0 +1,26 @@
+error[E0112]: unknown function `Self`
+  --> compiler/tests/check/multi/e0112.ei:27:29
+   |
+27 |     fn copy(self) -> Self { Self(self.a) }
+   |                             ^
+error[E0112]: `g` has type i32, so it can't be called
+  --> compiler/tests/check/multi/e0112.ei:21:24
+   |
+21 | fn f2(g: i32) -> i32 { g(1) }
+   |                        ^
+error[E0112]: `f` has type i32, so it can't be called
+  --> compiler/tests/check/multi/e0112.ei:17:13
+   |
+17 |     let y = f()
+   |             ^
+error[E0112]: unknown function `C`
+  --> compiler/tests/check/multi/e0112.ei:10:13
+   |
+10 |     let c = C(1)
+   |             ^
+error[E0112]: `f` has type i32, so it can't be called
+  --> compiler/tests/check/multi/e0112.ei:5:13
+  |
+5 |     let y = f(1) }
+  |             ^
+error: 5 errors

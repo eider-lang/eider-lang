@@ -1,0 +1,12 @@
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":52,"col":22},"message":"cannot infer the closure's return type","help":"write it: `|x| -> i32 { ... }`"}
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":47,"col":29},"message":"cannot infer the element type of `Chan`","help":"annotate the binding, e.g. `let c: Chan[i32] = Chan.new()`"}
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":43,"col":27},"message":"cannot infer type parameter `E` of `Result`","help":"add a type annotation, e.g. `let x: Option[i32] = None`"}
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":40,"col":15},"message":"cannot infer type parameter `T` of `W.mk`","help":"add a type annotation to the binding that receives the result"}
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":32,"col":37},"message":"cannot infer the type arguments of `Map`","help":"annotate the binding, e.g. `let x: Map[str, i32] = Map.new()`"}
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":29,"col":39},"message":"cannot infer the type arguments of `List`","help":"annotate the binding, e.g. `let x: List[i32] = List.new()`"}
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":26,"col":31},"message":"cannot infer type parameter `T` of `none`","help":"add a type annotation to the binding that receives the result (it reaches through `?`), or write the type argument: `none[...](...)`"}
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":22,"col":46},"message":"generic function `id` can't be used as a value; wrap it in a closure"}
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":18,"col":16},"message":"cannot infer type parameter `A` of `T2`","help":"add a type annotation, e.g. `let x: Option[i32] = None`"}
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":12,"col":18},"message":"cannot infer the type arguments of `List`","help":"annotate the binding that receives it, e.g. `let xs: List[i32] = List.default()`"}
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":8,"col":42},"message":"cannot infer the closure's return type","help":"write it: `|x| -> i32 { ... }`"}
+{"error":"E0409","span":{"file":"compiler/tests/check/multi/e0409.ei","line":5,"col":22},"message":"cannot infer the closure's return type","help":"write it: `|x| -> i32 { ... }`"}

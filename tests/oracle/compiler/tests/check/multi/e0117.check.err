@@ -1,0 +1,16 @@
+error[E0117]: `x` is str here but i32 in the first alternative: every alternative of an or-pattern binds the same names with the same types
+  --> compiler/tests/check/multi/e0117.ei:22:20
+   |
+22 |         A2(x) | B2(x) => 1
+   |                    ^
+error[E0117]: `mut x` in an or-pattern: its alternatives bind copies, which can't be mutable aliases
+  --> compiler/tests/check/multi/e0117.ei:14:15
+   |
+14 |         A(mut x) | B(mut x) => 1
+   |               ^
+error[E0117]: `k` is bound by this alternative but not by the first: every alternative of an or-pattern binds the same names
+  --> compiler/tests/check/multi/e0117.ei:6:13
+  |
+6 |         1 | k => k
+  |             ^
+error: 3 errors

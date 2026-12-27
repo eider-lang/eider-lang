@@ -1,0 +1,107 @@
+error[E0115]: type P4 has no method `take`
+  --> compiler/tests/check/multi/e0115.ei:118:15
+    |
+118 |     let q = p.take()
+    |               ^
+  help: `take()` leaves the type's `Default` value behind ("", empty, None, 0, false, or derived for a record whose fields all have one), and this type has none; implement `Default` for it, or use `x.replace(v)`, which leaves v
+error[E0115]: type Level has no method `take`
+  --> compiler/tests/check/multi/e0115.ei:110:15
+    |
+110 |     let m = l.take()
+    |               ^
+  help: `take()` leaves the type's `Default` value behind ("", empty, None, 0, false, or derived for a record whose fields all have one), and this type has none; implement `Default` for it, or use `x.replace(v)`, which leaves v
+error[E0115]: type str has no method `chars`
+  --> compiler/tests/check/multi/e0115.ei:103:11
+    |
+103 |     "abc".chars()
+    |           ^
+error[E0115]: type str has no method `push_byte`
+  --> compiler/tests/check/multi/e0115.ei:98:9
+   |
+98 |     "a".push_byte(65)
+   |         ^
+error[E0115]: type Sq4 has no method `get`
+  --> compiler/tests/check/multi/e0115.ei:94:37
+   |
+94 | fn static_not_found() { let b = Sq4.get() }
+   |                                     ^
+error[E0115]: type P3 has no method `make`
+  --> compiler/tests/check/multi/e0115.ei:89:16
+   |
+89 |     let p = P3.make()
+   |                ^
+error[E0115]: `Sq3.get` takes `self`; call it as `value.get(...)`
+  --> compiler/tests/check/multi/e0115.ei:84:32
+   |
+84 | fn self_static() { let b = Sq3.get() }
+   |                                ^
+error[E0115]: type Ref[i32] has no method `swap`
+  --> compiler/tests/check/multi/e0115.ei:78:7
+   |
+78 |     r.swap(2)
+   |       ^
+  help: a Ref has `read(f)`, `update(f)`, `get()` and `set(v)`
+error[E0115]: type P2 has no method `get`
+  --> compiler/tests/check/multi/e0115.ei:72:15
+   |
+72 |     let q = p.get()
+   |               ^
+error[E0115]: type i32 has no method `max`
+  --> compiler/tests/check/multi/e0115.ei:65:17
+   |
+65 |     let x = i32.max()
+   |                 ^
+error[E0115]: type [i32; 3] has no method `len`
+  --> compiler/tests/check/multi/e0115.ei:60:15
+   |
+60 |     let n = a.len()
+   |               ^
+  help: an array has a fixed length and no methods of its own; `List[1, 2, 3]` makes a List, which has `len`, `push`, `contains` and others
+error[E0115]: type Sq2 has no method `get`
+  --> compiler/tests/check/multi/e0115.ei:55:15
+   |
+55 |     let b = a.get() }
+   |               ^
+error[E0115]: type i32 has no method `get`
+  --> compiler/tests/check/multi/e0115.ei:50:29
+   |
+50 | fn int_method() { let b = 5.get() }
+   |                             ^
+error[E0115]: type W[bool] has no method `twice`
+  --> compiler/tests/check/multi/e0115.ei:46:21
+   |
+46 |     let b = W(true).twice()
+   |                     ^
+  help: `twice` is a method of W[i32] only
+error[E0115]: type String has no method `foo`
+  --> compiler/tests/check/multi/e0115.ei:34:15
+   |
+34 |     let b = s.foo() }
+   |               ^
+error[E0115]: `String` has no associated function `new`
+  --> compiler/tests/check/multi/e0115.ei:30:42
+   |
+30 | fn heap_unknown_assoc() { let b = String.new() }
+   |                                          ^
+error[E0115]: `drop` of R2 can't be called
+  --> compiler/tests/check/multi/e0115.ei:26:7
+   |
+26 |     r.drop()
+   |       ^
+  help: it runs by itself, once, when the value's last holder goes
+error[E0115]: type P has no method `default`
+  --> compiler/tests/check/multi/e0115.ei:18:15
+   |
+18 |     let q = p.default()
+   |               ^
+error[E0115]: type R has no method `v`
+  --> compiler/tests/check/multi/e0115.ei:12:15
+   |
+12 |     let x = r.v(1) }
+   |               ^
+error[E0115]: `Sq.new` is an associated function; call it as `Type.new(...)`
+  --> compiler/tests/check/multi/e0115.ei:7:15
+  |
+7 |     let b = a.new(2) }
+  |               ^
+error: 20 errors

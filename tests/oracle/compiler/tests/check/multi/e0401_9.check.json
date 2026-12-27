@@ -1,0 +1,12 @@
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":75,"col":11},"message":"expected i64, found str","help":"std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":70,"col":12},"message":"expected i32, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":65,"col":11},"message":"expected bool, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":61,"col":56},"message":"expected u32, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":56,"col":9},"message":"`R2` is a variant of C2, but the value has type P"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":46,"col":9},"message":"`Z` is a variant of B, but the value has type A"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":38,"col":18},"message":"expected str, found C"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":29,"col":9},"message":"tuple pattern used on a value of type i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":21,"col":14},"message":"cannot bind a value of type ()"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":13,"col":9},"message":"tuple pattern used on a value of type i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":8,"col":34},"message":"tuple elements can't be ()"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_9.ei","line":4,"col":29},"message":"tuple pattern used on a value of type i32"}

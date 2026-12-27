@@ -1,0 +1,19 @@
+error[E0123]: type `P` contains itself with ever larger type arguments, so it never ends: `P[(i32, i32)]` needs `P[((i32, i32), (i32, i32))]`, and so on
+  --> compiler/tests/check/multi/e0123.ei:26:6
+   |
+26 | type P[T] = { v: T, l: Option[Box[P[(T, T)]]], r: List[P[(T, T, T)]] }
+   |      ^
+  help: a type may contain itself (through Box, List or Map) only with the type arguments it was given
+error[E0123]: function `f` calls itself with ever larger types, so its instances never end: `f[i32]` needs `f[(i32, i32)]`, and so on
+  --> compiler/tests/check/multi/e0123.ei:16:4
+   |
+16 | fn f[T](x: T, n: i32) -> i32 {
+   |    ^
+  help: each type a generic function is called with is compiled as a function of its own; call it with the types it was given, or keep the growing part in a List or a recursive type
+error[E0123]: type `A` contains itself with ever larger type arguments, so it never ends: `A[i32]` needs `A[Option[i32]]`, and so on
+  --> compiler/tests/check/multi/e0123.ei:4:6
+  |
+4 | type A[T] = | End | More(v: T, next: Box[B[T]])
+  |      ^
+  help: a type may contain itself (through Box, List or Map) only with the type arguments it was given
+error: 3 errors

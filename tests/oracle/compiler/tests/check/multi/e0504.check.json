@@ -1,0 +1,7 @@
+{"error":"E0504","span":{"file":"compiler/tests/check/multi/e0504.ei","line":4,"col":19},"message":"constant initializers must be literals or compile-time integer expressions"}
+{"error":"E0504","span":{"file":"compiler/tests/check/multi/e0504.ei","line":8,"col":18},"message":"constant initializers must be literals or compile-time integer expressions"}
+{"error":"E0504","span":{"file":"compiler/tests/check/multi/e0504.ei","line":11,"col":20},"message":"constant initializers must be literals or compile-time integer expressions"}
+{"error":"E0504","span":{"file":"compiler/tests/check/multi/e0504.ei","line":14,"col":26},"message":"constants can't own heap memory; build the value in a function instead"}
+{"error":"E0504","span":{"file":"compiler/tests/check/multi/e0504.ei","line":17,"col":23},"message":"constants can't own heap memory; build the value in a function instead"}
+{"error":"E0504","span":{"file":"compiler/tests/check/multi/e0504.ei","line":21,"col":14},"message":"constant initializers must be literals or compile-time integer expressions"}
+{"error":"E0504","span":{"file":"compiler/tests/check/multi/e0504.ei","line":25,"col":25},"message":"constant initializers must be literals or compile-time integer expressions"}

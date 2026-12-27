@@ -1,0 +1,3 @@
+{"error":"E0119","span":{"file":"compiler/tests/check/multi/e0119.ei","line":38,"col":17},"message":"associated type `Item` of `A` is ambiguous: traits `Container` and `Other` define it","help":"implement only one of them for the type"}
+{"error":"E0119","span":{"file":"compiler/tests/check/multi/e0119.ei","line":21,"col":16},"message":"method `make` of `Cat2` is ambiguous: traits `Greeter2` and `Waver2` define it","help":"an associated function can't be called by its trait; give the functions different names"}
+{"error":"E0119","span":{"file":"compiler/tests/check/multi/e0119.ei","line":11,"col":13},"message":"method `bye` of `Cat` is ambiguous: traits `Greeter` and `Waver` define it","help":"call it by its trait: `Greeter.bye(value, ...)`"}

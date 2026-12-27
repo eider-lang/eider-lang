@@ -1,0 +1,19 @@
+error[E0119]: associated type `Item` of `A` is ambiguous: traits `Container` and `Other` define it
+  --> compiler/tests/check/multi/e0119.ei:38:17
+   |
+38 | fn amb(x: A) -> A.Item { 1 }
+   |                 ^
+  help: implement only one of them for the type
+error[E0119]: method `make` of `Cat2` is ambiguous: traits `Greeter2` and `Waver2` define it
+  --> compiler/tests/check/multi/e0119.ei:21:16
+   |
+21 |     print(Cat2.make())
+   |                ^
+  help: an associated function can't be called by its trait; give the functions different names
+error[E0119]: method `bye` of `Cat` is ambiguous: traits `Greeter` and `Waver` define it
+  --> compiler/tests/check/multi/e0119.ei:11:13
+   |
+11 |     print(c.bye())
+   |             ^
+  help: call it by its trait: `Greeter.bye(value, ...)`
+error: 3 errors

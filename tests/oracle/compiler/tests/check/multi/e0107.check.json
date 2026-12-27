@@ -1,0 +1,20 @@
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":6,"col":6},"message":"`P` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":30,"col":6},"message":"`str` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":55,"col":6},"message":"`A5` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":94,"col":6},"message":"`Result` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":97,"col":16},"message":"variant `Some` is already defined (variant names must be unique)"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":51,"col":29},"message":"duplicate field `x`"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":58,"col":29},"message":"duplicate field `w`"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":23,"col":10},"message":"associated type `Item` is declared twice in this trait"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":27,"col":4},"message":"`len` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":62,"col":15},"message":"`abs` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":66,"col":15},"message":"`abs2` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":70,"col":4},"message":"`P3` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":74,"col":4},"message":"`X` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":16,"col":10},"message":"associated type `Item` is defined twice in this impl"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":82,"col":1},"message":"`From[i32]` is already implemented for `E2`"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":34,"col":7},"message":"`A2` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":39,"col":7},"message":"`f` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":44,"col":7},"message":"`A3` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":48,"col":7},"message":"`A4` is already defined"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107.ei","line":89,"col":9},"message":"label `outer` is already the label of an enclosing loop"}

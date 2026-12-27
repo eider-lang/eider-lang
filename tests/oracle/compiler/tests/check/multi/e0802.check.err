@@ -1,0 +1,31 @@
+error[E0802]: call to unsafe function `danger2` is only allowed in an `unsafe` block or `unsafe fn`
+  --> compiler/tests/check/multi/e0802.ei:31:13
+   |
+31 |     let x = danger2()
+   |             ^
+  help: wrap the call: `unsafe { ... }`
+error[E0802]: call to unsafe function `danger` is only allowed in an `unsafe` block or `unsafe fn`
+  --> compiler/tests/check/multi/e0802.ei:25:11
+   |
+25 |     print(danger())
+   |           ^
+  help: wrap the call: `unsafe { ... }`
+error[E0802]: call to C function `abs2` is only allowed in an `unsafe` block or `unsafe fn`
+  --> compiler/tests/check/multi/e0802.ei:19:13
+   |
+19 |     let b = abs2(a)
+   |             ^
+  help: wrap the call: `unsafe { ... }`
+error[E0802]: call to C function `srand` is only allowed in an `unsafe` block or `unsafe fn`
+  --> compiler/tests/check/multi/e0802.ei:12:5
+   |
+12 |     srand(1)
+   |     ^
+  help: wrap the call: `unsafe { ... }`
+error[E0802]: call to C function `abs` is only allowed in an `unsafe` block or `unsafe fn`
+  --> compiler/tests/check/multi/e0802.ei:6:8
+  |
+6 |     if abs(-1) == 1 { print(1) }
+  |        ^
+  help: wrap the call: `unsafe { ... }`
+error: 5 errors

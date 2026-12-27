@@ -1,0 +1,21 @@
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":5,"col":15},"message":"type alias `A` refers to itself","help":"an alias is another name for a type; a recursive type needs a record or an enum (`type Tree = { kids: List[Tree] }`)"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":18,"col":16},"message":"type alias `A2` refers to itself","help":"an alias is another name for a type; a recursive type needs a record or an enum (`type Tree = { kids: List[Tree] }`)"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":17,"col":18},"message":"type alias `B` refers to itself","help":"an alias is another name for a type; a recursive type needs a record or an enum (`type Tree = { kids: List[Tree] }`)"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":27,"col":13},"message":"unknown type `Req`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":40,"col":6},"message":"records need at least one field"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":11,"col":6},"message":"`Pt` is a type alias; an impl names the type itself","help":"write the impl for the type the alias stands for"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":23,"col":9},"message":"type `Pair` needs 1 type argument(s): `Pair[...]`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":30,"col":18},"message":"unknown type `Nope.Item`","help":"`T.Item` names an associated type of a type parameter, of `Self` or of a type without type parameters"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":37,"col":27},"message":"type `A3` has no associated type `Item`","help":"it is declared by a trait (`type Item`) and defined in the type's impl of it (`type Item = i32`)"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":43,"col":18},"message":"parameters can't have type ()"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":46,"col":13},"message":"unknown type `Nope`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":58,"col":10},"message":"type `Box23` needs 1 type argument(s): `Box23[...]`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":80,"col":11},"message":"type `List` needs type arguments: `List[...]`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":83,"col":12},"message":"type `Option` needs 1 type argument(s): `Option[...]`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":77,"col":25},"message":"unknown type `Nope`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":71,"col":30},"message":"unknown type `Nope`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":67,"col":30},"message":"`List` can't hold ()"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":64,"col":32},"message":"type `List` needs type arguments: `List[...]`"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":61,"col":30},"message":"type `List` takes 1 type argument(s), but 2 were given"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":54,"col":31},"message":"type `Box22` takes 1 type argument(s), but 2 were given"}
+{"error":"E0111","span":{"file":"compiler/tests/check/multi/e0111.ei","line":50,"col":30},"message":"type `Box2` needs 1 type argument(s): `Box2[...]`"}

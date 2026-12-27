@@ -1,0 +1,4 @@
+{"error":"E0201","span":{"file":"compiler/tests/check/multi/e0201.ei","line":4,"col":25},"message":"call to `now_ms` requires capability `clock`","help":"`comptime` evaluation can't use capabilities"}
+{"error":"E0201","span":{"file":"compiler/tests/check/multi/e0201.ei","line":9,"col":26},"message":"call to `f` requires capability `clock`","help":"`comptime` evaluation can't use capabilities"}
+{"error":"E0201","span":{"file":"compiler/tests/check/multi/e0201.ei","line":14,"col":35},"message":"call to `abs` requires capability `ffi`","help":"`comptime` evaluation can't use capabilities"}
+{"error":"E0201","span":{"file":"compiler/tests/check/multi/e0201.ei","line":18,"col":26},"message":"call to `comptime_main` requires capability `io`","help":"`comptime` evaluation can't use capabilities"}

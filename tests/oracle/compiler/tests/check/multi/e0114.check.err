@@ -1,0 +1,16 @@
+error[E0114]: type C2 has no variant or constructor `Q`
+  --> compiler/tests/check/multi/e0114.ei:22:9
+   |
+22 |         Q(x) => 1
+   |         ^
+error[E0114]: enum `C` has no variant `Blue`
+  --> compiler/tests/check/multi/e0114.ei:15:15
+   |
+15 |     let c = C.Blue
+   |               ^
+error[E0114]: type P has no variant or constructor `Q`
+  --> compiler/tests/check/multi/e0114.ei:8:9
+  |
+8 |         Q(n) => n
+  |         ^
+error: 3 errors

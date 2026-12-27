@@ -1,0 +1,20 @@
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":117,"col":42},"message":"expected (i32, bool), found (i32, i32)"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":114,"col":15},"message":"`<` needs `Ord`, which (i32, Mutex[i32]) doesn't implement (its part Mutex[i32] doesn't)","help":"Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":108,"col":17},"message":"`?` can't convert the error type A into B","help":"implement `From[A]` for B (in its package), or convert with `match`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":99,"col":47},"message":"`?` can't convert the error type str into bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":94,"col":14},"message":"expected fn(i32) -> i32, found fn(i32) -> bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":88,"col":15},"message":"expected i32, found i64","help":"there are no implicit conversions; use an explicit cast: `value as i32`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":82,"col":14},"message":"expected fn(i32) -> i32, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":76,"col":19},"message":"`spawn` needs a closure with no parameters, found fn(i32) -> i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":71,"col":19},"message":"`spawn` needs a closure with no parameters, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":66,"col":11},"message":"expected i32, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":60,"col":12},"message":"expected i32, found str","help":"std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":54,"col":20},"message":"expected i32, found Option[i32]","help":"the value may be absent: take it out with `match`, `unwrap_or(default)`, or `?` in a function that returns an Option"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":48,"col":11},"message":"`print` needs `Show`, which Task[i32] doesn't implement","help":"Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":42,"col":23},"message":"can't put () in a Mutex"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":36,"col":35},"message":"expected i64, found bool"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":31,"col":23},"message":"expected String, found i32","help":"interpolation makes text of a value: `\"{value}\"`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":25,"col":20},"message":"expected Mutex[i32], found Mutex[bool]"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":17,"col":13},"message":"`==` needs `Eq`, which List[Chan[i32]] doesn't implement (its part Chan[i32] doesn't)","help":"Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":10,"col":13},"message":"`==` needs `Eq`, which Mutex[i32] doesn't implement","help":"Task, Mutex and Chan values are shared handles: they have no equality, order, hash or text"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":4,"col":18},"message":"expected bool, found i32"}

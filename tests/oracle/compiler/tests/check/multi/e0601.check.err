@@ -1,0 +1,74 @@
+error[E0601]: type F doesn't implement trait `Eq` (required by `Ord`)
+  --> compiler/tests/check/multi/e0601.ei:89:1
+   |
+89 | impl Ord for F {
+   | ^
+error[E0601]: type Ref[Chan[i32]] doesn't implement trait `Copy` (required by `.copy()`): its part Chan[i32] doesn't
+  --> compiler/tests/check/multi/e0601.ei:103:16
+    |
+103 |     let r2 = r.copy()
+    |                ^
+  help: a running thread can't be cloned and a copied queue has no clear meaning; share the handle instead
+error[E0601]: type Port doesn't implement trait `Default`
+  --> compiler/tests/check/multi/e0601.ei:96:18
+   |
+96 |     let p = Port.default()
+   |                  ^
+  help: an integer's default is 0, which is outside this type's range; write the value you mean
+error[E0601]: type Job2 doesn't implement trait `Default`: its part Chan[i32] doesn't
+  --> compiler/tests/check/multi/e0601.ei:84:18
+   |
+84 |     let j = Job2.default()
+   |                  ^
+  help: a record has `Default` when every field has one; give an enum (or any record or enum) its own `impl Default for ...`
+error[E0601]: type Level doesn't implement trait `Default`
+  --> compiler/tests/check/multi/e0601.ei:78:19
+   |
+78 |     let l = Level.default()
+   |                   ^
+  help: a record has `Default` when every field has one; give an enum (or any record or enum) its own `impl Default for ...`
+error[E0601]: type Res doesn't implement trait `Default`
+  --> compiler/tests/check/multi/e0601.ei:72:17
+   |
+72 |     let r = Res.default()
+   |                 ^
+  help: a record has `Default` when every field has one; give an enum (or any record or enum) its own `impl Default for ...`
+error[E0601]: type Chan[i32] doesn't implement trait `Default` (required by `fresh`)
+  --> compiler/tests/check/multi/e0601.ei:63:24
+   |
+63 |     let c: Chan[i32] = fresh()
+   |                        ^
+error[E0601]: type Job doesn't implement trait `Copy` (required by `.copy()`): its part Task[i32] doesn't
+  --> compiler/tests/check/multi/e0601.ei:57:15
+   |
+57 |     let k = j.copy()
+   |               ^
+  help: a running thread can't be cloned and a copied queue has no clear meaning; share the handle instead
+error[E0601]: type Options doesn't implement trait `Copy` (required by `.copy()`): its part Chan[sync.Slot[i32]] doesn't
+  --> compiler/tests/check/multi/e0601.ei:50:15
+   |
+50 |     let p = o.copy()
+   |               ^
+  help: a copied queue has no clear meaning, and a copy that shared it would be a second owner of its state (a `sync.Lock` is a Chan inside); to change one field of a record that holds a Lock or Chan, build the record from its parts, as `Options(self.metrics, t)`, which shares the handle on purpose
+error[E0601]: type Chan[i32] doesn't implement trait `Copy` (required by `.copy()`)
+  --> compiler/tests/check/multi/e0601.ei:43:15
+   |
+43 |     let d = c.copy()
+   |               ^
+  help: a running thread can't be cloned and a copied queue has no clear meaning; share the handle instead
+error[E0601]: type i32 doesn't implement trait `Area2` (required by `total2`)
+  --> compiler/tests/check/multi/e0601.ei:38:33
+   |
+38 | fn bound_unmet_impl() { let x = total2(5) }
+   |                                 ^
+error[E0601]: type i32 doesn't implement trait `Show` (required by `s`)
+  --> compiler/tests/check/multi/e0601.ei:30:15
+   |
+30 |     let bad = s(W(1), 2)
+   |               ^
+error[E0601]: type i32 doesn't implement trait `Area` (required by `total`)
+  --> compiler/tests/check/multi/e0601.ei:17:13
+   |
+17 |     let x = total(5)
+   |             ^
+error: 13 errors
