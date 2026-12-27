@@ -478,7 +478,7 @@ signal blocked in every thread, including ones C libraries start).
 |---|---|---|
 | `int64_t ec_signal_fd(void)` | | the read end of the process's signal pipe: created on first use, the same descriptor every time, non-blocking. Each delivery of a signal set to `2` is one byte, its number. Read it with `ec_read_fd`. Never close it |
 | `int64_t ec_signal_set(int32_t sig, int32_t how)` | | `0`. `how` `0` the default action, `1` ignore, `2` deliver to the signal pipe (with `SA_RESTART`; `SIGCHLD` with `SA_NOCLDSTOP`). `-EINVAL` for an unknown number or `SIGKILL`/`SIGSTOP` |
-| `int64_t ec_signal_mask(int32_t sig, int32_t block)` | | `0`; blocks (`block != 0`) or unblocks `sig` in the calling thread. A blocked signal stays pending until unblocked (then it is delivered) |
+| `int64_t ec_signal_mask(int32_t sig, int32_t block)` | | `0`; blocks (`block != 0`) or unblocks `sig` in the calling thread. A blocked signal stays pending until unblocked (then it is delivered). On macOS a signal set to `2` is held back for the whole process, whatever thread calls |
 
 Signal numbers are the traditional ones, the same in Eider on every system (the core
 translates): `1` HUP, `2` INT, `3` QUIT, `6` ABRT, `9` KILL, `10` USR1, `12` USR2, `13` PIPE,

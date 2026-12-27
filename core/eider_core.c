@@ -248,11 +248,30 @@ static int sig_pipe[2] = {-1, -1};
 static int sig_pipe_err;
 static pthread_once_t sig_pipe_once = PTHREAD_ONCE_INIT;
 
-static void on_signal(int n) {
+/* Darwin keeps a signal for the process, blocked by all threads, pending on one of them, mostly the
+   first. Eider's main runs on another (ei_main), where unblocking it then does nothing. So blocking a
+   signal that is watched is done here: the handler notes it, and unblocking puts it into the pipe. */
+#if defined(__APPLE__) || defined(EC_HOLD_SIGNALS)
+#define EC_HOLDS 1
+static atomic_int sig_watched[64], sig_held[64], sig_came[64];
+#endif
+
+static void put_signal(int n) {
   int e = errno;
   unsigned char b = (unsigned char)sig_portable(n);
   (void)!write(sig_pipe[1], &b, 1); /* full pipe: the delivery is dropped, never blocks */
   errno = e;
+}
+
+static void on_signal(int n) {
+#if defined(EC_HOLDS)
+  if (n > 0 && n < 64) {
+    /* first noted, then asked whether it is held: so ec_signal_mask misses none that comes meanwhile */
+    atomic_store(&sig_came[n], 1);
+    if (atomic_load(&sig_held[n]) || !atomic_exchange(&sig_came[n], 0)) return;
+  }
+#endif
+  put_signal(n);
 }
 
 /* SIGPIPE is ignored from the first socket, pipe or piped spawn on (ABI.md "SIGPIPE"). */
@@ -2930,6 +2949,15 @@ EC_FN(int64_t, ec_signal_set, (int32_t sig, int32_t how)) {
   } else {
     sa.sa_handler = how == 0 ? SIG_DFL : SIG_IGN;
   }
+#if defined(EC_HOLDS)
+  if (n < 64) {
+    atomic_store(&sig_watched[n], how == 2);
+    if (how != 2) {
+      atomic_store(&sig_held[n], 0);
+      atomic_store(&sig_came[n], 0);
+    }
+  }
+#endif
   return sigaction(n, &sa, NULL) == 0 ? 0 : fail();
 }
 
@@ -2937,6 +2965,13 @@ EC_FN(int64_t, ec_signal_set, (int32_t sig, int32_t how)) {
 EC_FN(int64_t, ec_signal_mask, (int32_t sig, int32_t block)) {
   int n = sig_native(sig);
   if (n <= 0) return -EINVAL;
+#if defined(EC_HOLDS)
+  if (n < 64 && atomic_load(&sig_watched[n])) {
+    atomic_store(&sig_held[n], block != 0);
+    if (block) return 0;
+    if (atomic_exchange(&sig_came[n], 0)) put_signal(n);
+  }
+#endif
   sigset_t s;
   sigemptyset(&s);
   sigaddset(&s, n);
