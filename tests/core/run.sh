@@ -95,7 +95,7 @@ task() {
 uring() {
   mine uring "$@" || return
   name=$1; shift
-  [ "$(uname -s)" = Linux ] || return
+  [ "$(uname -s)" = Linux ] || { echo "skip uring ($name): an interface of Linux"; return; }
   if ! $CC $STRICT -DEC_TEST_HOOKS "$@" -o "$T/uring_$name" tests/core/uring_test.c core/eider_rt.c core/eider_core.c -pthread 2>"$T/log"; then
     echo "FAIL uring ($name): build"; cat "$T/log"; fail=1; return
   fi
@@ -112,7 +112,7 @@ uring() {
 sandbox() {
   mine sandbox "$@" || return
   name=$1; shift
-  [ "$(uname -s)" = Linux ] || return
+  [ "$(uname -s)" = Linux ] || { echo "skip sandbox ($name): an interface of Linux"; return; }
   if ! $CC $STRICT "$@" -o "$T/sandbox_$name" tests/core/sandbox_test.c core/eider_rt.c core/eider_core.c -pthread 2>"$T/log"; then
     echo "FAIL sandbox ($name): build"; cat "$T/log"; fail=1; return
   fi

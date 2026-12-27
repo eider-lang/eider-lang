@@ -739,6 +739,7 @@ static void test_spawn_ex(void) {
   EQI(ec_spawn_ex(0, 0, 0, 0, 2, 0), -EINVAL); /* more strings promised than given */
   EQI(ec_spawn_ex(0, 0, 0, 0, 1, 1), -EINVAL);
   EQI(ec_spawn_ex(-1, 0, 0, 0, 1, 0), -EINVAL);
+#if defined(__linux__)
   /* a new session, a new group: read the ids from the child's own /proc/self/stat (fields after
      "(comm) ": state ppid pgrp session) */
   for (int flag = 1; flag <= 2; flag++) {
@@ -759,6 +760,7 @@ static void test_spawn_ex(void) {
     ec_fd_close(out);
     EQI(ec_wait((int32_t)pid, 0), 0);
   }
+#endif
   EQI(ec_getpgid(0), (int64_t)getpgid(0));
   EQI(ec_getpgid(-5), -ESRCH);
   /* the caller's own group helpers, in a forked process so ours is left alone */
