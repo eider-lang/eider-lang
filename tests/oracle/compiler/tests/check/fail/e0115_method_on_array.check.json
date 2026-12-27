@@ -1,1 +1,1 @@
-{"error":"E0115","span":{"file":"compiler/tests/check/fail/e0115_method_on_array.ei","line":4,"col":15},"message":"type [i32; 3] has no method `len`"}
+{"error":"E0115","span":{"file":"compiler/tests/check/fail/e0115_method_on_array.ei","line":4,"col":15},"message":"type [i32; 3] has no method `len`","help":"an array has a fixed length and no methods of its own; `List[1, 2, 3]` makes a List, which has `len`, `push`, `contains` and others"}
