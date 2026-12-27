@@ -1,0 +1,66 @@
+# What of Eider works on macOS (#206, #57). Every part runs, also after one has failed. Not required for anything yet.
+name: macOS
+on:
+  push:
+    branches: [macos-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      EIDER_LLVM_LTO: '0'   # the link with ThinLTO has options for ELF only
+      EIDER_SANITIZERS: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sw_vers; uname -m; sysctl -n hw.ncpu
+          command -v gtimeout > /dev/null || brew install -q coreutils
+          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+          clang --version | head -1
+      - name: The compiler, from its seed
+        id: compiler
+        timeout-minutes: 15
+        run: time scripts/ei --version
+      - name: An optimized program
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        timeout-minutes: 5
+        run: sh scripts/check-platform.sh build
+      - name: Compile-fail tests
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        timeout-minutes: 10
+        run: set -o pipefail; scripts/ei test --compile-fail tests/checks 2>&1 | tail -15
+      - name: Run tests
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        timeout-minutes: 20
+        run: |
+          sh tests/run.sh > run.log; code=$?
+          grep -v '^ok' run.log; echo "$(grep -c '^ok' run.log) passed"; exit $code
+      - name: Library in an Objective-C program
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        timeout-minutes: 5
+        run: sh scripts/check-platform.sh objc
+      - name: Libraries in C and C++ programs
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        timeout-minutes: 10
+        run: sh tests/export/run.sh
+      - name: C core
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: sh tests/core/run.sh
+      - name: Standard library
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        timeout-minutes: 30
+        run: sh scripts/check-platform.sh std
