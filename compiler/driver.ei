@@ -985,7 +985,7 @@ pub fn lib_name(file: List[u8], out: List[u8]) -> List[u8] {
 
 /// `eiderc build --lib`: lib<name>.a, lib<name>.so and <name>.h (see the top of this file)
 /// from the library's objects `extra` (its IR's) and the C core, in work directory `dir`.
-fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], extra: List[List[u8]], dir: List[u8], jobs: u64) uses io, fs, net, clock {
+fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], extra: List[List[u8]], dir: List[u8], jobs: u64, release: bool) uses io, fs, net, clock {
     let mut base = out.copy()
     if base.len() == 0 { base = stem(file) }
     let mut name = base.copy()
@@ -1006,7 +1006,7 @@ fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8
     bytes.append(inout afile, s(".a"))
     bytes.append(inout sofile, s(".so"))
     let core = fs.join(root(), s("core"))
-    let mut cc = cc_argv(core, true, List.new(), no_cross())
+    let mut cc = cc_argv(core, release, List.new(), no_cross())
     cc.push(s("-fPIC"))
     let tl = tool_of(cc)
     let units = core_units(cc, core, tl)
@@ -1025,6 +1025,8 @@ fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8
     so.push(cc[0])
     so.push(s("-shared"))
     so.push(s("-pthread"))
+    // Mach-O asks for it where ELF allows it: C functions that the program loading the library has
+    if for_macos() { so.push(s("-Wl,-undefined,dynamic_lookup")) }
     so.push(s("-o"))
     so.push(sofile)
     for o in objs { so.push(o) }
@@ -1215,6 +1217,12 @@ pub fn target_names(tgt: List[u8], wasm: bool) -> (List[u8], List[u8]) uses io, 
     (arch, os)
 }
 
+/// Whether this compiler builds for macOS (without `--target`), whose linker lacks some of ELF's options.
+fn for_macos() -> bool uses io, fs, net {
+    let (_, os) = target_names(List.new(), false)
+    bytes.eq(if os.len() > 0 { os } else { s(sys.OS) }, s("macos"))
+}
+
 /// clang's argv for the IR (without the output and input files).
 fn llvm_argv(lcc: List[u8], release: bool, debug: bool, pic: bool, lto: bool) -> List[List[u8]] uses io {
     let mut argv: List[List[u8]] = List.new()
@@ -1354,12 +1362,14 @@ pub fn self_id() -> List[u8] uses fs {
     }
 }
 
-/// Whether clang `cc` links a ThinLTO probe with lld (EIDER_LLVM_LTO=0: no LTO).
+/// Whether clang `cc` links a ThinLTO probe with lld (EIDER_LLVM_LTO=0: no LTO; nor on macOS, where the
+/// link would be given options of ELF's only).
 fn thin_lto(cc: List[u8], dir: List[u8]) -> bool uses io, fs, net {
     match env.get(s("EIDER_LLVM_LTO")) {
         Some(x) => { if bytes.eq(x, s("0")) || bytes.eq(x, s("off")) { return false } }
         None => {}
     }
+    if for_macos() { return false }
     let src = fs.join(dir, s("lto_probe.c"))
     write_or_fail(src, s("int main(void) \x7b return 0; \x7d\n"))
     let mut argv: List[List[u8]] = List.new()
@@ -1700,10 +1710,11 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
 }
 
 /// `eiderc build --lib`: the library's IR compiled with -O2 -fPIC, with the C core.
-pub fn build_lib_llvm(ll: List[u8], h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool) uses io, fs, net, clock {
+/// `release`: optimized (`--no-opt`: not).
+pub fn build_lib_llvm(ll: List[u8], h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, release: bool) uses io, fs, net, clock {
     let dir = work_dir()
-    let obj = ll_object(ll, dir, true, debug, true, false)
+    let obj = ll_object(ll, dir, release, debug, true, false)
     let mut extra: List[List[u8]] = List.new()
     extra.push(obj)
-    build_lib_with(h, file, out, libs, extra, dir, 0)
+    build_lib_with(h, file, out, libs, extra, dir, 0, release)
 }

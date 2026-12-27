@@ -1,7 +1,9 @@
-// What the helps of compiler/tests/check/multi/first_mistakes.ei and record_literals.ei say to write (#305): it compiles, and does it.
+// What the helps of compiler/tests/check/multi/first_mistakes.ei, record_literals.ei and syntax.ei say to write (#305, #307): it compiles, and does it.
 import std.fs
+import std.set
 import std.sort
 import std.strings
+import std.utf8
 
 type P = { x: i32, y: i32 }
 
@@ -12,7 +14,51 @@ fn good() -> Result[i32, String] { Ok(3) }
 fn bad() -> Result[i32, String] { Err(String.from("no")) }
 fn both() -> Result[i32, String] { Ok(good()? + 1) }
 
-fn main() uses io, fs {
+type Color = | Red | Green
+type Cell = { x: i32, y: i32 }
+trait Shape { fn area(self) -> f64 }
+impl Cell {
+    fn new(x: i32) -> Cell { Cell(x, 0) }
+    fn put(inout self, y: i32) { self.y = y }
+}
+impl Shape for Cell { fn area(self) -> f64 { self.x as f64 * 2.5 } }
+const N: i32 = 5
+extern "c" fn abs(n: i32) -> i32
+
+fn others() uses io, ffi, threads {
+    let mut i = 0
+    i += 1
+    while true {
+        i += 1
+        if i > 3 { break }
+    }
+    for j in 0..4 { print("{j}") }
+    let mut m: Map[String, i32] = Map.new()
+    m.insert(String.from("a"), 1)
+    for (k, v) in m { print("{k} {v} {m.contains(k)} {m.get(k).unwrap_or(0)}") }
+    let (a, b) = (1, 2)
+    let t = if a > 0 && b > 0 || !true { 1 } else { 2 }
+    let name = match t { 1 => "one", 2 => "two", _ => "many" }
+    print(name)
+    let twice = |x: i32| x * 2
+    print("{twice(4)} {spawn(|| twice(5)).join()}")
+    let mut c = Cell.new(N)
+    let mut d = c.copy()
+    d.x = 1
+    c.put(7)
+    print("{c.x} {c.y} {d.x} {d.y} {c.area()}")
+    let s = "abc"
+    print("{s.byte(0)} {s.slice(0, 1)} {List[1, 2, 3].slice(1, 3).len()}")
+    for ch in utf8.chars(s.bytes()) { print("{ch}") }
+    print(strings.replace(s, "b", "x"))
+    let r = unsafe { abs(-1) }
+    if r == 1 { print("one") }
+    let u: set.Set[i32] = set.from_list(List[1, 1])
+    assert u.len() == 1
+    match Color.Red { Red => print("red"), Green => print("green") }
+}
+
+fn main() uses io, ffi, fs, threads {
     let there = fs.exists("/".bytes())
     print("{there}")
     show(String.from("abc"))
@@ -44,4 +90,5 @@ fn main() uses io, fs {
     print(strings.trim(" t "))
     let p = P(1, 2)
     print("{p.x} {named(n = 4)}")
+    others()
 }

@@ -1338,6 +1338,19 @@ static void test_signals(void) {
   EQI(ec_read_fd((int)sfd, 64), -EAGAIN);
   EQI(ec_signal_mask(10, 0), 0);
   check(sig_read((int)sfd, p, 10), "unblocked signal delivered", __LINE__);
+  /* watched, blocked and then set to its default, it stays blocked; what came meanwhile waits */
+  sigset_t now;
+  EQI(ec_signal_mask(10, 1), 0);
+  EQI(ec_signal_set(10, 0), 0);
+  EQI(pthread_sigmask(SIG_BLOCK, NULL, &now), 0);
+  CHECK(sigismember(&now, SIGUSR1) == 1);
+  EQI(ec_signal_set(10, 2), 0);
+  EQI(ec_signal_mask(10, 1), 0);
+  pthread_kill(pthread_self(), SIGUSR1);
+  EQI(ec_signal_set(10, 0), 0); /* (deadly if it were let through) */
+  EQI(ec_signal_set(10, 1), 0); /* ignored: dropped */
+  EQI(ec_signal_mask(10, 0), 0);
+  EQI(ec_read_fd((int)sfd, 64), -EAGAIN);
   EQI(ec_signal_set(10, 0), 0);
   /* ignore, and bad numbers */
   EQI(ec_signal_set(12, 1), 0);

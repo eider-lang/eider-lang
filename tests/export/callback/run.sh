@@ -50,7 +50,9 @@ if [ -z "$CB_TARGET" ]; then
   same "run" "$($E run $D/host.ei -l cb 2>"$T/log")" "$want"
   $E test $D/trap.ei -l div 2>&1 | grep -q "1 tests, 0 failed" || fail "eiderc test"
   # C in a shared library
-  $C -shared $flags -o "$T/libcbso.so" "$T/cb.o" || fail "cannot link libcbso.so"
+  # (its calls of the program are left open, which Mach-O has to be told)
+  open=; [ "$(uname -s)" = Darwin ] && open=-Wl,-undefined,dynamic_lookup
+  $C -shared $open $flags -o "$T/libcbso.so" "$T/cb.o" || fail "cannot link libcbso.so"
   build $D/host.ei -l cbso -o "$T/hostso"
   same "a shared library" "$(LD_LIBRARY_PATH=$T "$T/hostso" 2>&1)" "$want"
   # build --lib with -l and -L in EIDER_CFLAGS: the shared library links

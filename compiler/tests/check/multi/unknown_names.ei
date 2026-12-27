@@ -17,3 +17,9 @@ fn main() uses io {
     gone = 3
     print(gone)
 }
+
+// modules of other languages' standard libraries (#307)
+import std.json
+import std.os
+import std.regexp
+import std.nothing

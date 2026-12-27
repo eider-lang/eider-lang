@@ -31,3 +31,33 @@ fn main() uses io, fs {
     let p = xs.append(3)
     let q = xs.get(0).len()
 }
+
+// What other languages call a type, a function or a name (#307).
+extern "c" fn abs(n: i32) -> i32
+fn work(n: i32) -> i32 { n }
+fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+fn t2() -> void { }
+fn others() uses io, threads {
+    let mut m: Map[String, i32] = Map.new()
+    let s = "abc"
+    println("x")
+    let a = m["a"]
+    let b = s[0]
+    let c = s.replace("a", "b")
+    let d = 5 * 2.5
+    let e: i32 = 2.5
+    let r = m.get("a").unwrap_or_else(|x| 0)
+    let t = spawn(work(3))
+    let u = "12".parse()
+    if unsafe { abs(-1) } == 1 { print("one") }
+    let n = null
+    let z = nope // `null` hides no other error
+    let y = nil
+    let v = this
+    let q = str(3)
+    let j = parseInt("3")
+    assert_eq(1, 1)
+    exit(1)
+    let w = strings.trim("a")
+    console.log("x")
+}

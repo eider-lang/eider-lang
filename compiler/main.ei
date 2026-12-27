@@ -1336,7 +1336,7 @@ fn main() uses io, fs, net, clock {
             wasm.build_core(llvm.whole(out), a.file, a.out)
         } else if a.lib {
             // as recorded: `build --lib` and `run --lib` both build the library
-            driver.build_lib_llvm(llvm.whole(out), lower.header(lp, driver.lib_name(a.file, a.out)), a.file, a.out, libs, a.debug)
+            driver.build_lib_llvm(llvm.whole(out), lower.header(lp, driver.lib_name(a.file, a.out)), a.file, a.out, libs, a.debug, !a.no_opt)
         } else {
             // the module as units (llvm_units.ei), or with -g (one debug-info compile unit)
             // or EIDER_LLVM_UNITS=0 as one

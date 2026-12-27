@@ -3041,15 +3041,25 @@ EC_FN(int64_t, ec_signal_set, (int32_t sig, int32_t how)) {
     sa.sa_handler = how == 0 ? SIG_DFL : SIG_IGN;
   }
 #if defined(EC_HOLDS)
+  int again = 0;
   if (n < 64) {
-    atomic_store(&sig_watched[n], how == 2);
-    if (how != 2) {
+    if (how != 2 && atomic_load(&sig_held[n])) {
+      /* still blocked, now by the thread's mask, as where nothing is held here */
+      sigset_t s;
+      sigemptyset(&s);
+      sigaddset(&s, n);
+      pthread_sigmask(SIG_BLOCK, &s, NULL);
       atomic_store(&sig_held[n], 0);
-      atomic_store(&sig_came[n], 0);
+      if (atomic_exchange(&sig_came[n], 0) && how == 0) again = 1;
     }
+    atomic_store(&sig_watched[n], how == 2);
   }
 #endif
-  return sigaction(n, &sa, NULL) == 0 ? 0 : fail();
+  int r = sigaction(n, &sa, NULL);
+#if defined(EC_HOLDS)
+  if (r == 0 && again) pthread_kill(pthread_self(), n); /* one that came meanwhile: pending until unblocked */
+#endif
+  return r == 0 ? 0 : fail();
 }
 
 /* Block (block != 0) or unblock sig in the calling thread's mask. */

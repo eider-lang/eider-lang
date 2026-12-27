@@ -199,8 +199,9 @@ core hardened -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong $CLASH -DEI_RT_CH
 run portable -O0 -DEI_RT_PORTABLE
 run count-allocs -O0 -DEI_RT_COUNT_ALLOCS
 core O2 -O2
-# the DNS job's thread slow to publish its result: ec_dns_finish waits for it (hook compiled in only here)
-core dns-hook -O2 -DEI_CORE_TEST_HOOKS
+# the DNS job's thread slow to publish its result: ec_dns_finish waits for it (hook compiled in only here);
+# and blocked signals held by the core, as on macOS
+core dns-hook -O2 -DEI_CORE_TEST_HOOKS -DEC_HOLD_SIGNALS
 prof O2 -O2
 proftask O2 -O2
 # the ucontext switch is glibc's (musl has no swapcontext): its legs run where the C library has it

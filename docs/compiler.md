@@ -6920,3 +6920,23 @@ negation, its `-` starts a line and the line above ends like an operand (`after_
 start of a line is no hint of anything.
 
 Tests: compiler/tests/check/fail/e0124_line_minus*.ei, compiler/tests/check/pass/line_minus_values.ei.
+
+## C8.133: helps for other languages' habits (#307)
+
+Decision C997. Code: parse.ei (`habit`, `item_habit`, `sync_member`), lex.ei (`char_help`), check.ei (`type_habit`, `fn_habit`,
+`name_habit`, `method_help`), resolve.ei (`std_help`).
+
+**Syntax.** Where a statement, an arm, an item or a method has failed and its diagnostic has no help, `habit` looks at the
+token that was not expected, the one before it and the first of the statement: `and` after an expression, a second `+`,
+`loop` before a `{`. It runs only after an error, so no word it knows is reserved: `loop`, `case` and `with` stay names.
+
+**Names.** An unknown type, function, name or std module is looked up in a table. Only a type has a fix, since the
+replacement is one word that fits in the same place.
+
+**What a failure takes with it.** A method that fails is skipped up to the next member (`sync_member`) and leaves an IError
+with its name among the items, so its uses are not reported (`failed`) while a method that never existed is. An `impl` or a
+trait that fails as a whole (`meth_err`) suppresses every "has no method". `null` is recorded and becomes an EError, and its
+line doesn't count as a syntax error (`note_syntax`): nothing was skipped.
+
+Tests: compiler/tests/check/multi/syntax.ei, first_mistakes.ei and unknown_names.ei; what the helps say to write is compiled
+and run by tests/run/first_mistakes.ei.

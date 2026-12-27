@@ -298,6 +298,8 @@ pub type C = {
     mod_err: Map[u32, bool],
     /// the names (as messages spell them) of the items the parser skipped after their name
     failed: List[List[u8]],
+    /// an impl or a trait was skipped whole: any method may be missing for that
+    meth_err: bool,
     /// the operation traits ("Operation traits" below)
     lt: Lang,
     /// references and the protection rule ("References" below)
@@ -510,6 +512,52 @@ fn tsc(c: C, ty: u32) -> List[u8] { types.show_caps(c.t, c.p.names, ty) }
 fn kt(c: C, k: u64) -> List[u8] { resolve.key_text(c.p.names, k) }
 fn nm(c: C, sym: u32) -> List[u8] { intern.name(c.p.names, sym) }
 
+/// One of `ws` is `w`.
+fn among(w: List[u8], ws: List[str]) -> bool {
+    for x in ws {
+        if bytes.eq(w, s(x)) { return true }
+    }
+    false
+}
+
+/// The type of Eider that another language calls `w` (#307), or "".
+fn type_habit(w: List[u8]) -> str {
+    if among(w, List["int", "integer", "Int", "Integer"]) { return "i32" }
+    if among(w, List["long"]) { return "i64" }
+    if among(w, List["uint", "unsigned"]) { return "u32" }
+    if among(w, List["byte"]) { return "u8" }
+    if among(w, List["size_t"]) { return "usize" }
+    if among(w, List["float", "double", "Float", "Double", "number"]) { return "f64" }
+    if among(w, List["string"]) { return "String" }
+    if among(w, List["boolean", "Bool", "Boolean"]) { return "bool" }
+    if among(w, List["Vec", "Array", "ArrayList", "list", "vector"]) { return "List" }
+    if among(w, List["HashMap", "Dict", "dict", "map", "Dictionary"]) { return "Map" }
+    if among(w, List["Optional", "Maybe"]) { return "Option" }
+    ""
+}
+
+/// What to call or write for the unknown function `w` (#307), or "".
+fn fn_habit(w: List[u8]) -> str {
+    if among(w, List["println", "printf", "puts", "echo", "log", "eprintln"]) { return "`print` writes a line: `print(\"{{x}}\")`" }
+    if among(w, List["len", "length", "size"]) { return "it is a method: `x.len()`" }
+    if among(w, List["str", "string", "toString", "to_string", "format"]) { return "interpolation makes text of a value: `\"{{x}}\"`" }
+    if among(w, List["int", "float", "parseInt", "parseFloat", "atoi"]) { return r"a number is converted with `x as i32`; std.strings reads one from text: `strings.parse_i64(...)`" }
+    if among(w, List["assert_eq", "assertEqual", "expect"]) { return "`assert a == b` is a statement; when it fails it shows both" }
+    if among(w, List["range"]) { return r"a range is `0..n`: `for i in 0..n { ... }`" }
+    if among(w, List["exit"]) { return "`import std.env`, then `env.exit(1)`" }
+    ""
+}
+
+/// What to write for the unknown name `w` (#307), or "".
+fn name_habit(w: List[u8]) -> str {
+    if among(w, List["this"]) { return "a method takes `self`" }
+    if among(w, List["nil", "undefined", "NULL", "nullptr"]) { return "absence is modelled with Option[T]: `None`" }
+    if among(w, List["True"]) { return "write `true`" }
+    if among(w, List["False"]) { return "write `false`" }
+    if among(w, List["console", "System"]) { return "`print` writes a line: `print(\"{{x}}\")`" }
+    ""
+}
+
 /// "unknown type": a built-in or prelude type written through a module (`strings.String`) is
 /// named, with the fix that removes the qualifier (#123).
 fn unknown_ty(c: C, n: ast.Node, k: u64) -> diag.Diag {
@@ -518,6 +566,20 @@ fn unknown_ty(c: C, n: ast.Node, k: u64) -> diag.Diag {
     if n.b > 0 && builtin {
         d.help = q2("`", nm(c, n.a), "` is a built-in type, never qualified: write `", nm(c, n.a), "`")
         d.fix = Some(diag.Fix(n.line, n.col, (nm(c, n.b - 1).len() + 1) as u64, List.new()))
+    }
+    if n.b == 0 {
+        let w = nm(c, n.a)
+        let to = type_habit(w)
+        if to.len() > 0 {
+            d.help = q("did you mean `", s(to), "`?")
+            d.fix = Some(diag.Fix(n.line, n.col, w.len() as u64, s(to)))
+        } else if among(w, List["char", "rune"]) {
+            d.help = s("there is no type for one character: a `u8` is a byte, a `u32` the number of a character, and text is a String")
+        } else if among(w, List["Set", "HashSet", "set"]) {
+            d.help = s("`import std.set`, then `set.Set[T]`")
+        } else if among(w, List["void", "Unit", "unit"]) {
+            d.help = s("a function that returns nothing is written without `->`")
+        }
     }
     d
 }
@@ -587,6 +649,14 @@ fn method_help(c: C, inout d: diag.Diag, n: ast.Node, ty: u32) {
             d.help = s(r"a List is walked as it is: `for x in xs { ... }`")
             return
         }
+    }
+    if is_text(c, ty) && among(w, List["parse", "to_i32", "to_i64", "to_int", "toInt", "parse_int"]) {
+        d.help = s(r"std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result")
+        return
+    }
+    if (is_option(c, ty) || is_result_ty(c, ty)) && among(w, List["unwrap", "expect", "unwrap_or_else", "get", "value"]) {
+        d.help = s(r"take the value out with `unwrap_or(default)`, with `match`, or with `?` in a function that returns the same kind")
+        return
     }
     if tk == types.T_ARRAY {
         d.help = s(r"an array has a fixed length and no methods of its own; `List[1, 2, 3]` makes a List, which has `len`, `push`, `contains` and others")
@@ -659,7 +729,12 @@ fn mismatch(c: C, line: u32, col: u32, expected: u32, found: u32) -> diag.Diag {
     if types.is_float(c.t, expected) && types.is_float(c.t, found) {
         d.help = q("f32 and f64 don't mix implicitly; convert with `value as ", ts(c, expected), "`")
     } else if (types.is_int(c.t, expected) && types.is_float(c.t, found)) || (types.is_float(c.t, expected) && types.is_int(c.t, found)) {
-        d.help = q("integers and floats don't mix implicitly; convert with `value as ", ts(c, expected), "`")
+        // (to the float: the other way drops the fraction)
+        if types.is_int(c.t, expected) {
+            d.help = q2("integers and floats don't mix implicitly; convert the integer with `value as ", ts(c, found), "`, or drop the fraction with `value as ", ts(c, expected), "`")
+        } else {
+            d.help = q("integers and floats don't mix implicitly; convert with `value as ", ts(c, expected), "`")
+        }
     }
     if expected != NONE && found != NONE && types.kind(c.t, expected) == types.T_FN && types.kind(c.t, found) == types.T_FN {
         let te = types.get(c.t, expected)
@@ -801,9 +876,12 @@ fn consequence(c: C, d: diag.Diag) -> bool {
 fn syntax_consequence(c: C, d: diag.Diag) -> bool {
     // anything on the line of a syntax error may come from how the parser recovered there
     if c.err_mod != resolve.NOMOD && d.file.len() == 0 && resolve.syntax_in(c.p, c.err_mod, d.line, d.line) { return true }
-    let unknown = bytes.starts_with(d.msg, s("unknown name `")) || bytes.starts_with(d.msg, s("unknown function `")) || bytes.starts_with(d.msg, s("unknown type `")) || bytes.starts_with(d.msg, s("unknown trait `"))
+    // a method of an impl or trait that failed (`meth_err`), or one that failed itself (`failed`)
+    let method = is_code(d, "E0115") && contains_text(d.msg, s(" has no method `"))
+    if method && c.meth_err { return true }
+    let unknown = method || bytes.starts_with(d.msg, s("unknown name `")) || bytes.starts_with(d.msg, s("unknown function `")) || bytes.starts_with(d.msg, s("unknown type `")) || bytes.starts_with(d.msg, s("unknown trait `"))
     if !unknown { return false }
-    if c.body_err || c.mod_err.contains(c.err_mod) { return true }
+    if !method && (c.body_err || c.mod_err.contains(c.err_mod)) { return true }
     for f in c.failed {
         let mut t = s("`")
         bytes.append(inout t, f)
@@ -818,6 +896,7 @@ fn note_failed_items(inout c: C) {
     for it in items(c.p) {
         let n = ndm(c, it.m, it.node)
         if n.kind != ast.IError { continue }
+        if n.a == intern.K_IMPL + 1 || n.a == intern.K_TRAIT + 1 { c.meth_err = true }
         if n.b == 0 {
             c.mod_err.insert(it.m, true)
         } else {
@@ -4957,7 +5036,7 @@ fn new_checker(p: resolve.Program, lib: bool) -> C {
         List.new(), List.new(), List.new(),
         no_subst(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(),
         0, Map.new(), true, resolve.NOMOD, resolve.NOMOD, types.UNIT, List.new(), 0, 0, 0, 0, no_hint(), 0, false, lib, 0, false, Rec(false, List.new(), List.new(), List.new()),
-        List.new(), List.new(), false, Map.new(), false, false, Map.new(), List.new(), lt, no_refs(),
+        List.new(), List.new(), false, Map.new(), false, false, Map.new(), List.new(), false, lt, no_refs(),
         Aliases(Map.new(), List.new(), List.new()), List.new(), List.new(), no_reflect(), List.new(), List.new(), 0, lint.new_collected(), NONE, 0, 0, Map.new(), Map.new(), 0, 0, 0, no_gen(), List.new(), no_endless())
 }
 
@@ -7763,7 +7842,9 @@ fn check_assignable(c: C, target: u32, verb: str) -> Result[bool, diag.Diag] {
     if c.consts.contains(r.key) { return Err(err("E0303", r.line, r.col, q2("cannot ", s(verb), " constant `", kt(c, r.key), "`"))) }
     let tc = tconst_root(c, target)
     if tc.len() > 0 { return Err(err("E0303", r.line, r.col, q2("cannot ", s(verb), " constant `", tc, "`"))) }
-    Err(err("E0110", r.line, r.col, q("unknown name `", kt(c, r.key), "`")))
+    let mut ud = err("E0110", r.line, r.col, q("unknown name `", kt(c, r.key), "`"))
+    ud.help = s(name_habit(kt(c, r.key)))
+    Err(ud)
 }
 
 fn assign(inout c: C, n: ast.Node) -> Result[u32, diag.Diag] {
@@ -8779,6 +8860,7 @@ fn expr_raw(inout c: C, e: u32, exp: u32) -> Result[V, diag.Diag] {
         _ => {
             // EIf, EMatch, EBlock, EUnsafe in expression position
             if c.vf_args.contains(e) { return value_arg(inout c, e, n, exp) }
+            if n.kind == ast.EUnsafe { return Err(errh("E0103", n.line, n.col, s("`unsafe` can only be used as a statement, a function's final expression, a call argument, or the right side of `let`, `=` or `return`"), r"bind the result first: `let r = unsafe { f() }`, then use `r`")) }
             Err(errh("E0103", n.line, n.col, s("`if`, `match` and blocks can only be used as a statement, a function's final expression, a call argument, or the right side of `let`, `=` or `return`"), r"bind the result first: `let x = match ... { ... }`, then use `x`"))
         }
     }
@@ -9355,7 +9437,12 @@ fn ident_value(inout c: C, n: ast.Node, k: u64, exp: u32) -> Result[V, diag.Diag
         }
         return Err(err("E0110", n.line, n.col, q2("`", kt(c, k), "` is a function; call it with `", kt(c, k), "(...)`")))
     }
-    Err(err("E0110", n.line, n.col, q("unknown name `", kt(c, k), "`")))
+    let mut ud = err("E0110", n.line, n.col, q("unknown name `", kt(c, k), "`"))
+    ud.help = s(name_habit(kt(c, k)))
+    if among(kt(c, k), List["bytes", "chan", "env", "fs", "io", "iter", "math", "net", "path", "proc", "random", "regex", "set", "sort", "strings", "sync", "task", "time", "utf8"]) {
+        ud.help = q("a module is imported first: `import std.", kt(c, k), "`")
+    }
+    Err(ud)
 }
 
 /// `Type.x` where `Type` names a type template (not a local or constant): the template.
@@ -9442,7 +9529,10 @@ fn place_expr(inout c: C, e: u32) -> Result[PV, diag.Diag] {
             return Ok(PV(ir.place_index(inout c.ir, b.place, vi.op, bt.a, n.line), bt.a, NONE))
         }
         if bt.kind != types.T_ARRAY {
-            return Err(err("E0401", n.line, n.col, q("cannot index a value of type ", ts(c, b.ty), "")))
+            let mut xd = err("E0401", n.line, n.col, q("cannot index a value of type ", ts(c, b.ty), ""))
+            if bt.kind == types.T_MAP { xd.help = s(r"`m.get(key)` gives an Option of the value, `m.insert(key, value)` sets it") }
+            if is_text(c, b.ty) { xd.help = s("`s.byte(0)` gives a byte, `s.slice(0, 1)` a part, and `utf8.chars(s.bytes())` of std.utf8 the characters") }
+            return Err(xd)
         }
         let vi = expr(inout c, n.b, types.USIZE)?
         let x = nd(c, n.b)
@@ -10185,7 +10275,8 @@ fn call_in(inout c: C, n: ast.Node, exp: u32) -> Result[V, diag.Diag] {
     }
     let fi = mget(c.fns, k)
     if fi == NONE {
-        let fd = err("E0112", n.line, n.col, q("unknown function `", kt(c, k), "`"))
+        let mut fd = err("E0112", n.line, n.col, q("unknown function `", kt(c, k), "`"))
+        fd.help = s(fn_habit(kt(c, k)))
         return fail_call(inout c, fd, n.c, n.d)
     }
     let f = c.fdefs[fi as usize]
@@ -11508,7 +11599,8 @@ fn method_call_in(inout c: C, n: ast.Node, exp: u32, want: u64) -> Result[V, dia
     // a language trait's method, derived ("Operation traits")
     let li = lang_method(c, n.b)
     if li != NONE && li != TR_ITER && li != TR_DROP && li != TR_DEFAULT && lang_ok { return trait_method(inout c, n, pv, li) }
-    if want == 0 && (is_word(c, n.b, "take") || is_word(c, n.b, "replace")) { return take_replace(inout c, n, pv) }
+    // (`text.replace(a, b)` is another language's strings.replace: method_help says so)
+    if want == 0 && (is_word(c, n.b, "take") || (is_word(c, n.b, "replace") && !(is_text(c, pv.ty) && n.d == 2))) { return take_replace(inout c, n, pv) }
     if want != 0 {
         let fd = errh("E0115", n.line, n.col, q3("type ", ts(c, pv.ty), " has no method `", nm(c, n.b), "` from trait `", kt(c, want), "`"), "the trait must be implemented for the type of the first argument")
         return fail_call(inout c, fd, n.c, n.d)
@@ -12810,7 +12902,7 @@ fn spawn(inout c: C, n: ast.Node) -> Result[V, diag.Diag] {
     if poisoned(c, fv.ty) { return Ok(poison_v(inout c)) }
     let ft = types.get(c.t, fv.ty)
     if ft.kind != types.T_FN || types.list_len(c.t, ft.a) != 0 {
-        return Err(err("E0401", x.line, x.col, q("`spawn` needs a closure with no parameters, found ", ts(c, fv.ty), "")))
+        return Err(errh("E0401", x.line, x.col, q("`spawn` needs a closure with no parameters, found ", ts(c, fv.ty), ""), "the closure is what the task runs: `spawn(|| f(x))`"))
     }
     if ft.b == types.NEVER { return Err(err("E0401", x.line, x.col, s("the closure never returns a value"))) }
     not_sent(c, ft.b, s("Task"), x.line, x.col)?

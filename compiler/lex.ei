@@ -352,6 +352,18 @@ fn scalar_at(src: List[u8], i: usize) -> List[u8] {
     out
 }
 
+/// The help for the unexpected character `ch`, when another language gives it a meaning (#307).
+pub fn char_help(ch: List[u8]) -> List[u8] {
+    if ch.len() == 1 {
+        if ch[0] == 39 { return sys.lit("text is written in double quotes: `\"a\"`; the number of a character is `\"a\".byte(0)`") }
+        if ch[0] == 96 { return sys.lit("text is written in double quotes, and `{{x}}` in it is the value of x: `\"{{x}}\"`") }
+        if ch[0] == 35 { return sys.lit("a comment starts with `//`") }
+    }
+    // the curly quotes of a word processor
+    if ch.len() == 3 && ch[0] == 226 && ch[1] == 128 && ch[2] >= 152 && ch[2] <= 159 { return sys.lit("text is written in straight double quotes: `\"a\"`") }
+    List.new()
+}
+
 /// The result of lexing. `BadChar` carries the offending character for the message.
 pub type Lex = | Done(lexed: Lexed) | Failed(error: LexError) | BadChar(line: u32, col: u32, ch: List[u8])
 
@@ -382,12 +394,20 @@ pub fn lex(src: List[u8], inout names: intern.Interner) -> Lex {
 pub fn lex_all(src: List[u8], inout names: intern.Interner) -> Lexed2 {
     let r = run(src, inout names, true)
     let mut ds: List[diag.Diag] = List.new()
+    let mut quote: u32 = 0
     for b in r.bad {
+        // the second of a pair of quotes that are none here: reported with the first
+        if b.ch.len() == 1 && (b.ch[0] == 39 || b.ch[0] == 96) {
+            if quote == b.line { continue }
+            quote = b.line
+        }
         if b.ch.len() > 0 {
             let mut m = sys.lit("unexpected character `")
             bytes.append(inout m, b.ch)
             m.push(96)
-            ds.push(diag.new("E0001", b.line, b.col, m))
+            let mut d = diag.new("E0001", b.line, b.col, m)
+            d.help = char_help(b.ch)
+            ds.push(d)
         } else {
             ds.push(diag.new("E0001", b.line, b.col, sys.lit(b.msg)))
         }

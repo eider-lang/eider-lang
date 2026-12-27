@@ -135,9 +135,12 @@ pub fn with_target(p: Program, arch: List[u8], os: List[u8]) -> Program {
     q
 }
 
-/// Note the syntax errors `ds` of module m (its lex and parse diagnostics).
+/// Note the syntax errors `ds` of module m (its lex and parse diagnostics). A `null` (E0402) is none: the
+/// parser goes on behind it and skips nothing.
 pub fn note_syntax(inout p: Program, m: u32, ds: List[diag.Diag]) {
-    for d in ds { p.syntax.push((m as u64) * 4294967296 + d.line as u64) }
+    for d in ds {
+        if !bytes.eq(sys.lit(d.code), sys.lit("E0402")) { p.syntax.push((m as u64) * 4294967296 + d.line as u64) }
+    }
 }
 
 /// Whether module m has a syntax error on a line in [from, to].
@@ -220,6 +223,20 @@ pub fn name_key(p: Program, m: u32, sym: u32, qual: u32, line: u32, col: u32) ->
 // ---- loading
 
 /// A lexer failure as a diagnostic.
+/// Where to find what other languages have in a module `name` of their standard library (#307), or "".
+fn std_help(name: List[u8]) -> str {
+    if bytes.eq(name, sys.lit("json")) { return "JSON is the package eider-json: `import json`" }
+    if bytes.eq(name, sys.lit("http")) { return "HTTP is the package eider-http: `import http`" }
+    if bytes.eq(name, sys.lit("os")) || bytes.eq(name, sys.lit("sys")) { return "arguments and variables are in `std.env`, files in `std.fs`, programs in `std.proc`" }
+    if bytes.eq(name, sys.lit("process")) || bytes.eq(name, sys.lit("subprocess")) || bytes.eq(name, sys.lit("exec")) { return "programs are run with `std.proc`" }
+    if bytes.eq(name, sys.lit("regexp")) || bytes.eq(name, sys.lit("re")) { return "it is `std.regex`" }
+    if bytes.eq(name, sys.lit("string")) || bytes.eq(name, sys.lit("str")) || bytes.eq(name, sys.lit("strconv")) { return "it is `std.strings`" }
+    if bytes.eq(name, sys.lit("rand")) { return "it is `std.random`" }
+    if bytes.eq(name, sys.lit("collections")) { return "List and Map are built in; `std.set`, `std.deque`, `std.heap` and `std.btree` have others" }
+    if bytes.eq(name, sys.lit("thread")) || bytes.eq(name, sys.lit("threading")) || bytes.eq(name, sys.lit("async")) { return "`spawn` is built in, and `std.task` has groups of tasks" }
+    ""
+}
+
 pub fn lex_diag(r: lex.Lex) -> Option[diag.Diag] {
     match r {
         lex.Done(_) => None
@@ -228,7 +245,9 @@ pub fn lex_diag(r: lex.Lex) -> Option[diag.Diag] {
             let mut m = sys.lit("unexpected character `")
             bytes.append(inout m, ch)
             m.push(96)
-            Some(diag.new("E0001", line, col, m))
+            let mut d = diag.new("E0001", line, col, m)
+            d.help = lex.char_help(ch)
+            Some(d)
         }
     }
 }
@@ -722,6 +741,11 @@ fn load_imports(inout p: Program, m: u32, fp: Files, inout diags: List[diag.Diag
                         d.help = quoted("`", head, "` has no module `")
                         bytes.append(inout d.help, bytes.slice(rel, head.len() + 1, rel.len()))
                         d.help.push(96)
+                        let to = std_help(bytes.slice(rel, head.len() + 1, rel.len()))
+                        if to.len() > 0 {
+                            bytes.append(inout d.help, sys.lit("; "))
+                            bytes.append(inout d.help, sys.lit(to))
+                        }
                     }
                     if p.mods[m as usize].pkg == NOPKG && !toolchain {
                         d.help = quoted("outside a package, `import ", dots(rel), "` names the file ")

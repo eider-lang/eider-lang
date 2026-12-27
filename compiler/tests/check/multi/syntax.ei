@@ -23,3 +23,65 @@ fn main() uses io {
     print(arms(None))
     let w: str = 4
 }
+
+// What other languages write (#307): each has a help, and only its own error.
+fn habits() uses io, threads {
+    let mut i = 0
+    let mut m: Map[String, i32] = Map.new()
+    let xs = List[1, 2, 3]
+    i++
+    loop { break }
+    do { i += 1 } while i < 3
+    for (let j = 0; j < 3; j++) { print("x") }
+    for (int j = 0; j < 3; j++) { print("x") }
+    for k, v in m { print(k) }
+    let a, b = (1, 2)
+    for j in 0..=3 { print("x") }
+    let t = i > 0 ? 1 : 2
+    if i > 0 and i < 3 { print("y") }
+    if i > 0 or i < 3 { print("y") }
+    if not true { print("z") }
+    let f = f"a{i}"
+    switch i { case 1: print("a") }
+    match i {
+        case 1 => print("a")
+        default => print("b")
+    }
+    try { work(1) } catch e { }
+    throw "x"
+    let w = await work(1)
+    int z = 5
+    print "hello"
+    let l = lambda x: x + 1
+    let l2 = (x) => x + 1
+    let l3 = fn(x: i32) -> i32 { x }
+    let part = xs[1..2]
+    if i in xs { print("in") }
+    let c = 'a'
+    let d = `a`
+    # a comment
+    if i > 0: print("p")
+    if i > 0 { print("a") } elif i < 0 { print("b") }
+}
+
+enum Color { Red, Green }
+struct R { x: i32 }
+interface S { fn a(self) }
+def foo() { }
+async fn far() { }
+use std.fs
+let g = 5
+
+// a method that fails takes no other with it, and isn't missing where it is used
+type Q = { x: i32 }
+impl Q {
+    pub fn new() -> Q { Q(1) }
+    fn a(&self) -> i32 { self.x }
+    fn b(mut self) { self.x = 2 }
+    fn ok(self) -> i32 { self.x }
+}
+fn methods() uses io {
+    let q = Q.new()
+    q.b()
+    print("{q.a()} {q.ok()} {q.missing()}")
+}

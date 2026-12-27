@@ -18,7 +18,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
-      EIDER_LLVM_LTO: '0'   # the link with ThinLTO has options for ELF only
       EIDER_SANITIZERS: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

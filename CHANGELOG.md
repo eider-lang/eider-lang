@@ -5,6 +5,36 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.10.11
+
+### Error messages (#307)
+
+- **What people write out of habit from other languages has a help that says how Eider writes it**: `enum`, `struct`,
+  `class`, `interface`, `def`, `use`; `i++`, `loop`, `do`, `switch`, `case`, `try`, `throw`, `await`, `and`, `or`, `not`,
+  `elif`, `x ? a : b`, `0..=3`, `for (;;)`, `for k, v in m`, `let a, b = ...`, `(x) => ...`, `xs[1..3]`, `x in xs`, `'a'`,
+  `# comment`; the types `int`, `string`, `double`, `Vec`, `HashMap` and others, with a fix; `println`, `assert_eq`,
+  `parseInt`, `nil`, `this`; `m["key"]`, `s[0]`, `"12".parse()`, `spawn(f(x))`; a std module that is not imported, and
+  `import std.json`, `std.http` and `std.os`, which are elsewhere.
+- `text.replace(a, b)` points to `strings.replace`. It said that the text is not mutable.
+- An integer and a float: the help converts the integer to the float. It named only the way that drops the fraction.
+- `unwrap_or_else` no longer has a fix that does not compile.
+- `if unsafe { f() } == 0` (E0103): the help is about `unsafe`, not about `match`.
+- **A mistake in one method of an `impl` no longer takes the others with it**, which were then reported as missing. `pub fn`
+  in an `impl` is an error of its own, with a fix.
+- `null` no longer hides the unknown names of its function.
+
+### Compiler
+
+- **`eiderc build --lib --no-opt` builds an unoptimized library (#306).** The option was accepted and ignored.
+
+### macOS (#308)
+
+Still not a supported platform, and these changes have not been run on a Mac yet.
+
+- A release build no longer needs `EIDER_LLVM_LTO=0`: there is no ThinLTO on macOS, whose linker lacks the options.
+- `build --lib` links a shared library that leaves C functions to the program loading it.
+- A watched signal that is blocked stays blocked when it is set to its default action or ignored.
+
 ## 0.10.10
 
 ### Standard library
