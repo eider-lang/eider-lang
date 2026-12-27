@@ -1306,6 +1306,9 @@ static void addr_put(const struct sockaddr_storage *ss, socklen_t len) {
     if ((size_t)len > off) plen = (size_t)len - off;
     if (plen > sizeof s->sun_path) plen = sizeof s->sun_path;
     if (plen > 0 && s->sun_path[0] != 0) plen = strnlen(s->sun_path, plen); /* pathname */
+#if !defined(__linux__)
+    else plen = 0; /* no abstract names: an unnamed socket may come back as a path of zeros */
+#endif
     h[0] = 1;
     out_put(h, 3);
     out_put(s->sun_path, plen);
@@ -1974,22 +1977,30 @@ EC_FN(int64_t, ec_poll_ctl, (int32_t pfd, int32_t op, int32_t fd, int32_t intere
   int o = op == 0 ? EPOLL_CTL_ADD : op == 1 ? EPOLL_CTL_MOD : EPOLL_CTL_DEL;
   return epoll_ctl(pfd, o, fd, &ev) == 0 ? 0 : fail();
 #elif defined(EC_KQUEUE)
-  /* one filter per direction: added when wanted, deleted (if present) otherwise */
-  struct kevent ch[2], res[2];
+  /* one filter per direction: added when wanted, deleted (if present) otherwise. Modifying deletes
+     first: EV_DISPATCH and EV_CLEAR are taken from the first EV_ADD only, on macOS at least. */
+  struct kevent ch[4], res[4];
+  int nc = 0;
   unsigned short add = (unsigned short)(EV_ADD | EV_ENABLE | EV_RECEIPT | (interest & 4 ? EV_CLEAR : 0) |
                                         (interest & 8 ? EC_EV_ONESHOT : 0));
   const short filt[2] = {EVFILT_READ, EVFILT_WRITE};
   for (int i = 0; i < 2; i++) {
     int want = op != 2 && (interest & (1 << i));
-    EV_SET(&ch[i], (uintptr_t)fd, filt[i], want ? add : (unsigned short)(EV_DELETE | EV_RECEIPT), 0, 0, EC_UDATA(token));
+    if (!want || op == 1) {
+      EV_SET(&ch[nc], (uintptr_t)fd, filt[i], (unsigned short)(EV_DELETE | EV_RECEIPT), 0, 0, EC_UDATA(token));
+      nc++;
+    }
+    if (want) {
+      EV_SET(&ch[nc], (uintptr_t)fd, filt[i], add, 0, 0, EC_UDATA(token));
+      nc++;
+    }
   }
-  int n = kevent(pfd, ch, 2, res, 2, NULL);
+  int n = kevent(pfd, ch, nc, res, nc, NULL);
   if (n < 0) return fail();
   for (int i = 0; i < n; i++) {
     if (!(res[i].flags & EV_ERROR) || res[i].data == 0) continue;
-    int bit = res[i].filter == EVFILT_READ ? 1 : 2;
-    int deleting = op == 2 || !(interest & bit);
-    if (deleting && res[i].data == ENOENT) continue; /* a filter that wasn't there */
+    /* one receipt for each change, in order */
+    if ((ch[i].flags & EV_DELETE) && res[i].data == ENOENT) continue; /* a filter that wasn't there */
     return -(int64_t)res[i].data;
   }
   return 0;

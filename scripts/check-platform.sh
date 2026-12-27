@@ -12,7 +12,16 @@ case $1 in
   --one) # a test of tests/std, as tests/std/run.sh does it
     f=$2 in=${2%.ei}.in
     [ -f "$in" ] || in=/dev/null
-    got=$(EIDER_STD_TEST=set timeout 180 scripts/ei run "$f" < "$in" 2>&1; echo "exit $?")
+    if [ "$(uname)" != Linux ]; then
+      why=
+      case ${f##*/} in
+        child_spawn.ei|proc_spec.ei) why='reads /proc' ;;
+        namespace.ei|netlink.ei) why='an interface of Linux' ;;
+        tasks.ei) why='4,000 tasks at once, which are threads here, and too many (#179)' ;;
+      esac
+      [ -n "$why" ] && { echo "skip $f: $why"; exit 0; }
+    fi
+    got=$(TMPDIR=/tmp EIDER_STD_TEST=set timeout 180 scripts/ei run "$f" < "$in" 2>&1; echo "exit $?")
     if [ "$got" = "$(cat "${f%.ei}.out")" ]; then echo "ok   $f"
     else { echo "FAIL $f"; printf '%s\n' "$got" | diff "${f%.ei}.out" - | cut -c1-300 | head -25; }; fi
     exit 0 ;;
@@ -20,7 +29,7 @@ case $1 in
     scripts/ei --help > /dev/null 2>&1
     printf '%s\n' tests/std/*.ei | xargs -P 2 -I{} sh -c 'o=$(sh scripts/check-platform.sh --one "$1"); printf "%s\n" "$o"' sh {} | tee "$T/out"
     grep -q '^FAIL' "$T/out" && fail=1
-    echo "$(grep -c '^ok' "$T/out") passed, $(grep -c '^FAIL' "$T/out") failed:"; grep '^FAIL' "$T/out" ;;
+    echo "$(grep -c '^ok' "$T/out") passed, $(grep -c '^skip' "$T/out") skipped, $(grep -c '^FAIL' "$T/out") failed:"; grep -E '^(FAIL|skip)' "$T/out" ;;
   build) # an optimized program
     printf 'fn main() uses io { print("built") }\n' > "$T/p.ei"
     scripts/ei build "$T/p.ei" -o "$T/p" && [ "$("$T/p")" = built ] && echo "ok   build" || { echo "FAIL build"; fail=1; } ;;

@@ -454,7 +454,9 @@ static void echo_round(int family) {
   CHECK(c == 0 || ec_err_kind(c) == 2);
   EQI(ec_poll_ctl((int32_t)p, 0, (int32_t)ls, 1, 100), 0);
   EQI(ec_poll_ctl((int32_t)p, 0, (int32_t)cs, 2, 200), 0);
+#if defined(__linux__) /* kqueue replaces the registration */
   EQI(ec_poll_ctl((int32_t)p, 0, (int32_t)cs, 2, 200), -EEXIST);
+#endif
   int64_t conn = -1;
   int sent = 0, echoed = 0, got = 0, closed = 0, peer_closed_seen = 0;
   unsigned char buf[64];
@@ -903,7 +905,8 @@ static void test_tcp(void) {
   set_addr(a, addr4(a, port, 127, 0, 0, 1));
   EQI(ec_sock_connect((int32_t)s), -ECONNREFUSED);
   EQI(ec_err_kind(-ECONNREFUSED), 8);
-  EQI(ec_sock_name((int32_t)s, 1), -ENOTCONN);
+  int64_t peer = ec_sock_name((int32_t)s, 1);
+  CHECK(peer == -ENOTCONN || peer == -EINVAL); /* EINVAL: macOS, after a refused connection */
   ec_fd_close((int32_t)s);
   /* malformed addresses and arguments */
   s = ec_sock_open(4, 1, 0);
