@@ -3,6 +3,7 @@
 // starvation guard, a trap contained across a park, a stack overflow reported from a task's
 // guard. Built with eider_rt.c and eider_core.c; run by tests/core/run.sh.
 #define _POSIX_C_SOURCE 200809L
+#define _DARWIN_C_SOURCE /* MAP_ANONYMOUS */
 
 #include "../../core/eider_rt.h"
 

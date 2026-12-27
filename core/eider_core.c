@@ -79,13 +79,9 @@
 #define EC_KQUEUE 1
 #endif
 
-/* Eider declares externs as `T f(...) __asm__("f")`, i.e. by raw symbol name. Where the
-   platform decorates C names (Mach-O prefixes `_`), pin the raw name (GNU C extension). */
-#if defined(__APPLE__)
-#define EC_SYM(n) __asm__(#n)
-#else
+/* LLVM IR and the C bootstrap both use the platform C symbol convention.
+   Let Mach-O apply its underscore prefix to match their ec_* references. */
 #define EC_SYM(n)
-#endif
 #define EC_FN(ret, name, params) ret name params EC_SYM(name); ret name params
 
 /* Per-thread, so Eider threads (spawn) can do I/O independently. */
@@ -251,11 +247,30 @@ static int sig_portable(int n) {
 static int sig_pipe[2] = {-1, -1};
 static pthread_mutex_t sig_pipe_mu = PTHREAD_MUTEX_INITIALIZER;
 
-static void on_signal(int n) {
+/* Darwin keeps a signal for the process, blocked by all threads, pending on one of them, mostly the
+   first. Eider's main runs on another (ei_main), where unblocking it then does nothing. So blocking a
+   signal that is watched is done here: the handler notes it, and unblocking puts it into the pipe. */
+#if defined(__APPLE__) || defined(EC_HOLD_SIGNALS)
+#define EC_HOLDS 1
+static atomic_int sig_watched[64], sig_held[64], sig_came[64];
+#endif
+
+static void put_signal(int n) {
   int e = errno;
   unsigned char b = (unsigned char)sig_portable(n);
   (void)!write(sig_pipe[1], &b, 1); /* full pipe: the delivery is dropped, never blocks */
   errno = e;
+}
+
+static void on_signal(int n) {
+#if defined(EC_HOLDS)
+  if (n > 0 && n < 64) {
+    /* first noted, then asked whether it is held: so ec_signal_mask misses none that comes meanwhile */
+    atomic_store(&sig_came[n], 1);
+    if (atomic_load(&sig_held[n]) || !atomic_exchange(&sig_came[n], 0)) return;
+  }
+#endif
+  put_signal(n);
 }
 
 /* SIGPIPE is ignored from the first socket, pipe or piped spawn on (ABI.md "SIGPIPE"). */
@@ -666,7 +681,9 @@ static int64_t f_read(int fd, void *b, size_t n, int64_t off) {
 /* Test hook: non-zero sends every write of a task through the ring. */
 atomic_int ec_test_ring_writes;
 #endif
+#if defined(__linux__) && defined(SYS_pwritev2)
 static atomic_int no_nowait_write; /* the kernel has no pwritev2 (before 4.6) */
+#endif
 
 EC_NOINLINE static int write_nowait(int fd, const void *b, size_t n, int64_t off, int64_t *res) {
 #if defined(__linux__) && defined(SYS_pwritev2)
@@ -1288,6 +1305,9 @@ static void addr_put(const struct sockaddr_storage *ss, socklen_t len) {
     if ((size_t)len > off) plen = (size_t)len - off;
     if (plen > sizeof s->sun_path) plen = sizeof s->sun_path;
     if (plen > 0 && s->sun_path[0] != 0) plen = strnlen(s->sun_path, plen); /* pathname */
+#if !defined(__linux__)
+    else plen = 0; /* no abstract names: an unnamed socket may come back as a path of zeros */
+#endif
     h[0] = 1;
     out_put(h, 3);
     out_put(s->sun_path, plen);
@@ -1956,22 +1976,30 @@ EC_FN(int64_t, ec_poll_ctl, (int32_t pfd, int32_t op, int32_t fd, int32_t intere
   int o = op == 0 ? EPOLL_CTL_ADD : op == 1 ? EPOLL_CTL_MOD : EPOLL_CTL_DEL;
   return epoll_ctl(pfd, o, fd, &ev) == 0 ? 0 : fail();
 #elif defined(EC_KQUEUE)
-  /* one filter per direction: added when wanted, deleted (if present) otherwise */
-  struct kevent ch[2], res[2];
+  /* one filter per direction: added when wanted, deleted (if present) otherwise. Modifying deletes
+     first: EV_DISPATCH and EV_CLEAR are taken from the first EV_ADD only, on macOS at least. */
+  struct kevent ch[4], res[4];
+  int nc = 0;
   unsigned short add = (unsigned short)(EV_ADD | EV_ENABLE | EV_RECEIPT | (interest & 4 ? EV_CLEAR : 0) |
                                         (interest & 8 ? EC_EV_ONESHOT : 0));
   const short filt[2] = {EVFILT_READ, EVFILT_WRITE};
   for (int i = 0; i < 2; i++) {
     int want = op != 2 && (interest & (1 << i));
-    EV_SET(&ch[i], (uintptr_t)fd, filt[i], want ? add : (unsigned short)(EV_DELETE | EV_RECEIPT), 0, 0, EC_UDATA(token));
+    if (!want || op == 1) {
+      EV_SET(&ch[nc], (uintptr_t)fd, filt[i], (unsigned short)(EV_DELETE | EV_RECEIPT), 0, 0, EC_UDATA(token));
+      nc++;
+    }
+    if (want) {
+      EV_SET(&ch[nc], (uintptr_t)fd, filt[i], add, 0, 0, EC_UDATA(token));
+      nc++;
+    }
   }
-  int n = kevent(pfd, ch, 2, res, 2, NULL);
+  int n = kevent(pfd, ch, nc, res, nc, NULL);
   if (n < 0) return fail();
   for (int i = 0; i < n; i++) {
     if (!(res[i].flags & EV_ERROR) || res[i].data == 0) continue;
-    int bit = res[i].filter == EVFILT_READ ? 1 : 2;
-    int deleting = op == 2 || !(interest & bit);
-    if (deleting && res[i].data == ENOENT) continue; /* a filter that wasn't there */
+    /* one receipt for each change, in order */
+    if ((ch[i].flags & EV_DELETE) && res[i].data == ENOENT) continue; /* a filter that wasn't there */
     return -(int64_t)res[i].data;
   }
   return 0;
@@ -3012,6 +3040,15 @@ EC_FN(int64_t, ec_signal_set, (int32_t sig, int32_t how)) {
   } else {
     sa.sa_handler = how == 0 ? SIG_DFL : SIG_IGN;
   }
+#if defined(EC_HOLDS)
+  if (n < 64) {
+    atomic_store(&sig_watched[n], how == 2);
+    if (how != 2) {
+      atomic_store(&sig_held[n], 0);
+      atomic_store(&sig_came[n], 0);
+    }
+  }
+#endif
   return sigaction(n, &sa, NULL) == 0 ? 0 : fail();
 }
 
@@ -3019,6 +3056,13 @@ EC_FN(int64_t, ec_signal_set, (int32_t sig, int32_t how)) {
 EC_FN(int64_t, ec_signal_mask, (int32_t sig, int32_t block)) {
   int n = sig_native(sig);
   if (n <= 0) return -EINVAL;
+#if defined(EC_HOLDS)
+  if (n < 64 && atomic_load(&sig_watched[n])) {
+    atomic_store(&sig_held[n], block != 0);
+    if (block) return 0;
+    if (atomic_exchange(&sig_came[n], 0)) put_signal(n);
+  }
+#endif
   sigset_t s;
   sigemptyset(&s);
   sigaddset(&s, n);

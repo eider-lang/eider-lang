@@ -455,7 +455,9 @@ static void echo_round(int family) {
   CHECK(c == 0 || ec_err_kind(c) == 2);
   EQI(ec_poll_ctl((int32_t)p, 0, (int32_t)ls, 1, 100), 0);
   EQI(ec_poll_ctl((int32_t)p, 0, (int32_t)cs, 2, 200), 0);
+#if defined(__linux__) /* kqueue replaces the registration */
   EQI(ec_poll_ctl((int32_t)p, 0, (int32_t)cs, 2, 200), -EEXIST);
+#endif
   int64_t conn = -1;
   int sent = 0, echoed = 0, got = 0, closed = 0, peer_closed_seen = 0;
   unsigned char buf[64];
@@ -738,6 +740,7 @@ static void test_spawn_ex(void) {
   EQI(ec_spawn_ex(0, 0, 0, 0, 2, 0), -EINVAL); /* more strings promised than given */
   EQI(ec_spawn_ex(0, 0, 0, 0, 1, 1), -EINVAL);
   EQI(ec_spawn_ex(-1, 0, 0, 0, 1, 0), -EINVAL);
+#if defined(__linux__)
   /* a new session, a new group: read the ids from the child's own /proc/self/stat (fields after
      "(comm) ": state ppid pgrp session) */
   for (int flag = 1; flag <= 2; flag++) {
@@ -758,6 +761,7 @@ static void test_spawn_ex(void) {
     ec_fd_close(out);
     EQI(ec_wait((int32_t)pid, 0), 0);
   }
+#endif
   EQI(ec_getpgid(0), (int64_t)getpgid(0));
   EQI(ec_getpgid(-5), -ESRCH);
   /* the caller's own group helpers, in a forked process so ours is left alone */
@@ -904,7 +908,8 @@ static void test_tcp(void) {
   set_addr(a, addr4(a, port, 127, 0, 0, 1));
   EQI(ec_sock_connect((int32_t)s), -ECONNREFUSED);
   EQI(ec_err_kind(-ECONNREFUSED), 8);
-  EQI(ec_sock_name((int32_t)s, 1), -ENOTCONN);
+  int64_t peer = ec_sock_name((int32_t)s, 1);
+  CHECK(peer == -ENOTCONN || peer == -EINVAL); /* EINVAL: macOS, after a refused connection */
   ec_fd_close((int32_t)s);
   /* malformed addresses and arguments */
   s = ec_sock_open(4, 1, 0);
@@ -1237,7 +1242,9 @@ static void test_time(void) {
   EQI(ec_sleep_ns(50 * 1000000), 0);
   dt = ec_time_mono_ns() - t0;
   setitimer(ITIMER_REAL, &off, NULL);
-  signal(SIGALRM, SIG_DFL);
+  /* the handler stays: on macOS a last tick can still come, and would end the program */
+  sa.sa_flags = SA_RESTART;
+  sigaction(SIGALRM, &sa, NULL);
   CHECK(dt >= 50 * 1000000);
 }
 

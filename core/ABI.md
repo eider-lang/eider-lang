@@ -400,7 +400,7 @@ descriptors; each registration carries a 64-bit token that comes back with its e
 | Function | Arguments | Result |
 |---|---|---|
 | `int64_t ec_poll_new(void)` | | the poller's descriptor (close with `ec_fd_close`) |
-| `int64_t ec_poll_ctl(int32_t pfd, int32_t op, int32_t fd, int32_t interest, int64_t token)` | | `0`. `op` `0` add (`-EEXIST` if already there), `1` modify (`-ENOENT` if not there, on epoll), `2` remove. `interest`: `1` readable, `2` writable, `+4` edge-triggered (report only changes), `+8` one-shot (after one event the registration is disarmed until the next modify) |
+| `int64_t ec_poll_ctl(int32_t pfd, int32_t op, int32_t fd, int32_t interest, int64_t token)` | | `0`. `op` `0` add (`-EEXIST` if already there, on epoll; kqueue replaces the registration), `1` modify (`-ENOENT` if not there, on epoll), `2` remove. `interest`: `1` readable, `2` writable, `+4` edge-triggered (report only changes), `+8` one-shot (after one event the registration is disarmed until the next modify) |
 | `int64_t ec_poll_wait(int32_t pfd, int32_t max, int64_t timeout_ms)` | | the number of events (at most `max`, capped at 1024); `out` = that many 16-byte records. `timeout_ms` `< 0` wait forever, `0` don't wait. A signal ends the wait early (it is not resumed): the core then collects whatever is ready without waiting, so a watched signal shows up at once as its signal pipe's event. The result can be `0` events (a spurious wakeup, which a loop must tolerate anyway) |
 | `int64_t ec_waker_new(void)` | | `0`; `out` = read end, write end (u32 each; on Linux one `eventfd`, so both are the same descriptor; a pipe elsewhere). Both non-blocking. Register the read end for reading |
 | `int64_t ec_waker_wake(int32_t wfd)` | | `0`: the read end becomes readable. Safe from any thread and from a signal handler; waking an already-woken waker is not an error. Drain it with `ec_read_fd(r, 4096)` (until `-EAGAIN`) |
@@ -478,7 +478,7 @@ signal blocked in every thread, including ones C libraries start).
 |---|---|---|
 | `int64_t ec_signal_fd(void)` | | the read end of the process's signal pipe: created on first use, the same descriptor every time, non-blocking. Each delivery of a signal set to `2` is one byte, its number. Read it with `ec_read_fd`. Never close it |
 | `int64_t ec_signal_set(int32_t sig, int32_t how)` | | `0`. `how` `0` the default action, `1` ignore, `2` deliver to the signal pipe (with `SA_RESTART`; `SIGCHLD` with `SA_NOCLDSTOP`). `-EINVAL` for an unknown number or `SIGKILL`/`SIGSTOP` |
-| `int64_t ec_signal_mask(int32_t sig, int32_t block)` | | `0`; blocks (`block != 0`) or unblocks `sig` in the calling thread. A blocked signal stays pending until unblocked (then it is delivered) |
+| `int64_t ec_signal_mask(int32_t sig, int32_t block)` | | `0`; blocks (`block != 0`) or unblocks `sig` in the calling thread. A blocked signal stays pending until unblocked (then it is delivered). On macOS a signal set to `2` is held back for the whole process, whatever thread calls |
 
 Signal numbers are the traditional ones, the same in Eider on every system (the core
 translates): `1` HUP, `2` INT, `3` QUIT, `6` ABRT, `9` KILL, `10` USR1, `12` USR2, `13` PIPE,
@@ -726,7 +726,7 @@ backend. Contract, backends, the API subset and tests: `core/crypto/README.md`.
 |---|---|
 | Linux (glibc), x86-64 | exercised by `tests/core` (`core_test.c`: `ec_run`, `ec_read_fd`; `os_test.c`: every OS primitive, with epoll, and the atomic cells; `uring_test.c`: file I/O of tasks with io_uring, without it, and with it refused), `tests/std` and the package tests, with gcc and clang, under ASan+UBSan and TSan |
 | Linux, other architectures (aarch64, riscv64, 32-bit) | expected to work (C11 + POSIX only, fixed-width ABI); not yet run |
-| macOS | written (`_NSGetArgv`, `EC_SYM` names, kqueue, `arc4random_buf`, `F_FULLFSYNC`, `SO_NOSIGPIPE`); not yet compiled or run |
+| macOS | written (`_NSGetArgv`, `EC_SYM` names, kqueue, `arc4random_buf`, `F_FULLFSYNC`, `SO_NOSIGPIPE`); compiled and tested by `.github/workflows/macos.yml` |
 | FreeBSD / OpenBSD / NetBSD / DragonFly | written (args via an init-array constructor, kqueue, `accept4`, `arc4random_buf`); not yet compiled or run |
 | other POSIX systems | compiles (checked on glibc with the Linux branches turned off): the poller is `-ENOSYS` and randomness `-ENOSYS` (no fallback); everything else is POSIX |
 | Windows | not written; `eider_core.c` refuses to compile there |
