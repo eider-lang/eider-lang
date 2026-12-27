@@ -1242,7 +1242,9 @@ static void test_time(void) {
   EQI(ec_sleep_ns(50 * 1000000), 0);
   dt = ec_time_mono_ns() - t0;
   setitimer(ITIMER_REAL, &off, NULL);
-  signal(SIGALRM, SIG_DFL);
+  /* the handler stays: on macOS a last tick can still come, and would end the program */
+  sa.sa_flags = SA_RESTART;
+  sigaction(SIGALRM, &sa, NULL);
   CHECK(dt >= 50 * 1000000);
 }
 

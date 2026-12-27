@@ -62,6 +62,13 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: sh tests/core/run.sh
+      - name: The core's system calls, 30 times
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          clang -O2 -o "$RUNNER_TEMP/os_test" tests/core/os_test.c core/eider_core.c -pthread
+          bad=0; for i in $(seq 30); do "$RUNNER_TEMP/os_test" > os.log 2>&1 || { echo "FAIL time $i: exit $?"; tail -5 os.log; bad=1; }; done
+          [ $bad = 0 ] && echo "ok   30 times"
       - name: Standard library
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         timeout-minutes: 30
