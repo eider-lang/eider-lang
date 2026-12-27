@@ -1,0 +1,12 @@
+// 3 ways to get E0803, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0803_ffi_extern_fn_type
+extern "c" fn f(cb: fn(i32) -> i32)
+
+// e0803_ffi_extern_tuple
+extern "c" fn f2(t: (i32, i32))
+
+// e0803_ffi_param_before_ret
+extern "c" fn f3(a: i32, b: Option[i32]) -> String
+
+fn main() {}

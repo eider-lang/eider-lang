@@ -1,3 +1,0 @@
-// expect: E0107 2:16
-type Maybe = | Some | Nothing
-fn main() {}

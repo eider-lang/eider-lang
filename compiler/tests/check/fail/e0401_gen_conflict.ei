@@ -1,3 +1,0 @@
-// expect: E0401 3:29
-fn same[T](a: T, b: T) -> T { a }
-fn main() { let x = same(1, true) }

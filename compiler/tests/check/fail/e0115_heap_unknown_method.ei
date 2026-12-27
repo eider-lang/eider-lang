@@ -1,3 +1,0 @@
-// expect: E0115 3:15
-fn main() { let s = String.from("a")
-    let b = s.foo() }

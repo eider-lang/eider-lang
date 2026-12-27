@@ -1,4 +1,0 @@
-// expect: E0401 3:11
-fn main() {
-    while 0 { }
-}

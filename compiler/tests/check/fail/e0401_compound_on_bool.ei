@@ -1,5 +1,0 @@
-// expect: E0401 4:5
-fn main() {
-    let mut b = true
-    b += false
-}

@@ -1,0 +1,31 @@
+// 5 ways to get E0112, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0112_clo_not_callable
+fn clo_not_callable() { let f = 5
+    let y = f(1) }
+
+// e0112_enum_called
+type C = | R | G
+fn enum_called() {
+    let c = C(1)
+}
+
+// e0112_local_shadows_fn
+fn f() -> i32 { 1 }
+fn local_shadows_fn() {
+    let f = 2
+    let y = f()
+}
+
+// e0112_param_called
+fn f2(g: i32) -> i32 { g(1) }
+
+// e0112_self_in_impl
+type V = { a: u32 }
+impl V {
+    fn new() -> Self { V(1) }
+    fn copy(self) -> Self { Self(self.a) }
+}
+fn self_in_impl() { let v = V.new() }
+
+fn main() {}

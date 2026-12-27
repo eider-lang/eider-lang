@@ -1,0 +1,39 @@
+// 6 ways to get E0405, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0405_thr_spawn_two
+fn thr_spawn_two() uses io, threads {
+    let t = spawn(|| -> i32 1, || -> i32 2)
+    print(t.join())
+}
+
+// e0405_thr_update_none
+fn thr_update_none() uses io {
+    let m = Mutex.new(1)
+    m.update()
+}
+
+// e0405_thr_update_two_params
+fn thr_update_two_params() uses io {
+    let m = Mutex.new(1)
+    m.update(|x, y| x)
+}
+
+// e0405_trait_call_no_value
+trait Greeter { fn hello(self) -> str }
+fn trait_call_no_value() uses io {
+    print(Greeter.hello())
+}
+
+// e0405_unit_variant_called
+type C = | R | G
+fn unit_variant_called() {
+    let c = R(1)
+}
+
+// e0405_variant_arity
+type S = | Circle(r: u32) | Dot
+fn variant_arity() {
+    let s = Circle(1, 2)
+}
+
+fn main() {}

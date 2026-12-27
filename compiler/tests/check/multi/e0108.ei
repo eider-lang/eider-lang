@@ -1,0 +1,64 @@
+// 10 ways to get E0108, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0108_array_recursion
+type T = { kids: [T; 2] }
+
+// e0108_constructed
+type N = { v: i64, next: Option[N] }
+
+fn constructed() uses io {
+    let n = N(1, None)
+    print("{n.v}")
+}
+
+// e0108_enum_constructed
+type E = | Leaf | Node(l: E, r: E)
+fn f(e: E) -> i64 { match e { Leaf => 0, Node(l, r) => f(l) + f(r) } }
+fn enum_constructed() uses io {
+    print("{f(E.Node(E.Leaf, E.Leaf))}")
+}
+
+// e0108_enum_recursion
+type Tree = | Leaf2 | Node2(left: Tree, v: i32)
+
+// e0108_gen_recursive
+type L[T] = | Nil | Cons(h: T, t: L[T])
+fn gen_recursive() { let x: L[i32] = Nil }
+
+// e0108_generic_constructed
+type N2[T] = { v: T, next: Option[N2[T]] }
+fn generic_constructed() uses io {
+    let n = N2(1, None)
+    print("{n.v}")
+}
+
+// e0108_mutual_constructed
+type A = { b: Option[B], n: i32 }
+type B = { a: Option[A] }
+fn mutual_constructed() uses io {
+    let a = A(None, 1)
+    let b = B(None)
+    print("{a.n}")
+}
+
+// e0108_mutual_recursion
+type A2 = { b: B2, n: i32 }
+type B2 = { a: A2 }
+
+// e0108_pub_constructed
+pub type N3 = { v: i64, next: Option[N3] }
+fn pub_constructed() uses io {
+    let n = N3(1, None)
+    let m = n
+    let l = [n, m]
+    if n == m { print("{n.v}") }
+}
+
+// e0108_tuple_constructed
+type N4 = { v: i64, next: (i64, Option[N4]) }
+fn tuple_constructed() uses io {
+    let n = N4(1, (2, None))
+    print("{n.v}")
+}
+
+fn main() {}

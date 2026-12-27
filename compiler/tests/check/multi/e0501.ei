@@ -1,0 +1,100 @@
+// 20 ways to get E0501, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0501_big_hex_literal
+fn big_hex_literal() {
+    let x: u64 = 0x1_0000_0000_0000_0000
+}
+
+// e0501_cast_constant
+fn cast_constant() {
+    let x = (300 as i64) as u8
+}
+
+// e0501_cast_literal
+fn cast_literal() {
+    let x = 300 as u8
+}
+
+// e0501_comparison_literal
+fn f(x: u8) -> bool { x < 256 }
+
+// e0501_comptime_folded
+const A: u32 = comptime 0 - 1
+fn comptime_folded() uses io { print(A) }
+
+// e0501_comptime_literal
+const A2: u8 = comptime 300
+fn comptime_literal() uses io { print(A2) }
+
+// e0501_f32_literal_range
+fn f32_literal_range() {
+    let x: f32 = 1e39
+}
+
+// e0501_f32_suffix_range
+fn f32_suffix_range() {
+    let x = 3.5e38f32
+}
+
+// e0501_f64_literal_range
+fn f64_literal_range() {
+    let x = 1e400
+}
+
+// e0501_gen_body_error
+fn f2[T](x: T) -> T { let y: u8 = 300
+    x }
+fn gen_body_error() { let a = f2(1) }
+
+// e0501_hex_literal
+fn hex_literal() {
+    let x: u8 = 0x1FF
+}
+
+// e0501_hint_into_branches
+fn f3(c: bool) {
+    let x: u8 = if c { 1 } else { 256 }
+}
+
+// e0501_huge_literal
+fn huge_literal() {
+    let x = 170141183460469231731687303715884105727
+}
+
+// e0501_index_literal_hint
+fn index_literal_hint() {
+    let a = [1, 2]
+    let x = a[18446744073709551616]
+}
+
+// e0501_literal_from_left_operand
+fn f4(x: u8) -> u8 { x + 300 }
+
+// e0501_literal_on_left
+fn f5(x: u8) -> u8 { 300 + x }
+
+// e0501_negative_literal
+fn negative_literal() {
+    let x: i32 = -2147483649
+}
+
+// e0501_negative_pattern_unsigned
+fn f6(x: u8) -> i32 {
+    match x {
+        -1 => 1
+        _ => 2
+    }
+}
+
+// e0501_nested_negation
+fn nested_negation() {
+    let x: i32 = -(-(-2147483649))
+}
+
+// e0501_order_generic_vs_concrete
+fn a[T](x: T) -> T { let q: u8 = 300
+    x }
+fn c() { let q: u8 = 302 }
+fn order_generic_vs_concrete() { let x = a(1) }
+
+fn main() {}

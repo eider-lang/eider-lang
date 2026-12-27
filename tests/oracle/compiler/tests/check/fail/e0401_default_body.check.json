@@ -1,1 +1,0 @@
-{"error":"E0401","span":{"file":"compiler/tests/check/fail/e0401_default_body.ei","line":3,"col":25},"message":"expected i32, found str","help":"std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result"}

@@ -1,0 +1,117 @@
+// 15 ways to get E0602, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0602_assoc_inherent_impl
+type A = { n: i32 }
+impl A {
+    type Item = i32
+}
+
+// e0602_assoc_missing
+trait Container {
+    type Item
+    fn get(self) -> Self.Item
+}
+type A2 = { n: i32 }
+impl Container for A2 {
+    fn get(self) -> i32 { 1 }
+}
+
+// e0602_assoc_not_in_trait
+trait Container2 {
+    fn size(self) -> usize
+}
+type A3 = { n: i32 }
+impl Container2 for A3 {
+    fn size(self) -> usize { 1 }
+    type Item = i32
+}
+
+// e0602_assoc_signature
+trait Container3 {
+    type Item
+    fn get(self) -> Self.Item
+}
+type A4 = { n: i32 }
+impl Container3 for A4 {
+    type Item = i32
+    fn get(self) -> str { "x" }
+}
+
+// e0602_default_signature
+type P = { x: i32 }
+impl Default for P {
+    fn default(self) -> P { P(0) }
+}
+
+// e0602_from_caps
+// `from` can't declare capabilities (docs/compiler.md, "C8.21")
+type E = { m: i32 }
+impl From[i32] for E {
+    fn from(value: i32) -> E uses io {
+        print(value)
+        E(value)
+    }
+}
+
+// e0602_from_signature
+// `from` takes the source type (docs/compiler.md, "C8.21")
+type E2 = { m: i32 }
+impl From[u8] for E2 {
+    fn from(value: i32) -> E2 { E2(value) }
+}
+
+// e0602_iter_next_not_option
+type C = { n: i32 }
+impl Iter for C {
+    fn next(inout self) -> i32 { self.n }
+}
+
+// e0602_needs_undefaulted
+trait T {
+    fn f(self) -> i32
+    fn g(self) -> i32 { self.f() }
+}
+type A5 = { x: i32 }
+impl T for A5 {
+    fn g(self) -> i32 { 1 }
+}
+
+// e0602_quirk_self_in_name
+// register_impl compares signatures as text with every `Self` replaced by the target,
+// also inside other names (`MySelf` becomes `MyMySelf`)
+type MySelf = { v: u32 }
+trait Mk {
+    fn mk(self) -> Self
+}
+impl Mk for MySelf {
+    fn mk(self) -> MySelf { self }
+}
+
+// e0602_trait_extra_method
+trait Area { fn area(self) -> u32 }
+type Sq = { s: u32 }
+impl Area for Sq { fn area(self) -> u32 { 1 }
+    fn other(self) -> u32 { 2 } }
+
+// e0602_trait_inout_mismatch
+trait T1 { fn f(inout self) }
+type Sq2 = { s: u32 }
+impl T1 for Sq2 { fn f(self) { } }
+
+// e0602_trait_missing_method
+trait Area2 { fn area(self) -> u32
+    fn name(self) -> str }
+type Sq3 = { s: u32 }
+impl Area2 for Sq3 { fn area(self) -> u32 { 1 } }
+
+// e0602_trait_param_count
+trait T12 { fn f(self, x: u32) -> u32 }
+type Sq4 = { s: u32 }
+impl T12 for Sq4 { fn f(self) -> u32 { 1 } }
+
+// e0602_trait_param_mismatch
+trait T13 { fn f(self, x: u32) -> u32 }
+type Sq5 = { s: u32 }
+impl T13 for Sq5 { fn f(self, x: i32) -> u32 { 1 } }
+
+fn main() {}

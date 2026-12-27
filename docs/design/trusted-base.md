@@ -40,7 +40,7 @@ on the files of this release (2026-12-09), comments and blank lines included; th
 | `core/wasm/eider_rt.c`, `libc.c`, `marshal.c` | 705, 420, 77 | | the runtime of WebAssembly builds |
 
 The three files every native program links are 8,647 lines. The parts added or rewritten for 0.10.2, each with the
-lines of its section in the file and what exercises it. "Sanitizers" means the `asan+ubsan` and `tsan` legs of
+lines of its section in the file and what exercises it. "Sanitizers" means the UBSan, ASan and TSan passes (the compiler, core and std legs) of
 `tests/core/run.sh`, which run only where the toolchain has the sanitizer runtimes and only in the qualification scope
 (`EIDER_SANITIZERS=0` leaves them out); they do not run on the development machine this was written on, so what is
 said here about them is what the script does, not a result seen for this document.

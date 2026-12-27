@@ -1,0 +1,109 @@
+// 20 ways to get E0401, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0401_comptime_bool_for_int
+const A: i32 = comptime true
+fn comptime_bool_for_int() uses io { print(A) }
+
+// e0401_comptime_int_for_bool
+const A2: bool = comptime 1
+fn comptime_int_for_bool() uses io { print(A2) }
+
+// e0401_comptime_wrong_int
+fn f() -> i64 { return 1 }
+const A3: i32 = comptime f()
+fn comptime_wrong_int() uses io { print(A3) }
+
+// e0401_float_cast_to_str
+fn float_cast_to_str() {
+    let x = 1.5 as str
+}
+
+// e0401_float_compound_int_literal
+fn float_compound_int_literal() {
+    let mut a = 1.5
+    a <<= 2
+}
+
+// e0401_float_const_pattern
+const HALF: f64 = 0.5
+fn float_const_pattern() {
+    let x = 0.5
+    match x {
+        HALF => {}
+        _ => {}
+    }
+}
+
+// e0401_float_derived_ord
+type P = { x: f64 }
+fn float_derived_ord() {
+    let a = P(1.0)
+    let b = a < P(2.0)
+}
+
+// e0401_float_eq_int
+fn float_eq_int() {
+    let a = 1.5
+    let b = a == 1
+}
+
+// e0401_float_f32_f64
+fn float_f32_f64() {
+    let a: f32 = 1.5
+    let b: f64 = 2.5
+    let c = a + b
+}
+
+// e0401_float_int_literal
+fn float_int_literal() {
+    let x: f64 = 1
+}
+
+// e0401_float_int_mix
+fn float_int_mix() {
+    let n: i32 = 2
+    let x = 1.5 * n
+}
+
+// e0401_float_wrapping
+fn float_wrapping() {
+    let a = 1.5
+    let b = a +% 2.5
+}
+
+// e0401_fnval_inout_mismatch
+// a named function's `inout` parameter is part of its type as a value (#3)
+fn bump(inout x: i32) -> i32 { x }
+fn fnval_inout_mismatch() { let f: fn(i32) -> i32 = bump }
+
+// e0401_fnval_mismatch
+fn neg(x: i32) -> bool { true }
+fn fnval_mismatch() { let f: fn(i32) -> i32 = neg }
+
+// e0401_fold_wrong
+fn fold_wrong() { let l: List[i32] = List.new()
+    let m = l.fold(0, |a, x| true) }
+
+// e0401_fold_wrong2
+fn fold_wrong2() { let l: List[i32] = List.new()
+    let m = l.fold(true, |a: i32, x| a) }
+
+// e0401_for_each_ret
+fn for_each_ret() { let l: List[i32] = List.new()
+    l.for_each(|x| x) }
+
+// e0401_for_record_no_iter
+type R = { n: i32 }
+fn for_record_no_iter() { for x in R(1) {} }
+
+// e0401_foreach_int
+fn foreach_int() {
+    for x in 5 { }
+}
+
+// e0401_from_bytes_arg
+fn from_bytes_arg() {
+    String.from_bytes("abc")
+}
+
+fn main() {}

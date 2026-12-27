@@ -1,0 +1,128 @@
+// 20 ways to get E0401, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0401_range_cast
+type Port = distinct u16 range 1..=65535
+fn range_cast() {
+    let n: u16 = 5
+    let p = n as Port
+}
+
+// e0401_range_compound
+type Pct = distinct i32 range 0..=100
+fn range_compound() {
+    let mut p: Pct = 5
+    p += 1
+}
+
+// e0401_range_mixed
+fn range_mixed() {
+    let n: u8 = 3
+    let m: u32 = 4
+    for i in n..m { }
+}
+
+// e0401_range_not_int
+fn range_not_int() {
+    for i in true..false { }
+}
+
+// e0401_range_on_str
+fn f(s: str) -> i32 {
+    match s {
+        0..=3 => 1
+        _ => 0
+    }
+}
+
+// e0401_ref_equality
+fn ref_equality() {
+    let a = Ref.new(1)
+    let b = a
+    let s = a == b
+}
+
+// e0401_ref_new_unit
+fn ref_new_unit() {
+    let r = Ref.new(())
+}
+
+// e0401_ref_print
+fn ref_print() uses io {
+    let a = Ref.new(String.from("x"))
+    print(a)
+}
+
+// e0401_ref_set_type
+fn ref_set_type() {
+    let r: Ref[i32] = Ref.new(1)
+    r.set("x")
+}
+
+// e0401_ref_update_type
+fn ref_update_type() {
+    let r = Ref.new(1)
+    let f = |x: i32| x + 1
+    r.update(f)
+}
+
+// e0401_reflect_field_type
+type P = { a: i64, b: String }
+fn f2(p: P) {
+    comptime for x in fields(P) {
+        let mut n: i64 = 0
+        // b is a String: the expansion for `b` fails, and says so
+        n = p.[x] + 1
+    }
+}
+
+// e0401_replace_type
+// `replace` takes a value of the place's type (docs/compiler.md, "C8.15: take and replace")
+fn replace_type() {
+    let mut s = String.from("a")
+    let t = s.replace(1)
+}
+
+// e0401_return_in_match_arm
+fn f3(n: i32) -> bool {
+    match n {
+        0 => return 1
+        _ => true
+    }
+}
+
+// e0401_return_type_of_tail_if
+fn f4(c: bool) -> u8 {
+    if c { 1 } else { true }
+}
+
+// e0401_return_value_from_unit
+fn return_value_from_unit() {
+    return 1
+}
+
+// e0401_return_without_value
+fn f5() -> i32 {
+    return
+}
+
+// e0401_shift_widths
+fn f6(a: u64, n: u32) -> u64 {
+    a << n
+}
+
+// e0401_str_lt_string
+fn f7(a: str, b: String) -> bool {
+    a < b
+}
+
+// e0401_str_vs_int_compare
+fn str_vs_int_compare() {
+    let b = "a" == 1
+}
+
+// e0401_tail_if_without_else
+fn f8(c: bool) -> u8 {
+    if c { 1 }
+}
+
+fn main() {}

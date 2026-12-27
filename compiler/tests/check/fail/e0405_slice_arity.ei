@@ -1,5 +1,0 @@
-// expect: E0405 3:7
-fn f(s: String) -> String {
-    s.slice(1)
-}
-fn main() {}

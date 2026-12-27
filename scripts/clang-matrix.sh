@@ -152,6 +152,9 @@ for n in $versions; do
   if ! $BUILDER build compiler/main.ei -o "$d/eiderc" > "$d/build.log" 2>&1; then
     echo "FAIL clang $n ($v): building compiler/ with $c"; grep -v "libtinfo" "$d/build.log" | head -12; fail=1; continue
   fi
+  # 2 and 3 are parts of 4, so only the quick matrix runs them by themselves
+  steps="compiler built"
+  if [ $quick = 1 ]; then
   # 2. the compile-fail and pass suite
   "$d/eiderc" test --compile-fail tests/checks > "$d/cf.log" 2>&1
   if ! tail -1 "$d/cf.log" | grep -q " 0 failed"; then
@@ -163,9 +166,9 @@ for n in $versions; do
   if [ "$nbad" != 0 ]; then
     echo "FAIL clang $n ($v): run tests ($nbad of $((nrun + nbad)) failed)"; grep -v "^ok" "$d/run.log" | head -8; fail=1; continue
   fi
+  steps="$steps, compile-fail suite, $nrun run tests"
+  else
   # 4. the oracle
-  steps="compiler built, compile-fail suite, $nrun run tests"
-  if [ $quick = 0 ]; then
     EIDERC="$d/eiderc" sh scripts/test-compiler.sh > "$d/oracle.log" 2>&1; orc=$?
     if grep -q "^FAIL" "$d/oracle.log" || [ $orc != 0 ]; then
       echo "FAIL clang $n ($v): the oracle (scripts/test-compiler.sh; exit $orc)"; grep -A6 "^FAIL" "$d/oracle.log" | head -24; tail -3 "$d/oracle.log"; fail=1; continue

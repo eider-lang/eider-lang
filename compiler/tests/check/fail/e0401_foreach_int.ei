@@ -1,4 +1,0 @@
-// expect: E0401 3:14
-fn main() {
-    for x in 5 { }
-}

@@ -1,0 +1,85 @@
+// 20 ways to get E0111, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0111_alias_cycle
+// a type alias can't refer to itself (docs/compiler.md, "C8.18")
+type A = List[A]
+
+// e0111_alias_impl_target
+// an impl names a type, not an alias of it (docs/compiler.md, "C8.18")
+type Point = { x: i32 }
+type Pt = Point
+impl Pt {
+    fn get(self) -> i32 { self.x }
+}
+
+// e0111_alias_mutual_cycle
+// aliases that refer to each other (docs/compiler.md, "C8.18")
+type A2 = Option[B]
+type B = (i32, A2)
+
+// e0111_alias_needs_args
+// a generic alias needs its type arguments (docs/compiler.md, "C8.18")
+type Pair[T] = (T, T)
+fn f(p: Pair) -> i32 { 1 }
+
+// e0111_alias_unknown_target
+// an alias of an unknown type is reported at its declaration (docs/compiler.md, "C8.18")
+type H = fn(Req) -> i32
+
+// e0111_assoc_no_such_owner
+fn f2(a: i32) -> Nope.Item { 1 }
+
+// e0111_assoc_unknown
+trait Container {
+    type Item
+}
+type A3 = { n: i32 }
+fn first(a: A3) -> Option[A3.Item] { None }
+
+// e0111_empty_record
+type E = {}
+
+// e0111_ffi_extern_unit_param
+extern "c" fn f3(x: ())
+
+// e0111_fn_type_unknown
+fn f4(g: fn(Nope) -> i32) {}
+
+// e0111_gen_needs_args
+type Box2[T] = { v: T }
+fn gen_needs_args() { let x: Box2 = Box2(1) }
+
+// e0111_gen_wrong_arity
+type Box22[T] = { v: T }
+fn gen_wrong_arity() { let x: Box22[i32, i32] = Box22(1) }
+
+// e0111_generic_without_args
+type Box23[T] = { v: T }
+fn f5(b: Box23) {}
+
+// e0111_heap_list_args
+fn heap_list_args() { let a: List[i32, i32] = List.new() }
+
+// e0111_heap_list_noargs
+fn heap_list_noargs() { let a: List = List.new() }
+
+// e0111_heap_list_unit
+fn heap_list_unit() { let a: List[()] = List.new() }
+
+// e0111_impl_generic_target_error
+type S[T] = { v: T }
+impl[T] S[T] { fn f(self, x: Nope) {} }
+fn impl_generic_target_error() { let s = S(1)
+    s.f(1) }
+
+// e0111_impl_target_error
+type S2 = { v: u32 }
+impl S2 { fn f(self, x: Nope) {} }
+
+// e0111_list_without_args
+fn f6(xs: List) {}
+
+// e0111_option_without_args
+fn f7() -> Option { 1 }
+
+fn main() {}

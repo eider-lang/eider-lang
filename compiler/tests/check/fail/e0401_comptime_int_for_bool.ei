@@ -1,3 +1,0 @@
-// expect: E0401 2:26
-const A: bool = comptime 1
-fn main() uses io { print(A) }

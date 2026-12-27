@@ -236,7 +236,11 @@ The release's own build is always from scratch.
 
 ### What a test run repeats
 
-Only what a change can affect. `scripts/green.sh` keeps a record for each unit that passed: a leg of
+Each suite runs once in a verify run: the compiler leg (`scripts/test-compiler.sh`) has the programs of `tests/run` (with the
+sanitizers), `tests/std`, `packages/*/tests`, `tests/export` and `tests/checks`; the other legs add only what it does not do.
+Where a new test goes: [compiler.md](../../compiler.md), "Testing": an existing test is extended before one is added.
+
+A later run repeats only what a change can affect. `scripts/green.sh` keeps a record for each unit that passed: a leg of
 `verify.sh`, a library of `check-tools.sh`, a version of `clang-matrix.sh`, `selfhost.sh`, and the compiler's
 own tests for a given compiler binary. The record's key is a hash of the unit's inputs:
 
@@ -253,7 +257,7 @@ So:
 |---|---|
 | prose (`docs/`, `CHANGELOG.md`) | the legs `docs` and `misc` |
 | one library | that library, the libraries that build on it, and `misc` when `vendor.lock` changes |
-| a test of std | the legs `std`, `compiler`, `driver`, `safety`, `sanfuzz` and `misc` (they read every `.ei` file), seed and selfhost, the full clang matrix |
+| a test of std | the legs `std` (the variants), `compiler` (the plain run), `driver`, `safety`, `sanfuzz` and `misc` (they read every `.ei` file), seed and selfhost, the full clang matrix |
 | a C or shell file of `tests/core` or `tests/cbmc` | the legs `core` or `memsafe`, `docs` and `misc` |
 | the compiler or std | everything but `memsafe` (proofs, CBMC) |
 | the C core | everything |
@@ -315,7 +319,7 @@ A release tests that Eider works; qualification checks that it is safe. They run
 | | Release (`release.sh`, `VERIFY_SCOPE=release`) | Qualification (`scripts/qualify.sh`) |
 |---|---|---|
 | compiler | compile-fail suite, oracle, determinism, LLVM, fmt, watch, cross, wasm, `tests/safety` | the oracle's sanitizer and leak passes, 1,000 sanitizer fuzz mutants, the `tests/safety` TSan run |
-| programs | `gcc` and `clang` run tests, export | `asan` and `tsan` run tests |
+| programs | the run tests (in the compiler leg with `$CC`, and with `clang`), std's, the packages' and the export tests | the run tests under UBSan, ASan and TSan (in the compiler leg) |
 | core, std | functional tests (and UBSan in trap mode) | ASan, UBSan, TSan |
 | seed, self-hosting | seed current, `wasm2c` tests, fixed point | `wasm2c` and stage0 under sanitizers, seed fuzzing, leak check |
 | libraries, tools | siblings, packages, pkg, docs, eider, crypto vectors | crypto vectors under ASan+UBSan |

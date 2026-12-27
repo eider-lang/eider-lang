@@ -1,2 +1,0 @@
-// expect: E0401 2:34
-fn main() { let p: (i32, bool) = (1, 2) }

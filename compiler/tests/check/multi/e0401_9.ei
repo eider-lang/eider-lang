@@ -1,0 +1,78 @@
+// 12 ways to get E0401, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0401_tup_pat_nontuple
+fn tup_pat_nontuple() { let (a, b) = 5 }
+
+// e0401_tup_unit_elem
+fn f() {}
+fn tup_unit_elem() { let p = (1, f()) }
+
+// e0401_tuple_pattern
+fn f2(n: i32) -> i32 {
+    match n {
+        (a, b) => 1
+    }
+}
+
+// e0401_unit_match_arm_bound
+fn g() {}
+fn f3(n: i32) {
+    let x = match n {
+        0 => g()
+        _ => g()
+    }
+}
+
+// e0401_unit_pattern
+fn unit_pattern() {
+    match 1 {
+        () => {}
+    }
+}
+
+// e0401_unsupported_free_print_enum_value
+type C = | R | G
+fn unsupported_free_print_enum_value() uses io {
+    print(C.R)
+    print(R == G)
+    let s: str = R
+}
+
+// e0401_variant_of_other_enum
+type A = | X | Y
+type B = | Z | W
+fn f4(a: A) -> i32 {
+    match a {
+        Z => 1
+        _ => 2
+    }
+}
+
+// e0401_variant_pattern_on_record
+type P = { x: i32 }
+type C2 = | R2(n: i32) | G2
+fn f5(p: P) -> i32 {
+    match p {
+        R2(n) => n
+    }
+}
+
+// e0401_variant_wrong_generic
+fn variant_wrong_generic() { let a: Option[u32] = Some(true) }
+
+// e0401_while_condition
+fn while_condition() {
+    while 0 { }
+}
+
+// e0401_wrong_return_type
+fn f6() -> i32 {
+    return true
+}
+
+// e0401_yield_type
+gen fn a(n: i64) -> i64 {
+    yield "x"
+}
+
+fn main() {}

@@ -1,0 +1,34 @@
+// 5 ways to get E0802, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0802_ffi_in_if_cond
+extern "c" fn abs(n: i32) -> i32
+fn ffi_in_if_cond() uses io, ffi {
+    if abs(-1) == 1 { print(1) }
+}
+
+// e0802_ffi_unit_extern
+extern "c" fn srand(seed: u32)
+fn ffi_unit_extern() uses ffi {
+    srand(1)
+}
+
+// e0802_ffi_unsafe_ends
+extern "c" fn abs2(n: i32) -> i32
+fn ffi_unsafe_ends() uses ffi {
+    let a = unsafe { abs2(-1) }
+    let b = abs2(a)
+}
+
+// e0802_ffi_unsafe_fn_call
+unsafe fn danger() -> i32 { 1 }
+fn ffi_unsafe_fn_call() uses io {
+    print(danger())
+}
+
+// e0802_unsafe_fn_call
+unsafe fn danger2() -> i32 { 1 }
+fn unsafe_fn_call() {
+    let x = danger2()
+}
+
+fn main() {}

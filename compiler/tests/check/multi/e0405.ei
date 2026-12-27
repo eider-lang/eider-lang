@@ -1,0 +1,101 @@
+// 20 ways to get E0405, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0405_clo_call_arity
+fn clo_call_arity() { let f = |x: i32| x
+    let y = f(1, 2) }
+
+// e0405_heap_box_new_args
+fn heap_box_new_args() { let b = Box.new(1, 2) }
+
+// e0405_heap_fold_arity
+fn heap_fold_arity() { let l: List[i32] = List.new()
+    let s = l.fold(1) }
+
+// e0405_heap_list_new_args
+fn heap_list_new_args() { let a: List[i32] = List.new(1) }
+
+// e0405_heap_list_push_arity
+fn heap_list_push_arity() { let mut l: List[i32] = List.new()
+    l.push() }
+
+// e0405_heap_map_closure
+fn heap_map_closure() { let l: List[i32] = List.new()
+    let s = l.map(1, 2) }
+
+// e0405_heap_map_insert_arity
+fn heap_map_insert_arity() { let mut m: Map[i32, i32] = Map.new()
+    m.insert(1) }
+
+// e0405_len_arity
+fn len_arity() {
+    let n = len()
+}
+
+// e0405_local_named_print_is_still_builtin
+fn local_named_print_is_still_builtin() uses io {
+    let print = 1
+    print(1, 2)
+}
+
+// e0405_map_keys_args
+// `keys()` takes no arguments (docs/compiler.md, "C8.20")
+fn map_keys_args() {
+    let m: Map[i32, i32] = Map.new()
+    let k = m.keys(1)
+}
+
+// e0405_method_arity
+type Sq = { s: u32 }
+impl Sq { fn get(self, x: u32) -> u32 { self.s } }
+fn method_arity() { let a = Sq(1)
+    let b = a.get() }
+
+// e0405_now_ms_arity
+fn now_ms_arity() uses clock {
+    let t = now_ms(1)
+}
+
+// e0405_panic_arity
+fn panic_arity() {
+    panic("a", "b")
+}
+
+// e0405_record_arity
+type P = { x: i32, y: i32 }
+fn record_arity() {
+    let p = P(1)
+}
+
+// e0405_slice_arity
+fn f(s: String) -> String {
+    s.slice(1)
+}
+
+// e0405_thr_chan_new_arg
+fn thr_chan_new_arg() uses io {
+    let c: Chan[i32] = Chan.new(1)
+}
+
+// e0405_thr_join_arg
+fn thr_join_arg() uses io, threads {
+    let t = spawn(|| -> i32 1)
+    print(t.join(1))
+}
+
+// e0405_thr_mutex_new_none
+fn thr_mutex_new_none() uses io {
+    let m = Mutex.new()
+}
+
+// e0405_thr_send_none
+fn thr_send_none() uses io {
+    let c: Chan[String] = Chan.new()
+    c.send()
+}
+
+// e0405_thr_spawn_none
+fn thr_spawn_none() uses io, threads {
+    let t = spawn()
+}
+
+fn main() {}

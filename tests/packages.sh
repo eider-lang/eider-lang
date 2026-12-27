@@ -6,7 +6,10 @@
 # their tests and those of the packages that depend on them are `skip` lines with the reason.
 # Libraries and frameworks with repositories of their own (eider-json, eider-http, ...) are
 # tested there, and against this checkout by scripts/check-tools.sh.
+# --vendored: only the pinned libraries' tests: scripts/test-compiler.sh runs those of packages/, and
+# tests/crypto/run.sh those of packages/crypto (verify.sh's compiler and crypto legs)
 cd "$(dirname "$0")/.." || exit 1
+own=1; [ "$1" = --vendored ] && own=0
 fail=0
 root=$(pwd)
 novendor=
@@ -21,6 +24,7 @@ case $? in
 esac
 for f in packages/*/tests/*.ei .vendor/*/tests/*.ei; do
   [ -f "$f" ] && [ -f "${f%.ei}.out" ] || continue
+  case $own$f in 0packages/*) continue ;; esac
   # a pinned library's tests run from its own root, as its repository's scripts/test.sh does
   # (eider-toml's serial_test reads tests/sample.toml)
   case $f in
@@ -33,6 +37,7 @@ for f in packages/*/tests/*.ei .vendor/*/tests/*.ei; do
   else echo "FAIL $f"; echo "$got" | diff "${f%.ei}.out" - | head -10; fail=1; fi
 done
 
+[ $own = 1 ] || exit $fail
 # packages/crypto needs a crypto backend linked in, so its tests live in tests/crypto and run
 # through scripts/ei-crypto: here on the default backend (verify.sh's crypto leg runs every
 # backend and the cross-backend checks); `skip` when it isn't available (AWS-LC not fetched).

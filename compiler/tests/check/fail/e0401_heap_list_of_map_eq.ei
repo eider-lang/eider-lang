@@ -1,3 +1,0 @@
-// expect: E0401 3:15
-fn main() { let a: List[Map[i32, Mutex[i32]]] = List.new()
-    let s = a == a }

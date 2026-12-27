@@ -1,5 +1,0 @@
-// expect: E0401 4:11
-type P = { x: Mutex[i32] }
-fn main() uses io {
-    print(P(Mutex.new(1)))
-}

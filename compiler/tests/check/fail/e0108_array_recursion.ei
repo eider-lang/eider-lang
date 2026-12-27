@@ -1,3 +1,0 @@
-// expect: E0108 2:6
-type T = { kids: [T; 2] }
-fn main() {}

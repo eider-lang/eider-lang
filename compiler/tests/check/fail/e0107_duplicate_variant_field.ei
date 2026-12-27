@@ -1,3 +1,0 @@
-// expect: E0107 2:29
-type S = | Circle(r: u32) | Rect(w: u32, w: u32)
-fn main() {}

@@ -3094,7 +3094,7 @@ changes for a program that doesn't call `default` or `take` on a new type: no gl
 C (checked for every run test, benchmark, example and eiderc itself).
 
 **Oracle changes** (`BLESS=1`, reviewed): the IDE goldens' prelude symbol count (two more:
-the trait and its method); compiler/tests/check/fail/e0115_take_no_empty.ei used a record of
+the trait and its method); compiler/tests/check/multi/e0115.ei (e0115_take_no_empty) used a record of
 an i32, which has a Default now, so it holds a Chan instead (same error, same position), and
 its help is the new one.
 
@@ -3711,7 +3711,7 @@ Tests: compiler/tests/run/interp.ei (every spec, Show of records and enums, a ho
 `?`, a closure, raw and multi-line strings; hand-checked .out), compiler/tests/lex_ok/
 strings.ei (the tokens), compiler/tests/parse_ok/interp.ei (the AST), the lexer and parser
 errors in compiler/tests/lex and compiler/tests/parse, tests/checks/fail/
-e0412_spec_not_integer.ei, compiler/tests/check/fail/e0401_interp_no_show.ei,
+e0412_spec_not_integer.ei, compiler/tests/check/multi/e0401_5.ei (e0401_interp_no_show),
 compiler/tests/migrate/strings.ei (migrate-strings).
 
 ## C8.29: defer and errdefer
@@ -3900,7 +3900,7 @@ pats.ei (C_RANGE, `useful_int`, `missing_int`), check.ei ("Patterns": `const_pat
 - **String against `str`.** T_STRS, B_STR_IS: no allocation; C_STR for the matrix.
 
 Tests: compiler/tests/run/patterns.ei (hand-checked .out, no leaks), compiler/tests/parse_ok/
-patterns.ei, tests/checks/fail/e0117_*, e0118_*, compiler/tests/check/fail/e0101_range_gap.ei,
+patterns.ei, tests/checks/fail/e0117_*, e0118_*, compiler/tests/check/multi/e0101.ei (e0101_range_gap),
 e0101_guard_not_exhaustive.ei, e0102_after_constant.ei, e0410_record_missing_field.ei,
 e0113_record_field.ei; compiler/tests/check/fail/e0001_or_pattern_binds.ei became
 e0117_or_pattern_binds.ei (a reviewed oracle change).
@@ -4505,7 +4505,7 @@ spawned, built by `||` in a `let`) captures a snapshot as before.
   closure runs, so copy-on-write never moves the buffer).
 - **Tests.** `tests/run/closure_ref.ei` (strings, records, lists, a reference, `inout`
   parameters, nested closures, `Ref.update`, stored and returned closures still snapshotting),
-  `tests/checks/fail/e0308_closure_captures_reference.ei`.
+  `tests/safety/fail/s10_closure_captures_a_reference_that_is_written.ei`.
 
 ## C8.54: read-only references through heap memory are pointers (#1)
 
@@ -4545,6 +4545,23 @@ mutable alias, `let mut` and `mut x`, was a re-derived place too: "C8.113".)
 - **Mutable aliases** are pointers since 0.10.2: "C8.113".
 
 ## Testing
+
+**Extend a test before adding one.** A new feature, fix or error case goes into the test that already covers its
+area: another function and another line of output in a program of `tests/run` or `tests/std`, another case in the
+file of its error code (`compiler/tests/check/multi/e<code>*.ei`), another check in a script. A new file is for what no
+test covers yet, or what cannot share a program:
+
+- an error with a fix (`test --compile-fail` applies it), one that stops the parser or the module loader, one that needs
+  another mode or a package of its own: `compiler/tests/check/fail`, one error a file;
+- a rule of the memory-safety specification: `tests/safety`, one program a case (and only there: not again in
+  `tests/checks` or `tests/run`);
+- each error code has one file at least in `tests/checks/fail`, which is the language's own list; the compiler's further
+  cases of a code go into the `multi` file;
+- a program that must end in a trap, or that needs its own process, input or environment.
+
+And each suite runs once: `scripts/test-compiler.sh` runs the programs of `tests/run`, `tests/std`, `packages/*/tests`,
+`tests/export` and `tests/checks`; a leg of `scripts/verify.sh` adds only what that one does not do. In a `multi` file
+every case starts with a comment that has its name (`// e0110_out_of_scope`), so a name in these notes finds it.
 
 - Golden dumps per pass (`lex`, `parse`, `ir`), regenerated with a bless flag and
   reviewed in diffs.

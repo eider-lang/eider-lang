@@ -1,0 +1,42 @@
+// 11 ways to get E0803, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0803_extern_float_option
+extern "c" fn ec_x(a: f64) -> Option[f64]
+
+// e0803_ffi_export_box
+export fn f(b: Box[i32]) -> i32 { 1 }
+
+// e0803_ffi_export_inout
+export fn bump(inout n: i32) { n += 1 }
+
+// e0803_ffi_export_record_ret
+type Bad = { s: String }
+export fn make() -> Bad { Bad(String.from("x")) }
+
+// e0803_ffi_export_record_string
+type Named = { id: i32, name: String }
+export fn id_of(n: Named) -> i32 { n.id }
+
+// e0803_ffi_extern_array_ret
+extern "c" fn pair() -> [i32; 2]
+
+// e0803_ffi_extern_list
+extern "c" fn sum(xs: List[i32]) -> i32
+
+// e0803_ffi_extern_record
+type P = { x: i32 }
+extern "c" fn take(n: i32, p: P) -> i32
+
+// e0803_ffi_extern_string_ret
+extern "c" fn name() -> String
+
+// e0803_ffi_first_of_two
+extern "c" fn ok(n: i32) -> i32
+extern "c" fn bad(s: String)
+extern "c" fn worse(xs: List[i32])
+
+// e0803_range_extern
+type R = distinct i32 range 1..=5
+extern "c" fn abs(x: i32) -> R
+
+fn main() {}

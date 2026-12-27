@@ -1,0 +1,167 @@
+// 20 ways to get E0401, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0401_heap_map_get_wrong
+fn heap_map_get_wrong() { let mut m: Map[i32, i32] = Map.new()
+    let x: Option[bool] = m.get(1) }
+
+// e0401_heap_map_in_record_eq
+type R = { m: Map[i32, Mutex[i32]] }
+fn heap_map_in_record_eq() { let a: Map[i32, Mutex[i32]] = Map.new()
+    let r = R(a)
+    let s = r == r }
+
+// e0401_heap_ok
+type Inv = { name: String, items: List[u32], idx: Map[u32, String], b: Box[u32] }
+fn total(xs: List[u32]) -> u32 {
+    let mut t: u32 = 0
+    for x in xs { t += x }
+    t
+}
+fn heap_ok() uses io {
+    let mut s = String.from("ab")
+    s.push_str("cd")
+    let t = String.from_int(42)
+    s.append(t)
+    print(s)
+    print(s.len())
+    print(len(s))
+    print(s.is_empty())
+    let mut l: List[u32] = List.new()
+    l.push(1)
+    l.push(2)
+    print(l[0])
+    print(l.get(1))
+    print(l.contains(2))
+    print(l.sum())
+    print(total(l))
+    l[0] = 9
+    match l.pop() {
+        Some(x) => print(x)
+        None => {}
+    }
+    l.clear()
+    let mut m: Map[u32, String] = Map.new()
+    m.insert(1, String.from("one"))
+    print(m.contains(1))
+    print(m.len())
+    match m.get(1) {
+        Some(v) => print(v)
+        None => {}
+    }
+    print(m.remove(1))
+    let mut b = Box.new(5)
+    print(b.get())
+    b.set(6)
+    let inv = Inv(s, l, m, b)
+    print(inv.name)
+    let ss: List[String] = List.new()
+    for x in ss { print(x) }
+    print(s == String.from("x"))
+}
+
+// e0401_heap_print_list
+fn heap_print_list() uses io { let l: List[Mutex[i32]] = List.new()
+    print(l) }
+
+// e0401_heap_sum_bool
+fn heap_sum_bool() { let l: List[bool] = List.new()
+    let s = l.sum() }
+
+// e0401_if_condition
+fn if_condition() {
+    if 1 { }
+}
+
+// e0401_if_let_without_else_bound
+type S = | V(n: i32) | W
+fn f(s: S) -> i32 {
+    let n = if let V(k) = s { k }
+    n
+}
+
+// e0401_if_without_else_bound
+fn f2(c: bool) {
+    let x = if c { 1 }
+}
+
+// e0401_index_non_array
+fn index_non_array() {
+    let x = 5
+    let y = x[0]
+}
+
+// e0401_index_not_usize
+fn index_not_usize() {
+    let a = [1, 2]
+    let i: i32 = 0
+    let y = a[i]
+}
+
+// e0401_int_pattern_on_bool
+fn f3(b: bool) -> i32 {
+    match b {
+        0 => 1
+        _ => 2
+    }
+}
+
+// e0401_interp_no_show
+type T = { f: fn(i32) -> i32 }
+fn interp_no_show() uses io {
+    print("{T(|x| x)}")
+}
+
+// e0401_len_of_int
+fn len_of_int() {
+    let n = len(5)
+}
+
+// e0401_line_or_let
+fn line_or_let() uses io {
+    let x: bool = {
+        let a = false
+        a || a
+            || true
+    }
+    print("{x}")
+}
+
+// e0401_line_or_tail
+fn f4(a: bool, b: bool) -> bool {
+    a
+        || b
+}
+
+fn line_or_tail() uses io {
+    print("{f4(false, true)}")
+}
+
+// e0401_local_shadows_variant
+type C = | R2 | G
+fn local_shadows_variant() {
+    let R2 = 5
+    let c: C = R2
+}
+
+// e0401_map_closure_wrong
+fn map_closure_wrong() { let l: List[i32] = List.new()
+    let m = l.map(|x: bool| 1) }
+
+// e0401_map_non_closure
+fn map_non_closure() { let l: List[i32] = List.new()
+    let m = l.map(5) }
+
+// e0401_map_unit
+fn map_unit() uses io { let l: List[i32] = List.new()
+    let m = l.map(|x| print(x)) }
+
+// e0401_match_branches_differ
+fn f5(n: i32) -> i32 {
+    let x = match n {
+        0 => 1
+        _ => false
+    }
+    x
+}
+
+fn main() {}

@@ -1,0 +1,116 @@
+// 20 ways to get E0401, one after the other: each comment names the case, and each case is reported on its own.
+import std.error
+
+// e0401_attr_value_type
+attr json { name: str = "" }
+type B = {
+    @[json(name = 3)] y: i32,
+}
+
+// e0401_clo_call_mismatch
+fn clo_call_mismatch() { let f = |x: i32| x
+    let y = f(true) }
+
+// e0401_clo_eq
+fn clo_eq() { let f = |x: i32| x
+    let b = f == f }
+
+// e0401_clo_fn_type_display
+fn clo_fn_type_display() { let f = |x: i32| x
+    let g: fn(i32) -> bool = f }
+
+// e0401_clo_param_mismatch
+fn apply(x: i32, f: fn(i32) -> i32) -> i32 { f(x) }
+fn clo_param_mismatch() { let a = apply(1, |x: bool| 1) }
+
+// e0401_clo_unit_type_display
+fn clo_unit_type_display() uses io { let f = |x: i32| print(x)
+    let g: fn(i32) -> bool = f }
+
+// e0401_compare_unit
+fn g() {}
+fn compare_unit() {
+    let x = g() == g()
+}
+
+// e0401_compound_on_bool
+fn compound_on_bool() {
+    let mut b = true
+    b += false
+}
+
+// e0401_comptime_error_elsewhere
+fn f(x: i32) -> i32 { return x }
+const A: i32 = comptime f(1)
+fn h() -> i32 {
+    let b: bool = 1
+    return 0
+}
+fn comptime_error_elsewhere() uses io { print(A) }
+
+// e0401_const_shadowed_by_local
+const N: i32 = 1
+fn const_shadowed_by_local() {
+    let N = true
+    let x: i32 = N
+}
+
+// e0401_const_type_mismatch
+const N2: u8 = true
+
+// e0401_constant_pattern_type
+const LIMIT: u8 = 3
+fn f2(n: i32) -> i32 {
+    match n {
+        LIMIT => 1
+        _ => 0
+    }
+}
+
+// e0401_contains_no_eq
+fn contains_no_eq() { let l: List[fn()] = List.new()
+    l.contains(|| {}) }
+
+// e0401_default_body
+trait T {
+    fn f(self) -> i32 { "not a number" }
+}
+type A2 = { x: i32 }
+type B2 = { x: i32 }
+impl T for A2 {}
+impl T for B2 {}
+
+// e0401_empty_array
+fn empty_array() {
+    let a = []
+}
+
+// e0401_failure_no_from
+fn f3(r: Result[i32, error.Failure]) -> Result[i32, bool] {
+    // a Failure converts into nothing but itself unless the target implements From
+    let v = r.context("x")?
+    Ok(v)
+}
+
+// e0401_field_mismatch
+type P = { x: i32, ok: bool }
+fn field_mismatch() {
+    let p = P(1, 2)
+}
+
+// e0401_filter_wrong_ret
+fn filter_wrong_ret() { let l: List[i32] = List.new()
+    let m = l.filter(|x| x + 1) }
+
+// e0401_float_bitand
+fn float_bitand() {
+    let a = 1.5
+    let b = a & 2.5
+}
+
+// e0401_float_cast_bool
+fn float_cast_bool() {
+    let x = true as f64
+}
+
+fn main() {}

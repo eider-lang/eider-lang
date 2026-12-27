@@ -9,7 +9,9 @@
 # stack_overflow.ei: under TSan a thread can run out of stack inside the sanitizer's own
 # code, which then dies of SIGSEGV before our handler runs (tests/core checks the handler
 # under TSan, in C).
+# --extras: without the first, plain run of every test, which scripts/test-compiler.sh does too (verify.sh's compiler leg)
 cd "$(dirname "$0")/../.." || exit 1
+plain=1; [ "$1" = --extras ] && plain=0
 mkdir -p target/tmp target/std-fail
 fail=0
 # A failing test keeps its whole output in target/std-fail/<name>.got (and the expected in
@@ -19,6 +21,7 @@ keep() { # name want got
   echo "  output kept in target/std-fail/$1.got"
 }
 for f in tests/std/*.ei; do
+  [ $plain = 1 ] || break
   exp="${f%.ei}.out"
   in="${f%.ei}.in"
   [ -f "$in" ] || in=/dev/null

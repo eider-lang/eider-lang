@@ -1,0 +1,79 @@
+// 13 ways to get E0001, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0001_clo_list_of_fn
+fn clo_list_of_fn() uses io { let mut l: List[fn(i32) -> i32] = List.new()
+    l.push(|x| x + 1)
+    print(l[0](2)) }
+
+// e0001_float_exponent
+fn float_exponent() {
+    let x = 1.5e+
+}
+
+// e0001_float_pattern
+fn float_pattern() {
+    let x = 0.5
+    match x {
+        0.5 => {}
+        _ => {}
+    }
+}
+
+// e0001_gen_inout
+gen fn a(inout n: i64) -> i64 {
+    yield n
+}
+
+// e0001_literal_past_u128
+// A literal past 2^128 is a lexer error; checking goes on after it and used to overflow
+// while folding the literal (fold.parse), crashing the compiler.
+fn literal_past_u128() {
+    let x = 340282366920938463463374607431768211456
+    let y = 0xffffffffffffffffffffffffffffffffff
+}
+
+// e0001_precision_digits
+fn precision_digits() {
+    let x = 1.5
+    let s = "{x:.}"
+}
+
+// e0001_precision_max
+fn precision_max() {
+    let x = 1.5
+    let s = "{x:.401}"
+}
+
+// e0001_range_not_distinct
+type R = i32 range 0..=5
+
+// e0001_type_const_generic
+type P[T] = { x: T }
+impl[T] P[T] {
+    pub const N: i32 = 1
+    fn f(self) -> i32 { 1 }
+}
+
+// e0001_type_const_no_import
+impl shapes.Dot { pub const N: i32 = 1 }
+
+// e0001_var_removed
+fn var_removed() uses io {
+    var n = 1
+    n += 1
+    print(n)
+}
+
+// e0001_var_removed_pattern
+fn var_removed_pattern() uses io {
+    var (a, b) = (1, 2)
+    print(a + b)
+}
+
+// e0001_yield_outside
+fn f() -> i64 {
+    yield 3
+    1
+}
+
+fn main() {}

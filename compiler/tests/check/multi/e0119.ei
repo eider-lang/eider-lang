@@ -1,0 +1,40 @@
+// 3 ways to get E0119, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0119_ambiguous_default
+trait Greeter { fn bye(self) -> str { "g" } }
+trait Waver { fn bye(self) -> str { "w" } }
+type Cat = { n: i32 }
+impl Greeter for Cat {}
+impl Waver for Cat {}
+fn ambiguous_default() uses io {
+    let c = Cat(1)
+    print(c.bye())
+}
+
+// e0119_ambiguous_static
+trait Greeter2 { fn make() -> i32 }
+trait Waver2 { fn make() -> i32 }
+type Cat2 = { n: i32 }
+impl Greeter2 for Cat2 { fn make() -> i32 { 1 } }
+impl Waver2 for Cat2 { fn make() -> i32 { 2 } }
+fn ambiguous_static() uses io {
+    print(Cat2.make())
+}
+
+// e0119_assoc_ambiguous
+trait Container {
+    type Item
+}
+trait Other {
+    type Item
+}
+type A = { n: i32 }
+impl Container for A {
+    type Item = i32
+}
+impl Other for A {
+    type Item = u8
+}
+fn amb(x: A) -> A.Item { 1 }
+
+fn main() {}

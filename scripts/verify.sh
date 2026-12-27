@@ -1,5 +1,5 @@
 #!/bin/sh
-# Full verification matrix: compile-fail suite, run tests on gcc/clang/ASan+UBSan/TSan, std, export, wasm, the vendored libraries, and the sibling repositories (the editor tooling, eider-analyzer and tree-sitter-eider, and the libraries and frameworks, eider-json, eider-http, ...) when they are next to this one.
+# Full verification matrix: compile-fail suite, run tests plain and under UBSan/ASan/TSan, std, export, wasm, the vendored libraries, and the sibling repositories (the editor tooling, eider-analyzer and tree-sitter-eider, and the libraries and frameworks, eider-json, eider-http, ...) when they are next to this one.
 # The compiler is target/eiderc (scripts/ei: the WebAssembly seed translated to C and built with
 # only a C compiler, stage0, which with clang builds compiler/ natively; seed/README.md). The
 # toolchain's own tools (eider-pkg, eider-doc, tests/crypto) need the pinned libraries in
@@ -12,8 +12,8 @@
 # a parallel run reads like a serial one, and each leg's wall time is in the `legs:` line at the
 # end. Legs that share a fixed directory under target/ (docs -> packages: eider-doc) are one leg each. `VERIFY_ONLY="std core"` runs just those legs.
 # A failing leg keeps its output under target/verify/ (#210): <leg>.out is everything the leg
-# printed, and the legs that print only a summary line for a suite (run tests, core, std, pkg,
-# export) keep the suite's full output in target/verify/<leg>.log, named in the FAIL line, so a
+# printed, and the legs that print only a summary line for a suite (run tests, core, std,
+# pkg) keep the suite's full output in target/verify/<leg>.log, named in the FAIL line, so a
 # failure that does not come back can still be diagnosed. A leg that passes removes its files.
 # A leg that already passed with the same inputs is not run again (scripts/green.sh: the files it
 # reads, the siblings it builds, the tool versions, the settings): its ok lines are printed with a
@@ -23,6 +23,9 @@
 #   all (default)  everything below
 #   release        unit and functional tests: no sanitizer passes, leak checks, sanitizer fuzzing or proofs
 #   qualify        proofs and memory safety (scripts/qualify.sh runs this, with selfhost and the clang matrix)
+# Each suite runs once. The compiler leg (scripts/test-compiler.sh) runs the programs of tests/run, tests/std,
+# packages/*/tests, tests/export and tests/checks, tests/run with the sanitizers and the leak count too;
+# the other legs run only what that one does not. A new check goes into the leg that has its suite.
 # Leaving a check out by scope is not a `skip` (a skip is a missing toolchain, and stops a release).
 # A green run (ALL GREEN) is recorded for this commit, the siblings' commits and the toolchain
 # (scripts/verify-stamp.sh), so that scripts/release.sh and publish.sh don't repeat it.
@@ -30,9 +33,9 @@ cd "$(dirname "$0")/.." || exit 1
 EIDER_CACHE=off; export EIDER_CACHE
 SCOPE=${VERIFY_SCOPE:-all}
 case $SCOPE in
-  all) LEGS="compiler driver safety sanfuzz llvms seed tools tsan asan gcc clang docs eider crypto pkg std core misc export memsafe" ;;
-  release) LEGS="compiler driver safety llvms seed tools gcc clang docs eider crypto pkg std core misc export" ;;
-  qualify) LEGS="compiler safety sanfuzz seed tsan asan crypto std core memsafe" ;;
+  all) LEGS="compiler driver safety sanfuzz llvms seed tools clang docs eider crypto pkg std core misc memsafe" ;;
+  release) LEGS="compiler driver safety llvms seed tools clang docs eider crypto pkg std core misc" ;;
+  qualify) LEGS="compiler safety sanfuzz seed crypto std core memsafe" ;;
   *) echo "FAIL verify: VERIFY_SCOPE=$SCOPE (all, release or qualify)"; exit 2 ;;
 esac
 export VERIFY_SCOPE=$SCOPE
@@ -45,7 +48,7 @@ if [ "$1" = "--leg" ]; then
   leg=$2
   # the legs that build many small programs share an object cache made for this run (the C core once per set
   # of flags, not once per program); the others, seed and the package tools among them, build without one
-  case $leg in gcc|clang|asan|tsan|std|safety|sanfuzz|tools) [ -n "$VERIFY_CACHE" ] && EIDER_CACHE=$VERIFY_CACHE ;; esac
+  case $leg in clang|std|safety|sanfuzz|tools) [ -n "$VERIFY_CACHE" ] && EIDER_CACHE=$VERIFY_CACHE ;; esac
   EIDER=$(pwd)/target/eiderc; export EIDER
   S=$(mktemp -d)
   trap 'rm -rf "$S"' EXIT
@@ -53,32 +56,8 @@ if [ "$1" = "--leg" ]; then
   skip() { echo "skip $1"; }
   # keep FILE NAME: FILE (a suite's full output) as target/verify/NAME.log; says where
   keep() { mkdir -p target/verify && cp "$1" "target/verify/$2.log" && echo "     full output: target/verify/$2.log"; }
-  # sanitizers are clang flags (EIDER_CFLAGS reaches clang for the IR and $CC for the core and the
-  # link): clang links them when it has their runtimes, else gcc's
-  san_cc() {
-    for c in clang gcc; do
-      printf 'int main(void){return 0;}\n' > $S/san.c
-      command -v $c >/dev/null && $c -fsanitize=$1 -o $S/san $S/san.c 2>/dev/null && $S/san && { echo $c; return; }
-    done
-    echo clang
-  }
   # can this C compiler build and run a trivial program with these flags?
-  # (the probe uses longjmp, which traps rely on: a sanitizer that cannot follow it, as TSan on glibc 2.4x, is skipped)
-  works() { printf '#include <setjmp.h>\nstatic jmp_buf j;\nstatic void jump(void) { longjmp(j, 1); }\nint main(void) { if (setjmp(j) == 0) jump(); return 0; }\n' > $S/probe.c && $1 $2 -o $S/probe $S/probe.c 2>/dev/null && $S/probe >/dev/null 2>&1; }
-  # the run tests with $CC linking (gcc, clang), then under ASan+UBSan and TSan; the
-  # sanitizer legs run the programs at -O0 (the `run` default): the sanitizers find the same
-  # bugs, and the programs build faster
-  runtests() {
-    case $1 in
-      gcc|clang) cc=$1; fl= ;;
-      asan) cc=$(san_cc address,undefined); fl="-fsanitize=address,undefined -fno-sanitize-recover=undefined" ;;
-      tsan) cc=$(san_cc thread); fl="-fsanitize=thread" ;;
-    esac
-    if ! works $cc "$fl"; then skip "run tests ($1): toolchain not available"; return; fi
-    CC=$cc EIDER_CFLAGS="$fl" bash tests/run.sh > $S/runtests 2>&1
-    n=$(grep -vc "^ok" $S/runtests)
-    [ "$n" = 0 ] && echo "ok   run tests ($1)" || { echo "FAIL run tests ($1: CC=$cc EIDER_CFLAGS=$fl)"; keep $S/runtests run-$1; }
-  }
+  works() { printf 'int main(void) { return 0; }\n' > $S/probe.c && $1 -o $S/probe $S/probe.c 2>/dev/null && $S/probe >/dev/null 2>&1; }
   # the vendored libraries: set by the caller (the parallel driver fetches them once)
   novendor=${VERIFY_NOVENDOR:-}
   case $leg in
@@ -96,7 +75,6 @@ if [ "$1" = "--leg" ]; then
     ;;
   driver)
     # the compiler driver's own suites: what it does besides the oracle's tests
-    "$EIDER" test --compile-fail tests/checks | tail -1 | grep -q " 0 failed" && echo "ok   compile-fail suite (eiderc)" || echo "FAIL compile-fail"
     # lint: the compiler's own package is held to its [lints] (eiderc lint, compiler/eider.toml:
     # a declared capability the code never needs is denied), by the compiler just built
     if target/eiderc-next lint compiler/main.ei > $S/lint 2>&1; then echo "ok   lint (compiler/: unused_uses denied)"; else echo "FAIL lint: target/eiderc-next lint compiler/main.ei"; grep -B1 -A4 '^error' $S/lint | head -20; fi
@@ -151,7 +129,13 @@ if [ "$1" = "--leg" ]; then
     sh scripts/proofs.sh
     sh tests/cbmc/run.sh
     sh scripts/release-env/check-sync.sh ;;
-  gcc|clang|asan|tsan) runtests $leg ;;
+  clang)
+    # the run tests with the C core built and linked by clang (the compiler leg uses $CC, by default cc: gcc on
+    # most Linux systems), without the sanitizers, which that leg runs
+    if ! works clang; then skip "run tests (clang): toolchain not available"; exit 0; fi
+    CC=clang bash tests/run.sh > $S/runtests 2>&1
+    n=$(grep -vc "^ok" $S/runtests)
+    [ "$n" = 0 ] && echo "ok   run tests (clang)" || { echo "FAIL run tests (clang: CC=clang bash tests/run.sh)"; keep $S/runtests run-clang; } ;;
   llvms)
     # llvms: the compiler built, the compile-fail suite and the run tests with the other clang
     # versions the documentation claims (17, 20, 22, 23; the one on PATH is every other leg's):
@@ -169,9 +153,10 @@ if [ "$1" = "--leg" ]; then
     if grep -q FAIL $S/core || [ $crc != 0 ]; then echo "FAIL core (exit $crc): sh tests/core/run.sh"; grep -A3 FAIL $S/core | head -12; keep $S/core core
     else echo "ok   core (eider_rt + eider_core, strict warnings, sanitizers when available)"; fi ;;
   std)
-    sh tests/std/run.sh > $S/std 2>&1
+    # (the plain run of tests/std is the compiler leg's)
+    sh tests/std/run.sh --extras > $S/std 2>&1
     if grep -q FAIL $S/std; then echo "FAIL std: sh tests/std/run.sh"; grep -A3 FAIL $S/std | head -12; keep $S/std std
-    else echo "ok   std (C core + Eider std)"; fi ;;
+    else echo "ok   std (file I/O without io_uring and on threads; the runtime tests under TSan)"; fi ;;
   misc)
     # vendor: the releases vendor.lock pins, fetched into .vendor/<name> and hash-checked
     # (scripts/vendor.sh fetch, by the driver; a hash mismatch fails), then scripts/vendor.sh check: the pins are
@@ -184,9 +169,10 @@ if [ "$1" = "--leg" ]; then
     while IFS= read -r l; do case $l in "skip "*) skip "${l#skip }" ;; esac; done < $S/vendor
     if [ $vrc != 0 ]; then echo "FAIL vendor: sh scripts/vendor.sh check"; grep -A4 "^FAIL" $S/vendor | head -20
     else echo "ok   vendor ($(grep -c '^ok' $S/vendor) pinned libraries: $(sed -n 's/^ok   vendor [a-z0-9_]*: \([^(]*\) (.*/\1/p' $S/vendor | sed 's/ *$//' | paste -sd, - | sed 's/,/, /g'); $(grep -c 'has the pinned hash\|byte-identical to' $S/vendor) hash-checked in .vendor/, $(grep -c 'byte-identical to\|pinned commit in' $S/vendor) against their repositories)"; fi
-    sh tests/packages.sh > $S/packages 2>&1
+    # (the tests of packages/ are the compiler leg's, and those of packages/crypto the crypto leg's)
+    sh tests/packages.sh --vendored > $S/packages 2>&1
     while IFS= read -r l; do case $l in "skip packages"*) skip "${l#skip }" ;; esac; done < $S/packages
-    grep -q FAIL $S/packages && { echo "FAIL packages"; grep -A6 '^FAIL' $S/packages | head -20; } || echo "ok   packages (pkg with semver and sha256, doc, fuzz; the pinned toml, json, markdown)"
+    grep -q FAIL $S/packages && { echo "FAIL packages"; grep -A6 '^FAIL' $S/packages | head -20; } || echo "ok   packages (the pinned toml, json, markdown)"
     # imports: no quoted imports are left but the tests of the quoted form (docs/compiler.md "C8.26")
     sh scripts/check-imports.sh > $S/imports 2>&1 && cat $S/imports || { echo "FAIL imports"; head -20 $S/imports; }
     # vendor-layout: vendored copies are in .vendor/ only; nothing mentions the layout before it (#130, C400)
@@ -248,9 +234,6 @@ if [ "$1" = "--leg" ]; then
     while IFS= read -r l; do case $l in "skip "*) skip "${l#skip }" ;; esac; done < $S/w2c
     if [ $wrc != 0 ]; then echo "FAIL wasm2c: sh seed/tests/run.sh"; grep -A5 "^FAIL" $S/w2c | head -12
     else echo "ok   wasm2c ($(grep -c '^ok' $S/w2c) checks: $(grep '^ok' $S/w2c | sed 's/^ok   wasm2c \([a-z ]*\):.*/\1/' | paste -sd, - | sed 's/,/, /g'))"; fi ;;
-  export)
-    bash tests/export/run.sh > $S/export 2>&1
-    if tail -1 $S/export | grep -q "^ok"; then echo "ok   export (C and C++ consumers)"; else echo "FAIL export: bash tests/export/run.sh"; tail -5 $S/export; keep $S/export export; fi ;;
   tools)
     # tools: the sibling repositories (scripts/check-tools.sh; EIDER_<NAME>, else
     # $EIDER_SIBLINGS/<name>, default ../<name>): the editor tooling (eider-analyzer,

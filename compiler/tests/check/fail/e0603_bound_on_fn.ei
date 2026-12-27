@@ -1,3 +1,0 @@
-// expect: E0603 2:6
-fn f[T: Display + Order](x: T) {}
-fn main() {}

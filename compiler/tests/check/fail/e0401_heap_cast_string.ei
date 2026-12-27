@@ -1,3 +1,0 @@
-// expect: E0401 3:15
-fn main() { let s = String.from("a")
-    let x = s as u32 }

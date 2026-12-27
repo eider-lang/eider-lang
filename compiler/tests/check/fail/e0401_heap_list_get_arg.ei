@@ -1,3 +1,0 @@
-// expect: E0401 3:19
-fn main() { let l: List[i32] = List.new()
-    let x = l.get(true) }

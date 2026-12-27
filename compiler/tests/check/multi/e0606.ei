@@ -1,0 +1,27 @@
+// 4 ways to get E0606, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0606_drop_bounded
+type W[T] = { v: T }
+impl[T: Eq] Drop for W[T] {
+    fn drop(inout self) {}
+}
+
+// e0606_drop_caps
+type R = { n: i32 }
+impl Drop for R {
+    fn drop(inout self) uses io { print(self.n) }
+}
+
+// e0606_drop_enum
+type E = | A(n: i32) | B
+impl Drop for E {
+    fn drop(inout self) {}
+}
+
+// e0606_drop_one_instance
+type W2[T] = { v: T }
+impl Drop for W2[i32] {
+    fn drop(inout self) {}
+}
+
+fn main() {}

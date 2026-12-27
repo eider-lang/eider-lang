@@ -69,7 +69,7 @@ echo "fmt: --check and --write (directory, multi-line strings, CRLF, skipped tar
 
 # diagnostics are the same before and after (the copy has another file name, so the module E0801 names and the place of a comptime trap are cut)
 c=0
-for f in compiler/tests/parse_ok/*.ei compiler/tests/check/pass/*.ei compiler/tests/check/fail/*.ei; do
+for f in compiler/tests/parse_ok/*.ei compiler/tests/check/pass/*.ei compiler/tests/check/fail/*.ei compiler/tests/check/multi/*.ei; do
   [ -f "$f" ] || continue
   $E fmt "$f" > $T/a.ei 2>/dev/null || continue
   # (next to the original, so that its imports still resolve)

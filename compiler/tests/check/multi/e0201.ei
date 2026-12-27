@@ -1,0 +1,21 @@
+// 4 ways to get E0201, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0201_comptime_builtin
+const A: i32 = comptime now_ms() as i32
+fn comptime_builtin() uses io { print(A) }
+
+// e0201_comptime_clock
+fn f() -> i32 uses clock { return now_ms() as i32 }
+const A2: i32 = comptime f()
+fn comptime_clock() uses io { print(A2) }
+
+// e0201_comptime_ffi
+extern "c" fn abs(x: i32) -> i32
+const A3: i32 = comptime unsafe { abs(-3) }
+fn comptime_ffi() uses io { print(A3) }
+
+// e0201_comptime_main
+const A4: i32 = comptime comptime_main()
+fn comptime_main() uses io { print(1) }
+
+fn main() {}

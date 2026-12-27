@@ -1,0 +1,99 @@
+// 20 ways to get E0107, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0107_alias_duplicate
+// an alias and a record can't share a name (docs/compiler.md, "C8.18")
+type P = { x: i32 }
+type P = i32
+
+// e0107_assoc_twice_in_impl
+trait Container {
+    type Item
+    fn get(self) -> Self.Item
+}
+type A = { n: i32 }
+impl Container for A {
+    type Item = i32
+    type Item = u8
+    fn get(self) -> i32 { 1 }
+}
+
+// e0107_assoc_twice_in_trait
+trait Container2 {
+    type Item
+    type Item
+}
+
+// e0107_builtin_fn_name
+fn len(x: i32) -> i32 { x }
+
+// e0107_builtin_type_name
+type str = { x: i32 }
+
+// e0107_comptime_twice
+const A2: i32 = comptime 1
+const A2: i32 = 2
+fn comptime_twice() uses io { print(A2) }
+
+// e0107_const_named_like_fn
+fn f() {}
+const f: i32 = 2
+
+// e0107_const_named_like_variant
+// a const can't share a name with a variant, as a fn can't (#77)
+type E = | A3 | B
+const A3: i32 = 1
+
+// e0107_duplicate_const
+const A4: i32 = 1
+const A4: i32 = 2
+
+// e0107_duplicate_field
+type P2 = { x: i32, y: i32, x: bool }
+
+// e0107_duplicate_type
+type A5 = { x: i32 }
+type A5 = | B2 | C
+
+// e0107_duplicate_variant_field
+type S = | Circle(r: u32) | Rect(w: u32, w: u32)
+
+// e0107_ffi_extern_like_fn
+fn abs(n: i32) -> i32 { n }
+extern "c" fn abs(n: i32) -> i32
+
+// e0107_ffi_extern_twice
+extern "c" fn abs2(n: i32) -> i32
+extern "c" fn abs2(n: i64) -> i64
+
+// e0107_fn_named_like_type
+type P3 = { x: i32 }
+fn P3() {}
+
+// e0107_fn_named_like_variant
+type A6 = | X | Y
+fn X() {}
+
+// e0107_from_twice
+// one conversion per source type (docs/compiler.md, "C8.21")
+type E2 = { m: i32 }
+impl From[i32] for E2 {
+    fn from(value: i32) -> E2 { E2(value) }
+}
+impl From[i32] for E2 {
+    fn from(value: i32) -> Self { E2(0) }
+}
+
+// e0107_label_shadowed
+fn label_shadowed() {
+    outer: for i in 0..3 {
+        outer: while true { break outer }
+    }
+}
+
+// e0107_prelude_type
+type Result = { ok: bool }
+
+// e0107_prelude_variant
+type Maybe = | Some | Nothing
+
+fn main() {}

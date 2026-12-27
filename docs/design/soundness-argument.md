@@ -405,9 +405,8 @@ it with E0301 as for a direct `inout` argument. The scalar case is fine (a scala
 **Fixed (#273, C8.116):** every form of the table below takes a snapshot of the earlier operand when a later operand
 can write its variable, or (a handle receiver) reads the handle after the arguments; section 3, I4. Each program
 below now prints the value the earlier operand had when it was read (`r.set(f(inout r))` sets the `Ref` that `f`
-put into `r`: 100). Tests: `tests/safety/run/s7_operand_snapshot_builtin.ei`, `s7_operand_snapshot_handles.ei`,
-`s7_operand_snapshot_calls.ei`, `s7_operand_snapshot_literals.ei` (the same files are in `tests/run/` as
-`operand_snapshot_*.ei`). What follows is the finding as made.
+put into `r`: 100). Tests: `tests/run/operand_snapshot_builtin.ei`, `operand_snapshot_handles.ei`,
+`operand_snapshot_calls.ei`, `operand_snapshot_literals.ei`. What follows is the finding as made.
 
 Found while re-checking section 3 (I4) against `check.ei` at 0.10.2. The 0.8.1 fix of CB2 put the snapshot into
 `call_decl` and the constructor path. Every other expression form that reads one operand and then evaluates another
@@ -458,9 +457,9 @@ A new expression form can still be added without them.)
 **Fixed (#273, C8.116):** `dyn_method` passes the place for an `inout self` method, `S_DYNCALL` is noted as an
 `inout` write, and the backend checks and unshares the place before the call. The program below is now rejected
 with E0308 at `shapes[0].scale(3)` (the reference `d` is used after it); without `d` it prints 2 for the copy. An
-argument that reads the receiver (`d.merge(d)`) is E0301. Tests: `tests/safety/run/s9_dyn_inout_self.ei`,
-`tests/safety/fail/s9_dyn_inout_self_while_a_reference_is_used.ei`,
-`tests/safety/fail/s7_dyn_inout_self_read_as_an_argument.ei`. What follows is the finding as made.
+argument that reads the receiver (`d.merge(d)`) is E0301. Tests: `tests/run/dyn_inout_self.ei`,
+`tests/checks/fail/e0308_dyn_inout_self_while_referenced.ei`,
+`tests/checks/fail/e0301_dyn_inout_self_and_read.ei`. What follows is the finding as made.
 
 Found while checking which IR statements `emit` hands to `note_writes` (section 6, point 1): `S_DYNCALL` is not among
 them, and `dyn_method` passes the receiver as a value it has read, so the backend never unshares the place that holds
@@ -510,7 +509,7 @@ CB1 and CB2 did.
   for the liveness pass no reference was live across the guard's write. The body then read the payload of a value
   the guard had replaced (observed: a length of 0 read through the stale binding; with `xs[1]` as scrutinee and a
   guard that assigns `xs[1]`, the binding showed the new value). Now a use of each reference binding is noted after
-  the guard, and the write is E0308. Tests: `tests/safety/fail/s9_guard_frees_the_payload_its_arm_binds.ei`,
+  the guard, and the write is E0308. Tests: `tests/checks/fail/e0308_guard_frees_payload.ei`,
   `tests/checks/fail/e0308_guard_writes_scrutinee.ei`.
 - **The `inout` place of a call through a fn value.** The backend emitted the bounds checks and the unsharing of
   argument places for `S_CALL` only: `g(inout xs[5000000])` with `g: fn(inout i64)` wrote outside the List

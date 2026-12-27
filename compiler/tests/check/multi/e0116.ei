@@ -1,0 +1,25 @@
+// 4 ways to get E0116, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0116_impl_map_keys
+// `keys` is now a built-in Map method (docs/compiler.md, "C8.20")
+impl Map[i32, i32] {
+    fn keys(self) -> i32 { 1 }
+}
+
+// e0116_list_static
+impl[T] List[T] {
+    fn new() -> i32 { 0 }
+}
+
+// e0116_str_slice
+impl str {
+    fn ok(self) -> bool { true }
+    fn slice(self, a: usize) -> str { self }
+}
+
+// e0116_string_from_bytes
+impl String {
+    fn from_bytes(x: i32) -> i32 { x }
+}
+
+fn main() {}

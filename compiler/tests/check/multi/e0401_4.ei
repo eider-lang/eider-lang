@@ -1,0 +1,104 @@
+// 20 ways to get E0401, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0401_from_call_no_impl
+// `E.from(x)` needs an impl for x's type (docs/compiler.md, "C8.21")
+type E = { m: i32 }
+impl From[i32] for E {
+    fn from(value: i32) -> E { E(value) }
+}
+fn from_call_no_impl() {
+    let e = E.from(true)
+}
+
+// e0401_gen_body_error_twice
+fn f[T](x: T) -> T { x + 1 }
+fn gen_body_error_twice() { let a = f(1)
+    let b = f(true) }
+
+// e0401_gen_conflict
+fn same[T](a: T, b: T) -> T { a }
+fn gen_conflict() { let x = same(1, true) }
+
+// e0401_gen_display
+type W[T] = { v: T }
+fn gen_display() { let a: W[i32] = W(1)
+    let b: W[bool] = a }
+
+// e0401_gen_field_mismatch
+type Box2[T] = { v: T, w: T }
+fn gen_field_mismatch() { let x = Box2(1, true) }
+
+// e0401_gen_hint_mismatch
+type Box22[T] = { v: T }
+fn gen_hint_mismatch() { let x: Box22[bool] = Box22(1) }
+
+// e0401_generic_record_name
+// a record name in a generic signature names that record, not any type (docs/std.md, seed
+// bug 2: this was C that didn't compile; docs/compiler.md, "C8.16")
+type E2 = { m: String }
+fn plain[T](r: Result[T, E2]) -> Result[T, String] {
+    match r {
+        Ok(v) => Ok(v)
+        Err(e) => Err(e.m)
+    }
+}
+fn generic_record_name() uses io {
+    let a: Result[i32, String] = Ok(1)
+    print(plain(a).is_ok())
+}
+
+// e0401_guard_not_bool
+fn f2(n: i32) -> i32 {
+    match n {
+        k if k => 1
+        _ => 0
+    }
+}
+
+// e0401_heap_box_hint
+fn heap_box_hint() { let b: Box[bool] = Box.new(1) }
+
+// e0401_heap_box_unit
+fn f3() {}
+fn heap_box_unit() { let b = Box.new(f3()) }
+
+// e0401_heap_cast_string
+fn heap_cast_string() { let s = String.from("a")
+    let x = s as u32 }
+
+// e0401_heap_for_box
+fn heap_for_box() { let m: Box[i32] = Box.new(1)
+    for x in m {} }
+
+// e0401_heap_index_list_bad
+fn heap_index_list_bad() { let l: List[i32] = List.new()
+    let b = l[true] }
+
+// e0401_heap_index_str
+fn heap_index_str() { let s = String.from("a")
+    let b = s[0] }
+
+// e0401_heap_len_bool
+fn heap_len_bool() { let x = len(true) }
+
+// e0401_heap_list_get_arg
+fn heap_list_get_arg() { let l: List[i32] = List.new()
+    let x = l.get(true) }
+
+// e0401_heap_list_lt
+fn heap_list_lt() { let a: List[Map[i32, i32]] = List.new()
+    let b = a < a }
+
+// e0401_heap_list_of_map_eq
+fn heap_list_of_map_eq() { let a: List[Map[i32, Mutex[i32]]] = List.new()
+    let s = a == a }
+
+// e0401_heap_list_push_arg
+fn heap_list_push_arg() { let mut l: List[i32] = List.new()
+    l.push(true) }
+
+// e0401_heap_map_eq
+fn heap_map_eq() { let a: Map[i32, Mutex[i32]] = Map.new()
+    let s = a == a }
+
+fn main() {}

@@ -1,5 +1,0 @@
-// expect: E0401 4:15
-fn main() {
-    let m = Mutex.new(true)
-    let x = m < m
-}

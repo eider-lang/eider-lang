@@ -1,0 +1,35 @@
+// 6 ways to get E0604, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0604_default_orphan
+impl Default for i32 {
+    fn default() -> i32 { 1 }
+}
+
+// e0604_from_orphan
+// `From` is implemented in the target's package (docs/compiler.md, "C8.21")
+impl From[i32] for String {
+    fn from(value: i32) -> String { String.from_int(value as i64) }
+}
+
+// e0604_orphan_builtin
+impl Show for i32 {
+    fn show(self, inout out: String) { out.push_str("int") }
+}
+
+// e0604_orphan_list
+type P = { x: i32 }
+impl Hash for List[P] {
+    fn hash(self) -> u64 { 0 }
+}
+
+// e0604_orphan_param
+impl[T] Eq for T {
+    fn eq(self, other: T) -> bool { true }
+}
+
+// e0604_orphan_prelude
+impl Ord for Option[i32] {
+    fn compare(self, other: Option[i32]) -> Ordering { Equal }
+}
+
+fn main() {}

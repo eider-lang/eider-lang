@@ -1,3 +1,0 @@
-// expect: E0111 2:9
-fn f(x: Self) {}
-fn main() {}

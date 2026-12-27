@@ -1,5 +1,0 @@
-// expect: E0401 4:11
-fn main() {
-    let mut a = 1.5
-    a <<= 2
-}

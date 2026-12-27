@@ -1,0 +1,97 @@
+// 15 ways to get E0110, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0110_assign_to_variant
+type C = | R | G
+fn assign_to_variant() {
+    R = G
+}
+
+// e0110_comptime_cycle
+const A: i32 = comptime B + 1
+const B: i32 = comptime A * 2
+fn comptime_cycle() uses io { print(A) }
+
+// e0110_double_underscore_demangled
+fn double_underscore_demangled() {
+    let x = foo__bar
+}
+
+// e0110_fn_as_value
+fn g() -> i32 { 1 }
+fn fn_as_value() {
+    let f = g
+}
+
+// e0110_fnval_noexp
+fn neg(x: i32) -> i32 { x }
+fn fnval_noexp() { let f = neg }
+
+// e0110_num_limit_pattern_unknown
+fn num_limit_pattern_unknown() uses io {
+    let x: u32 = 1
+    match x {
+        u32.MAXX => print("m")
+        _ => print("o")
+    }
+}
+
+// e0110_num_limit_unknown
+fn num_limit_unknown() uses io {
+    print(u32.max)
+}
+
+// e0110_order_last_body_first
+fn a() -> i32 { first }
+fn b() -> i32 { second }
+
+// e0110_out_of_scope
+fn out_of_scope() uses io {
+    if true {
+        let inner = 1
+    }
+    print(inner)
+}
+
+// e0110_type_const_type_parameter
+fn f[T: Eq](x: i32) -> i32 {
+    match x {
+        T.MAX => 1
+        _ => 0
+    }
+}
+fn type_const_type_parameter() uses io { print(f[i32](1)) }
+
+// e0110_type_const_unknown
+type D = { x: i64 }
+impl D { const N: i32 = 1 }
+fn type_const_unknown() uses io {
+    print(D.M)
+}
+
+// e0110_type_const_unknown_pattern
+type D2 = { x: i64 }
+impl D2 { const N: i32 = 1 }
+fn type_const_unknown_pattern() uses io {
+    match 1 {
+        D2.M => print(1)
+        _ => print(2)
+    }
+}
+
+// e0110_type_name_as_value
+type P = { x: i32 }
+fn type_name_as_value() {
+    let p = P
+}
+
+// e0110_unicode_column
+fn unicode_column() {
+    let s = "üé€"; let y = nope
+}
+
+// e0110_unknown_assign_target
+fn unknown_assign_target() {
+    missing = 1
+}
+
+fn main() {}

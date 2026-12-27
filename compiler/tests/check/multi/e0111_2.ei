@@ -1,0 +1,73 @@
+// 19 ways to get E0111, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0111_order_const_call_resolves_params
+fn f(x: Nope) -> i32 { 1 }
+const C: i32 = f(1)
+
+// e0111_order_signature_before_body
+fn order_signature_before_body() {
+    let x: i32 = true
+}
+fn f2(x: Nope) {}
+
+// e0111_order_types_before_fns
+fn f3(x: Missing) {}
+type T = { x: AlsoMissing }
+
+// e0111_range_bound
+type R = distinct u8 range 0..=300
+
+// e0111_range_empty
+type R2 = distinct i32 range 9..=1
+
+// e0111_range_float
+type R3 = distinct f64 range 0..=1
+
+// e0111_self_outside
+fn f4(x: Self) {}
+
+// e0111_sig_error_generic
+type W[T] = { v: T }
+fn a[T](x: W) -> T { x }
+fn sig_error_generic() { let x = a(1) }
+
+// e0111_thr_chan_unit
+fn f5(c: Chan[()]) {}
+
+// e0111_thr_mutex_two_args
+fn f6(m: Mutex[i32, i32]) {}
+
+// e0111_thr_task_bare
+fn f7(t: Task) {}
+
+// e0111_type_const_alias
+type D = { x: i64 }
+type E = D
+impl E { const N: i32 = 1 }
+
+// e0111_type_const_unknown_type
+impl Nope { const N: i32 = 1 }
+
+// e0111_unit_param
+fn f8(x: ()) {}
+
+// e0111_unknown_cast_target
+fn unknown_cast_target() {
+    let x = 1 as int
+}
+
+// e0111_unknown_field_type
+type P = { x: Widget }
+
+// e0111_unknown_type_in_impl
+impl Nope { fn f(self) {} }
+
+// e0111_unknown_type_in_let
+fn unknown_type_in_let() {
+    let x: Nope = 1
+}
+
+// e0111_zero_length_array
+fn f9(a: [i32; 0]) {}
+
+fn main() {}

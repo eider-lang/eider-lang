@@ -1,3 +1,0 @@
-// expect: E0501 2:17
-const X: u8 = 2 + 2 * 127
-fn main() {}

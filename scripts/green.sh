@@ -51,11 +51,10 @@ ignored() {
     memsafe) echo "$prose|^(compiler|std|packages|examples|debug|seed)/|^(compiler/)?tests/|^install[.]sh\$ own tests/cbmc/"; return ;;
     core) own='tests/core/' ;; # (tls_park.sh there builds a program with the Eider compiler)
     std) own='tests/std/' ;;
-    export) own='tests/export/' ;;
     crypto) own='tests/crypto/' ;;
     eider) own='(tests/eider/|install[.]sh)' ;;
     pkg) own='tests/pkg/' ;;
-    gcc|clang|asan|tsan) own='tests/run' ;;
+    clang) own='tests/run' ;;
     clang-*-quick) own='tests/(run|checks|oracle)' ;;
     tool-*) own='tests/crypto/' ;;
     *) echo "$prose|$ctests|^proofs/"; return ;;

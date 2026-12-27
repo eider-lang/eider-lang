@@ -1,0 +1,71 @@
+// 12 ways to get E0107, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0107_record_pattern_twice
+type P = { x: i32, y: i32 }
+fn f(p: P) -> i32 {
+    match p {
+        P { x, x: y, .. } => x
+    }
+}
+
+// e0107_trait_dup_impl
+trait Area { fn area(self) -> u32 }
+type Sq = { s: u32 }
+impl Area for Sq { fn area(self) -> u32 { 1 } }
+impl Area for Sq { fn area(self) -> u32 { 2 } }
+
+// e0107_trait_dup_method
+type Sq2 = { s: u32 }
+impl Sq2 { fn a(self) -> u32 { 1 } }
+impl Sq2 { fn a(self) -> u32 { 2 } }
+
+// e0107_trait_dup_name
+trait A { fn f(self) }
+type A = { x: u32 }
+
+// e0107_trait_dup_name2
+type A2 = { x: u32 }
+trait A2 { fn f(self) }
+
+// e0107_trait_twice_in_impl
+type Sq3 = { s: u32 }
+impl Sq3 { fn a(self) -> u32 { 1 }
+    fn a(self) -> u32 { 2 } }
+
+// e0107_type_const_builtin
+impl u32 {
+    pub const MAX: u32 = 9
+}
+
+// e0107_type_const_method
+type D = distinct i64
+impl D {
+    fn ZERO(self) -> bool { true }
+}
+impl D {
+    pub const ZERO: D = 0
+}
+
+// e0107_type_const_twice
+type P2 = { x: i32 }
+impl P2 {
+    const N: i32 = 1
+}
+impl P2 {
+    const N: i32 = 1
+}
+
+// e0107_type_const_variant
+type S = | A3 | B
+impl S {
+    const A3: i32 = 1
+}
+
+// e0107_variant_in_two_enums
+type A4 = | X | Y
+type B2 = | Y | Z
+
+// e0107_variant_twice
+type A5 = | X2 | Y2 | X2
+
+fn main() {}

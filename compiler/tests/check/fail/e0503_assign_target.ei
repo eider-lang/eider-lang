@@ -1,5 +1,0 @@
-// expect: E0503 4:7
-fn main() {
-    let mut a = [0; 4]
-    a[4] = 1
-}

@@ -1,1 +1,0 @@
-{"error":"E0401","span":{"file":"compiler/tests/check/fail/e0401_reflect_field_type.ei","line":7,"col":21},"message":"expected String, found i32","help":"text is joined by interpolation: `\"{a}{b}\"`; a String also has `append` and `push_str`; in the `comptime for` iteration over field `b` of P; while specializing `f` (`eiderc expand` prints it)"}

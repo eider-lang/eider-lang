@@ -1,2 +1,0 @@
-// expect: E0701 2:20
-fn main() { let a: Map[List[Chan[i32]], i32] = Map.new() }

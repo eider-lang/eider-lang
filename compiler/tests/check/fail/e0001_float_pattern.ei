@@ -1,8 +1,0 @@
-// expect: E0001 5:9
-fn main() {
-    let x = 0.5
-    match x {
-        0.5 => {}
-        _ => {}
-    }
-}

@@ -1,0 +1,27 @@
+// 7 ways to get E0504, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0504_bool_comparison
+const B: bool = 1 < 2
+
+// e0504_const_from_const_bool
+const A: bool = true
+const B2: bool = A
+
+// e0504_float_const_expr
+const X: f64 = 1.0 + 2.0
+
+// e0504_heap_owned_const
+const N: String = String.from("x")
+
+// e0504_heap_owned_const_list
+const N2: List[i32] = 5
+
+// e0504_record_const
+type P = { x: i32 }
+const O: P = P(0)
+
+// e0504_type_const_record
+type P2 = { x: i32 }
+impl P2 { const U: P2 = P2(1) }
+
+fn main() {}

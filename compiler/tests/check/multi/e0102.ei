@@ -1,0 +1,117 @@
+// 12 ways to get E0102, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0102_after_binding
+type C = | R | G
+fn f(c: C) -> i32 {
+    match c {
+        other => 1
+        R => 2
+    }
+}
+
+// e0102_after_constant
+const MAX: i32 = 10
+fn f2(n: i32) -> i32 {
+    match n {
+        MAX => 1
+        10 => 2
+        _ => 3
+    }
+}
+
+// e0102_after_wildcard
+fn f3(n: i32) -> i32 {
+    match n {
+        _ => 1
+        2 => 2
+    }
+}
+
+// e0102_bool_after_both
+fn f4(b: bool) -> i32 {
+    match b {
+        true => 1
+        false => 2
+        _ => 3
+    }
+}
+
+// e0102_num_limit_covered
+fn num_limit_covered() uses io {
+    let x: u8 = 1
+    match x {
+        0..=255 => print("all")
+        u8.MAX => print("m")
+    }
+}
+
+// e0102_num_limit_literal_after
+fn num_limit_literal_after() uses io {
+    let x: i64 = 1
+    match x {
+        i64.MAX => print("m")
+        9223372036854775807 => print("literal")
+        _ => print("o")
+    }
+}
+
+// e0102_num_limit_twice
+fn num_limit_twice() uses io {
+    let x: u32 = 1
+    match x {
+        4294967295 => print("literal")
+        u32.MAX => print("m")
+        _ => print("o")
+    }
+}
+
+// e0102_or_pattern_all_covered
+type C2 = | R2 | G2 | B
+fn f5(c: C2) -> i32 {
+    match c {
+        R2 => 1
+        G2 => 2
+        R2 | G2 => 3
+        B => 4
+    }
+}
+
+// e0102_pat_unreachable
+fn pat_unreachable() { let x = Some(1)
+    match x { Some(_) => {}
+        None => {}
+        Some(3) => {} } }
+
+// e0102_payload_covered
+type S = | V(b: bool) | W
+fn f6(s: S) -> i32 {
+    match s {
+        V(true) => 1
+        V(false) => 2
+        V(_) => 3
+        W => 4
+    }
+}
+
+// e0102_range_covered
+fn f7(n: i32) -> i32 {
+    match n {
+        0..=9 => 1
+        5 => 2
+        _ => 3
+    }
+}
+
+// e0102_type_const_twice
+type D = distinct i64
+impl D { const N: D = 7 }
+fn type_const_twice() uses io {
+    let x: D = 1
+    match x {
+        7 => print("a")
+        D.N => print("b")
+        _ => print("o")
+    }
+}
+
+fn main() {}

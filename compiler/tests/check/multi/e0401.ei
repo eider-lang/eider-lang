@@ -1,0 +1,114 @@
+// 20 ways to get E0401, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0401_add_bools
+fn add_bools() {
+    let x = true + false
+}
+
+// e0401_alias_generic_arg
+// a generic alias's arguments are matched against the actual type (docs/compiler.md, "C8.18")
+type Pair[T] = (T, T)
+fn second[T](p: Pair[T]) -> T { p.1 }
+fn alias_generic_arg() {
+    let t: (i32, bool) = (1, true)
+    let x = second(t)
+}
+
+// e0401_alias_transparent
+// an alias is the type it names: a mismatch says so (docs/compiler.md, "C8.18")
+type Id = u64
+fn alias_transparent() {
+    let a: Id = 1
+    let b: i32 = a
+}
+
+// e0401_arg_mismatch
+fn f(n: u8) {}
+fn arg_mismatch() {
+    f(true)
+}
+
+// e0401_array_equality_types
+fn array_equality_types() {
+    let a = [1, 2] == [1, 2, 3]
+}
+
+// e0401_array_hint
+fn array_hint() {
+    let a: [u8; 2] = [1, 300 as u32]
+}
+
+// e0401_assert_not_bool
+fn assert_not_bool() {
+    assert 1
+}
+
+// e0401_assign_mismatch
+fn assign_mismatch() {
+    let mut x: u8 = 1
+    x = 1000 as u64
+}
+
+// e0401_attr_default_type
+attr json { skip: bool = "yes" }
+
+// e0401_bind_never
+fn bind_never() {
+    let x = panic("no")
+}
+
+// e0401_bind_unit
+fn g() {}
+fn bind_unit() {
+    let x = g()
+}
+
+// e0401_bit_assign_string
+fn bit_assign_string() {
+    let mut s = String.from("a")
+    s |= s
+}
+
+// e0401_bit_bool
+fn f2(a: bool, b: bool) -> bool {
+    a & b
+}
+
+// e0401_block_value_hint
+fn block_value_hint() {
+    let x: u8 = { 5 }
+    let y: bool = { x }
+}
+
+// e0401_bnot_bool
+fn f3(a: bool) -> bool {
+    ~a
+}
+
+// e0401_branch_literal_default
+fn f4(c: bool) {
+    let x = if c { 1 } else { 2 as u8 }
+}
+
+// e0401_branches_differ
+fn f5(c: bool) -> i32 {
+    let x = if c { 1 } else { true }
+    x
+}
+
+// e0401_byte_index_type
+fn f6(s: str, i: u32) -> u8 {
+    s.byte(i)
+}
+
+// e0401_cast_from_bool
+fn cast_from_bool() {
+    let x = true as i32
+}
+
+// e0401_cast_to_bool
+fn cast_to_bool() {
+    let x = 1 as bool
+}
+
+fn main() {}

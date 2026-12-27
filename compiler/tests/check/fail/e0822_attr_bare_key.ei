@@ -1,4 +1,0 @@
-// expect: E0822 3:8
-attr json { name: str = "" }
-@[json(name)]
-fn main() {}

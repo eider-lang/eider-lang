@@ -1,5 +1,0 @@
-// expect: E0115 4:7
-fn main() {
-    let r = Ref.new(1)
-    r.swap(2)
-}

@@ -1,5 +1,0 @@
-// expect: E0506 4:17
-fn main() {
-    let mut s = String.from("a")
-    s.push_byte(200)
-}

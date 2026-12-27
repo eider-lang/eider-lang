@@ -1,0 +1,55 @@
+// 8 ways to get E0115, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0115_thr_chan_get
+fn thr_chan_get() uses io {
+    let c: Chan[i32] = Chan.new()
+    print(c.get())
+}
+
+// e0115_thr_impl_method
+trait Size { fn size(self) -> i32 }
+impl Size for Box[i32] { fn size(self) -> i32 { 1 } }
+fn thr_impl_method() uses io {
+    let m = Mutex.new(1)
+    print(m.size())
+}
+
+// e0115_thr_mutex_len
+fn thr_mutex_len() uses io {
+    let m = Mutex.new(1)
+    print(m.len())
+}
+
+// e0115_thr_task_new
+fn thr_task_new() uses io {
+    let t = Task.new()
+}
+
+// e0115_trait_call_no_self
+trait Maker { fn make() -> i32 }
+fn trait_call_no_self() uses io {
+    print(Maker.make())
+}
+
+// e0115_trait_call_not_implemented
+trait Greeter { fn hello(self) -> str }
+type Cat = { n: i32 }
+type Dog = { n: i32 }
+impl Greeter for Cat { fn hello(self) -> str { "g" } }
+fn trait_call_not_implemented() uses io {
+    print(Greeter.hello(Dog(1)))
+}
+
+// e0115_trait_call_unknown_method
+trait Greeter2 { fn hello(self) -> str }
+type Cat2 = { n: i32 }
+impl Greeter2 for Cat2 { fn hello(self) -> str { "g" } }
+fn trait_call_unknown_method() uses io {
+    print(Greeter2.nope(Cat2(1)))
+}
+
+// e0115_unwrap_unknown_method
+fn unwrap_unknown_method() { let x = Some(1)
+    let y = x.frob() }
+
+fn main() {}

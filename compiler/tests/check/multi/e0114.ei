@@ -1,0 +1,27 @@
+// 3 ways to get E0114, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0114_record_name_mismatch
+type P = { x: i32 }
+type Q = { x: i32 }
+fn f(p: P) -> i32 {
+    match p {
+        Q(n) => n
+    }
+}
+
+// e0114_static_variant_missing
+type C = | R | G
+fn static_variant_missing() {
+    let c = C.Blue
+}
+
+// e0114_unknown_constructor_pattern
+type C2 = | R2 | G2
+fn f2(c: C2) -> i32 {
+    match c {
+        Q(x) => 1
+        _ => 2
+    }
+}
+
+fn main() {}

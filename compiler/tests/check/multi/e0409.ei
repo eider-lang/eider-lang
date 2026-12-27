@@ -1,0 +1,55 @@
+// 12 ways to get E0409, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0409_clo_assign_capture
+fn clo_assign_capture() { let mut k = 1
+    let f = |x: i32| { k = 2 } }
+
+// e0409_clo_block_no_ret
+fn clo_block_no_ret() { let f = |x: i32| { x } }
+
+// e0409_default_generic_head
+fn default_generic_head() {
+    let x = List.default()
+}
+
+// e0409_enum_variant_static_generic
+type T2[A] = | X(v: A) | Y
+fn enum_variant_static_generic() { let a: T2[u32] = T2.Y
+    let b = T2.Y }
+
+// e0409_fnval_generic
+fn id[T](x: T) -> T { x }
+fn fnval_generic() { let f: fn(i32) -> i32 = id }
+
+// e0409_gen_infer_fail
+fn none[T]() -> u32 { 1 }
+fn gen_infer_fail() { let x = none() }
+
+// e0409_heap_list_new_bad
+fn heap_list_new_bad() { let a = List.new() }
+
+// e0409_heap_map_new_bad
+fn heap_map_new_bad() { let a = Map.new() }
+
+// e0409_method_generic_infer
+type W = { v: u32 }
+impl W {
+    fn mk[T](self) -> u32 { 1 }
+}
+fn method_generic_infer() { let w = W(1)
+    let x = w.mk() }
+
+// e0409_none_infer
+fn none_infer() { let x = Ok(1) }
+
+// e0409_thr_chan_list_hint
+fn thr_chan_list_hint() uses io {
+    let c: List[i32] = Chan.new()
+}
+
+// e0409_thr_spawn_no_ret
+fn thr_spawn_no_ret() uses io, threads {
+    let t = spawn(|| { 1 })
+}
+
+fn main() {}

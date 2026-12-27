@@ -1,5 +1,0 @@
-// expect: E0505 4:11
-fn main() {
-    let mut x: u64 = 1
-    x <<= 64
-}

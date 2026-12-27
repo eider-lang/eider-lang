@@ -1,5 +1,0 @@
-// expect: E0401 4:13
-type S = | A(f: fn()) | B
-fn main() uses io {
-    print(S.B)
-}

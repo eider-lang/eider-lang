@@ -1,0 +1,106 @@
+// 13 ways to get E0601, one after the other: each comment names the case, and each case is reported on its own.
+import std.sync
+
+// e0601_bound_name_target
+// a bound naming a non-generic impl target is met only by that type (a name that isn't a
+// type parameter used to match any type, and the error came from the instance's body as
+// E0115; docs/compiler.md, "C8.16")
+trait Area {
+    fn area(self) -> u32
+}
+type Sq = { s: u32 }
+impl Area for Sq {
+    fn area(self) -> u32 { self.s }
+}
+fn total[T: Area](a: T) -> u32 { a.area() }
+fn bound_name_target() {
+    let x = total(5)
+}
+
+// e0601_bound_second_param
+trait Show {
+    fn show(self) -> u32
+}
+type W[T] = { v: T }
+impl[T] Show for W[T] {
+    fn show(self) -> u32 { 1 }
+}
+fn s[T, U: Show](x: T, y: U) -> u32 { 1 }
+fn bound_second_param() {
+    let bad = s(W(1), 2)
+}
+
+// e0601_bound_unmet_impl
+trait Area2 { fn area(self) -> u32 }
+type Sq2 = { s: u32 }
+impl Area2 for Sq2 { fn area(self) -> u32 { 1 } }
+fn total2[T: Area2](a: T) -> u32 { a.area() }
+fn bound_unmet_impl() { let x = total2(5) }
+
+// e0601_copy_chan
+fn copy_chan() {
+    let c: Chan[i32] = Chan.new()
+    let d = c.copy()
+}
+
+// e0601_copy_lock_in_record
+type Options = { metrics: sync.Lock[i32], port: i32 }
+fn copy_lock_in_record() {
+    let o = Options(sync.lock(0), 80)
+    let p = o.copy()
+}
+
+// e0601_copy_task_in_record
+type Job = { name: str, t: Task[i32] }
+fn copy_task_in_record() uses threads {
+    let j = Job("a", spawn(|| -> i32 1))
+    let k = j.copy()
+}
+
+// e0601_default_bound_unmet
+fn fresh[T: Default]() -> T { T.default() }
+fn default_bound_unmet() {
+    let c: Chan[i32] = fresh()
+}
+
+// e0601_default_drop_record
+type Res = { id: i32 }
+impl Drop for Res {
+    fn drop(inout self) {}
+}
+fn default_drop_record() {
+    let r = Res.default()
+}
+
+// e0601_default_enum
+type Level = | Low | High
+fn default_enum() {
+    let l = Level.default()
+}
+
+// e0601_default_part
+type Job2 = { id: i32, done: Chan[i32] }
+fn default_part() {
+    let j = Job2.default()
+}
+
+// e0601_ord_without_eq
+type F = { f: fn(i32) -> i32 }
+impl Ord for F {
+    fn compare(self, other: F) -> Ordering { Equal }
+}
+
+// e0601_range_default
+type Port = distinct u16 range 1..=65535
+fn range_default() {
+    let p = Port.default()
+}
+
+// e0601_ref_copy_chan
+fn ref_copy_chan() {
+    let c: Chan[i32] = Chan.new()
+    let r = Ref.new(c)
+    let r2 = r.copy()
+}
+
+fn main() {}

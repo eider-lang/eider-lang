@@ -1,3 +1,0 @@
-// expect: E0401 3:30
-fn main() uses io { let f = |x: i32| print(x)
-    let g: fn(i32) -> bool = f }

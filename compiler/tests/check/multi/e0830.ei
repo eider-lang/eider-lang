@@ -1,0 +1,56 @@
+// 6 ways to get E0830, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0830_field_of_other_type
+type P = { a: i64 }
+type Q = { a: i64 }
+fn f(q: Q) -> i64 {
+    comptime for x in fields(P) {
+        q.[x]
+    }
+    0
+}
+
+// e0830_field_unknown_member
+type P2 = { a: i64 }
+fn f2() uses io {
+    comptime for x in fields(P2) {
+        print(x.ty)
+    }
+}
+fn field_unknown_member() uses io { f2() }
+
+// e0830_method_args_spread
+trait G { fn hi(self, n: i64) -> i64 }
+type E = { n: i64, k: i64 }
+impl G for E { fn hi(self, n: i64) -> i64 { n } }
+fn method_args_spread() uses io {
+    let e = E(1, 2)
+    comptime for m in methods(G) {
+        print(e.[m](comptime for f in fields(E) { 1 }))
+    }
+}
+
+// e0830_method_at_uncalled
+trait G2 { fn hi(self, n: i64) -> i64 }
+type E2 = { n: i64 }
+impl G2 for E2 { fn hi(self, n: i64) -> i64 { n } }
+fn method_at_uncalled() uses io {
+    let e = E2(1)
+    comptime for m in methods(G2) {
+        print(e.[m])
+    }
+}
+
+// e0830_spread_other_fields
+type P3 = { a: i64 }
+type Q2 = { a: i64 }
+fn f3() -> P3 { P3(comptime for x in fields(Q2) { 1 }) }
+
+// e0830_variants_of_record
+type P4 = { a: i64 }
+fn f4() {
+    comptime for x in variants(P4) {}
+}
+fn variants_of_record() { f4() }
+
+fn main() {}

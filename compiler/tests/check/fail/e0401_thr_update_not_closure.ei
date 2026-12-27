@@ -1,5 +1,0 @@
-// expect: E0401 4:14
-fn main() uses io {
-    let m = Mutex.new(1)
-    m.update(5)
-}

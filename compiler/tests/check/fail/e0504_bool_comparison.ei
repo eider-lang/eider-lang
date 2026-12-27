@@ -1,3 +1,0 @@
-// expect: E0504 2:19
-const B: bool = 1 < 2
-fn main() {}

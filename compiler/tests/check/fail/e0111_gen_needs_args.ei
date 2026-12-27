@@ -1,3 +1,0 @@
-// expect: E0111 3:20
-type Box2[T] = { v: T }
-fn main() { let x: Box2 = Box2(1) }

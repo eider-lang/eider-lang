@@ -1,0 +1,14 @@
+// 3 ways to get E0502, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0502_comptime_div_zero
+const A: i32 = comptime 1 / 0
+fn comptime_div_zero() uses io { print(A) }
+
+// e0502_const_zero_divisor
+const Z: i32 = 0
+fn f(n: i32) -> i32 { n / Z }
+
+// e0502_rem_zero
+fn f2(n: u32) -> u32 { n % 0 }
+
+fn main() {}

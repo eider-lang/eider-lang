@@ -1,0 +1,27 @@
+// 5 ways to get E0603, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0603_bound_on_fn
+fn f[T: Display + Order](x: T) {}
+
+// e0603_bound_unknown_fn
+fn f2[T: Nope](x: T) {}
+
+// e0603_from_no_source
+// `From` names its source type (docs/compiler.md, "C8.21")
+type E = { m: i32 }
+impl From for E {
+    fn from(value: i32) -> E { E(value) }
+}
+
+// e0603_trait_type_args
+// only `From` takes a type argument (docs/compiler.md, "C8.21")
+type E2 = { m: i32 }
+impl Show[i32] for E2 {
+    fn show(self, inout out: String) {}
+}
+
+// e0603_trait_unknown
+type Sq = { s: u32 }
+impl Shape for Sq { fn area(self) -> u32 { 1 } }
+
+fn main() {}

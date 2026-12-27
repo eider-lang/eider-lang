@@ -1,0 +1,33 @@
+// 3 ways to get E0123, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0123_enum_mutual
+type A[T] = | End | More(v: T, next: Box[B[T]])
+type B[T] = { a: A[Option[T]], b: List[A[List[T]]] }
+
+fn enum_mutual() uses io {
+    let a: A[i32] = End
+    match a {
+        End => print("end")
+        More(v, _) => print(v)
+    }
+}
+
+// e0123_fn_doubles
+fn f[T](x: T, n: i32) -> i32 {
+    if n == 0 { return 0 }
+    f((x, x), n - 1) + g(x, n)
+}
+
+fn g[T](x: T, n: i32) -> i32 { f((1, x), n - 1) }
+
+fn fn_doubles() uses io { print(f(1, 3)) }
+
+// e0123_type_doubles
+type P[T] = { v: T, l: Option[Box[P[(T, T)]]], r: List[P[(T, T, T)]] }
+
+fn type_doubles() uses io {
+    let p = P(1, None, List.new())
+    print(p.v)
+}
+
+fn main() {}

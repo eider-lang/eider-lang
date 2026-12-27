@@ -1,3 +1,0 @@
-// expect: E0401 2:20
-const A: u64 = u32.MAX
-fn main() {}

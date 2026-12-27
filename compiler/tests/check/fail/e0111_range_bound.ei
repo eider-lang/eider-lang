@@ -1,3 +1,0 @@
-// expect: E0111 2:19
-type R = distinct u8 range 0..=300
-fn main() {}

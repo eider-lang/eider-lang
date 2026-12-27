@@ -1,0 +1,28 @@
+// 4 ways to get E0503, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0503_assign_target
+fn assign_target() {
+    let mut a = [0; 4]
+    a[4] = 1
+}
+
+// e0503_const_index_through_const
+const I: usize = 5
+fn const_index_through_const() {
+    let a = [0; 5]
+    let x = a[I]
+}
+
+// e0503_folded_index
+fn folded_index() {
+    let a = [1, 2, 3]
+    let x = a[1 + 2]
+}
+
+// e0503_len_index
+fn len_index() {
+    let a = [true, false]
+    let x = a[len(a)]
+}
+
+fn main() {}

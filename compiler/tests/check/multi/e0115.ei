@@ -1,0 +1,121 @@
+// 20 ways to get E0115, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0115_assoc_with_value
+type Sq = { s: u32 }
+impl Sq { fn new(s: u32) -> Sq { Sq(s) } }
+fn assoc_with_value() { let a = Sq(1)
+    let b = a.new(2) }
+
+// e0115_clo_field_noncallable
+type R = { v: i32 }
+fn clo_field_noncallable() { let r = R(1)
+    let x = r.v(1) }
+
+// e0115_default_as_method
+type P = { x: i32 }
+fn default_as_method() {
+    let p = P(1)
+    let q = p.default()
+}
+
+// e0115_drop_call
+type R2 = { n: i32 }
+impl Drop for R2 { fn drop(inout self) {} }
+fn drop_call() {
+    let mut r = R2(1)
+    r.drop()
+}
+
+// e0115_heap_unknown_assoc
+fn heap_unknown_assoc() { let b = String.new() }
+
+// e0115_heap_unknown_method
+fn heap_unknown_method() { let s = String.from("a")
+    let b = s.foo() }
+
+// e0115_impl_args_name
+// `impl W[i32]`'s methods apply to W[i32] only (a type name in an impl target used to match
+// any type; docs/compiler.md, "C8.16")
+type W[T] = { v: T }
+impl W[i32] {
+    fn twice(self) -> i32 { self.v * 2 }
+}
+fn impl_args_name() {
+    let a = W(3)
+    let n = a.twice()
+    let b = W(true).twice()
+}
+
+// e0115_int_method
+fn int_method() { let b = 5.get() }
+
+// e0115_method_not_found
+type Sq2 = { s: u32 }
+fn method_not_found() { let a = Sq2(1)
+    let b = a.get() }
+
+// e0115_method_on_array
+fn method_on_array() {
+    let a = [1, 2, 3]
+    let n = a.len()
+}
+
+// e0115_method_on_int_type
+fn method_on_int_type() {
+    let x = i32.max()
+}
+
+// e0115_method_on_record
+type P2 = { x: i32 }
+fn method_on_record() {
+    let p = P2(1)
+    let q = p.get()
+}
+
+// e0115_ref_unknown_method
+fn ref_unknown_method() {
+    let r = Ref.new(1)
+    r.swap(2)
+}
+
+// e0115_self_static
+type Sq3 = { s: u32 }
+impl Sq3 { fn get(self) -> u32 { self.s } }
+fn self_static() { let b = Sq3.get() }
+
+// e0115_static_method
+type P3 = { x: i32 }
+fn static_method() {
+    let p = P3.make()
+}
+
+// e0115_static_not_found
+type Sq4 = { s: u32 }
+fn static_not_found() { let b = Sq4.get() }
+
+// e0115_str_push_byte
+fn str_push_byte() {
+    "a".push_byte(65)
+}
+
+// e0115_str_unknown
+fn str_unknown() {
+    "abc".chars()
+}
+
+// e0115_take_enum_no_default
+type Level = | Low | High
+fn take_enum_no_default() {
+    let mut l = High
+    let m = l.take()
+}
+
+// e0115_take_no_empty
+// `take()` needs a type with a `Default` (docs/compiler.md, "C8.15", "C8.23"): a Chan has none
+type P4 = { x: Chan[i32] }
+fn take_no_empty() {
+    let mut p = P4(Chan.new())
+    let q = p.take()
+}
+
+fn main() {}

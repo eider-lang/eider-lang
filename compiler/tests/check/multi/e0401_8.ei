@@ -1,0 +1,119 @@
+// 20 ways to get E0401, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0401_tail_wrong_type
+fn f() -> bool { 1 }
+
+// e0401_thr_eq
+fn thr_eq() uses io {
+    let a = Mutex.new(1)
+    let b = a
+    print(a == b)
+}
+
+// e0401_thr_eq_list_of_chan
+fn thr_eq_list_of_chan() uses io {
+    let a: List[Chan[i32]] = List.new()
+    let b: List[Chan[i32]] = List.new()
+    print(a == b)
+}
+
+// e0401_thr_generic_mismatch
+fn first[T](a: Mutex[T], b: Mutex[T]) -> T { a.get() }
+fn thr_generic_mismatch() uses io {
+    let x = Mutex.new(1)
+    let y = Mutex.new(true)
+    print(first(x, y))
+}
+
+// e0401_thr_join_type
+fn thr_join_type() uses io, threads {
+    let t = spawn(|| -> i32 1)
+    let s: String = t.join()
+}
+
+// e0401_thr_mutex_hint
+fn thr_mutex_hint() uses io {
+    let m: Mutex[i64] = Mutex.new(true)
+}
+
+// e0401_thr_mutex_unit
+fn nothing() {}
+fn thr_mutex_unit() uses io {
+    let m = Mutex.new(nothing())
+}
+
+// e0401_thr_print_task
+fn thr_print_task() uses io, threads {
+    let t = spawn(|| -> i32 1)
+    print(t)
+}
+
+// e0401_thr_recv_type
+fn thr_recv_type() uses io {
+    let c: Chan[i32] = Chan.new()
+    let x: i32 = c.recv()
+}
+
+// e0401_thr_send_type
+fn thr_send_type() uses io {
+    let c: Chan[i32] = Chan.new()
+    c.send("x")
+}
+
+// e0401_thr_set_type
+fn thr_set_type() uses io {
+    let m = Mutex.new(1)
+    m.set(true)
+}
+
+// e0401_thr_spawn_not_fn
+fn thr_spawn_not_fn() uses io, threads {
+    let t = spawn(5)
+}
+
+// e0401_thr_spawn_params
+fn thr_spawn_params() uses io, threads {
+    let t = spawn(|x: i32| -> i32 x)
+}
+
+// e0401_thr_update_not_closure
+fn thr_update_not_closure() uses io {
+    let m = Mutex.new(1)
+    m.update(5)
+}
+
+// e0401_thr_update_param
+fn thr_update_param() uses io {
+    let m = Mutex.new(1)
+    m.update(|x: i64| -> i64 x)
+}
+
+// e0401_thr_update_ret
+fn thr_update_ret() uses io {
+    let m = Mutex.new(1)
+    m.update(|x: i32| -> bool true)
+}
+
+// e0401_try_err_conv
+fn half(n: u32) -> Result[u32, str] { Ok(n) }
+fn f2() -> Result[u32, bool] { let x = half(1)?
+    Ok(x) }
+
+// e0401_try_no_from
+// `?` converts an error only through a `From` impl (docs/compiler.md, "C8.21")
+type A = { m: i32 }
+type B = { n: i32 }
+fn f3() -> Result[i32, A] { Err(A(1)) }
+fn g() -> Result[i32, B] {
+    let x = f3()?
+    Ok(x)
+}
+
+// e0401_tup_lt
+fn tup_lt() { let p = (1, Mutex.new(2))
+    let b = p < p }
+
+// e0401_tup_mismatch
+fn tup_mismatch() { let p: (i32, bool) = (1, 2) }
+
+fn main() {}

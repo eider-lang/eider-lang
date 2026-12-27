@@ -1,3 +1,0 @@
-// expect: E0401 3:12
-fn main() { let mut l: List[i32] = List.new()
-    l.push(true) }

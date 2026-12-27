@@ -1,0 +1,35 @@
+// 6 ways to get E0701, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0701_custom_eq_no_hash
+type Name = { s: String }
+impl Eq for Name {
+    fn eq(self, other: Name) -> bool { self.s.len() == other.s.len() }
+}
+fn custom_eq_no_hash() {
+    let m: Map[Name, i32] = Map.new()
+}
+
+// e0701_float_hash_derive
+type K = { x: f64, n: i32 }
+fn float_hash_derive() {
+    let m: Map[K, i32] = Map.new()
+}
+
+// e0701_float_map_key
+fn float_map_key() {
+    let m: Map[f64, i32] = Map.new()
+}
+
+// e0701_heap_map_key
+fn heap_map_key() { let a: Map[List[Chan[i32]], i32] = Map.new() }
+
+// e0701_heap_map_key_rec
+type R = { x: Chan[u32] }
+fn heap_map_key_rec() { let a: Map[R, i32] = Map.new() }
+
+// e0701_thr_map_key
+fn thr_map_key() uses io {
+    let m: Map[Chan[i32], i32] = Map.new()
+}
+
+fn main() {}

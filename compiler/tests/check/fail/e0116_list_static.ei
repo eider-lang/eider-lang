@@ -1,5 +1,0 @@
-// expect: E0116 3:8
-impl[T] List[T] {
-    fn new() -> i32 { 0 }
-}
-fn main() {}

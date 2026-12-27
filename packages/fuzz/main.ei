@@ -84,6 +84,7 @@ fn default_seeds() -> Result[List[List[u8]], String] uses fs {
     let mut s: List[List[u8]] = List.new()
     ei_files("compiler/tests/check/pass", inout s)?
     ei_files("compiler/tests/check/fail", inout s)?
+    ei_files("compiler/tests/check/multi", inout s)?
     ei_files("compiler/tests/ir", inout s)?
     s.push(sys.lit("tests/run/order.ei"))
     s.push(sys.lit("tests/run/warehouse.ei"))

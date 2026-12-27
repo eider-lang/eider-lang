@@ -1,0 +1,17 @@
+// 3 ways to get E0406, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0406_try_non_enum
+fn f() -> Option[u32] { let x = 5?
+    Some(x) }
+
+// e0406_try_other_enum
+type E = | A | B
+fn f2() -> Option[u32] { let x = A?
+    Some(1) }
+
+// e0406_try_wrong_ret
+fn half(n: u32) -> Result[u32, str] { Ok(n) }
+fn f3() -> Option[u32] { let x = half(1)?
+    Some(x) }
+
+fn main() {}

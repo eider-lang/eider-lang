@@ -1,5 +1,0 @@
-// expect: E0401 3:11
-gen fn a(n: i64) -> i64 {
-    yield "x"
-}
-fn main() {}

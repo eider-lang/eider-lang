@@ -1,6 +1,0 @@
-// expect: E0108 2:6
-type N = { v: i64, next: (i64, Option[N]) }
-fn main() uses io {
-    let n = N(1, (2, None))
-    print("{n.v}")
-}

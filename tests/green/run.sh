@@ -22,7 +22,7 @@ g() { sh scripts/green.sh "$@"; }
 pass() { echo "ok   $1 fine" | g write "$(g key "$1")" "$1"; }
 runs() { if g show "$(g key "$1")" >"$T/out"; then no "$2: $1 was reused"; else ok; fi; }
 kept() { if g show "$(g key "$1")" >"$T/out" && grep -q "^ok   $1 fine" "$T/out" && grep -q "^reused $1: " "$T/out"; then ok; else no "$2: $1 was not reused"; fi; }
-all="compiler driver safety sanfuzz seed docs misc std core gcc tsan pkg eider crypto export memsafe tool-http tool-toml clang-20-quick selfhost"
+all="compiler driver safety sanfuzz seed docs misc std core clang pkg eider crypto memsafe tool-http tool-toml clang-20-quick selfhost"
 
 # each <what> <units that must run | all | none>: checks every unit, four at a time
 cat >"$T/one" <<'EOF'
@@ -61,7 +61,7 @@ change tests/core/a.c "core docs misc"
 change tests/cbmc/a.c "memsafe docs misc"
 change scripts/side-by-side.sh "core memsafe docs misc"
 change tests/pkg/a.sh "$readers pkg"
-change tests/run/a.ei "$readers gcc tsan clang-20-quick"
+change tests/run/a.ei "$readers clang clang-20-quick"
 change install.sh "$readers eider"
 change ../eider-http/a.ei "tool-http"
 change ../eider-logging/a.ei "tool-http"

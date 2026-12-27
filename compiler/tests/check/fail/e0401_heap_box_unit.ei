@@ -1,3 +1,0 @@
-// expect: E0401 3:29
-fn f() {}
-fn main() { let b = Box.new(f()) }

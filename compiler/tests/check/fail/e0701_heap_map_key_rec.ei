@@ -1,3 +1,0 @@
-// expect: E0701 3:20
-type R = { x: Chan[u32] }
-fn main() { let a: Map[R, i32] = Map.new() }

@@ -1,0 +1,101 @@
+// 19 ways to get E0501, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0501_const_through_const
+const A: u8 = 200
+const B: u8 = A + A
+
+// e0501_fold_precedence
+const X: u8 = 2 + 2 * 127
+
+// e0501_i64_min_div
+const M: i64 = -9223372036854775807 - 1
+const X2: i64 = M / -1
+
+// e0501_mul_help
+const X3: u8 = 16 * 16
+
+// e0501_negate_min_const
+const M2: i32 = -2147483648
+const N: i32 = -M2
+
+// e0501_num_limit_overflow
+const A2: u32 = u32.MAX + 1
+
+// e0501_order_const_before_signatures
+fn f(x: Nope) {}
+const C: u8 = 256
+
+// e0501_order_methods
+type S = { v: u32 }
+impl S { fn m1(self) { let q: u8 = 300 }
+    fn m2(self) { let q: u8 = 301 } }
+fn f2() { let q: u8 = 302 }
+
+// e0501_order_nested_inst
+fn a[T](x: T) -> T { b(x) }
+fn b[T](x: T) -> T { let q: u8 = 300
+    x }
+fn d() { let q: u8 = 303 }
+fn order_nested_inst() { let x = a(1) }
+
+// e0501_order_two_generic
+fn a2[T](x: T) -> T { let q: u8 = 300
+    x }
+fn b2[T](x: T) -> T { let q: u8 = 301
+    x }
+fn order_two_generic() { let x = a2(1)
+    let y = b2(1) }
+
+// e0501_pattern_range
+fn f3(x: u8) -> i32 {
+    match x {
+        256 => 1
+        _ => 2
+    }
+}
+
+// e0501_range_bound
+fn f4(n: u8) -> i32 {
+    match n {
+        0..=300 => 1
+        _ => 0
+    }
+}
+
+// e0501_range_const
+type Pct = distinct i32 range 0..=100
+const A3: Pct = 60
+const B2: Pct = A3 + 50
+
+// e0501_range_literal
+type Port = distinct u16 range 1..=65535
+fn range_literal() {
+    let p: Port = 0
+}
+
+// e0501_rem_help
+fn rem_help() {
+    let x = (2147483647 + 1) % 2
+}
+
+// e0501_u64_literal
+fn u64_literal() {
+    let x: u64 = 18446744073709551616
+}
+
+// e0501_unsigned_sub
+fn unsigned_sub() {
+    let x: u32 = 1 - 2
+}
+
+// e0501_unused_generic_fn_is_not_checked
+fn id[T](x: T) -> T { x }
+type Wrap[T] = { v: T }
+fn unused_generic_fn_is_not_checked() {
+    let y: u8 = 300
+}
+
+// e0501_wrapping_then_checked
+const X4: u8 = (250 +% 10) * 100
+
+fn main() {}

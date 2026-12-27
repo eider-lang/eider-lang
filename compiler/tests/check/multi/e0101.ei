@@ -1,0 +1,132 @@
+// 17 ways to get E0101, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0101_array_scrutinee
+fn f(a: [i32; 2]) -> i32 {
+    match a {
+        x => 1
+    }
+}
+fn array_scrutinee() {
+    let n = match 1 { 2 => 3 }
+}
+
+// e0101_bool_missing
+fn f2(b: bool) -> i32 {
+    match b {
+        true => 1
+    }
+}
+
+// e0101_for_refutable
+// a `for` pattern can't fail (docs/compiler.md, "C8.20")
+fn for_refutable() {
+    let mut ps: List[(i32, bool)] = List.new()
+    for (1, b) in ps {}
+}
+
+// e0101_guard_not_exhaustive
+fn f3(o: Option[i32]) -> i32 {
+    match o {
+        Some(n) if n > 0 => n
+        None => 0
+    }
+}
+
+// e0101_negative_patterns
+fn f4(n: i64) -> i32 {
+    match n {
+        -1 => 1
+        0 => 2
+    }
+}
+
+// e0101_nested_pat
+type T = | A(x: Option[u32]) | B
+fn nested_pat() uses io {
+    let t = A(Some(1))
+    match t {
+        A(Some(1)) => print(1)
+        A(None) => print(2)
+        B => print(3)
+    }
+}
+
+// e0101_nested_payload
+type Shape = | Circle(big: bool) | Dot
+fn f5(s: Shape) -> i32 {
+    match s {
+        Circle(true) => 1
+        Dot => 2
+    }
+}
+
+// e0101_no_arms
+fn f6(n: i32) {
+    match n {
+    }
+}
+
+// e0101_num_limit_not_exhaustive
+fn num_limit_not_exhaustive() uses io {
+    let x: u32 = 1
+    match x {
+        0 => print("z")
+        u32.MAX => print("m")
+    }
+}
+
+// e0101_or_pattern_missing
+type C = | R | G | B2
+fn f7(c: C) -> i32 {
+    match c {
+        R | G => 1
+    }
+}
+
+// e0101_pat_none_missing
+fn pat_none_missing() { let x = Some(1)
+    match x { Some(_) => {} } }
+
+// e0101_range_gap
+fn f8(b: u8) -> i32 {
+    match b {
+        0..=99 => 1
+        101..=255 => 2
+    }
+}
+
+// e0101_record_fields
+type P = { a: bool, b: bool }
+fn f9(p: P) -> i32 {
+    match p {
+        P(true, _) => 1
+        P(false, true) => 2
+    }
+}
+
+// e0101_record_generic_missing
+type P2[A] = { a: A, b: bool }
+fn record_generic_missing() { let p = P2(1, true)
+    match p { P2(_, true) => {} } }
+
+// e0101_str_patterns
+fn f10(s: str) -> i32 {
+    match s {
+        "a" => 1
+        "b" => 2
+    }
+}
+
+// e0101_tup_match_missing
+fn tup_match_missing() { let p = (true, false)
+    match p {
+        (true, _) => {}
+        (false, true) => {}
+    }
+}
+
+// e0101_tup_refutable
+fn tup_refutable() { let p = (1, 2)
+    let (1, b) = p }
+
+fn main() {}

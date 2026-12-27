@@ -1,5 +1,0 @@
-// expect: E0401 4:13
-type T = { f: fn(i32) -> i32 }
-fn main() uses io {
-    print("{T(|x| x)}")
-}

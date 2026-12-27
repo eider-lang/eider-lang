@@ -389,7 +389,7 @@ Both modes: the closure **cannot write a captured variable** (E0303, above), so 
 own `inout` parameter (`|inout m|`, allowed exactly where the expected fn type says `inout`: E0304) or through a `Ref`.
 A captured reference counts as a use of the reference where the closure is made (`ref_note N_USE`), so the protection
 rule sees it; a closure that captures a reference and is then used after a write to the place is E0308
-(`tests/safety/fail/s10_closure_captures_a_reference_that_is_written.ei`, `tests/checks/fail/e0308_closure_captures_reference.ei`).
+(`tests/safety/fail/s10_closure_captures_a_reference_that_is_written.ei`).
 A snapshot closure that holds a pointer reference holds a clone, not the pointer.
 
 `spawn` takes its closure by value (`take`): what it captures goes to the new thread, made deeply unique (`own_`)

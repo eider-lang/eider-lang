@@ -1,0 +1,128 @@
+// 20 ways to get E0401, one after the other: each comment names the case, and each case is reported on its own.
+
+// e0401_match_on_unit
+fn g() {}
+fn match_on_unit() {
+    match g() {
+        _ => {}
+    }
+}
+
+// e0401_method_at_arg
+trait G { fn hi(self, n: i64) -> i64 }
+type E = { n: i64 }
+impl G for E { fn hi(self, n: i64) -> i64 { n } }
+fn method_at_arg() uses io {
+    let e = E(1)
+    comptime for m in methods(G) {
+        print(e.[m]("x"))
+    }
+}
+
+// e0401_missing_return_after_while
+fn f(n: i32) -> i32 {
+    while true { return n }
+}
+
+// e0401_mixed_array
+fn mixed_array() {
+    let a = [1, true]
+}
+
+// e0401_negate_bool
+fn negate_bool() {
+    let x = -true
+}
+
+// e0401_negate_unsigned_literal
+fn negate_unsigned_literal() {
+    let x: u32 = -1
+}
+
+// e0401_negate_unsigned_value
+fn f2(x: u8) -> u8 { -x }
+
+// e0401_not_int
+fn not_int() {
+    let x = !1
+}
+
+// e0401_num_limit_float_pattern
+fn num_limit_float_pattern() uses io {
+    match 1.0 {
+        f64.MAX => print("m")
+        _ => print("o")
+    }
+}
+
+// e0401_num_limit_nan_pattern
+fn num_limit_nan_pattern() uses io {
+    match 1.0 {
+        f64.NAN => print("m")
+        _ => print("o")
+    }
+}
+
+// e0401_num_limit_pattern_type
+fn num_limit_pattern_type() uses io {
+    let x: u64 = 1
+    match x {
+        u32.MAX => print("m")
+        _ => print("o")
+    }
+}
+
+// e0401_num_limit_type
+const A: u64 = u32.MAX
+
+// e0401_opt_print
+fn opt_print() uses io { print(Some(Mutex.new(1))) }
+
+// e0401_ordering_bools
+fn ordering_bools() {
+    let m = Mutex.new(true)
+    let x = m < m
+}
+
+// e0401_panic_non_str
+fn panic_non_str() {
+    panic(1)
+}
+
+// e0401_prelude_variant_on_enum
+type C = | R | G2
+fn f3(c: C) -> i32 {
+    match c {
+        Some(x) => 1
+        _ => 2
+    }
+}
+
+// e0401_prelude_variant_pattern
+fn f4(n: i32) -> i32 {
+    match n {
+        None => 1
+        _ => 2
+    }
+}
+
+// e0401_print_payload_enum
+type S = | A2(f: fn()) | B
+fn print_payload_enum() uses io {
+    print(S.B)
+}
+
+// e0401_print_record
+type P = { x: Mutex[i32] }
+fn print_record() uses io {
+    print(P(Mutex.new(1)))
+}
+
+// e0401_range_arith
+type Pct = distinct i32 range 0..=100
+fn range_arith() {
+    let p: Pct = 5
+    let q: Pct = p + 1
+}
+
+fn main() {}

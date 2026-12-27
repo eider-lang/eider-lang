@@ -5,6 +5,15 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## Unreleased
+
+### Tests
+
+- **Fewer tests, and each runs once (decision C996).** The compiler's one-error programs are now cases of one file per
+  error code, exact copies are gone, and `verify.sh` no longer runs the run, std, package and export tests a second and
+  third time in legs of their own. The rule for new ones: extend the test that covers the area before adding a file
+  (docs/compiler.md, "Testing").
+
 ## 0.10.9
 
 ### Runtime

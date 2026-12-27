@@ -1,3 +1,0 @@
-// expect: E0203 2:17
-fn f() uses io, telepathy {}
-fn main() {}
