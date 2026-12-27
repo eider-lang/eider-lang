@@ -47,7 +47,6 @@ pub const EPSILON_F32: f32 = 1.1920929e-7f32
 pub const MAX_F32: f32 = 3.4028235e38f32
 pub const MIN_POSITIVE_F32: f32 = 1.17549435e-38f32
 
-/// A quiet NaN.
 /// The positive quiet NaN, with identical bits on every target.
 pub fn nan() -> f64 { libm.f64_from_bits(9221120237041090560) }
 pub fn infinity() -> f64 { 1.0 / 0.0 }

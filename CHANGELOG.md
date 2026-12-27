@@ -5,7 +5,26 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
-## Unreleased
+## 0.10.10
+
+### Standard library
+
+- **`math.nan()` and `math.nan_f32()` are the same bits on every target**: the positive quiet NaN. On x86-64 they had the
+  sign bit set, so `total_cmp` put them before every number, and on AArch64 after. Code that relied on the sign of
+  `nan()` on x86-64 sees a change.
+- `std.profile` says "not built with --profile" on every system, not only where `ENOSYS` is 38.
+
+### macOS (#206, #57)
+
+Not a supported platform yet: the C core, the compiler and most of the tests work there, on Apple silicon and Intel.
+
+- The core's and the crypto package's symbols have the names the compiler's code refers to.
+- A watched signal that was blocked arrives when it is unblocked, also when the program's main thread is not the
+  process's first (`ec_signal_mask`).
+- Changing what a descriptor is waited for changes its edge-triggered and one-shot modes too (kqueue kept the first).
+- The address of an unnamed unix socket has no path.
+- `.github/workflows/macos.yml` and `scripts/check-platform.sh` run the tests there. Known to fail: tests that need many
+  tasks at once (tasks are threads there, #179), one timer test, and the shared library with callbacks.
 
 ### Tests
 
