@@ -1,3 +1,168 @@
+error[E0402]: `null` does not exist in Eider; absence is modelled with Option[T]
+  --> compiler/tests/check/multi/first_mistakes.ei:53:13
+   |
+53 |     let n = null
+   |             ^
+error[E0111]: unknown type `int`
+  --> compiler/tests/check/multi/first_mistakes.ei:38:10
+   |
+38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+   |          ^
+  help: did you mean `i32`?
+  fix: at 38:10 delete 3 insert "i32"
+error[E0111]: unknown type `string`
+  --> compiler/tests/check/multi/first_mistakes.ei:38:18
+   |
+38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+   |                  ^
+  help: did you mean `String`?
+  fix: at 38:18 delete 6 insert "String"
+error[E0111]: unknown type `Vec`
+  --> compiler/tests/check/multi/first_mistakes.ei:38:29
+   |
+38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+   |                             ^
+  help: did you mean `List`?
+  fix: at 38:29 delete 3 insert "List"
+error[E0111]: unknown type `HashMap`
+  --> compiler/tests/check/multi/first_mistakes.ei:38:42
+   |
+38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+   |                                          ^
+  help: did you mean `Map`?
+  fix: at 38:42 delete 7 insert "Map"
+error[E0111]: unknown type `char`
+  --> compiler/tests/check/multi/first_mistakes.ei:38:67
+   |
+38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+   |                                                                   ^
+  help: there is no type for one character: a `u8` is a byte, a `u32` the number of a character, and text is a String
+error[E0111]: unknown type `double`
+  --> compiler/tests/check/multi/first_mistakes.ei:38:76
+   |
+38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+   |                                                                            ^
+  help: did you mean `f64`?
+  fix: at 38:76 delete 6 insert "f64"
+error[E0111]: unknown type `void`
+  --> compiler/tests/check/multi/first_mistakes.ei:39:12
+   |
+39 | fn t2() -> void { }
+   |            ^
+  help: a function that returns nothing is written without `->`
+error[E0112]: unknown function `println`
+  --> compiler/tests/check/multi/first_mistakes.ei:43:5
+   |
+43 |     println("x")
+   |     ^
+  help: `print` writes a line: `print("{x}")`
+error[E0401]: cannot index a value of type Map[String, i32]
+  --> compiler/tests/check/multi/first_mistakes.ei:44:14
+   |
+44 |     let a = m["a"]
+   |              ^
+  help: `m.get(key)` gives an Option of the value, `m.insert(key, value)` sets it
+error[E0401]: cannot index a value of type str
+  --> compiler/tests/check/multi/first_mistakes.ei:45:14
+   |
+45 |     let b = s[0]
+   |              ^
+  help: `s.byte(0)` gives a byte, `s.slice(0, 1)` a part, and `utf8.chars(s.bytes())` of std.utf8 the characters
+error[E0115]: type str has no method `replace`
+  --> compiler/tests/check/multi/first_mistakes.ei:46:15
+   |
+46 |     let c = s.replace("a", "b")
+   |               ^
+  help: std.strings does this: `import std.strings`, then `strings.replace(text, ...)`
+error[E0401]: expected i32, found f64
+  --> compiler/tests/check/multi/first_mistakes.ei:47:17
+   |
+47 |     let d = 5 * 2.5
+   |                 ^
+  help: integers and floats don't mix implicitly; convert the integer with `value as f64`, or drop the fraction with `value as i32`
+error[E0401]: expected i32, found f64
+  --> compiler/tests/check/multi/first_mistakes.ei:48:18
+   |
+48 |     let e: i32 = 2.5
+   |                  ^
+  help: integers and floats don't mix implicitly; convert the integer with `value as f64`, or drop the fraction with `value as i32`
+error[E0401]: expected String, found str
+  --> compiler/tests/check/multi/first_mistakes.ei:49:19
+   |
+49 |     let r = m.get("a").unwrap_or_else(|x| 0)
+   |                   ^
+  help: a `str` is constant text; make a String of it with `String.from(...)`
+error[E0401]: `spawn` needs a closure with no parameters, found i32
+  --> compiler/tests/check/multi/first_mistakes.ei:50:19
+   |
+50 |     let t = spawn(work(3))
+   |                   ^
+  help: the closure is what the task runs: `spawn(|| f(x))`
+error[E0115]: type str has no method `parse`
+  --> compiler/tests/check/multi/first_mistakes.ei:51:18
+   |
+51 |     let u = "12".parse()
+   |                  ^
+  help: std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result
+error[E0103]: `unsafe` can only be used as a statement, a function's final expression, a call argument, or the right side of `let`, `=` or `return`
+  --> compiler/tests/check/multi/first_mistakes.ei:52:8
+   |
+52 |     if unsafe { abs(-1) } == 1 { print("one") }
+   |        ^
+  help: bind the result first: `let r = unsafe { f() }`, then use `r`
+error[E0110]: unknown name `nope`
+  --> compiler/tests/check/multi/first_mistakes.ei:54:13
+   |
+54 |     let z = nope // `null` hides no other error
+   |             ^
+error[E0110]: unknown name `nil`
+  --> compiler/tests/check/multi/first_mistakes.ei:55:13
+   |
+55 |     let y = nil
+   |             ^
+  help: absence is modelled with Option[T]: `None`
+error[E0110]: unknown name `this`
+  --> compiler/tests/check/multi/first_mistakes.ei:56:13
+   |
+56 |     let v = this
+   |             ^
+  help: a method takes `self`
+error[E0112]: unknown function `str`
+  --> compiler/tests/check/multi/first_mistakes.ei:57:13
+   |
+57 |     let q = str(3)
+   |             ^
+  help: interpolation makes text of a value: `"{x}"`
+error[E0112]: unknown function `parseInt`
+  --> compiler/tests/check/multi/first_mistakes.ei:58:13
+   |
+58 |     let j = parseInt("3")
+   |             ^
+  help: a number is converted with `x as i32`; std.strings reads one from text: `strings.parse_i64(...)`
+error[E0112]: unknown function `assert_eq`
+  --> compiler/tests/check/multi/first_mistakes.ei:59:5
+   |
+59 |     assert_eq(1, 1)
+   |     ^
+  help: `assert a == b` is a statement; when it fails it shows both
+error[E0112]: unknown function `exit`
+  --> compiler/tests/check/multi/first_mistakes.ei:60:5
+   |
+60 |     exit(1)
+   |     ^
+  help: `import std.env`, then `env.exit(1)`
+error[E0110]: unknown name `strings`
+  --> compiler/tests/check/multi/first_mistakes.ei:61:13
+   |
+61 |     let w = strings.trim("a")
+   |             ^
+  help: a module is imported first: `import std.strings`
+error[E0110]: unknown name `console`
+  --> compiler/tests/check/multi/first_mistakes.ei:62:5
+   |
+62 |     console.log("x")
+   |     ^
+  help: `print` writes a line: `print("{x}")`
 error[E0401]: expected List[u8], found str
   --> compiler/tests/check/multi/first_mistakes.ei:10:26
    |
@@ -129,4 +294,4 @@ error[E0401]: expected Result[i32, String], found i32
 7 | fn r1() -> Result[i32, String] { 3 }
   |                                  ^
   help: wrap the value: `Ok(...)`
-error: 22 errors
+error: 49 errors

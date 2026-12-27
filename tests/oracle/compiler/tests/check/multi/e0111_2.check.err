@@ -96,6 +96,8 @@ error[E0111]: unknown type `int`
    |
 56 |     let x = 1 as int
    |                  ^
+  help: did you mean `i32`?
+  fix: at 56:18 delete 3 insert "i32"
 error[E0111]: type `W` needs 1 type argument(s): `W[...]`
   --> compiler/tests/check/multi/e0111_2.ei:31:12
    |

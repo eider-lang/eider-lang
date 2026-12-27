@@ -1,6 +1,6 @@
 {"error":"E0001","span":{"file":"compiler/tests/recover/impl_test.src","line":5,"col":21},"message":"expected a type"}
 {"error":"E0001","span":{"file":"compiler/tests/recover/impl_test.src","line":12,"col":13},"message":"expected `,` or `]`"}
-{"error":"E0001","span":{"file":"compiler/tests/recover/impl_test.src","line":16,"col":37},"message":"expected an expression"}
+{"error":"E0001","span":{"file":"compiler/tests/recover/impl_test.src","line":16,"col":37},"message":"expected an expression","help":"write `i += 1`"}
 {"error":"E0001","span":{"file":"compiler/tests/recover/impl_test.src","line":23,"col":28},"message":"expected an expression"}
 {"error":"E0001","span":{"file":"compiler/tests/recover/impl_test.src","line":26,"col":5},"message":"`pub` doesn't apply to tests"}
 (IType 2:6 name=Counter

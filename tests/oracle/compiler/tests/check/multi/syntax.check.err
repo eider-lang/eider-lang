@@ -1,3 +1,21 @@
+error[E0001]: unexpected character `'`
+  --> compiler/tests/check/multi/syntax.ei:60:13
+   |
+60 |     let c = 'a'
+   |             ^
+  help: text is written in double quotes: `"a"`; the number of a character is `"a".byte(0)`
+error[E0001]: unexpected character ```
+  --> compiler/tests/check/multi/syntax.ei:61:13
+   |
+61 |     let d = `a`
+   |             ^
+  help: text is written in double quotes, and `{x}` in it is the value of x: `"{x}"`
+error[E0001]: unexpected character `#`
+  --> compiler/tests/check/multi/syntax.ei:62:5
+   |
+62 |     # a comment
+   |     ^
+  help: a comment starts with `//`
 error[E0001]: `let` is a keyword and can't be used as a name
   --> compiler/tests/check/multi/syntax.ei:6:5
   |
@@ -13,6 +31,234 @@ error[E0001]: expected a newline, `,` or `}` after match arm
    |
 16 |         None => 0
    |              ^
+error[E0001]: expected an expression
+  --> compiler/tests/check/multi/syntax.ei:32:7
+   |
+32 |     i++
+   |       ^
+  help: write `i += 1`
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:33:10
+   |
+33 |     loop { break }
+   |          ^
+  help: a loop without a condition is `while true { ... }`
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:34:8
+   |
+34 |     do { i += 1 } while i < 3
+   |        ^
+  help: there is no `do`: `while true { ... if done { break } }` tests at the end
+error[E0001]: `let` is a keyword and can't be used as a name
+  --> compiler/tests/check/multi/syntax.ei:35:10
+   |
+35 |     for (let j = 0; j < 3; j++) { print("x") }
+   |          ^
+  help: a loop that counts goes over a range: `for i in 0..10 { ... }`; any other is a `while`
+error[E0001]: expected `,` or `)`
+  --> compiler/tests/check/multi/syntax.ei:36:14
+   |
+36 |     for (int j = 0; j < 3; j++) { print("x") }
+   |              ^
+  help: a loop that counts goes over a range: `for i in 0..10 { ... }`; any other is a `while`
+error[E0001]: expected `in`
+  --> compiler/tests/check/multi/syntax.ei:37:10
+   |
+37 |     for k, v in m { print(k) }
+   |          ^
+  help: two names go in parentheses: `for (k, v) in m { ... }`
+error[E0001]: expected `=`
+  --> compiler/tests/check/multi/syntax.ei:38:10
+   |
+38 |     let a, b = (1, 2)
+   |          ^
+  help: several names go in parentheses: `let (a, b) = pair`
+error[E0001]: expected an expression
+  --> compiler/tests/check/multi/syntax.ei:39:17
+   |
+39 |     for j in 0..=3 { print("x") }
+   |                 ^
+  help: a range ends before its second number: `0..4` is 0, 1, 2, 3
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:40:21
+   |
+40 |     let t = i > 0 ? 1 : 2
+   |                     ^
+  help: a condition that gives a value is written with `if`: `let x = if c { a } else { b }`
+error[E0001]: expected `{`
+  --> compiler/tests/check/multi/syntax.ei:41:14
+   |
+41 |     if i > 0 and i < 3 { print("y") }
+   |              ^
+  help: `a && b` is true when both are
+error[E0001]: expected `{`
+  --> compiler/tests/check/multi/syntax.ei:42:14
+   |
+42 |     if i > 0 or i < 3 { print("y") }
+   |              ^
+  help: `a || b` is true when one of them is
+error[E0001]: expected `{`
+  --> compiler/tests/check/multi/syntax.ei:43:12
+   |
+43 |     if not true { print("z") }
+   |            ^
+  help: `!a` is true when `a` is false
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:44:14
+   |
+44 |     let f = f"a{i}"
+   |              ^
+  help: every string literal interpolates: `"{name}"`, without a letter before it
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:45:12
+   |
+45 |     switch i { case 1: print("a") }
+   |            ^
+  help: `match x { 1 => a, 2 => b, _ => c }` chooses by value
+error[E0001]: expected `=>`
+  --> compiler/tests/check/multi/syntax.ei:47:14
+   |
+47 |         case 1 => print("a")
+   |              ^
+  help: an arm is `pattern => value`, without `case`, and `_ => value` for the rest
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:50:9
+   |
+50 |     try { work(1) } catch e { }
+   |         ^
+  help: a function that can fail returns a Result: `?` passes its error on, `match` handles it
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:51:11
+   |
+51 |     throw "x"
+   |           ^
+  help: a function that can fail returns a Result: `return Err(...)`
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:52:19
+   |
+52 |     let w = await work(1)
+   |                   ^
+  help: a function may simply wait; `spawn(|| f())` runs it beside this one, and `join()` on the Task gives its value
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:53:9
+   |
+53 |     int z = 5
+   |         ^
+  help: a variable is declared with `let`, its type after the name: `let x: i32 = 5`
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:54:11
+   |
+54 |     print "hello"
+   |           ^
+  help: a call has parentheses: `print("...")`
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:55:20
+   |
+55 |     let l = lambda x: x + 1
+   |                    ^
+  help: a closure is written `|x| x + 1`, or with a block `|x| { ... }`
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:56:18
+   |
+56 |     let l2 = (x) => x + 1
+   |                  ^
+  help: a closure is written `|x| x + 1`, or with a block `|x| { ... }`
+error[E0001]: `fn` is a keyword and can't be used as a name
+  --> compiler/tests/check/multi/syntax.ei:57:14
+   |
+57 |     let l3 = fn(x: i32) -> i32 { x }
+   |              ^
+  help: a closure is written `|x| x + 1`, or with a block `|x| { ... }`
+error[E0001]: expected `]`
+  --> compiler/tests/check/multi/syntax.ei:58:20
+   |
+58 |     let part = xs[1..2]
+   |                    ^
+  help: an index gives one element; `x.slice(1, 3)` gives the part from 1 up to 3, of a List or a text
+error[E0001]: expected `{`
+  --> compiler/tests/check/multi/syntax.ei:59:10
+   |
+59 |     if i in xs { print("in") }
+   |          ^
+  help: `m.contains(x)` says whether a List or a Map has x
+error[E0001]: expected `{`
+  --> compiler/tests/check/multi/syntax.ei:63:13
+   |
+63 |     if i > 0: print("p")
+   |             ^
+  help: a block is written in braces: `if a { ... }`
+error[E0001]: expected a newline or `;` after statement
+  --> compiler/tests/check/multi/syntax.ei:64:29
+   |
+64 |     if i > 0 { print("a") } elif i < 0 { print("b") }
+   |                             ^
+  help: write `else if`: `if a { ... } else if b { ... }`
+error[E0001]: expected `fn`, `type`, `const`, `trait`, `impl`, `import` or `test`
+  --> compiler/tests/check/multi/syntax.ei:67:1
+   |
+67 | enum Color { Red, Green }
+   | ^
+  help: a type of several variants is `type Color = | Red | Green`
+error[E0001]: expected `fn`, `type`, `const`, `trait`, `impl`, `import` or `test`
+  --> compiler/tests/check/multi/syntax.ei:68:1
+   |
+68 | struct R { x: i32 }
+   | ^
+  help: a record is `type P = { x: i32, y: i32 }`, and its methods go in `impl P { ... }`
+error[E0001]: expected `fn`, `type`, `const`, `trait`, `impl`, `import` or `test`
+  --> compiler/tests/check/multi/syntax.ei:69:1
+   |
+69 | interface S { fn a(self) }
+   | ^
+  help: an interface is a trait: `trait Shape { fn area(self) -> f64 }`
+error[E0001]: expected `fn`, `type`, `const`, `trait`, `impl`, `import` or `test`
+  --> compiler/tests/check/multi/syntax.ei:70:1
+   |
+70 | def foo() { }
+   | ^
+  help: a function is `fn add(a: i32, b: i32) -> i32 { ... }`
+error[E0001]: expected `fn`, `type`, `const`, `trait`, `impl`, `import` or `test`
+  --> compiler/tests/check/multi/syntax.ei:71:1
+   |
+71 | async fn far() { }
+   | ^
+  help: every function may wait: write `fn`, and `spawn(|| f())` runs one beside this
+error[E0001]: expected `fn`, `type`, `const`, `trait`, `impl`, `import` or `test`
+  --> compiler/tests/check/multi/syntax.ei:72:1
+   |
+72 | use std.fs
+   | ^
+  help: a module is imported by its name: `import std.fs`
+error[E0001]: expected `fn`, `type`, `const`, `trait`, `impl`, `import` or `test`
+  --> compiler/tests/check/multi/syntax.ei:73:1
+   |
+73 | let g = 5
+   | ^
+  help: outside a function there are only constants: `const N: i32 = 5`
+error[E0001]: a method has no `pub`: it is as visible as its type
+  --> compiler/tests/check/multi/syntax.ei:78:5
+   |
+78 |     pub fn new() -> Q { Q(1) }
+   |     ^
+  help: write `fn`
+  fix: at 78:5 delete 4 insert ""
+error[E0001]: expected a parameter's name
+  --> compiler/tests/check/multi/syntax.ei:79:10
+   |
+79 |     fn a(&self) -> i32 { self.x }
+   |          ^
+  help: a parameter is only read, without a copy: `x: T` or `self`; one that the function changes for its caller is `inout x: T` or `inout self`
+error[E0001]: expected a parameter's name
+  --> compiler/tests/check/multi/syntax.ei:80:10
+   |
+80 |     fn b(mut self) { self.x = 2 }
+   |          ^
+  help: a parameter is only read, without a copy: `x: T` or `self`; one that the function changes for its caller is `inout x: T` or `inout self`
+error[E0115]: type Q has no method `missing`
+  --> compiler/tests/check/multi/syntax.ei:86:32
+   |
+86 |     print("{q.a()} {q.ok()} {q.missing()}")
+   |                                ^
 error[E0401]: expected str, found i32
   --> compiler/tests/check/multi/syntax.ei:24:18
    |
@@ -23,4 +269,4 @@ error[E0501]: literal 300 doesn't fit in u8 (max 255)
   |
 7 |     let t: u8 = 300
   |                 ^
-error: 5 errors
+error: 46 errors

@@ -4,7 +4,7 @@
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":90,"col":15},"message":"`<` needs `Ord`, which List[Map[i32, i32]] doesn't implement (its part Map[i32, i32] doesn't)"}
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":86,"col":19},"message":"expected usize, found bool"}
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":82,"col":34},"message":"`len` needs an array, List, Map or String, found bool"}
-{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":79,"col":14},"message":"cannot index a value of type String"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":79,"col":14},"message":"cannot index a value of type String","help":"`s.byte(0)` gives a byte, `s.slice(0, 1)` a part, and `utf8.chars(s.bytes())` of std.utf8 the characters"}
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":75,"col":15},"message":"expected usize, found bool"}
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":71,"col":14},"message":"can't iterate over a value of type Box[i32]","help":"iterate over a List, an array, a Map, a range (`for i in 0..n`) or a type that implements `Iter`"}
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_4.ei","line":67,"col":15},"message":"`as` only converts between numeric types (integers and floats), not from String"}

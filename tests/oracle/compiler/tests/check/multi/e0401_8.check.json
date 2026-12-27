@@ -5,8 +5,8 @@
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":94,"col":14},"message":"expected fn(i32) -> i32, found fn(i32) -> bool"}
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":88,"col":15},"message":"expected i32, found i64","help":"there are no implicit conversions; use an explicit cast: `value as i32`"}
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":82,"col":14},"message":"expected fn(i32) -> i32, found i32"}
-{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":76,"col":19},"message":"`spawn` needs a closure with no parameters, found fn(i32) -> i32"}
-{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":71,"col":19},"message":"`spawn` needs a closure with no parameters, found i32"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":76,"col":19},"message":"`spawn` needs a closure with no parameters, found fn(i32) -> i32","help":"the closure is what the task runs: `spawn(|| f(x))`"}
+{"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":71,"col":19},"message":"`spawn` needs a closure with no parameters, found i32","help":"the closure is what the task runs: `spawn(|| f(x))`"}
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":66,"col":11},"message":"expected i32, found bool"}
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":60,"col":12},"message":"expected i32, found str","help":"std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result"}
 {"error":"E0401","span":{"file":"compiler/tests/check/multi/e0401_8.ei","line":54,"col":20},"message":"expected i32, found Option[i32]","help":"the value may be absent: take it out with `match`, `unwrap_or(default)`, or `?` in a function that returns an Option"}

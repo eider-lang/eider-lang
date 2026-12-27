@@ -41,11 +41,13 @@ error[E0401]: `spawn` needs a closure with no parameters, found fn(i32) -> i32
    |
 76 |     let t = spawn(|x: i32| -> i32 x)
    |                   ^
+  help: the closure is what the task runs: `spawn(|| f(x))`
 error[E0401]: `spawn` needs a closure with no parameters, found i32
   --> compiler/tests/check/multi/e0401_8.ei:71:19
    |
 71 |     let t = spawn(5)
    |                   ^
+  help: the closure is what the task runs: `spawn(|| f(x))`
 error[E0401]: expected i32, found bool
   --> compiler/tests/check/multi/e0401_8.ei:66:11
    |

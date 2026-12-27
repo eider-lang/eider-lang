@@ -1,3 +1,7 @@
+{"error":"E0804","span":{"file":"compiler/tests/check/multi/unknown_names.ei","line":22,"col":1},"message":"unknown module `std.json`","help":"`std` has no module `json`; JSON is the package eider-json: `import json`"}
+{"error":"E0804","span":{"file":"compiler/tests/check/multi/unknown_names.ei","line":23,"col":1},"message":"unknown module `std.os`","help":"`std` has no module `os`; arguments and variables are in `std.env`, files in `std.fs`, programs in `std.proc`"}
+{"error":"E0804","span":{"file":"compiler/tests/check/multi/unknown_names.ei","line":24,"col":1},"message":"unknown module `std.regexp`","help":"`std` has no module `regexp`; it is `std.regex`"}
+{"error":"E0804","span":{"file":"compiler/tests/check/multi/unknown_names.ei","line":25,"col":1},"message":"unknown module `std.nothing`","help":"`std` has no module `nothing`"}
 {"error":"E0110","span":{"file":"compiler/tests/check/multi/unknown_names.ei","line":17,"col":5},"message":"unknown name `gone`"}
 {"error":"E0110","span":{"file":"compiler/tests/check/multi/unknown_names.ei","line":10,"col":13},"message":"unknown name `missing`"}
 {"error":"E0112","span":{"file":"compiler/tests/check/multi/unknown_names.ei","line":11,"col":5},"message":"unknown function `undefined_fn`"}

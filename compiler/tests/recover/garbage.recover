@@ -1,5 +1,5 @@
 {"error":"E0001","span":{"file":"compiler/tests/recover/garbage.src","line":4,"col":1},"message":"expected `fn`, `type`, `const`, `trait`, `impl`, `import` or `test`"}
-{"error":"E0001","span":{"file":"compiler/tests/recover/garbage.src","line":9,"col":1},"message":"expected `fn`, `type`, `const`, `trait`, `impl`, `import` or `test`"}
+{"error":"E0001","span":{"file":"compiler/tests/recover/garbage.src","line":9,"col":1},"message":"expected `fn`, `type`, `const`, `trait`, `impl`, `import` or `test`","help":"outside a function there are only constants: `const N: i32 = 5`"}
 (IFn 2:4 name=a end=2:7
   body (Block 2:8 end=2:9))
 (IError 4:1 end=5:11)

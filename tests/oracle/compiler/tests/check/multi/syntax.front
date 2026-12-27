@@ -1,1 +1,1 @@
-{"error":"E0001","span":{"file":"./compiler/tests/check/multi/syntax.ei","line":6,"col":5},"message":"`let` is a keyword and can't be used as a name"}
+{"error":"E0001","span":{"file":"./compiler/tests/check/multi/syntax.ei","line":60,"col":13},"message":"unexpected character `'`","help":"text is written in double quotes: `\"a\"`; the number of a character is `\"a\".byte(0)`"}
