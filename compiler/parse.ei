@@ -135,9 +135,10 @@ fn quoted(pre: str, mid: List[u8], post: str) -> List[u8] {
 /// The help for a syntax error `d`, met at the cursor in the statement, arm or item that began at token
 /// `s0`, when what is written there is another language's way to say it (#307). `d` as it is when it has
 /// a help already, or nothing is recognised. Only read after an error: it changes no valid program.
-fn habit(p: P, s0: usize, d: diag.Diag) -> diag.Diag {
+/// `arm`: a match arm, where `=>` is the arm's own and no closure's.
+fn habit(p: P, s0: usize, arm: bool, d: diag.Diag) -> diag.Diag {
     if d.help.len() > 0 { return d }
-    let h = habit_help(p, s0)
+    let h = habit_help(p, s0, arm)
     if h.len() == 0 { return d }
     let mut d2 = d.copy()
     d2.help = sys.lit(h)
@@ -151,7 +152,7 @@ fn any_word(p: P, j: usize, ws: List[str]) -> bool {
     false
 }
 
-fn habit_help(p: P, s0: usize) -> str {
+fn habit_help(p: P, s0: usize, arm: bool) -> str {
     let i = p.i.copy()
     let k = kind(p)
     // at the token that was not expected, or the one before it on the line
@@ -168,7 +169,7 @@ fn habit_help(p: P, s0: usize) -> str {
         if (k == lex.Str || k == lex.FStart) && any_word(p, i - 1, List["f", "s", "r", "b", "u"]) { return "every string literal interpolates: `\"{{name}}\"`, without a letter before it" }
     }
     if any_word(p, i, List["with"]) && k == lex.Ident && i > s0 { return "a record with one field changed: `let mut b = a.copy()`, then `b.x = 1`" }
-    if k == lex.FatArrow || (kw_at(p, i, intern.K_FN) && kind_at(p, i + 1) == lex.LParen) || (i > s0 && word_at(p, i - 1, "lambda")) {
+    if (k == lex.FatArrow && !arm) || (kw_at(p, i, intern.K_FN) && kind_at(p, i + 1) == lex.LParen) || (i > s0 && word_at(p, i - 1, "lambda")) {
         return r"a closure is written `|x| x + 1`, or with a block `|x| { ... }`"
     }
     if kw_at(p, s0, intern.K_FOR) {
@@ -1686,7 +1687,7 @@ fn impl_decl(inout p: P, inout items: List[u32]) -> Result[u32, diag.Diag] {
                 methods.push(mid)
             }
             Err(d) => {
-                let h = habit(p, s0, d)
+                let h = habit(p, s0, false, d)
                 note(inout p, h)
                 drop_to(inout p, m)
                 let more = sync_member(inout p, s0, pos.col)
@@ -1818,7 +1819,7 @@ pub fn block(inout p: P) -> Result[u32, diag.Diag] {
                 if !(is_nl(p) || is(p, lex.Semi) || is(p, lex.RBrace)) {
                     let mut d = err(p, "expected a newline or `;` after statement")
                     if is(p, lex.LBrace) && field_colon(p, p.i + 1) { d.help = sys.lit(RECORD_HELP) }
-                    let h = habit(p, s0, d)
+                    let h = habit(p, s0, false, d)
                     note(inout p, h)
                     let s1 = p.i.copy()
                     stop = sync(inout p, s1, false)
@@ -1826,7 +1827,7 @@ pub fn block(inout p: P) -> Result[u32, diag.Diag] {
                 }
             }
             Err(d) => {
-                let h = habit(p, s0, d)
+                let h = habit(p, s0, false, d)
                 note(inout p, h)
                 drop_to(inout p, m)
                 stop = sync(inout p, s0, false)
@@ -3011,7 +3012,7 @@ fn match_expr(inout p: P) -> Result[u32, diag.Diag] {
                 }
             }
             Err(d) => {
-                let h = habit(p, s0, d)
+                let h = habit(p, s0, true, d)
                 note(inout p, h)
                 drop_to(inout p, m)
                 stop = sync(inout p, s0, true)
