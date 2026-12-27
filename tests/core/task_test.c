@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -1345,6 +1346,7 @@ static void child_noroom(void) {
   ei_thread_destroy(&t);
   struct rlimit rl = {1 << 20, 1 << 20}; /* less than is mapped already: no new stack */
   if (setrlimit(RLIMIT_AS, &rl) != 0) _exit(3);
+  if (mmap(NULL, 1 << 20, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) != MAP_FAILED) _exit(77); /* not enforced: qemu-user */
   ei_spawn_dedicated();
   ei_thread_start(&t, self_id, &id);
   _exit(4);
@@ -1374,6 +1376,7 @@ static void test_thread_refused(void) {
   int st = 0;
   waitpid(pid, &st, 0);
   CHECK(WIFEXITED(st));
+  if (WEXITSTATUS(st) == 77) return; /* an emulator takes the limit and does not apply it: nothing is refused */
   EQI(WEXITSTATUS(st), 101);
   char want[256];
   snprintf(want, sizeof want, "eider: runtime error: cannot create a thread: %s (task_test)\n", strerror(ENOMEM));
