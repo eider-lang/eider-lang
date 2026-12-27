@@ -17,6 +17,9 @@
 cd "$(dirname "$0")/../.." || exit 1
 CC=${CC:-cc}
 STRICT="-std=c11 -pedantic -Wall -Wextra -Wconversion -Wshadow -Werror"
+CLASH=-fstack-clash-protection
+# Darwin: clang has no such protection there, and helpers of the Linux-only tests are unused
+case $(uname -s) in Darwin) CLASH=; STRICT="$STRICT -Wno-unused-function" ;; esac
 # the checks run side by side, at most $CORE_JOBS at once (default: half the CPUs, at least 2)
 self=tests/core/run.sh
 jobs=${CORE_JOBS:-$(n=$(($(nproc 2>/dev/null || echo 4) / 2)); [ "$n" -lt 2 ] && n=2; echo "$n")}
@@ -191,8 +194,8 @@ sanitizer() {
 run O2 -O2
 # the hardening a distribution applies (glibc's checked string and memory functions, stack canaries, stack-clash probes):
 # a buffer overrun the sanitizer builds miss in an optimised build still aborts here (docs/design/memory-safety.md, D)
-run hardened -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -DEI_RT_CHECK_INVARIANTS
-core hardened -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -DEI_RT_CHECK_INVARIANTS
+run hardened -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong $CLASH -DEI_RT_CHECK_INVARIANTS
+core hardened -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong $CLASH -DEI_RT_CHECK_INVARIANTS
 run portable -O0 -DEI_RT_PORTABLE
 run count-allocs -O0 -DEI_RT_COUNT_ALLOCS
 core O2 -O2
@@ -214,7 +217,7 @@ if [ "$(uname -s)" = Linux ] && mine ns no-linux-headers; then
     echo "ok   ns (no-linux-headers): $(tail -1 "$T/out")"
   else echo "FAIL ns (no-linux-headers)"; cat "$T/log" "$T/out" 2>/dev/null | tail -20; fail=1; fi
 fi
-sandbox hardened -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection
+sandbox hardened -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong $CLASH
 [ $ucontext = 1 ] && sandbox ucontext -O2 -DEI_TASK_UCONTEXT
 [ "$(uname -s)" = Linux ] && sandbox_numbers "$(uname -m)" $CC
 # the stack of an ended task is discarded before it is published as free (decision C917): the hook widens the window;

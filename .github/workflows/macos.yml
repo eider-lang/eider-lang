@@ -27,8 +27,9 @@ jobs:
       - name: Tools
         run: |
           sw_vers; uname -m; sysctl -n hw.ncpu
-          command -v gtimeout > /dev/null || brew install -q coreutils
-          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+          # macOS has no timeout(1), and Homebrew builds coreutils from source on Intel, for a quarter of an hour
+          mkdir -p "$RUNNER_TEMP/bin"; cp scripts/timeout.pl "$RUNNER_TEMP/bin/timeout"; chmod +x "$RUNNER_TEMP/bin/timeout"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           clang --version | head -1
       - name: The compiler, from its seed
         id: compiler
@@ -46,8 +47,9 @@ jobs:
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         timeout-minutes: 20
         run: |
-          sh tests/run.sh > run.log; code=$?
-          grep -v '^ok' run.log; echo "$(grep -c '^ok' run.log) passed"; exit $code
+          code=0; sh tests/run.sh > run.log || code=$?
+          for f in $(sed -n 's/^FAIL //p' run.log); do echo "== $f"; timeout 60 scripts/ei run "$f" 2>&1 | diff "${f%.ei}.out" - | cut -c1-200 | head -12; done || true
+          echo "$(grep -c '^ok' run.log) passed"; exit $code
       - name: Library in an Objective-C program
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         timeout-minutes: 5

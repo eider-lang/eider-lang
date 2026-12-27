@@ -663,7 +663,9 @@ static int64_t f_read(int fd, void *b, size_t n, int64_t off) {
 /* Test hook: non-zero sends every write of a task through the ring. */
 atomic_int ec_test_ring_writes;
 #endif
+#if defined(__linux__) && defined(SYS_pwritev2)
 static atomic_int no_nowait_write; /* the kernel has no pwritev2 (before 4.6) */
+#endif
 
 EC_NOINLINE static int write_nowait(int fd, const void *b, size_t n, int64_t off, int64_t *res) {
 #if defined(__linux__) && defined(SYS_pwritev2)

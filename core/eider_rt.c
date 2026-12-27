@@ -331,7 +331,10 @@ bool ei_bytes_eq(const void *a, const void *b, uint64_t n) { return n == 0 || me
 /* OS randomness from the core (core/eider_core.c); weak so the runtime also links without it
    (then Map seeds are the fixed deterministic one). */
 #if defined(__APPLE__)
-extern int64_t ec_random_fill(void *dst, uint64_t n) __attribute__((weak_import));
+/* Mach-O's linker wants a definition: a weak one, which the core's replaces.
+   1: there is no core. */
+int64_t ec_random_fill(void *dst, uint64_t n);
+__attribute__((weak)) int64_t ec_random_fill(void *dst, uint64_t n) { (void)dst; (void)n; return 1; }
 #else
 extern int64_t ec_random_fill(void *dst, uint64_t n) __attribute__((weak));
 #endif
@@ -341,9 +344,9 @@ static _Thread_local struct { uint64_t k0, k1, ctr; bool ready; } map_rng;
 void ei_map_seed(uint64_t *key) {
   if (!map_rng.ready) {
     uint64_t k[2] = {0, 0};
-    if (ec_random_fill) {
-      if (ec_random_fill(k, sizeof k) != 0) ei_trap("cannot read OS randomness for a Map seed", 0);
-    } else {
+    int64_t r = ec_random_fill ? ec_random_fill(k, sizeof k) : 1;
+    if (r < 0) ei_trap("cannot read OS randomness for a Map seed", 0);
+    if (r > 0) { /* no core */
       k[0] = EI_MAP_DET_K0;
       k[1] = EI_MAP_DET_K1;
     }

@@ -2,7 +2,7 @@
 # One part of the tests on a system that scripts/verify.sh does not know yet (macOS, .github/workflows/macos.yml).
 # Goes on after a failure, so that a run shows all there is, and stops a test that hangs.
 #   scripts/check-platform.sh std|objc|build
-# Needs `timeout` (macOS: brew install coreutils, and its gnubin in PATH).
+# Needs `timeout` (macOS has none: scripts/timeout.pl under that name in PATH).
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
 T=$(mktemp -d)
@@ -12,7 +12,7 @@ case $1 in
   --one) # a test of tests/std, as tests/std/run.sh does it
     f=$2 in=${2%.ei}.in
     [ -f "$in" ] || in=/dev/null
-    got=$(EIDER_STD_TEST=set timeout -k 5 180 scripts/ei run "$f" < "$in" 2>&1; echo "exit $?")
+    got=$(EIDER_STD_TEST=set timeout 180 scripts/ei run "$f" < "$in" 2>&1; echo "exit $?")
     if [ "$got" = "$(cat "${f%.ei}.out")" ]; then echo "ok   $f"
     else { echo "FAIL $f"; printf '%s\n' "$got" | diff "${f%.ei}.out" - | cut -c1-300 | head -25; }; fi
     exit 0 ;;
