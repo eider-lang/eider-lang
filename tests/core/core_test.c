@@ -11,8 +11,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <io.h>
+#include <process.h>
+#define write(fd, p, n) _write(fd, p, (unsigned)(n))
+#else
 #include <sys/time.h>
 #include <sys/wait.h>
+#endif
 #include <time.h>
 #include <unistd.h>
 
@@ -28,6 +34,20 @@ void ec_in_append(const uint8_t *p, uint64_t n);
 const char *ec_in_cstr(void);
 void ec_errstr(int64_t e);
 int64_t ec_out_copy(uint8_t *dst, uint64_t n, int64_t from);
+#if defined(_WIN32)
+int64_t ec_pipe(void);
+int64_t ec_fd_close(int32_t fd);
+int64_t ec_fd_write(int32_t fd);
+int64_t ec_fd_wait(int32_t fd, int32_t interest, int64_t timeout_ms);
+int64_t ec_signal_set(int32_t sig, int32_t how);
+int64_t ec_kill(int32_t pid, int32_t sig);
+int64_t ec_getpid(void);
+int64_t ec_wait(int32_t pid, int32_t nohang);
+int64_t ec_sleep_ns(int64_t ns);
+int64_t ec_spawn(int32_t in_mode, int32_t out_mode, int32_t err_mode);
+/* until something ends this process */
+static void pause(void) { ec_sleep_ns((int64_t)3600 * 1000000000); }
+#endif
 
 static int failures, checks;
 static char self[4096];
@@ -67,6 +87,7 @@ static void fill(int fd, char c, size_t n) {
   }
 }
 
+#if !defined(_WIN32) /* the core's descriptors there are its own, not the C library's */
 static int open_fd(int fd) { return fcntl(fd, F_GETFD) != -1; }
 
 /* The open descriptors above 2, space-separated (only non-close-on-exec ones if `inherit`). */
@@ -79,7 +100,11 @@ static void list_fds(char *s, size_t cap, int inherit) {
     snprintf(s + l, cap - l, "%d ", fd);
   }
 }
+#endif
 
+#if defined(_WIN32)
+static int inherit_out(void);
+#endif
 static int child(const char *mode, const char *arg) {
   size_t n = arg ? (size_t)strtoul(arg, NULL, 10) : 0;
   if (!strcmp(mode, "both")) { /* fill stderr first: a reader blocked on stdout deadlocks */
@@ -90,10 +115,23 @@ static int child(const char *mode, const char *arg) {
   }
   if (!strcmp(mode, "exit")) return (int)n;
   if (!strcmp(mode, "signal")) {
+#if defined(_WIN32)
+    ec_kill((int32_t)ec_getpid(), 15); /* the core's signals: the C library's raise is another thing */
+#else
     signal(SIGTERM, SIG_DFL);
     raise(SIGTERM);
+#endif
     return 1;
   }
+#if defined(_WIN32)
+  if (!strcmp(mode, "stdio")) { /* are 0..2 open? */
+    for (int fd = 0; fd <= 2; fd++)
+      if (_get_osfhandle(fd) < 0) return 1;
+    write_all(1, "ok", 2);
+    return 0;
+  }
+  if (!strcmp(mode, "inherit")) return inherit_out();
+#else
   if (!strcmp(mode, "fds")) {
     char s[8192];
     list_fds(s, sizeof s, 0);
@@ -106,19 +144,29 @@ static int child(const char *mode, const char *arg) {
     write_all(1, "ok", 2);
     return 0;
   }
+#endif
   if (!strcmp(mode, "sleep")) {
     write_all(1, "started", 7);
     for (;;) pause();
   }
   if (!strcmp(mode, "ignore-term")) {
+#if defined(_WIN32)
+    ec_signal_set(15, 1);
+#else
     signal(SIGTERM, SIG_IGN);
+#endif
     write_all(1, "x", 1);
     for (;;) pause();
   }
   if (!strcmp(mode, "grandchild")) { /* a grandchild holds the pipes; the child exits */
+#if defined(_WIN32)
+    const char *const args[] = {"core_test", "child", "sleep", NULL};
+    return _spawnv(_P_NOWAIT, self, args) == -1 ? 98 : 0;
+#else
     if (fork() == 0)
       for (;;) pause();
     return 0;
+#endif
   }
   if (!strcmp(mode, "close")) { /* close the pipes but keep running */
     close(1);
@@ -189,6 +237,28 @@ static int all(const char *p, size_t n, char c) {
   return 1;
 }
 
+#if defined(_WIN32)
+/* The test's own pipes are the core's: of the C library's descriptors the core knows only 0 to 2. */
+static int pipe_new(int p[2]) {
+  if (ec_pipe() != 0) return -1;
+  for (int k = 0; k < 2; k++) {
+    uint32_t v = 0;
+    for (int i = 3; i >= 0; i--) v = v * 256 + (uint32_t)ec_out_byte(4 * k + i);
+    p[k] = (int)v;
+  }
+  return 0;
+}
+static void pipe_close(int fd) { ec_fd_close(fd); }
+static void pipe_write(int fd, const char *p, size_t n) {
+  ec_in_set((const uint8_t *)p, n);
+  if (ec_fd_write(fd) != (int64_t)n) _exit(90);
+}
+#else
+#define pipe_new pipe
+#define pipe_close close
+#define pipe_write write_all
+#endif
+
 static int64_t now_ms(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
@@ -196,7 +266,11 @@ static int64_t now_ms(void) {
 }
 
 /* Every child ec_run started has been reaped. */
+#if defined(_WIN32)
+static int no_zombies(void) { return ec_wait(-1, 1) == -ECHILD; }
+#else
 static int no_zombies(void) { return waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD; }
+#endif
 
 #define MB (1024 * 1024)
 
@@ -213,8 +287,27 @@ static void test_both_large(void) {
   CHECK(no_zombies());
 }
 
+#if defined(_WIN32)
+/* child mode `inherit`: our own stdout goes to the child as it is, its stderr is captured. */
+static int inherit_out(void) {
+  Captured c;
+  set_child("both", "10");
+  int64_t r = ec_run(0, 1, 0);
+  int ok = r == 0 && take(&c) && c.out_len == 0 && c.err_len == 20 && all(c.err, 10, 'e') && all(c.err + 10, 10, 'E');
+  return ok ? 0 : 1;
+}
+#endif
+
 static void test_modes(void) {
   Captured c;
+#if defined(_WIN32)
+  /* the core takes the standard streams when it starts, so the one with another stdout is a child */
+  set_child("inherit", NULL);
+  EQI(ec_run(1, 1, 0), 0);
+  CHECK(take(&c));
+  CHECK(c.out_len == 10 && all(c.out, 10, 'o') && c.err_len == 0);
+  release(&c);
+#else
   /* inherit stdout (sent to a temp file), capture stderr */
   fflush(stdout);
   FILE *f = tmpfile();
@@ -236,6 +329,7 @@ static void test_modes(void) {
   size_t k = fread(got, 1, sizeof got - 1, f);
   fclose(f);
   CHECK(k == 10 && all(got, 10, 'o'));
+#endif
   /* capture stdout only; stderr inherited (nothing written) */
   set_child("exit", "0");
   EQI(ec_run(1, 0, 0), 0);
@@ -274,8 +368,15 @@ static void test_exec_failure(void) {
   EQI(ec_run(1, 1, 0), -ENOENT);
   set_argv1("eider-no-such-program-on-path");
   EQI(ec_run(0, 0, 1000), -ENOENT);
+#if defined(_WIN32) /* no bit says what can be executed: a file that is no program, and a directory */
+  set_argv1(__FILE__);
+  EQI(ec_run(1, 1, 0), -ENOEXEC);
+  set_argv1("C:/Windows");
+  EQI(ec_run(1, 1, 0), -EACCES);
+#else
   set_argv1("/dev/null"); /* exists, not executable */
   EQI(ec_run(1, 1, 0), -EACCES);
+#endif
   CHECK(no_zombies());
 }
 
@@ -307,20 +408,71 @@ static void test_timeout(void) {
   EQI(ec_run(1, 1, 300), 256);
   set_child("sleep", NULL);
   fflush(stdout);
+#if defined(_WIN32)
+  int64_t r = ec_run(0, 0, 300); /* (its "started" is on our stdout, before the last line) */
+  printf("\n");
+#else
   int saved = dup(1), dn = open("/dev/null", O_WRONLY);
   dup2(dn, 1);
   int64_t r = ec_run(0, 0, 300);
   dup2(saved, 1);
   close(saved);
   close(dn);
+#endif
   EQI(r, 256);
   dt = now_ms() - t0;
   CHECK(dt >= 600 && dt < 4000);
   CHECK(no_zombies());
 }
 
+#if defined(_WIN32)
+/* No handle of ours reaches a child, not even one that starts while another thread's pipes are
+   open: when we close the writing end of a pipe that existed when a child started, the pipe is at
+   its end although the child still runs. */
+static void *leak_round(void *arg) {
+  intptr_t bad = 0;
+  (void)arg;
+  for (int i = 0; i < 10; i++) {
+    int p[2];
+    if (pipe_new(p) != 0) { bad++; continue; }
+    const char *const args[] = {"child", "sleep"};
+    ec_in_clear();
+    push_str(self);
+    for (int k = 0; k < 2; k++) {
+      ec_in_push(0);
+      push_str(args[k]);
+    }
+    int64_t pid = ec_spawn(1, 2, 1);
+    if (pid <= 0) { bad++; continue; }
+    uint32_t out = 0;
+    for (int k = 3; k >= 0; k--) out = out * 256 + (uint32_t)ec_out_byte(4 + k);
+    if (ec_read_fd((int32_t)out, 7) != 7) bad++; /* it runs */
+    pipe_close(p[1]);
+    if (!(ec_fd_wait(p[0], 1, 5000) & (1 | 8)) || ec_read_fd(p[0], 1) != 0) bad++;
+    if (ec_wait((int32_t)pid, 1) != -EAGAIN) bad++; /* and still did */
+    pipe_close(p[0]);
+    ec_kill((int32_t)pid, 9);
+    if (ec_wait((int32_t)pid, 0) != 256 + 9) bad++;
+    pipe_close((int)out);
+  }
+  return (void *)bad;
+}
+static void test_no_fd_leak(void) {
+  pthread_t t[4];
+  intptr_t bad = 0;
+  for (int i = 0; i < 4; i++) pthread_create(&t[i], NULL, leak_round, NULL);
+  for (int i = 0; i < 4; i++) {
+    void *r;
+    pthread_join(t[i], &r);
+    bad += (intptr_t)r;
+  }
+  EQI(bad, 0);
+  CHECK(no_zombies());
+}
+#else
 /* The child sees exactly the descriptors we have without close-on-exec. */
 static void test_no_fd_leak(void) {
+
   char want[8192];
   Captured c;
   int extra = open("/dev/null", O_RDONLY); /* not close-on-exec: legitimately inherited */
@@ -336,7 +488,9 @@ static void test_no_fd_leak(void) {
   close(extra);
   CHECK(no_zombies());
 }
+#endif
 
+#if !defined(_WIN32) /* (there test_no_fd_leak runs on several threads) */
 /* Concurrent runs from several threads: no thread's pipes reach another thread's child (the
    in/out buffers are thread-local). Only where the core has atomic close-on-exec pipes
    (pipe2, Linux); elsewhere ABI.md documents the pipe/fcntl window, which this would hit. */
@@ -368,6 +522,9 @@ static void test_threads(void) {
   CHECK(no_zombies());
 }
 
+#endif
+
+#if !defined(_WIN32) /* no signal interrupts a call there */
 static void on_alarm(int s) { (void)s; }
 
 /* A 1 ms interval timer interrupts poll, read and waitpid constantly (no SA_RESTART). */
@@ -395,6 +552,7 @@ static void test_eintr(void) {
   signal(SIGALRM, SIG_DFL);
   CHECK(no_zombies());
 }
+#endif
 
 // ---- ec_read_fd
 
@@ -410,51 +568,61 @@ static int out_is(const char *want) {
 static int late_fd;
 static void *late_writer(void *p) {
   (void)p;
+#if defined(_WIN32)
+  ec_sleep_ns(50 * 1000000);
+#else
   struct timespec t = {0, 50 * 1000000};
   nanosleep(&t, NULL);
-  write_all(late_fd, "late", 4);
+#endif
+  pipe_write(late_fd, "late", 4);
   return NULL;
 }
 
 static void test_read_fd(void) {
   int p[2];
-  CHECK(pipe(p) == 0);
-  write_all(p[1], "abcdef", 6);
+  CHECK(pipe_new(p) == 0);
+  pipe_write(p[1], "abcdef", 6);
   EQI(ec_read_fd(p[0], 4), 4);
   CHECK(out_is("abcd"));
   EQI(ec_read_fd(p[0], (int64_t)1 << 40), 2); /* a huge max is capped, not allocated */
   CHECK(out_is("ef"));
   /* a NUL byte is data */
-  write_all(p[1], "x\0y", 3);
+  pipe_write(p[1], "x\0y", 3);
   EQI(ec_read_fd(p[0], 16), 3);
   CHECK(ec_out_byte(1) == 0 && ec_out_byte(2) == 'y');
-  close(p[1]);
+  pipe_close(p[1]);
   EQI(ec_read_fd(p[0], 16), 0); /* end of file */
   EQI(ec_out_len(), 0);
-  close(p[0]);
+  pipe_close(p[0]);
   EQI(ec_read_fd(p[0], 16), -EBADF);
   EQI(ec_out_len(), 0);
   EQI(ec_read_fd(0, 0), -EINVAL);
   EQI(ec_read_fd(-1, 16), -EINVAL);
   /* a blocking read interrupted by signals (no SA_RESTART) is retried */
-  CHECK(pipe(p) == 0);
+  CHECK(pipe_new(p) == 0);
+#if !defined(_WIN32)
   struct sigaction sa;
   memset(&sa, 0, sizeof sa);
   sa.sa_handler = on_alarm;
   sigemptyset(&sa.sa_mask);
   sigaction(SIGALRM, &sa, NULL);
   struct itimerval it = {{0, 1000}, {0, 1000}}, off = {{0, 0}, {0, 0}};
+#endif
   late_fd = p[1];
   pthread_t t;
   pthread_create(&t, NULL, late_writer, NULL);
+#if !defined(_WIN32)
   setitimer(ITIMER_REAL, &it, NULL);
+#endif
   EQI(ec_read_fd(p[0], 16), 4);
+#if !defined(_WIN32)
   setitimer(ITIMER_REAL, &off, NULL);
   signal(SIGALRM, SIG_DFL);
+#endif
   pthread_join(t, NULL);
   CHECK(out_is("late"));
-  close(p[0]);
-  close(p[1]);
+  pipe_close(p[0]);
+  pipe_close(p[1]);
 }
 
 // ---- bulk transfer (core/ABI.md "Buffers")
@@ -495,8 +663,12 @@ static void test_bulk(void) {
 }
 
 int main(int argc, char **argv) {
-  if (argc >= 3 && !strcmp(argv[1], "child")) return child(argv[2], argc > 3 ? argv[3] : NULL);
   snprintf(self, sizeof self, "%s", argv[0]);
+#if defined(_WIN32)
+  for (char *p = self; *p; p++)
+    if (*p == '\\') *p = '/';
+#endif
+  if (argc >= 3 && !strcmp(argv[1], "child")) return child(argv[2], argc > 3 ? argv[3] : NULL);
   if (!strchr(self, '/')) {
     fprintf(stderr, "core_test: run with a path (it re-executes itself)\n");
     return 2;
@@ -510,7 +682,11 @@ int main(int argc, char **argv) {
 #if defined(__linux__)
   test_threads();
 #endif
+#if defined(_WIN32)
+  printf("skip calls interrupted by a signal: Windows has no such thing\n");
+#else
   test_eintr();
+#endif
   test_read_fd();
   test_bulk();
   printf("%d checks, %d failed\n", checks, failures);

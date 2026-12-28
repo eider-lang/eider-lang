@@ -13,6 +13,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#if defined(_WIN32)
+#define setenv(name, value, replace) _putenv_s(name, value)
+#endif
 
 void ec_in_clear(void);
 void ec_in_push(int32_t b);

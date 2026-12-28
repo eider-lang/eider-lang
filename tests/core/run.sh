@@ -18,10 +18,11 @@ cd "$(dirname "$0")/../.." || exit 1
 CC=${CC:-cc}
 STRICT="-std=c11 -pedantic -Wall -Wextra -Wconversion -Wshadow -Werror"
 CLASH=-fstack-clash-protection
+windows=
 # Darwin: clang has no such protection there, and helpers of the Linux-only tests are unused
 case $(uname -s) in
   Darwin) CLASH=; STRICT="$STRICT -Wno-unused-function" ;;
-  MINGW* | MSYS*) CLASH= ;;   # (the PE ABI probes the stack itself)
+  MINGW* | MSYS*) CLASH= windows=1 STRICT="$STRICT -Wno-unused-function" ;;   # (the PE ABI probes the stack itself)
 esac
 # the checks run side by side, at most $CORE_JOBS at once (default: half the CPUs, at least 2)
 self=tests/core/run.sh
@@ -71,6 +72,8 @@ core() {
     fi
     if "$T/${t}_$name" >"$T/out" 2>&1; then
       echo "ok   $t ($name): $(tail -1 "$T/out")"
+      # what the test left out on Windows, and why (core/ABI.md "Windows")
+      [ -z "$windows" ] || tr -d '\r' < "$T/out" | sed -n "s/^skip \([^:]*\): /skip $t: \1 ($name): /p"
     else
       echo "FAIL $t ($name)"; cat "$T/out"; fail=1
     fi
@@ -81,6 +84,7 @@ core() {
 task() {
   mine task "$@" || return
   name=$1; shift
+  [ -z "$windows" ] || { echo "skip task ($name): it tests the scheduler, and tasks are threads on Windows (#179); rt_test has those"; return; }
   if ! $CC $STRICT "$@" -o "$T/task_$name" tests/core/task_test.c core/eider_rt.c core/eider_core.c -pthread 2>"$T/log"; then
     echo "FAIL task ($name): build"; cat "$T/log"; fail=1; return
   fi

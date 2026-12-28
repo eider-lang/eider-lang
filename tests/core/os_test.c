@@ -19,10 +19,19 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <direct.h>
+#include <io.h>
+#define read(fd, p, n) _read(fd, p, (unsigned)(n))
+#define write(fd, p, n) _write(fd, p, (unsigned)(n))
+#define mkdir(path, mode) _mkdir(path)
+#define setenv(name, value, replace) _putenv_s(name, value)
+#else
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/wait.h>
+#endif
 #include <time.h>
 #include <unistd.h>
 
@@ -46,6 +55,10 @@ int64_t ec_fd_stat(int32_t fd);
 int64_t ec_stat(int32_t follow);
 int64_t ec_fd_chmod(int32_t fd, int32_t mode);
 int64_t ec_statvfs(void);
+#if defined(_WIN32)
+int64_t ec_symlink(void);
+int64_t ec_realpath(void);
+#endif
 int64_t ec_run_ex(int32_t out_mode, int32_t err_mode, int64_t timeout_ms, int32_t flags, int32_t argc, int32_t envc);
 int64_t ec_spawn_ex(int32_t in_spec, int32_t out_spec, int32_t err_spec, int32_t flags, int32_t argc, int32_t envc);
 int64_t ec_setsid(void);
@@ -117,6 +130,39 @@ static void check(int ok, const char *what, int line) {
 
 #define CHECK(c) check((c) ? 1 : 0, #c, __LINE__)
 #define EQI(e, want) check((int64_t)(e) == (int64_t)(want), #e " == " #want, __LINE__)
+
+/* What Windows gives instead (core/ABI.md "Windows"): the modes it has something for (a file is
+   private to its owner or not, and writable or not), and none of the calls the tests look with. */
+#if defined(_WIN32)
+#define HAVE(posix, windows) (windows)
+/* until something ends this process */
+static void pause(void) { ec_sleep_ns((int64_t)3600 * 1000000000); }
+/* The core's descriptors are in a table of its own, which fcntl of the C library does not see: that no
+   child inherits one is in core_test.c (test_no_fd_leak), and that a call does not wait shows here in
+   its -EAGAIN. */
+#define CLOEXEC(fd) 1
+#define NONBLOCK(fd) 1
+#define BLOCKING(fd) 1
+#define NO_CHILD_LEFT() (ec_wait(-1, 1) == -ECHILD)
+/* The first send to a peer that has just closed can succeed; one soon after does not. */
+static int64_t late(int64_t first, int64_t (*again)(int32_t), int fd) {
+  for (int i = 0; first >= 0 && i < 100; i++) {
+    ec_sleep_ns(1000000);
+    first = again(fd);
+  }
+  return first;
+}
+#define LATE(call) LATE_##call
+#define LATE_ec_fd_write(fd) late(ec_fd_write(fd), ec_fd_write, fd)
+#define LATE_ec_sock_send(fd) late(ec_sock_send(fd), ec_sock_send, fd)
+#else
+#define LATE(call) call
+#define HAVE(posix, windows) (posix)
+#define CLOEXEC(fd) (fcntl((int)(fd), F_GETFD) & FD_CLOEXEC)
+#define NONBLOCK(fd) (fcntl((int)(fd), F_GETFL) & O_NONBLOCK)
+#define BLOCKING(fd) (!(fcntl((int)(fd), F_GETFL) & O_NONBLOCK))
+#define NO_CHILD_LEFT() (waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD)
+#endif
 
 // ---- buffer helpers
 
@@ -218,6 +264,32 @@ static int child(const char *mode) {
     write_all(2, "done", 4);
     return 0;
   }
+#if defined(_WIN32)
+  if (!strcmp(mode, "sigstate")) { /* TERM at its default and not blocked: it ends us */
+    write_all(1, "clean", 5);
+    ec_kill((int32_t)ec_getpid(), 15);
+    return 0;
+  }
+  if (!strcmp(mode, "cwd")) {
+    char b[4096];
+    if (!_getcwd(b, (int)sizeof b - 1)) return 1;
+    for (char *p = b; *p; p++)
+      if (*p == '\\') *p = '/';
+    strcat(b, "\n");
+    write_all(1, b, strlen(b));
+    return 0;
+  }
+  if (!strcmp(mode, "env")) { /* what is in the environment, but for what this program needs to start */
+    char b[4096] = "";
+    for (char **e = _environ; e && *e; e++)
+      if (_strnicmp(*e, "SystemRoot=", 11) != 0 && _strnicmp(*e, "SystemDrive=", 12) != 0 && _strnicmp(*e, "PATH=", 5) != 0 && strlen(b) + strlen(*e) + 2 < sizeof b) {
+        strcat(b, *e);
+        strcat(b, "\n");
+      }
+    write_all(1, b, strlen(b));
+    return 0;
+  }
+#else
   if (!strcmp(mode, "sigstate")) { /* SIGPIPE at its default and nothing blocked? */
     struct sigaction sa;
     sigset_t m;
@@ -230,6 +302,7 @@ static int child(const char *mode) {
     write_all(1, ok ? "clean" : "dirty", 5);
     return 0;
   }
+#endif
   if (!strcmp(mode, "sleep")) {
     for (;;) pause();
   }
@@ -279,7 +352,7 @@ static void test_fd(void) {
   EQI(ec_out_len(), 40);
   EQI(out_u64(0), 11);
   EQI(out_u64(8), 1);
-  EQI(out_u64(16), 0640); /* the umask (022) leaves 0640 alone */
+  EQI(out_u64(16), HAVE(0640, 0644)); /* the umask (022) leaves 0640 alone */
   CHECK(out_u64(32) > 0 && out_u64(32) % 512 == 0); /* 11 bytes written: a block or more is allocated */
   int64_t now = ec_time_wall_ns(), mt = (int64_t)out_u64(24);
   CHECK(mt > now - (int64_t)60 * 1000000000 && mt <= now + 1000000000);
@@ -301,13 +374,25 @@ static void test_fd(void) {
   EQI(out_u64(8), 2);
   char link[4200];
   path_in(link, sizeof link, "fd.link");
+  set_str(path);
+#if defined(_WIN32) /* needs Developer Mode or an administrator */
+  ec_in_push(0);
+  push_str(link);
+  int64_t linked = ec_symlink();
+  CHECK(linked == 0 || linked == -EPERM);
+  if (linked != 0) printf("skip a symbolic link: Windows refuses to make one (no Developer Mode)\n");
+  if (linked == 0) {
+#else
   CHECK(symlink(path, link) == 0);
+  {
+#endif
   set_str(link);
   EQI(ec_stat(0), 0);
   EQI(out_u64(8), 4);
   EQI(ec_stat(1), 0);
   EQI(out_u64(8), 1);
   unlink(link);
+  }
   set_str("/nonexistent/eider");
   EQI(ec_stat(1), -ENOENT);
   /* flock: per open file, so a second open of the same file conflicts */
@@ -326,8 +411,8 @@ static void test_fd(void) {
   /* dup shares the offset and is close-on-exec */
   int64_t d = ec_fd_dup((int32_t)fd);
   CHECK(d >= 3 && d != fd);
-  CHECK(fcntl((int)d, F_GETFD) & FD_CLOEXEC);
-  CHECK(fcntl((int)fd, F_GETFD) & FD_CLOEXEC);
+  CHECK(CLOEXEC(d));
+  CHECK(CLOEXEC(fd));
   EQI(ec_fd_seek((int32_t)d, 1, 0), 1);
   EQI(ec_fd_seek((int32_t)fd, 0, 1), 1);
   EQI(ec_fd_close((int32_t)d), 0);
@@ -357,20 +442,20 @@ static void test_fd(void) {
   EQI(ec_pipe(), 0);
   EQI(ec_out_len(), 8);
   int r = out_i32(0), w = out_i32(4);
-  CHECK(r >= 3 && w >= 3 && (fcntl(r, F_GETFD) & FD_CLOEXEC));
+  CHECK(r >= 3 && w >= 3 && (CLOEXEC(r)));
   EQI(ec_fd_nonblock(r, 1), 0);
-  CHECK(fcntl(r, F_GETFL) & O_NONBLOCK);
+  CHECK(NONBLOCK(r));
   int64_t again = ec_read_fd(r, 10);
   CHECK(again == -EAGAIN || again == -EWOULDBLOCK);
   set_data("x");
   EQI(ec_fd_write(w), 1);
   EQI(ec_read_fd(r, 10), 1);
   EQI(ec_fd_nonblock(r, 0), 0);
-  CHECK(!(fcntl(r, F_GETFL) & O_NONBLOCK));
+  CHECK(BLOCKING(r));
   /* a write to a pipe with no reader is -EPIPE, not a fatal SIGPIPE */
   ec_fd_close(r);
   set_data("y");
-  EQI(ec_fd_write(w), -EPIPE);
+  EQI(LATE(ec_fd_write(w)), -EPIPE);
   ec_fd_close(w);
   (void)b;
 }
@@ -404,8 +489,8 @@ static void echo_round(int family) {
     return;
   }
   CHECK(ls >= 3);
-  CHECK(fcntl((int)ls, F_GETFL) & O_NONBLOCK);
-  CHECK(fcntl((int)ls, F_GETFD) & FD_CLOEXEC);
+  CHECK(NONBLOCK(ls));
+  CHECK(CLOEXEC(ls));
   EQI(ec_sock_setopt((int32_t)ls, 1, 1), 0);
   CHECK(ec_sock_getopt((int32_t)ls, 1) != 0);
   if (family == 6) {
@@ -431,7 +516,7 @@ static void echo_round(int family) {
 
   int64_t p = ec_poll_new();
   CHECK(p >= 3);
-  CHECK(fcntl((int)p, F_GETFD) & FD_CLOEXEC);
+  CHECK(CLOEXEC(p));
   int64_t cs = ec_sock_open(family, 1, 1);
   CHECK(cs >= 3);
   EQI(ec_sock_setopt((int32_t)cs, 3, 1), 0);
@@ -471,7 +556,7 @@ static void echo_round(int family) {
         conn = ec_sock_accept((int32_t)ls, 1);
         CHECK(conn >= 3);
         EQI(ec_out_byte(0), family); /* the peer's address */
-        CHECK(fcntl((int)conn, F_GETFL) & O_NONBLOCK);
+        CHECK(NONBLOCK(conn));
         EQI(ec_poll_ctl((int32_t)p, 0, (int32_t)conn, 1, 300), 0);
       } else if (ev[i].token == 200 && (ev[i].flags & 2) && !sent) {
         EQI(ec_sock_error((int32_t)cs), 0); /* the connect succeeded */
@@ -522,8 +607,13 @@ static void echo_round(int family) {
 
 /* the permission bits of path (stat(2)), or -1 */
 static int64_t mode_at(const char *path) {
+#if defined(_WIN32) /* (the C library knows less than the core; in = path, as the calls after it want it) */
+  set_str(path);
+  return ec_stat(1) == 0 ? (int64_t)out_u64(16) : -1;
+#else
   struct stat st;
   return stat(path, &st) == 0 ? (int64_t)(st.st_mode & 07777) : -1;
+#endif
 }
 
 /* the whole file at path in buf (NUL-terminated) */
@@ -553,10 +643,11 @@ static void test_chmod_and_write_mode(void) {
   EQI(mode_at(path), 0600);
   CHECK(slurp(path, buf, sizeof buf) == 6 && !strcmp(buf, "secret"));
   /* an existing file keeps its own mode and is truncated and rewritten */
-  CHECK(chmod(path, 0640) == 0);
+  set_str(path);
+  EQI(ec_chmod(0640), 0);
   set_path_data(path, "x");
   EQI(ec_write_file_mode(0, 0600), 0);
-  EQI(mode_at(path), 0640);
+  EQI(mode_at(path), HAVE(0640, 0644));
   CHECK(slurp(path, buf, sizeof buf) == 1 && !strcmp(buf, "x"));
   /* append: added after the old content, created with the mode when missing */
   set_path_data(path, "yz");
@@ -565,11 +656,11 @@ static void test_chmod_and_write_mode(void) {
   unlink(path);
   set_path_data(path, "new");
   EQI(ec_write_file_mode(1, 0700), 0);
-  EQI(mode_at(path), 0700);
+  EQI(mode_at(path), HAVE(0700, 0600));
   /* an empty data part makes an empty file; a bad mode, a directory and a missing parent fail */
   set_path_data(path, "");
   EQI(ec_write_file_mode(0, 0644), 0);
-  EQI(mode_at(path), 0700);
+  EQI(mode_at(path), HAVE(0700, 0600));
   CHECK(slurp(path, buf, sizeof buf) == 0);
   set_path_data(path, "q");
   EQI(ec_write_file_mode(0, 010000), -EINVAL);
@@ -581,17 +672,40 @@ static void test_chmod_and_write_mode(void) {
   /* chmod by path, including a file nobody can read (fchmod through a read-only open would fail) */
   set_str(path);
   EQI(ec_chmod(0755), 0);
-  EQI(mode_at(path), 0755);
+  EQI(mode_at(path), HAVE(0755, 0644));
   EQI(ec_chmod(0200), 0);
-  EQI(mode_at(path), 0200);
+  EQI(mode_at(path), HAVE(0200, 0600));
   EQI(ec_chmod(04755), 0);
-  EQI(mode_at(path), 04755);
+  EQI(mode_at(path), HAVE(04755, 0644));
   EQI(ec_chmod(010000), -EINVAL);
   EQI(ec_chmod(-1), -EINVAL);
-  EQI(mode_at(path), 04755); /* the bad calls changed nothing */
+  EQI(mode_at(path), HAVE(04755, 0644)); /* the bad calls changed nothing */
+#if defined(_WIN32) /* no write bit is the read-only attribute: a write is refused, and it is gone again with the bit */
+  set_str(path);
+  EQI(ec_chmod(0444), 0);
+  EQI(mode_at(path), 0444);
+  EQI(ec_fd_open(1, 0), -EACCES);
+  set_str(path);
+  EQI(ec_chmod(0644), 0);
+  EQI(mode_at(path), 0644);
+#endif
   set_str("/nonexistent/eider");
   EQI(ec_chmod(0600), -ENOENT);
   unlink(path);
+}
+
+/* the path the system has for it, malloc'd */
+static char *real_path(const char *p) {
+#if defined(_WIN32)
+  set_str(p);
+  if (ec_realpath() != 0) return NULL;
+  size_t n = (size_t)ec_out_len();
+  char *r = malloc(n + 1);
+  if (r) take((unsigned char *)r, n + 1);
+  return r;
+#else
+  return realpath(p, NULL);
+#endif
 }
 
 /* in = the NULL-terminated strings, NUL-separated (none after the last, as the ABI says) */
@@ -691,6 +805,17 @@ static void test_spawn_ex(void) {
   pid = ec_spawn_ex(0, 2, 0, 4, 1, 1);
   CHECK(pid > 0); /* `env` found on the default path though PATH is not in its environment */
   out = out_i32(4);
+#if defined(_WIN32) /* (env of Git's shell adds some of its own: what the core gave shows in our child) */
+  CHECK(ec_read_fd(out, 4096) >= 7);
+  ec_fd_close(out);
+  EQI(ec_wait((int32_t)pid, 0), 0);
+  static char path[40000]; /* its thread library is a DLL that is found there */
+  snprintf(path, sizeof path, "PATH=%s", getenv("PATH"));
+  strs(self, "child", "env", "ONLY=1", path, NULL);
+  pid = ec_spawn_ex(0, 2, 0, 4, 3, 2);
+  CHECK(pid > 0);
+  out = out_i32(4);
+#endif
   EQI(ec_read_fd(out, 64), 7);
   CHECK(out_is("ONLY=1\n"));
   ec_fd_close(out);
@@ -700,16 +825,21 @@ static void test_spawn_ex(void) {
   strs("env", "=x", NULL);
   EQI(ec_spawn_ex(0, 0, 0, 0, 1, 1), -EINVAL);
   /* working directory */
+  char *real = real_path(dir);
+  CHECK(real != NULL);
+#if defined(_WIN32) /* (pwd of Git's shell gives /c/... for C:/...) */
+  strs(self, "child", "cwd", dir, NULL);
+  pid = ec_spawn_ex(0, 2, 0, 8, 3, 0);
+#else
   strs("pwd", dir, NULL);
   pid = ec_spawn_ex(0, 2, 0, 8, 1, 0);
+#endif
   CHECK(pid > 0);
   out = out_i32(4);
   CHECK(ec_read_fd(out, 4096) > 0);
   {
     char want[4300];
     snprintf(want, sizeof want, "%s/cwd\n", tmpdir);
-    char *real = realpath(dir, NULL);
-    CHECK(real != NULL);
     snprintf(want, sizeof want, "%s\n", real);
     free(real);
     CHECK(out_is(want));
@@ -729,7 +859,7 @@ static void test_spawn_ex(void) {
   strs("no-such-program-eider", NULL);
   EQI(ec_spawn_ex(0, 0, 0, 0, 1, 0), -ENOENT);
   EQI(out_i32(0), 23);
-  CHECK(waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD); /* nothing left to reap */
+  CHECK(NO_CHILD_LEFT()); /* nothing left to reap */
   /* a bad spec, flags or counts */
   strs("echo", NULL);
   EQI(ec_spawn_ex(4, 0, 0, 0, 1, 0), -EINVAL); /* stdin cannot append */
@@ -762,8 +892,12 @@ static void test_spawn_ex(void) {
     EQI(ec_wait((int32_t)pid, 0), 0);
   }
 #endif
-  EQI(ec_getpgid(0), (int64_t)getpgid(0));
+  EQI(ec_getpgid(0), HAVE((int64_t)getpgid(0), ec_getpid()));
   EQI(ec_getpgid(-5), -ESRCH);
+#if defined(_WIN32) /* no sessions; a group is what a child was started as */
+  EQI(ec_setsid(), -ENOSYS);
+  EQI(ec_setpgid(0, 0), -ENOSYS);
+#else
   /* the caller's own group helpers, in a forked process so ours is left alone */
   pid_t f = fork();
   if (f == 0) {
@@ -777,6 +911,7 @@ static void test_spawn_ex(void) {
     _exit(ec_setpgid(0, 0) == 0 && ec_getpgid(0) == (int64_t)getpid() ? 0 : 1);
   }
   CHECK(waitpid(f, &st, 0) == f && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+#endif
   unlink(log);
   unlink(inp);
   rmdir(dir);
@@ -791,7 +926,11 @@ static void test_sparse_and_statvfs(void) {
   EQI(ec_fd_truncate((int32_t)fd, 1 << 20), 0); /* a megabyte that was never written */
   EQI(ec_fd_stat((int32_t)fd), 0);
   EQI(out_u64(0), 1 << 20);
+#if defined(_WIN32)
+  printf("skip a sparse file: NTFS allocates what a file is extended by\n");
+#else
   CHECK(out_u64(32) < (uint64_t)1 << 20); /* sparse: far less than the size is allocated */
+#endif
   set_data("x");
   EQI(ec_fd_pwrite((int32_t)fd, 0), 1);
   EQI(ec_fd_stat((int32_t)fd), 0);
@@ -861,9 +1000,9 @@ static void test_run_ex(void) {
   run_in(cat, 1, "x", 1);
   EQI(ec_run_ex(1, 0, 0, 0, 1, 0), -EINVAL);
   /* environment and directory together */
-  char *real = realpath(tmpdir, NULL);
+  char *real = real_path(tmpdir);
   CHECK(real != NULL);
-  const char *envdir[] = {"sh", "-c", "echo $EIDER_RUN_X; pwd", "EIDER_RUN_X=seen", tmpdir};
+  const char *envdir[] = {"sh", "-c", HAVE("echo $EIDER_RUN_X; pwd", "echo $EIDER_RUN_X; pwd -W"), "EIDER_RUN_X=seen", tmpdir};
   run_in(envdir, 5, "", 0);
   EQI(ec_run_ex(1, 0, 0, 8, 3, 1), 0);
   {
@@ -890,7 +1029,7 @@ static void test_run_ex(void) {
   EQI(ec_run_ex(1, 0, 0, 2, 1, 0), -EINVAL);
   EQI(ec_run_ex(2, 0, 0, 0, 1, 0), -EINVAL);
   EQI(ec_run_ex(1, 0, 0, 0, 0, 0), -EINVAL);
-  CHECK(waitpid(-1, NULL, WNOHANG) < 0 && errno == ECHILD); /* every child was reaped */
+  CHECK(NO_CHILD_LEFT()); /* every child was reaped */
 }
 
 static void test_tcp(void) {
@@ -997,7 +1136,7 @@ static void test_unix(void) {
   /* the peer is gone: send fails with EPIPE, no SIGPIPE */
   ec_fd_close((int32_t)ss);
   set_data("late");
-  int64_t e = ec_sock_send((int32_t)cs);
+  int64_t e = LATE(ec_sock_send((int32_t)cs));
   CHECK(e == -EPIPE || e == -ECONNRESET);
   ec_fd_close((int32_t)cs);
   ec_fd_close((int32_t)ls);
@@ -1014,7 +1153,7 @@ static void test_unix(void) {
   /* socketpair */
   EQI(ec_sock_pair(1), 0);
   int x = out_i32(0), y = out_i32(4);
-  CHECK(x >= 3 && y >= 3 && (fcntl(x, F_GETFD) & FD_CLOEXEC));
+  CHECK(x >= 3 && y >= 3 && (CLOEXEC(x)));
   set_data("pair");
   EQI(ec_sock_send(x), 4);
   EQI(ec_read_fd(y, 10), 4);
@@ -1087,8 +1226,7 @@ static void test_dns_deadline(void) {
   EQI(ec_dns_finish(1000), -EINVAL);
   EQI(ec_dns_cancel(-3), -EINVAL);
   /* let the abandoned threads end before the leak checks of a sanitizer */
-  struct timespec ts = {0, 500 * 1000000L};
-  nanosleep(&ts, NULL);
+  ec_sleep_ns(500 * 1000000);
 }
 
 static void test_dns(void) {
@@ -1212,7 +1350,9 @@ static void test_waker(void) {
 
 // ---- time
 
+#if !defined(_WIN32)
 static void on_alarm(int s) { (void)s; }
+#endif
 
 static void test_time(void) {
   int64_t prev = ec_time_mono_ns();
@@ -1230,6 +1370,9 @@ static void test_time(void) {
   CHECK(dt >= 30 * 1000000 && dt < 2000 * (int64_t)1000000);
   EQI(ec_sleep_ns(0), 0);
   EQI(ec_sleep_ns(-5), 0);
+#if defined(_WIN32)
+  printf("skip a sleep interrupted by a signal: Windows has no such thing\n");
+#else
   /* a 1 ms interval timer interrupts the sleep constantly: it still lasts the full time */
   struct sigaction sa;
   memset(&sa, 0, sizeof sa);
@@ -1246,6 +1389,7 @@ static void test_time(void) {
   sa.sa_flags = SA_RESTART;
   sigaction(SIGALRM, &sa, NULL);
   CHECK(dt >= 50 * 1000000);
+#endif
 }
 
 // ---- randomness
@@ -1284,7 +1428,17 @@ static int sig_read(int fd, int64_t p, int want) {
   return 0;
 }
 
+/* USR1 to this thread; Windows has signals only for a process, and only the core's */
+#if defined(_WIN32)
+#define SELF_USR1() EQI(ec_kill((int32_t)ec_getpid(), 10), 0)
+#else
+#define SELF_USR1() pthread_kill(pthread_self(), SIGUSR1)
+#endif
+
 static void test_signals(void) {
+#if defined(_WIN32)
+  printf("skip the signal pipe with no descriptor free: Windows has no limit to lower\n");
+#else
   { /* no descriptor for the pipe now is not for ever (#303) */
     struct rlimit old, none;
     EQI(getrlimit(RLIMIT_NOFILE, &old), 0);
@@ -1294,10 +1448,11 @@ static void test_signals(void) {
     EQI(ec_signal_fd(), -EMFILE);
     EQI(setrlimit(RLIMIT_NOFILE, &old), 0);
   }
+#endif
   int64_t sfd = ec_signal_fd();
   CHECK(sfd >= 3);
   EQI(ec_signal_fd(), sfd); /* the same pipe every time */
-  CHECK(fcntl((int)sfd, F_GETFL) & O_NONBLOCK);
+  CHECK(NONBLOCK(sfd));
   int64_t p = ec_poll_new();
   EQI(ec_poll_ctl((int32_t)p, 0, (int32_t)sfd, 1, 42), 0);
   const int sigs[] = {15, 2, 1};
@@ -1328,25 +1483,27 @@ static void test_signals(void) {
   EQI(ec_read_fd(out, 64), 5);
   CHECK(out_is("clean"));
   ec_fd_close(out);
-  EQI(ec_wait((int32_t)pid, 0), 0);
+  EQI(ec_wait((int32_t)pid, 0), HAVE(0, 256 + 15));
   EQI(ec_signal_set(15, 0), 0);
   EQI(ec_signal_set(17, 0), 0);
   while (ec_read_fd((int)sfd, 64) > 0) {}
   /* a blocked signal waits until it is unblocked */
   EQI(ec_signal_set(10, 2), 0);
-  pthread_kill(pthread_self(), SIGUSR1);
+  SELF_USR1();
   EQI(ec_read_fd((int)sfd, 64), -EAGAIN);
   EQI(ec_signal_mask(10, 0), 0);
   check(sig_read((int)sfd, p, 10), "unblocked signal delivered", __LINE__);
   /* watched, blocked and then set to its default, it stays blocked; what came meanwhile waits */
-  sigset_t now;
   EQI(ec_signal_mask(10, 1), 0);
   EQI(ec_signal_set(10, 0), 0);
+#if !defined(_WIN32) /* (there the kill below, which is deadly if it is let through, is what tells) */
+  sigset_t now;
   EQI(pthread_sigmask(SIG_BLOCK, NULL, &now), 0);
   CHECK(sigismember(&now, SIGUSR1) == 1);
+#endif
   EQI(ec_signal_set(10, 2), 0);
   EQI(ec_signal_mask(10, 1), 0);
-  pthread_kill(pthread_self(), SIGUSR1);
+  SELF_USR1();
   EQI(ec_signal_set(10, 0), 0); /* (deadly if it were let through) */
   EQI(ec_signal_set(10, 1), 0); /* ignored: dropped */
   EQI(ec_signal_mask(10, 0), 0);
@@ -1375,7 +1532,7 @@ static void test_spawn(void) {
   EQI(ec_out_len(), 12);
   int in = out_i32(0), out = out_i32(4), err = out_i32(8);
   CHECK(in >= 3 && out >= 3 && err >= 3);
-  CHECK((fcntl(in, F_GETFD) & FD_CLOEXEC) && (fcntl(out, F_GETFD) & FD_CLOEXEC));
+  CHECK((CLOEXEC(in)) && (CLOEXEC(out)));
   set_data("ping\npong\n");
   EQI(ec_fd_write(in), 10);
   ec_fd_close(in);
@@ -1590,19 +1747,34 @@ static void test_atomic_cells(void) {
 }
 
 int main(int argc, char **argv) {
-  if (argc >= 3 && !strcmp(argv[1], "child")) return child(argv[2]);
   snprintf(self, sizeof self, "%s", argv[0]);
+#if defined(_WIN32)
+  for (char *p = self; *p; p++)
+    if (*p == '\\') *p = '/';
+#endif
+  if (argc >= 3 && !strcmp(argv[1], "child")) return child(argv[2]);
   if (!strchr(self, '/')) {
     fprintf(stderr, "os_test: run with a path (it re-executes itself)\n");
     return 2;
   }
   const char *base = getenv("TMPDIR");
+#if defined(_WIN32)
+  if (!base || !*base) base = getenv("TEMP");
+  snprintf(tmpdir, sizeof tmpdir, "%s/eider-os-test-%lld", base && *base ? base : ".", (long long)ec_getpid());
+  for (char *p = tmpdir; *p; p++)
+    if (*p == '\\') *p = '/';
+  if (mkdir(tmpdir, 0700) != 0) {
+    perror("mkdir");
+    return 2;
+  }
+#else
   snprintf(tmpdir, sizeof tmpdir, "%s/eider-os-test-XXXXXX", base && *base ? base : "/tmp");
   if (!mkdtemp(tmpdir)) {
     perror("mkdtemp");
     return 2;
   }
   umask(022);
+#endif
   test_fd();
   test_chmod_and_write_mode();
   test_sparse_and_statvfs();
