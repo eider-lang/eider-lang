@@ -67,7 +67,7 @@ both() {
   (cd "$d" && env $ENVS EIDER_CACHE="$R" EIDER_MANIFEST=0 "$eiderc" "$@" > "$work/r.out" 2> "$work/r.err"; echo $? > "$work/r.rc")
   [ -f "$d/prog" ] && mv "$d/prog" "$work/r.bin"
   # (a message can name a file of the compiler's own temporary directory, which has the process's number)
-  for o in m.out m.err r.out r.err; do sed 's/eiderc-[0-9]*-[0-9]*/eiderc-tmp/g' "$work/$o" > "$work/norm" && cp "$work/norm" "$work/$o"; done
+  for o in m.out m.err r.out r.err; do sed 's|[^ ]*/tmp/eiderc-[0-9]*-[0-9]*|eiderc-tmp|g' "$work/$o" > "$work/norm" && cp "$work/norm" "$work/$o"; done
   agree=1
   same "$work/m.rc" "$work/r.rc" && same "$work/m.out" "$work/r.out" && same "$work/m.err" "$work/r.err" || agree=0
   if [ -f "$work/m.bin" ] || [ -f "$work/r.bin" ]; then

@@ -16,7 +16,8 @@ fn put(path: List[u8], text: str) uses fs {
 fn toolchain(h: List[u8], v: str) uses fs {
     let mut d = fs.join(h, "toolchains".bytes())
     d = fs.join(d, v.bytes())
-    put(fs.join(d, (if sys.OS == "windows" { "bin/eiderc.exe" } else { "bin/eiderc" }).bytes()), "")
+    let eiderc = if sys.OS == "windows" { "bin/eiderc.exe" } else { "bin/eiderc" }
+    put(fs.join(d, eiderc.bytes()), "")
     put(fs.join(d, "toolchain.toml".bytes()), "")
     put(fs.join(d, "VERSION".bytes()), v)
 }
