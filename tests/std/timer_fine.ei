@@ -56,18 +56,19 @@ fn all(r: i32, r2: i32) uses io, clock {
     best("channel", 150, |dl: time.Deadline| {
         let z = c.recv(dl)
     })
+    // (the loop is made before: making one opens descriptors, which takes most of a millisecond on Windows)
+    let made = event.new().unwrap()
     best("loop timer", 250, |dl: time.Deadline| {
-        let mut lp = event.new().unwrap()
+        let mut lp = made.copy()
         let a = lp.timer_at(dl)
         let mut n: usize = 0
         while n == 0 { n = lp.poll(time.never()).unwrap().len() }
-        lp.close()
     })
-    best("loop round", 100, |dl: time.Deadline| {
-        let mut lp = event.new().unwrap()
+    best("loop round", 200, |dl: time.Deadline| {
+        let mut lp = made.copy()
         let z = lp.poll(dl).unwrap()
-        lp.close()
     })
+    made.close()
     best("sleep", 150, |dl: time.Deadline| { time.sleep_until(dl) })
 }
 

@@ -415,8 +415,9 @@ nanoseconds (`< 0` forever, `0` not at all); everything else is the same, and th
 functions are these with the argument multiplied. std calls the nanosecond ones, so a deadline is
 honoured to the resolution of the kernel's timers (on Linux tens of microseconds: the thread's
 timer slack), not rounded up to a millisecond. How each waits: a thread on one or two descriptors
-or a parker in `ppoll` (Linux, FreeBSD, OpenBSD; elsewhere `poll` with the milliseconds rounded
-up); a poller in `epoll_pwait2` (Linux 5.11, called by number so the C library need not have it;
+or a parker in `ppoll` (Linux, FreeBSD, OpenBSD; macOS has none: `poll` with a one-shot kqueue timer
+next to the descriptors for the last 100 ms, which `ec_sleep_ns` uses there too, because the system
+lets the time-outs of `poll` and `nanosleep` slip; elsewhere `poll` with the milliseconds rounded up); a poller in `epoll_pwait2` (Linux 5.11, called by number so the C library need not have it;
 a kernel without it, or a seccomp filter that refuses it, answers `ENOSYS` or `EPERM` once and
 the core uses `epoll_wait` with the milliseconds rounded up from then on) or `kevent`, whose
 timeout is a `timespec` anyway; a task in the reactor, whose timers are in nanoseconds
