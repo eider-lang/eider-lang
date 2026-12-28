@@ -40,7 +40,7 @@ has "self update, again" "$("$E" self update --force 2>&1)" "to $V (checksum and
 py=; for p in python3 python; do "$p" -I -c 'import http.server' 2> /dev/null && { py=$p; break; }; done
 if [ -n "$py" ]; then
   "$py" -I tests/eider/fake_github.py "$T/releases" klxdev/eider-lang no-token "$T/port" public & srv=$!
-  i=0; while [ ! -f "$T/port" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+  i=0; while [ ! -f "$T/port" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
   [ -f "$T/port" ] || die "the stand-in for GitHub did not start"
   gh_env() { env -u GITHUB_TOKEN GH_TOKEN=no-token EIDER_HOME="$T/gh" EIDER_RELEASES=github:klxdev/eider-lang EIDER_GITHUB_API="http://127.0.0.1:$(cat "$T/port")" "$@" 2>&1; }
   out=$(gh_env sh install.sh --toolchain) || die "install.sh from GitHub: $out"
@@ -48,7 +48,7 @@ if [ -n "$py" ]; then
   has "the toolchain from GitHub" "$out" "installed eider $V in"
   has "install.sh from GitHub, a version by name" "$(gh_env sh install.sh --version "$V")" "signature checked with"
   has "self update from GitHub" "$(gh_env "$T/gh/bin/eider$x" self update --force)" "to $V (checksum and signature verified)"
-  kill $srv 2> /dev/null; srv=
+  kill $srv 2> /dev/null; wait $srv 2> /dev/null; srv=
 elif [ -n "${CI:-}" ]; then die "no python3 for the stand-in for GitHub"
 else echo "skip install: from GitHub (no python3)"; fi
 

@@ -19,6 +19,7 @@ It writes the port it listens on to <port file> and serves until killed.
 import http.server
 import json
 import os
+import socketserver
 import sys
 
 root, repo, token, port_file = sys.argv[1:5]
@@ -86,7 +87,8 @@ class H(http.server.BaseHTTPRequestHandler):
         return self.send(404, b'{"message":"Not Found"}')
 
 
-server = http.server.HTTPServer(("127.0.0.1", 0), H)
+# not HTTPServer: it asks for the name of the address when it starts, which can take a Mac longer than the tests wait
+server = socketserver.TCPServer(("127.0.0.1", 0), H)
 port = server.server_address[1]
 with open(port_file + ".tmp", "w") as f:
     f.write(str(port))
