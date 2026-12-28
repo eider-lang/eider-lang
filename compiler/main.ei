@@ -132,6 +132,7 @@ fn usage_text() -> List[u8] {
         "  eiderc emit-header <file.ei>               print the C header for the `export fn`s",
         "  eiderc build <file.ei> [-o out] [-l lib] [-g]  compile to a native binary (-O2) via clang ($EIDER_LLVM_CC) and $CC",
         "                                             (-o: its directory is created; --test: the test program `eiderc test` runs)",
+        "  eiderc build|run [options] [-- args...]    with no file: the program of the package in this directory (`main` in its eider.toml)",
         "  eiderc build --lib <file.ei> [-o name]     build lib<name>.a, lib<name>.so and <name>.h from `export fn`s",
         "  eiderc build --wasm <file.ei> [-o name]    build <name>.wasm, <name>.d.ts and <name>.js (needs clang for wasm32 and wasm-ld)",
         "  eiderc build --wasm-core <file.ei> [-o out.wasm]  build the program as a WebAssembly module that imports",
@@ -317,18 +318,31 @@ fn known_cmd(c: List[u8]) -> bool {
     is(c, "lex") || is(c, "parse") || is(c, "check") || is(c, "ir") || is(c, "interpret") || is(c, "emit-header") || is(c, "build") || is(c, "run") || is(c, "test") || is(c, "ide") || is(c, "caps") || is(c, "migrate") || is(c, "migrate-imports") || is(c, "migrate-strings") || is(c, "migrate-attrs") || is(c, "doc") || is(c, "fmt") || is(c, "emit-llvm") || is(c, "cache") || is(c, "lint") || is(c, "expand") || is(c, "reach")
 }
 
-/// The entry module of the package in the current directory (`eiderc lint` with no file).
-fn package_entry() -> List[u8] uses io, fs {
+/// The file of the package in the current directory that a command with no file takes: its entry
+/// module (`lint`), or with `program` its `main` (`run`, `build`). `what`: what the command does there.
+fn package_file(cmd: List[u8], what: str, program: bool) -> List[u8] uses io, fs {
     let none: List[u8] = List.new()
     let text = match fs.read(sys.lit("eider.toml")) {
         Ok(t) => t
         Err(_) => {
-            usage_error(sys.lit("`lint` with no file lints the package in this directory: there is no eider.toml here"))
+            let mut msg = quoted("", cmd)
+            bytes.append(inout msg, sys.lit(" with no file "))
+            bytes.append(inout msg, sys.lit(what))
+            bytes.append(inout msg, sys.lit(" the package in this directory: there is no eider.toml here"))
+            usage_error(msg)
             return none
         }
     }
     match lock.manifest(text) {
-        Ok(m) => m.entry
+        Ok(m) => {
+            if !program { return m.entry }
+            if m.main.len() == 0 {
+                let mut msg = quoted("eider.toml names no program for ", cmd)
+                bytes.append(inout msg, sys.lit(": add `main = \"main.ei\"` under [package], or name the file"))
+                usage_error(msg)
+            }
+            m.main
+        }
         Err(e) => {
             usage_error(bytes.concat(sys.lit("eider.toml: "), e))
             none
@@ -588,7 +602,11 @@ fn parse_args() -> Args uses io, fs {
     // (`test` with no file runs the tests of the package in the current directory: pkgtest.ei)
     if file.len() == 0 && is(cmd, "lint") && !list {
         // the package in this directory: its entry module
-        file = package_entry()
+        file = package_file(cmd, "lints", false)
+    }
+    if file.len() == 0 && (is(cmd, "run") || is(cmd, "build")) && !(lib || wasm) {
+        // the package's program (#313)
+        file = package_file(cmd, if is(cmd, "run") { "runs" } else { "builds" }, true)
     }
     if file.len() == 0 && !is(cmd, "test") && !(is(cmd, "lint") && list) { usage_error(quoted("missing the source file for ", cmd)) }
     if (dashes || pargs.len() > 0) && !is(cmd, "run") { usage_error(sys.lit("program arguments (and `--`) go with `run`")) }

@@ -41,12 +41,12 @@ eider = "0.11"
 main = "main.ei"
 
 [deps.http]
-git = "https://github.com/klxdev/eider-http.git"
+git = "https://github.com/eider-lang/eider-http.git"
 version = "0.8.0"
 uses = ["net", "io", "clock", "threads"]
 
 [deps.rpc]
-git = "https://github.com/klxdev/eider-rpc.git"
+git = "https://github.com/eider-lang/eider-rpc.git"
 version = "0.8.0"
 uses = ["net", "io", "clock"]
 ```

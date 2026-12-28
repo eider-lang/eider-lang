@@ -267,7 +267,7 @@ Add [eider-json](https://github.com/eider-lang/eider-json) as a git dependency (
 0.8.1, the tag `v0.8.1`):
 
 ```sh
-$EIDER/scripts/eider-pkg add json --git https://github.com/klxdev/eider-json.git --version 0.11.0
+$EIDER/scripts/eider-pkg add json --git https://github.com/eider-lang/eider-json.git --version 0.11.1
 ```
 
 ```text

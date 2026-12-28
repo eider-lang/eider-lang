@@ -177,8 +177,8 @@ eider = "'"$series"'"
 
 # the HTTP server and router; granted what the server uses (the compiler checks it, E0204)
 [deps.http]
-git = "https://github.com/klxdev/eider-http.git"
-version = "'"$series"'.0"
+git = "https://github.com/eider-lang/eider-http.git"
+version = "'"$series.$([ "$series" = 0.11 ] && echo 1 || echo 0)"'"
 uses = ["clock", "fs", "io", "net", "threads"]' "$(cat "$T/svc/eider.toml")"
 check "service has a router and a test" "1 1" "$(grep -c 'router.new()' "$T/svc/main.ei") $(grep -c '^test "hello"' "$T/svc/main.ei")"
 check "an unknown template" "eider-pkg: unknown template \`nope\`; the templates are cli, lib, service, wasm
@@ -910,6 +910,28 @@ check "missing path dep" "eider-pkg: path dependency \`nope\` not found at <T>/n
 exit 1" "$(pkg bad add nope --path ../nope)"
 check "name mismatch" "eider-pkg: dependency \`shapes\` points at the package \`geom\` (the [deps.<name>] key must be the package's own name)
 exit 1" "$(pkg bad add shapes --path ../geom)"
+# a repository that moved: the old and the new address are two packages, and the error says what to do (#314)
+mkdir -p "$T/moved"; git clone -q "$T/repos/util" "$T/moved/util"
+newrepo mover
+manifest "$T/repos/mover" mover 1.0.0 "
+[deps.util]
+git = \"file://$T/moved/util\"
+version = \"1.2.0\"
+"
+printf 'pub fn m() -> i64 { 1 }\n' > "$T/repos/mover/mover.ei"
+commit mover v1.0.0
+mkdir -p "$T/half"
+manifest "$T/half" half 0.1.0 "
+[deps.util]
+git = \"$U/util\"
+version = \"1.2.0\"
+
+[deps.mover]
+git = \"$U/mover\"
+version = \"1.0.0\"
+"
+check "one package at an old and a new address" "eider-pkg: two different packages are named \`util\`: file://<T>/repos/util vs file://<T>/moved/util (if the repository moved, name its new address wherever eider.toml has the old one, with versions released since)
+exit 1" "$(pkg half fetch)"
 check "missing tag" "eider-pkg: file://<T>/repos/util has no tag \`v9.0.0\`
 exit 1" "$(pkg bad add util --git "$U/util" --version 9.0.0)"
 cmp -s "$T/bad.toml" "$T/bad/eider.toml" && echo "ok   failed adds leave eider.toml alone" || { echo "FAIL failed adds leave eider.toml alone"; fail=1; }

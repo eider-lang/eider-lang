@@ -10,7 +10,7 @@ eider toolchain install          # the latest release, which becomes the default
 eider run hello.ei               # eiderc run, with the selected toolchain
 eider new warehouse              # a new package (eider-pkg init)
 eider new api --template service   # or lib, wasm; cli is the default
-eider add json --git https://github.com/klxdev/eider-json.git --version 0.11.0
+eider add json --git https://github.com/eider-lang/eider-json.git --version 0.11.1
                                  # a dependency, granted what it uses
 eider update                     # stops if a dependency now uses more; --grant json accepts
 eider +0.1.0 test lib.ei         # one command with another installed version

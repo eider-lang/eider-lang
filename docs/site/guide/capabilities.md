@@ -124,12 +124,12 @@ A dependency is granted capabilities in the depender's `eider.toml`:
 
 ```toml
 [deps.http]
-git = "https://github.com/klxdev/eider-http.git"
+git = "https://github.com/eider-lang/eider-http.git"
 version = "0.3.0"
 uses = ["clock", "fs", "io", "net", "threads"]
 
 [deps.json]
-git = "https://github.com/klxdev/eider-json.git"
+git = "https://github.com/eider-lang/eider-json.git"
 version = "0.3.0"                # no `uses`: granted nothing
 ```
 
@@ -143,7 +143,7 @@ You don't type these lists. The grant is your recorded consent, and the tooling 
    uses today, and says so:
 
    ```text
-   $ eider add http --git https://github.com/klxdev/eider-http.git --version 0.3.0
+   $ eider add http --git https://github.com/eider-lang/eider-http.git --version 0.3.0
    added http 0.3.0 — it uses: clock, fs, io, net, threads (granted)
    locked 3 package(s)
    ```

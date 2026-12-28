@@ -11,7 +11,7 @@ import core.sys
 import std.bytes
 
 /// What the compiler needs of eider.toml: the package name, its entry module (`entry`,
-/// default `<name>.ei`), the names of its direct dependencies (`[deps.<name>]`) and, for
+/// default `<name>.ei`), its program (`main`; "" when absent), the names of its direct dependencies (`[deps.<name>]`) and, for
 /// each, the capabilities it is granted (`uses = [...]`; none when absent;
 /// docs/compiler.md, "C8.5: capabilities per package"), and the toolchain MAJOR.MINOR it
 /// needs (`eider = "0.1"` under [package]; "" when absent; resolve.ei checks it, E0811).
@@ -21,7 +21,7 @@ import std.bytes
 ///
 /// `sandbox`: `sandbox = true` under [package], which builds the package's programs as `--sandbox` does
 /// (docs/design/runtime-sandbox.md).
-pub type Manifest = { name: List[u8], entry: List[u8], deps: List[List[u8]], grants: List[List[List[u8]]], eider: List[u8], lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool }
+pub type Manifest = { name: List[u8], entry: List[u8], main: List[u8], deps: List[List[u8]], grants: List[List[List[u8]]], eider: List[u8], lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool }
 
 /// One `[[package]]` of eider.lock: `path` is the directory of a `path+<dir>` source
 /// (relative to the lock's directory unless absolute) or of a `toolchain+<dir>` one (`tool`:
@@ -60,7 +60,7 @@ pub fn manifest(src: List[u8]) -> Result[Manifest, List[u8]] {
     let mut levels: List[List[u8]] = List.new()
     for l in lints { levels.push(text_at(doc, bytes.concat(sys.lit("lints."), l))) }
     let has_ffi = children(doc, sys.lit("ffi")).len() > 0
-    Ok(Manifest(name, entry, deps, grants, text_at(doc, sys.lit("package.eider")), lints, levels, has_ffi, items_at(doc, sys.lit("ffi.symbols")), items_at(doc, sys.lit("ffi.libs")), bytes.eq(text_at(doc, sys.lit("package.sandbox")), sys.lit("true"))))
+    Ok(Manifest(name, entry, text_at(doc, sys.lit("package.main")), deps, grants, text_at(doc, sys.lit("package.eider")), lints, levels, has_ffi, items_at(doc, sys.lit("ffi.symbols")), items_at(doc, sys.lit("ffi.libs")), bytes.eq(text_at(doc, sys.lit("package.sandbox")), sys.lit("true"))))
 }
 
 /// eider.lock text: its packages in file order.

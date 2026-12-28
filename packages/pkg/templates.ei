@@ -42,9 +42,11 @@ pub fn manifest(t: List[u8], name: List[u8]) -> List[u8] {
     bytes.append(inout m, sys.lit("\"\n"))
     if is(t, "service") {
         bytes.append(inout m, sys.lit("\n# the HTTP server and router; granted what the server uses (the compiler checks it, E0204)\n"))
-        bytes.append(inout m, sys.lit("[deps.http]\ngit = \"https://github.com/klxdev/eider-http.git\"\nversion = \""))
+        bytes.append(inout m, sys.lit("[deps.http]\ngit = \"https://github.com/eider-lang/eider-http.git\"\nversion = \""))
         bytes.append(inout m, sys.lit(version.SERIES))
-        bytes.append(inout m, sys.lit(".0\"\nuses = [\"clock\", \"fs\", \"io\", \"net\", \"threads\"]\n"))
+        // (the libraries' 0.11.0 still names the addresses they had before github.com/eider-lang, #314)
+        bytes.append(inout m, sys.lit(if version.SERIES == "0.11" { ".1" } else { ".0" }))
+        bytes.append(inout m, sys.lit("\"\nuses = [\"clock\", \"fs\", \"io\", \"net\", \"threads\"]\n"))
     }
     m
 }

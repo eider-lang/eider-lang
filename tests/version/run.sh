@@ -51,12 +51,12 @@ mkws() { # dir
   mkdir -p "$w/eider-json/docs"
   echo "$LIB" > "$w/eider-json/VERSION"
   printf '[package]\nname = "json"\nversion = "%s"\neider = "%s"\n' "$LIB" "$OLDS" > "$w/eider-json/eider.toml"
-  printf 'eider add json --git https://github.com/klxdev/eider-json.git --version %s\nsome other --version %s stays\n' "$LIB" "$LIB" > "$w/eider-json/docs/use.md"
+  printf 'eider add json --git https://github.com/eider-lang/eider-json.git --version %s\nsome other --version %s stays\n' "$LIB" "$LIB" > "$w/eider-json/docs/use.md"
   printf '## %s\n\nneeds `eider = "%s"`\n' "$LIB" "$OLDS" > "$w/eider-json/CHANGELOG.md"
   # eider-http: has scripts/version.sh (sync/check like the real ones), pins json (git first), a lock
   mkdir -p "$w/eider-http/scripts"
   echo "$LIB" > "$w/eider-http/VERSION"
-  printf '[package]\nname = "http"\nversion = "%s"\neider = "%s"\n\n[deps.json]\ngit = "https://github.com/klxdev/eider-json.git"\nversion = "%s"\n' "$LIB" "$OLDS" "$LIB" > "$w/eider-http/eider.toml"
+  printf '[package]\nname = "http"\nversion = "%s"\neider = "%s"\n\n[deps.json]\ngit = "https://github.com/eider-lang/eider-json.git"\nversion = "%s"\n' "$LIB" "$OLDS" "$LIB" > "$w/eider-http/eider.toml"
   printf '# eider.lock\nversion = 1\n\n[[package]]\nname = "json"\nversion = "%s"\n' "$LIB" > "$w/eider-http/eider.lock"
   cat > "$w/eider-http/scripts/version.sh" <<'EOS'
 #!/bin/sh
@@ -76,7 +76,7 @@ EOS
   # eider-profiler: no version.sh; its cli package follows its version; pins with version BEFORE git
   mkdir -p "$w/eider-profiler/cli"
   echo "$LIB" > "$w/eider-profiler/VERSION"
-  printf '[package]\nname = "profiler"\nversion = "%s"\neider = "%s"\n\n[deps.json]\nversion = "%s"\ngit = "https://github.com/klxdev/eider-json.git"\n\n[deps.local]\npath = "../x"\nversion = "9.9.9"\n' "$LIB" "$OLDS" "$LIB" > "$w/eider-profiler/eider.toml"
+  printf '[package]\nname = "profiler"\nversion = "%s"\neider = "%s"\n\n[deps.json]\nversion = "%s"\ngit = "https://github.com/eider-lang/eider-json.git"\n\n[deps.local]\npath = "../x"\nversion = "9.9.9"\n' "$LIB" "$OLDS" "$LIB" > "$w/eider-profiler/eider.toml"
   printf '[package]\nname = "cli"\nversion = "%s"\neider = "%s"\n' "$LIB" "$OLDS" > "$w/eider-profiler/cli/eider.toml"
   # eider-toml states a floor, eider-markdown a floor and a ceiling just above the old series
   # (#269); neither has a scripts/version.sh
@@ -86,7 +86,7 @@ EOS
   # the shopping example: no root manifest; its packages' own versions are theirs
   mkdir -p "$w/eider-example-shopping-service/server"
   echo "$LIB" > "$w/eider-example-shopping-service/VERSION"
-  printf '[package]\nname = "server"\nversion = "0.1.0"\neider = "%s"\n\n[deps.http]\ngit = "https://github.com/klxdev/eider-http.git"\nversion = "%s"\n' "$OLDS" "$LIB" > "$w/eider-example-shopping-service/server/eider.toml"
+  printf '[package]\nname = "server"\nversion = "0.1.0"\neider = "%s"\n\n[deps.http]\ngit = "https://github.com/eider-lang/eider-http.git"\nversion = "%s"\n' "$OLDS" "$LIB" > "$w/eider-example-shopping-service/server/eider.toml"
   printf 'version = 1\n' > "$w/eider-example-shopping-service/server/eider.lock"
 }
 bump() { # ws args...: run the copy's script against the fakes
@@ -126,11 +126,11 @@ has "analyzer session golden" "$W/eider-analyzer/tests/sessions/a.out" "\"name\"
 check "json VERSION" "$NEW" "$(cat "$W/eider-json/VERSION")"
 has "json own version (no version.sh)" "$W/eider-json/eider.toml" "version = \"$NEW\""
 has "json eider series" "$W/eider-json/eider.toml" "eider = \"$NEWS\""
-has "json docs: eider add --version" "$W/eider-json/docs/use.md" "klxdev/eider-json.git --version $NEW"
+has "json docs: eider add --version" "$W/eider-json/docs/use.md" "eider-lang/eider-json.git --version $NEW"
 has "json docs: another --version stays" "$W/eider-json/docs/use.md" "some other --version $LIB stays"
 has "json changelog is history" "$W/eider-json/CHANGELOG.md" "needs \`eider = \"$OLDS\"\`"
 has "http own version (version.sh sync)" "$W/eider-http/eider.toml" "version = \"$NEW\""
-has "http pin on json (git first)" "$W/eider-http/eider.toml" "git = \"https://github.com/klxdev/eider-json.git\"
+has "http pin on json (git first)" "$W/eider-http/eider.toml" "git = \"https://github.com/eider-lang/eider-json.git\"
 version = \"$NEW\""
 check "profiler own version (no version.sh)" "$NEW" "$(sed -n 's/^version = "\(.*\)"$/\1/p' "$W/eider-profiler/eider.toml" | head -1)"
 has "profiler's cli package follows" "$W/eider-profiler/cli/eider.toml" "version = \"$NEW\""

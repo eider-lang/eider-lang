@@ -1,6 +1,6 @@
 #!/bin/sh
 # The pinned libraries the toolchain's own tools use (LAYERS.md, "Vendored libraries"): each
-# is a release of github.com/klxdev/eider-<name>, pinned in vendor.lock (its version, git
+# is a release of github.com/eider-lang/eider-<name>, pinned in vendor.lock (its version, git
 # source and commit, and content hash, in eider.lock's format; the only part that is
 # committed) and fetched on first use into .vendor/<name> (gitignored), byte for byte the
 # pinned commit, its content hash checked. eider-pkg (packages/pkg) uses .vendor/toml,
@@ -288,7 +288,7 @@ trap 'rm -rf "$T"' EXIT
 export_to "$co" "$cc" "$T/$n"
 ch=$(tree_hash "$T/$n")
 cu=$(field "$n" source); cu=${cu%#*}; cu=${cu#git+}
-[ -n "$cu" ] || cu=https://github.com/klxdev/eider-$n.git
+[ -n "$cu" ] || cu=https://github.com/eider-lang/eider-$n.git
 write_lock "$n" "$cv" "$cu" "$cc" "$ch"
 echo "pinned eider-$n $cv ($cc), $ch, in $LOCK"
 fetch_one "$n" || exit $?

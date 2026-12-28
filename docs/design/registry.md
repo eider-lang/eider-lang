@@ -93,7 +93,7 @@ https://index.eider.dev/github.com/eider-lang/eider-json
 One JSON object per line, one line per version, oldest first:
 
 ```json
-{"v":1,"name":"json","source":"https://github.com/klxdev/eider-json.git","version":"0.10.0","commit":"177f5b2135ce8df306d56ae2230a158bc89bb4cd","hash":"sha256-c5b0f23061f3015d32055acbfd4065f1db605e1afee09886e6560f1fb0f428e0","manifest":"sha256-<hex>","eider":">=0.10","deps":[{"name":"toml","source":"https://github.com/klxdev/eider-toml.git","version":"0.10.0"}],"uses":[],"yanked":null,"published":"2026-11-02T10:00:00Z","by":{"issuer":"https://token.actions.githubusercontent.com","repository_id":"901","workflow":".github/workflows/release.yml"}}
+{"v":1,"name":"json","source":"https://github.com/eider-lang/eider-json.git","version":"0.10.0","commit":"177f5b2135ce8df306d56ae2230a158bc89bb4cd","hash":"sha256-c5b0f23061f3015d32055acbfd4065f1db605e1afee09886e6560f1fb0f428e0","manifest":"sha256-<hex>","eider":">=0.10","deps":[{"name":"toml","source":"https://github.com/eider-lang/eider-toml.git","version":"0.10.0"}],"uses":[],"yanked":null,"published":"2026-11-02T10:00:00Z","by":{"issuer":"https://token.actions.githubusercontent.com","repository_id":"901","workflow":".github/workflows/release.yml"}}
 ```
 
 | Field | Meaning |

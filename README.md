@@ -37,7 +37,7 @@ sh install.sh --toolchain
 export PATH="$HOME/.eider/bin:$PATH"
 
 eider new hello && cd hello
-eider run main.ei
+eider run
 eider test
 ```
 

@@ -225,6 +225,12 @@ fn intersect(a: List[List[u8]], b: List[List[u8]]) -> List[List[u8]] {
     out
 }
 
+/// What follows the last `/`: a repository's own name in its URL.
+fn last_part(url: List[u8]) -> List[u8] {
+    let parts = bytes.split(url, 47)
+    parts[parts.len() - 1]
+}
+
 /// Pick, for `name`, the node to use: the highest version (or the one rev) among visited nodes.
 fn select(nodes: List[lockfile.Pkg], name: List[u8]) -> Result[lockfile.Pkg, String] {
     let mut best: Option[lockfile.Pkg] = None
@@ -234,7 +240,11 @@ fn select(nodes: List[lockfile.Pkg], name: List[u8]) -> Result[lockfile.Pkg, Str
                 None => Some(n)
                 Some(b) => {
                     if b.git != n.git || b.tool != n.tool || !bytes.eq(b.loc, n.loc) {
-                        return Err(mismatch("two different packages are named", name, b.loc, n.loc))
+                        let mut m = mismatch("two different packages are named", name, b.loc, n.loc)
+                        if b.git && n.git && bytes.eq(last_part(b.loc), last_part(n.loc)) {
+                            m.push_str(" (if the repository moved, name its new address wherever eider.toml has the old one, with versions released since)")
+                        }
+                        return Err(m)
                     }
                     if b.is_rev || n.is_rev {
                         if !(b.is_rev && n.is_rev && bytes.eq(b.want, n.want)) {

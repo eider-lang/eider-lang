@@ -89,7 +89,7 @@ consent, and eider-pkg writes it from what the compiler says the package uses
 (`eiderc caps` over every module of the package):
 
 ```text
-$ eider-pkg add http --git https://github.com/klxdev/eider-http.git --version 0.11.0
+$ eider-pkg add http --git https://github.com/eider-lang/eider-http.git --version 0.11.1
 added http 0.8.1 — it uses: clock, fs, io, net, threads (granted)
 locked 3 package(s)
 

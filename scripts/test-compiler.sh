@@ -1234,6 +1234,16 @@ printf 'test "skipped: target/ is not run" {\n    assert 1 == 2\n}\n' >$pk/targe
 [ $? = 0 ] && grep -q "^1 tests, 0 failed" $tmp/pk_got || { echo "FAIL usage: test of a module with no main gives:"; head -5 $tmp/pk_got; uok=0; }
 (cd $pk && EIDER_CACHE=off $newabs test) >$tmp/pk_got 2>&1
 [ $? = 0 ] && grep -q "^2 files, 3 tests, 0 failed" $tmp/pk_got && ! grep -q skipped $tmp/pk_got || { echo "FAIL usage: test in a package gives:"; head -12 $tmp/pk_got; uok=0; }
+# `run` and `build` with no file take the package's `main` (#313), and say what is missing without one
+(cd $pk && EIDER_CACHE=off $newabs run) >$tmp/pk_got 2>&1
+[ $? = 2 ] && grep -q "eider.toml names no program for .run.: add .main = " $tmp/pk_got || { echo "FAIL usage: run in a package with no main gives:"; head -3 $tmp/pk_got; uok=0; }
+printf 'main = "app.ei"\n' >>$pk/eider.toml
+sed 's/^fn main/import pk.lib\n\nfn main/' $targs >$pk/app.ei
+(cd $pk && EIDER_CACHE=off $newabs run -- -b c && EIDER_CACHE=off $newabs build && ./app x) >$tmp/pk_got 2>&1
+printf '1: [-b]\n2: [c]\n2\n1: [x]\n1\n' | cmp -s - $tmp/pk_got || { echo "FAIL usage: run and build in a package give:"; head -5 $tmp/pk_got; uok=0; }
+rm -f $pk/app $pk/app.ei
+(cd $pk/tests && EIDER_CACHE=off $newabs run) >$tmp/pk_got 2>&1
+[ $? = 2 ] && grep -q ".run. with no file runs the package in this directory: there is no eider.toml here" $tmp/pk_got || { echo "FAIL usage: run with no file and no package gives:"; head -3 $tmp/pk_got; uok=0; }
 (cd $pk && EIDER_CACHE=off $newabs run lib.ei) >$tmp/pk_got 2>&1
 [ $? != 0 ] && grep -q "no .main. function" $tmp/pk_got || { echo "FAIL usage: run of a module with no main gives:"; head -3 $tmp/pk_got; uok=0; }
 # `test --jobs N` (#255): the files run at once and are reported in the order of the files, as without it;

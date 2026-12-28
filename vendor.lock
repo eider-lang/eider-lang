@@ -6,17 +6,17 @@ version = 1
 [[package]]
 name = "json"
 version = "0.11.0"
-source = "git+https://github.com/klxdev/eider-json.git#55ec3e5fcff32c523e3f819838cbbbcd61509902"
+source = "git+https://github.com/eider-lang/eider-json.git#55ec3e5fcff32c523e3f819838cbbbcd61509902"
 hash = "sha256-25b9556955f9b8b87b5465d731e2fd3f27b85873478bfefebe6c774fe9587d10"
 
 [[package]]
 name = "markdown"
 version = "0.11.0"
-source = "git+https://github.com/klxdev/eider-markdown.git#c8bad340771714f61bb45a2b540a8c53bf41dc81"
+source = "git+https://github.com/eider-lang/eider-markdown.git#c8bad340771714f61bb45a2b540a8c53bf41dc81"
 hash = "sha256-eb19e6f42fca2a70fbc6d76884fecce92158f0b7bd7fe7cb2a23ba385a883d47"
 
 [[package]]
 name = "toml"
 version = "0.11.0"
-source = "git+https://github.com/klxdev/eider-toml.git#e5e7281d022191dd20b40e2c275f21c024827ba6"
+source = "git+https://github.com/eider-lang/eider-toml.git#e5e7281d022191dd20b40e2c275f21c024827ba6"
 hash = "sha256-e1521239458acf5cdb12302c24032d42c5caa26257a5660fdca18795cd2f5942"
