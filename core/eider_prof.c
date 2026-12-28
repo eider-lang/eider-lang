@@ -137,6 +137,13 @@ static uint64_t prof_t0;         /* monotonic ns at the start (or the last reset
 static atomic_uint_least64_t prof_t0_atomic;
 
 static _Thread_local prof_thr *prof_me;
+#if !PROF_THREAD_TIMERS && !defined(_WIN32)
+/* The same for the signal handler, NULL until the thread is set up. A process-wide timer's SIGPROF can land on a thread that
+   has only just started, or isn't ours, and in the middle of an allocation; and on macOS the first use of a thread-local
+   variable allocates. So the handler asks the key, which never does, and touches the variables only after that (#312). */
+static pthread_key_t prof_key;
+#define PROF_KEY 1
+#endif
 static _Thread_local uint32_t prof_label;
 static _Thread_local int64_t prof_alloc_left, prof_cow_left;
 
@@ -658,7 +665,11 @@ static DWORD WINAPI prof_sampler(void *u) {
 static void prof_on_sigprof(int sig) {
   (void)sig;
   int e = errno;
+#ifdef PROF_KEY
+  prof_thr *t = pthread_getspecific(prof_key);
+#else
   prof_thr *t = prof_me;
+#endif
   if (t && t->ring && atomic_load_explicit(&prof_running, memory_order_relaxed)) {
     unsigned tail = atomic_load_explicit(&t->tail, memory_order_relaxed);
     unsigned head = atomic_load_explicit(&t->head, memory_order_acquire);
@@ -775,12 +786,18 @@ static void prof_thread_begin(void) {
   pthread_mutex_unlock(&prof_reg_mu);
   atomic_fetch_add(&prof_started, 1);
   prof_me = t;
+#ifdef PROF_KEY
+  pthread_setspecific(prof_key, t);
+#endif
 }
 
 /* This thread is ending: no more samples; the collector drains what is left. */
 static void prof_thread_end(void) {
   prof_thr *t = prof_me;
   if (!t) return;
+#ifdef PROF_KEY
+  pthread_setspecific(prof_key, NULL);
+#endif
   pthread_mutex_lock(&prof_reg_mu);
 #if PROF_THREAD_TIMERS
   prof_timer_delete(t);
@@ -1238,6 +1255,9 @@ void ei_prof_init(const ei_prof_table *t) {
   atomic_store(&ec_prof_hook, prof_ctl);
   atomic_store(&prof_inited, true);
 #if !defined(_WIN32)
+#ifdef PROF_KEY
+  if (pthread_key_create(&prof_key, NULL) != 0) prof_cpu = false;
+#endif
   if (prof_cpu) prof_handler(SIGPROF, prof_on_sigprof);
   prof_handler(SIGUSR2, prof_on_sigusr2);
 #endif

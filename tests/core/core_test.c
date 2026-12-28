@@ -352,15 +352,36 @@ static void test_modes(void) {
   CHECK(no_zombies());
 }
 
+/* The limits below are for a child that starts in a few milliseconds. Under a sanitizer of macOS that can take a second on
+   a busy machine, so there they are multiplied by what it takes. */
+static int64_t slow = 1;
+#if defined(__APPLE__) && defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define MEASURE_SLOW 1
+#endif
+#endif
+static void measure_slow(void) {
+#ifdef MEASURE_SLOW
+  int64_t worst = 0;
+  for (int i = 0; i < 5; i++) {
+    int64_t t0 = now_ms();
+    set_child("exit", "0");
+    ec_run(1, 1, 0);
+    if (now_ms() - t0 > worst) worst = now_ms() - t0;
+  }
+  slow = 5 + worst / 66;
+  if (slow > 40) slow = 40;
+#endif
+}
 static void test_exit_and_signal(void) {
   set_child("exit", "42");
   EQI(ec_run(1, 1, 0), 42);
   set_child("exit", "0");
-  EQI(ec_run(1, 1, 5000), 0); /* a timeout that doesn't fire */
+  EQI(ec_run(1, 1, 5000 * slow), 0); /* a timeout that doesn't fire */
   set_child("signal", NULL);
   EQI(ec_run(1, 1, 0), 128 + SIGTERM);
   set_child("signal", NULL);
-  EQI(ec_run(0, 0, 5000), 128 + SIGTERM);
+  EQI(ec_run(0, 0, 5000 * slow), 128 + SIGTERM);
   CHECK(no_zombies());
 }
 
@@ -381,56 +402,48 @@ static void test_exec_failure(void) {
   CHECK(no_zombies());
 }
 
-/* a child under a sanitizer of macOS takes longer to start than the limits below */
-#define SLOW 1
-#if defined(__APPLE__) && defined(__has_feature)
-#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
-#undef SLOW
-#define SLOW 5
-#endif
-#endif
 static void test_timeout(void) {
   Captured c;
   int64_t t0 = now_ms();
   set_child("sleep", NULL);
-  EQI(ec_run(1, 1, 300 * SLOW), 256);
+  EQI(ec_run(1, 1, 300 * slow), 256);
   int64_t dt = now_ms() - t0;
-  CHECK(dt >= 300 * SLOW && dt < 2000 * SLOW);
+  CHECK(dt >= 300 * slow && dt < 2000 * slow);
   CHECK(take(&c));
   CHECK(!strcmp(c.out, "started")); /* what was read before the kill is kept */
   release(&c);
   /* SIGTERM ignored: SIGKILL after the 200 ms grace */
   t0 = now_ms();
   set_child("ignore-term", NULL);
-  EQI(ec_run(1, 1, 200 * SLOW), 256);
+  EQI(ec_run(1, 1, 200 * slow), 256);
   dt = now_ms() - t0;
-  CHECK(dt >= 200 * SLOW + 200 && dt < 2000 * SLOW);
+  CHECK(dt >= 200 * slow + 200 && dt < 2000 * slow);
   /* the child exits but a grandchild holds the pipes: the whole group is killed */
   t0 = now_ms();
   set_child("grandchild", NULL);
-  EQI(ec_run(1, 1, 300 * SLOW), 256);
+  EQI(ec_run(1, 1, 300 * slow), 256);
   dt = now_ms() - t0;
-  CHECK(dt >= 300 * SLOW && dt < 2000 * SLOW);
+  CHECK(dt >= 300 * slow && dt < 2000 * slow);
   /* pipes closed, child still running; and with nothing captured */
   t0 = now_ms();
   set_child("close", NULL);
-  EQI(ec_run(1, 1, 300 * SLOW), 256);
+  EQI(ec_run(1, 1, 300 * slow), 256);
   set_child("sleep", NULL);
   fflush(stdout);
 #if defined(_WIN32)
-  int64_t r = ec_run(0, 0, 300 * SLOW); /* (its "started" is on our stdout, before the last line) */
+  int64_t r = ec_run(0, 0, 300 * slow); /* (its "started" is on our stdout, before the last line) */
   printf("\n");
 #else
   int saved = dup(1), dn = open("/dev/null", O_WRONLY);
   dup2(dn, 1);
-  int64_t r = ec_run(0, 0, 300 * SLOW);
+  int64_t r = ec_run(0, 0, 300 * slow);
   dup2(saved, 1);
   close(saved);
   close(dn);
 #endif
   EQI(r, 256);
   dt = now_ms() - t0;
-  CHECK(dt >= 600 * SLOW && dt < 4000 * SLOW);
+  CHECK(dt >= 600 * slow && dt < 4000 * slow);
   CHECK(no_zombies());
 }
 
@@ -488,7 +501,7 @@ static void test_no_fd_leak(void) {
   list_fds(want, sizeof want, 1);
   for (int mode = 0; mode < 3; mode++) {
     set_child("fds", NULL);
-    EQI(ec_run(1, mode == 0 ? 0 : 1, mode == 2 ? 5000 : 0), 0);
+    EQI(ec_run(1, mode == 0 ? 0 : 1, mode == 2 ? 5000 * slow : 0), 0);
     CHECK(take(&c));
     check(!strcmp(c.out, want), "child fds match the parent's inheritable fds", __LINE__);
     if (strcmp(c.out, want)) fprintf(stderr, "  want: %s\n  got:  %s\n", want, c.out);
@@ -687,6 +700,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "core_test: run with a path (it re-executes itself)\n");
     return 2;
   }
+  measure_slow();
   test_both_large();
   test_modes();
   test_exit_and_signal();

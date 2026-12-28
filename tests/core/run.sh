@@ -28,6 +28,8 @@ esac
 self=tests/core/run.sh
 jobs=${CORE_JOBS:-$(n=$(($(nproc 2>/dev/null || echo 4) / 2)); [ "$n" -lt 2 ] && n=2; echo "$n")}
 . scripts/side-by-side.sh
+# a program that hangs fails by itself (exit 124), not with the whole run
+limit=; command -v timeout >/dev/null 2>&1 && limit="timeout 900"
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 fail=0
@@ -54,7 +56,7 @@ run() {
   if ! $CC $STRICT "$@" -o "$T/rt_$name" tests/core/rt_test.c core/eider_rt.c -pthread 2>"$T/log"; then
     echo "FAIL rt ($name): build"; cat "$T/log"; fail=1; return
   fi
-  if "$T/rt_$name" >"$T/out" 2>&1; then
+  if $limit "$T/rt_$name" >"$T/out" 2>&1; then
     echo "ok   rt ($name): $(tail -1 "$T/out")"
   else
     echo "FAIL rt ($name)"; cat "$T/out"; fail=1
@@ -70,7 +72,7 @@ core() {
     if ! $CC $STRICT "$@" -o "$T/${t}_$name" tests/core/${t}_test.c core/eider_core.c -pthread 2>"$T/log"; then
       echo "FAIL $t ($name): build"; cat "$T/log"; fail=1; continue
     fi
-    if "$T/${t}_$name" >"$T/out" 2>&1; then
+    if $limit "$T/${t}_$name" >"$T/out" 2>&1; then
       echo "ok   $t ($name): $(tail -1 "$T/out")"
       # what the test left out on Windows, and why (core/ABI.md "Windows")
       [ -z "$windows" ] || tr -d '\r' < "$T/out" | sed -n "s/^skip \([^:]*\): /skip $t: \1 ($name): /p"
@@ -156,7 +158,7 @@ prof() {
   if ! $CC $STRICT -DEI_RT_PROFILE "$@" -I core -o "$T/prof_$name" tests/core/prof_test.c core/eider_rt.c core/eider_core.c -pthread 2>"$T/log"; then
     echo "FAIL prof ($name): build"; cat "$T/log"; fail=1; return
   fi
-  if EIDER_PROF="$T/prof_$name.prof" EIDER_PROF_HZ=1000 "$T/prof_$name" "$T/prof_$name.snap" >"$T/out" 2>&1 && grep -q '"reason":"exit"' "$T/prof_$name.prof"; then
+  if EIDER_PROF="$T/prof_$name.prof" EIDER_PROF_HZ=1000 $limit "$T/prof_$name" "$T/prof_$name.snap" >"$T/out" 2>&1 && grep -q '"reason":"exit"' "$T/prof_$name.prof"; then
     echo "ok   prof ($name): $(tail -1 "$T/out")"
   else
     echo "FAIL prof ($name)"; cat "$T/out"; fail=1
@@ -171,7 +173,7 @@ proftask() {
   if ! $CC $STRICT -DEI_RT_PROFILE "$@" -I core -o "$T/proftask_$name" tests/core/prof_task_test.c core/eider_rt.c core/eider_core.c -pthread 2>"$T/log"; then
     echo "FAIL proftask ($name): build"; cat "$T/log"; fail=1; return
   fi
-  if EIDER_WORKERS=4 EIDER_PROF="$T/proftask_$name.prof" "$T/proftask_$name" >"$T/out" 2>&1; then
+  if EIDER_WORKERS=4 EIDER_PROF="$T/proftask_$name.prof" $limit "$T/proftask_$name" >"$T/out" 2>&1; then
     echo "ok   proftask ($name): $(tail -1 "$T/out")"
   else
     echo "FAIL proftask ($name)"; cat "$T/out"; fail=1

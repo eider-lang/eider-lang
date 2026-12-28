@@ -1606,8 +1606,8 @@ static void test_fd_wait(void) {
   CHECK(dt >= 49 * 1000000 && dt < 2000 * (int64_t)1000000);
   late_fd = w;
   pthread_t t;
-  pthread_create(&t, NULL, late_writer, NULL);
   t0 = ec_time_mono_ns();
+  pthread_create(&t, NULL, late_writer, NULL);
   EQI(ec_fd_wait(r, 1, -1), 1); /* forever: until the write */
   dt = ec_time_mono_ns() - t0;
   pthread_join(t, NULL);

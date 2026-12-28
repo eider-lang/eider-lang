@@ -10,6 +10,7 @@
 #include "eider_rt.h"
 
 #include <errno.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -68,12 +69,18 @@ static void burn(uint64_t ms) {
 
 static ei_mutex mu;
 static ei_chan ch;
+static atomic_int here;
 
-/* a runtime thread: holds the mutex while burning (so the others wait), sends one value */
+/* a runtime thread, when all four are there (on a busy machine one could be done before the next starts, and none waits): holds the mutex while burning (so the others wait), sends one value */
 static void *worker(void *arg) {
   (void)arg;
   ei_prof_frame *f = ei_prof_enter(2);
   f->line = 20;
+  atomic_fetch_add(&here, 1);
+  while (atomic_load(&here) < 4) {
+    struct timespec z = {0, 1000000};
+    nanosleep(&z, NULL);
+  }
   ei_mutex_lock(&mu);
   burn(30);
   ei_mutex_unlock(&mu);
