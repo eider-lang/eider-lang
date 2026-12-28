@@ -1767,6 +1767,10 @@ int main(int argc, char **argv) {
     perror("mkdir");
     return 2;
   }
+  /* $TEMP may use a short name (RUNNER~1); a child reports its directory as it was given */
+  char *whole = real_path(tmpdir);
+  if (whole) snprintf(tmpdir, sizeof tmpdir, "%s", whole);
+  free(whole);
 #else
   snprintf(tmpdir, sizeof tmpdir, "%s/eider-os-test-XXXXXX", base && *base ? base : "/tmp");
   if (!mkdtemp(tmpdir)) {

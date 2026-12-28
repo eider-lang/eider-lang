@@ -5,7 +5,7 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
-## Unreleased
+## 0.11.2
 
 - **macOS: a thread that ended could touch memory that was already given back**, and very rarely crash the program, or under
   AddressSanitizer take another thread's memory with it. Its stack is now the system's, which frees it only when the thread is

@@ -90,7 +90,7 @@ part() {
     core-again) # the core's system calls, 30 times: races between threads and signals
       ${CC:-cc} -O2 -o "$T/os_test" tests/core/os_test.c core/eider_core.c -pthread || { echo "FAIL core os, 30 times: build"; return 1; }
       bad=0; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
-        "$T/os_test" > "$T/os.log" 2>&1 || { bad=$((bad + 1)); tail -5 "$T/os.log"; }; done
+        "$T/os_test" > "$T/os.log" 2>&1 || { bad=$((bad + 1)); [ $bad -gt 2 ] || tail -5 "$T/os.log" | sed "s/^/  /"; }; done
       if [ $bad = 0 ]; then echo "ok   core os, 30 times"; else echo "FAIL core os, 30 times: $bad failed"; return 1; fi ;;
     build) # an optimized program
       printf 'fn main() uses io { print("built") }\n' > "$T/p.ei"
