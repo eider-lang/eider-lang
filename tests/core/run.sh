@@ -84,7 +84,7 @@ core() {
 task() {
   mine task "$@" || return
   name=$1; shift
-  [ -z "$windows" ] || { echo "skip task ($name): it tests the scheduler, and tasks are threads on Windows (#179); rt_test has those"; return; }
+  [ "$(uname -s)" = Linux ] || { echo "skip task ($name): it tests the scheduler, and tasks are threads here (#179); rt_test has those"; return; }
   if ! $CC $STRICT "$@" -o "$T/task_$name" tests/core/task_test.c core/eider_rt.c core/eider_core.c -pthread 2>"$T/log"; then
     echo "FAIL task ($name): build"; cat "$T/log"; fail=1; return
   fi

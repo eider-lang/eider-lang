@@ -52,6 +52,13 @@ static void burn(uint64_t ms) {
   clock_gettime(CLOCK_MONOTONIC, &a);
   for (;;) {
     for (int i = 0; i < 100000; i++) sink += (uint64_t)i * 31u;
+#if defined(__APPLE__) && defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+    /* TSan keeps a signal until the next call it intercepts, and clock_gettime is none on macOS */
+    struct timespec z = {0, 1};
+    nanosleep(&z, NULL);
+#endif
+#endif
     clock_gettime(CLOCK_MONOTONIC, &b);
     uint64_t d = (uint64_t)(b.tv_sec - a.tv_sec) * 1000u + (uint64_t)(b.tv_nsec / 1000000) - (uint64_t)(a.tv_nsec / 1000000);
     if ((int64_t)d >= (int64_t)ms) break;

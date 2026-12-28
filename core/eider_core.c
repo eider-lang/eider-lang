@@ -61,6 +61,7 @@
 #endif
 #if defined(__APPLE__)
 #include <crt_externs.h>
+#include <mach-o/dyld.h>
 #endif
 #include "eider_core_ext.h"
 #if defined(_WIN32)
@@ -539,6 +540,28 @@ EC_FN(int64_t, ec_args, (void)) {
   for (int i = 0; i < saved_argc; i++) out_put(saved_argv[i], strlen(saved_argv[i]) + 1);
   return 0;
 #endif
+}
+
+/* A path to open this program's own file by, into out: of the file, not of what was typed. */
+EC_FN(int64_t, ec_self_path, (void)) {
+  out_len = 0;
+#if defined(__APPLE__)
+  char p[4 * PATH_MAX];
+  uint32_t n = sizeof p;
+  if (_NSGetExecutablePath(p, &n) != 0) return -ENAMETOOLONG;
+#elif defined(_WIN32)
+  static wchar_t self[32768];
+  DWORD n = GetModuleFileNameW(NULL, self, 32768);
+  char *p = n > 0 && n < 32768 ? w32_path_out(self) : NULL;
+  if (!p) return -ENAMETOOLONG;
+#else
+  const char *p = "/proc/self/exe";
+#endif
+  out_put(p, strlen(p));
+#if defined(_WIN32)
+  free(p);
+#endif
+  return 0;
 }
 
 /* getenv(in[0]) into out; 1 if set, 0 if not. */

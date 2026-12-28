@@ -635,7 +635,7 @@ void ei_mutex_destroy(ei_mutex *m);
 
 /* A started thread, joined at most once. Its stack is the runtime's own mapping (`map`,
    `map_len`: an alternate signal stack, a guard and the stack; NULL where the system has no
-   anonymous mappings), so a stack overflow is reported, not a bare SIGSEGV (core/RUNTIME.md
+   anonymous mappings, the signal stack alone on macOS), so a stack overflow is reported, not a bare SIGSEGV (core/RUNTIME.md
    "Stack overflow"). `run`/`arg` are what the thread runs. */
 typedef struct {
   pthread_t th;

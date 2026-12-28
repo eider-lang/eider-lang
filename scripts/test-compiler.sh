@@ -1100,7 +1100,8 @@ grep -q "^obj  *$(n obj) files" $tmp/o && grep -q "^bin  *$(n bin) files" $tmp/o
 # (used within the grace period)
 # (the manifests too: a hit marks its objects used when its manifest was last marked more than
 # five minutes ago, manifest.ei)
-find $cdir/obj $cdir/bin $cdir/man -type f -exec touch -d '2 hours ago' {} +
+ago=$(date -d '2 hours ago' +%Y%m%d%H%M 2>/dev/null || date -v-2H +%Y%m%d%H%M)   # (GNU date, or BSD's)
+find $cdir/obj $cdir/bin $cdir/man -type f -exec touch -t "$ago" {} +
 EIDER_CACHE=$cdir $new build tests/run/closures.ei -o $tmp/clo2 || cfail "build before the trim"
 mkdir -p $cdir/core/old && echo x >$cdir/core/old/eider_rt.o
 EIDER_CACHE=$cdir EIDER_CACHE_MAX=1 $new cache trim >$tmp/o 2>&1 || cfail "cache trim: $(cat $tmp/o)"
@@ -1110,11 +1111,11 @@ EIDER_CACHE=$cdir $new build tests/run/closures.ei -o $tmp/clo3 && cmp -s $tmp/c
 [ "$(n obj)" = $C2 ] && [ "$(n bin)" = 1 ] || cfail "the entries kept by trim were not hits"
 # the limit is applied after a build that added entries, at most every 15 minutes (the stamp)
 EIDER_CACHE=$cdir $new build tests/run/adt.ei -o $tmp/adt3 || cfail "build to fill"
-find $cdir/obj $cdir/bin $cdir/man -type f -exec touch -d '2 hours ago' {} +
+find $cdir/obj $cdir/bin $cdir/man -type f -exec touch -t "$ago" {} +
 rm -f $cdir/trimmed
 EIDER_CACHE=$cdir EIDER_CACHE_MAX=1 $new build tests/run/heap.ei -o $tmp/m1 || cfail "build with the automatic trim"
 [ "$(n obj)" = $H2 ] && [ "$(n bin)" = 1 ] || cfail "the automatic trim should leave the $H2 objects and 1 program of the last build, not $(n obj) and $(n bin)"
-find $cdir/obj $cdir/bin $cdir/man -type f -exec touch -d '2 hours ago' {} +
+find $cdir/obj $cdir/bin $cdir/man -type f -exec touch -t "$ago" {} +
 EIDER_CACHE=$cdir EIDER_CACHE_MAX=1 $new build tests/run/adt.ei -o $tmp/adt4 || cfail "build after a recent trim"
 [ "$(n bin)" = 2 ] || cfail "a build within 15 minutes of the last trim trimmed again"
 EIDER_CACHE=$cdir EIDER_CACHE_MAX=12Q $new cache trim >/dev/null 2>&1 && cfail "a bad EIDER_CACHE_MAX was accepted"

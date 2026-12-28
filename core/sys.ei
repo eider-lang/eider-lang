@@ -31,6 +31,7 @@ extern "c" fn ec_write_fd(fd: i32) -> i64
 extern "c" fn ec_read_fd(fd: i32, max: i64) -> i64
 extern "c" fn ec_run(out_mode: i32, err_mode: i32, timeout_ms: i64) -> i64
 extern "c" fn ec_args() -> i64
+extern "c" fn ec_self_path() -> i64
 extern "c" fn ec_str_len(s: str) -> i64
 extern "c" fn ec_errstr(e: i64)
 extern "c" fn ec_exit(code: i32)
@@ -145,5 +146,7 @@ pub fn run(capture_out: bool, capture_err: bool, timeout_ms: i64) -> i64 uses io
     unsafe { ec_run(o, e, timeout_ms) }
 }
 pub fn args() -> i64 uses io, ffi { unsafe { ec_args() } }
+/// A path to open this program's own file by, in `out`: 0, or -errno.
+pub fn self_path() -> i64 uses io, ffi { unsafe { ec_self_path() } }
 
 pub fn exit_now(code: i32) uses io, ffi { unsafe { ec_exit(code) } }

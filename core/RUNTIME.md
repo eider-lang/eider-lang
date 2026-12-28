@@ -492,6 +492,15 @@ before running its function. The handler:
   as usual), or restores the default action and returns, so the faulting access repeats and
   the process ends with `SIGSEGV` exactly as without the runtime.
 
+When the function returns, the thread gets back the alternate stack it had before (none, or a
+sanitizer's). Leaving ours set would be wrong: AddressSanitizer unmaps the one it finds when a thread
+ends, and unmapping the whole mapping after the join could then take another thread's memory.
+
+On macOS only the alternate stack is the runtime's mapping: the guard and the stack, of the same sizes,
+are the C library's (`pthread_attr_setguardsize`, `pthread_attr_setstacksize`). Darwin's `pthread_join`
+can return while the thread is still in the last lines of its exit, so a stack that the joiner unmaps
+could go from under it; the system's own stack is freed by the kernel once the thread is gone.
+
 The stack is unmapped when the thread is joined. Mapping or protecting fails: `cannot create
 a thread`, as before. A system without anonymous mappings or `SA_ONSTACK` (none that the core
 targets) starts threads with the C library's default stack and no handler.

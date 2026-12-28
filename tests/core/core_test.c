@@ -34,6 +34,7 @@ void ec_in_append(const uint8_t *p, uint64_t n);
 const char *ec_in_cstr(void);
 void ec_errstr(int64_t e);
 int64_t ec_out_copy(uint8_t *dst, uint64_t n, int64_t from);
+int64_t ec_self_path(void);
 #if defined(_WIN32)
 int64_t ec_pipe(void);
 int64_t ec_fd_close(int32_t fd);
@@ -134,7 +135,7 @@ static int child(const char *mode, const char *arg) {
 #else
   if (!strcmp(mode, "fds")) {
     char s[8192];
-    list_fds(s, sizeof s, 0);
+    list_fds(s, sizeof s, 1); /* (exec closed the others: one with close-on-exec is the child's own, as a sanitizer's) */
     write_all(1, s, strlen(s));
     return 0;
   }
@@ -380,48 +381,56 @@ static void test_exec_failure(void) {
   CHECK(no_zombies());
 }
 
+/* a child under a sanitizer of macOS takes longer to start than the limits below */
+#define SLOW 1
+#if defined(__APPLE__) && defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#undef SLOW
+#define SLOW 5
+#endif
+#endif
 static void test_timeout(void) {
   Captured c;
   int64_t t0 = now_ms();
   set_child("sleep", NULL);
-  EQI(ec_run(1, 1, 300), 256);
+  EQI(ec_run(1, 1, 300 * SLOW), 256);
   int64_t dt = now_ms() - t0;
-  CHECK(dt >= 300 && dt < 2000);
+  CHECK(dt >= 300 * SLOW && dt < 2000 * SLOW);
   CHECK(take(&c));
   CHECK(!strcmp(c.out, "started")); /* what was read before the kill is kept */
   release(&c);
   /* SIGTERM ignored: SIGKILL after the 200 ms grace */
   t0 = now_ms();
   set_child("ignore-term", NULL);
-  EQI(ec_run(1, 1, 200), 256);
+  EQI(ec_run(1, 1, 200 * SLOW), 256);
   dt = now_ms() - t0;
-  CHECK(dt >= 400 && dt < 2000);
+  CHECK(dt >= 200 * SLOW + 200 && dt < 2000 * SLOW);
   /* the child exits but a grandchild holds the pipes: the whole group is killed */
   t0 = now_ms();
   set_child("grandchild", NULL);
-  EQI(ec_run(1, 1, 300), 256);
+  EQI(ec_run(1, 1, 300 * SLOW), 256);
   dt = now_ms() - t0;
-  CHECK(dt >= 300 && dt < 2000);
+  CHECK(dt >= 300 * SLOW && dt < 2000 * SLOW);
   /* pipes closed, child still running; and with nothing captured */
   t0 = now_ms();
   set_child("close", NULL);
-  EQI(ec_run(1, 1, 300), 256);
+  EQI(ec_run(1, 1, 300 * SLOW), 256);
   set_child("sleep", NULL);
   fflush(stdout);
 #if defined(_WIN32)
-  int64_t r = ec_run(0, 0, 300); /* (its "started" is on our stdout, before the last line) */
+  int64_t r = ec_run(0, 0, 300 * SLOW); /* (its "started" is on our stdout, before the last line) */
   printf("\n");
 #else
   int saved = dup(1), dn = open("/dev/null", O_WRONLY);
   dup2(dn, 1);
-  int64_t r = ec_run(0, 0, 300);
+  int64_t r = ec_run(0, 0, 300 * SLOW);
   dup2(saved, 1);
   close(saved);
   close(dn);
 #endif
   EQI(r, 256);
   dt = now_ms() - t0;
-  CHECK(dt >= 600 && dt < 4000);
+  CHECK(dt >= 600 * SLOW && dt < 4000 * SLOW);
   CHECK(no_zombies());
 }
 
@@ -548,8 +557,7 @@ static void test_eintr(void) {
   EQI(ec_run(1, 1, 100), 256);
   set_argv1("/nonexistent/x");
   EQI(ec_run(1, 1, 0), -ENOENT);
-  setitimer(ITIMER_REAL, &off, NULL);
-  signal(SIGALRM, SIG_DFL);
+  setitimer(ITIMER_REAL, &off, NULL); /* (the handler stays: one more alarm may be on its way) */
   CHECK(no_zombies());
 }
 #endif
@@ -616,8 +624,7 @@ static void test_read_fd(void) {
 #endif
   EQI(ec_read_fd(p[0], 16), 4);
 #if !defined(_WIN32)
-  setitimer(ITIMER_REAL, &off, NULL);
-  signal(SIGALRM, SIG_DFL);
+  setitimer(ITIMER_REAL, &off, NULL); /* (the handler stays: one more alarm may be on its way) */
 #endif
   pthread_join(t, NULL);
   CHECK(out_is("late"));
@@ -628,6 +635,13 @@ static void test_read_fd(void) {
 // ---- bulk transfer (core/ABI.md "Buffers")
 
 static void test_bulk(void) {
+  /* the program's own file, however it was started */
+  char me[4096] = {0};
+  EQI(ec_self_path(), 0);
+  CHECK(ec_out_copy((uint8_t *)me, sizeof me - 1, 0) > 0);
+  FILE *own = fopen(me, "rb");
+  CHECK(own != NULL);
+  if (own) fclose(own);
   uint8_t a[300];
   for (int i = 0; i < 300; i++) a[i] = (uint8_t)(i % 250 + 1);
   ec_in_set(a, 300);

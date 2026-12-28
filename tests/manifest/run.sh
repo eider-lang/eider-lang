@@ -365,6 +365,8 @@ done
 ok "a manifest cut short, emptied, changed, extended, missing a line, or another program's: a full build and a good manifest again"
 
 # ---- the cache
+# two hours ago, for `touch -t` (GNU date, or BSD's)
+ago=$(date -d '2 hours ago' +%Y%m%d%H%M 2> /dev/null || date -v-2H +%Y%m%d%H%M)
 rm -rf "$C/bin"
 both "$d" build main.ei -o prog; ck miss "the linked program removed from the cache"; ran "damage" "the linked program removed"
 both "$d" build main.ei -o prog; ck hit "after the program is linked again"
@@ -372,7 +374,7 @@ rm -rf "$C/obj"
 both "$d" build main.ei -o prog; ck hit "the objects removed, the program there"
 EIDER_CACHE="$C" "$eiderc" cache size > "$work/size" 2>&1
 grep -q "^man  *$(nman) files" "$work/size" || { echo "FAIL manifest: cache size does not count the manifests: $(cat "$work/size")"; fail=1; }
-find "$C/man" "$C/bin" -type f -exec touch -d '2 hours ago' {} +
+find "$C/man" "$C/bin" -type f -exec touch -t "$ago" {} +
 EIDER_CACHE="$C" EIDER_CACHE_MAX=1 "$eiderc" cache trim > /dev/null 2>&1
 [ "$(nman)" = 0 ] || { echo "FAIL manifest: cache trim left $(nman) manifests not used for two hours"; fail=1; }
 both "$d" build main.ei -o prog; ck miss "after a trim"
@@ -380,7 +382,7 @@ EIDER_CACHE="$C" "$eiderc" cache clean > /dev/null 2>&1
 [ "$(nman)" = 0 ] || { echo "FAIL manifest: cache clean left $(nman) manifests"; fail=1; }
 # a hit marks the units' objects used when the manifest was last marked more than five minutes ago
 both "$d" build main.ei -o prog; ck miss "after a clean"
-find "$C/obj" "$C/bin" "$C/man" -type f -exec touch -d '2 hours ago' {} +
+find "$C/obj" "$C/bin" "$C/man" -type f -exec touch -t "$ago" {} +
 both "$d" build main.ei -o prog; ck hit "entries not used for two hours"
 EIDER_CACHE="$C" EIDER_CACHE_MAX=1 "$eiderc" cache trim > /dev/null 2>&1
 [ "$(nman)" = 1 ] && [ -n "$(find "$C/obj" -type f)" ] && [ -n "$(find "$C/bin" -type f)" ] || { echo "FAIL manifest: a trim right after a hit removed the manifest, the objects or the program of that build"; fail=1; }

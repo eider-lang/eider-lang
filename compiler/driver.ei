@@ -575,8 +575,8 @@ pub fn cc_argv(core: List[u8], release: bool, tgt: List[u8], x: Cross) -> List[L
     argv.push(s("-Wno-unused-variable"))
     argv.push(s("-Wno-unused-but-set-variable"))
     argv.push(s("-Wno-unused-parameter"))
-    // (of EIDER_CFLAGS: clang for Windows says so of an `-L` where nothing is linked)
-    if sys.OS == "windows" { argv.push(s("-Wno-unused-command-line-argument")) }
+    // (of EIDER_CFLAGS: clang for Windows and Apple's say so of an `-L` where nothing is linked)
+    if sys.OS != "linux" { argv.push(s("-Wno-unused-command-line-argument")) }
     if release { argv.push(s("-O2")) } else { argv.push(s("-O0")) }
     argv.push(s("-pthread"))
     target_flags(inout argv, tgt, x)
@@ -1407,10 +1407,10 @@ pub fn manifest_on() -> bool uses io {
 }
 
 /// What identifies this compiler for a manifest's key: `<length>:<SHA-256>` of its own binary
-/// (/proc/self/exe), or "" where that can't be read (then no manifest is used).
+/// (sys.self_path), or "" where that can't be read (then no manifest is used).
 pub fn self_id() -> List[u8] uses io, fs {
-    let me = if sys.OS == "windows" { env.args()[0] } else { s("/proc/self/exe") }
-    match fs.read(me) {
+    if sys.self_path() < 0 { return List.new() }
+    match fs.read(sys.take()) {
         Ok(t) => {
             if t.len() == 0 { return List.new() }
             let mut parts: List[List[u8]] = List.new()

@@ -78,6 +78,7 @@ WebAssembly core module defines the three functions itself, over `ec_in_push` an
 | `int64_t ec_cwd(void)` | | current directory in `out` |
 | `int64_t ec_realpath(void)` | `in[0]` path | canonical absolute path (symlinks resolved) in `out`; the path must exist |
 | `int64_t ec_args(void)` | | argv in `out`, each NUL-terminated |
+| `int64_t ec_self_path(void)` | | a path to open this program's own file by in `out` (Linux: `/proc/self/exe`), whatever `argv[0]` says |
 | `int32_t ec_getenv(void)` | `in[0]` name | `1` and the value in `out`, or `0` if unset |
 | `int64_t ec_write_fd(int32_t fd)` | `in` = bytes | `0`; flushes buffered `print` output first; `fd` is 1 or 2 |
 | `int64_t ec_read_fd(int32_t fd, int64_t max)` | | reads up to `max` bytes (at most 1 MiB per call) from `fd` into `out`; returns the count, `0` at end of file; `EINTR` is retried; `-EINVAL` for `fd < 0` or `max <= 0`. One `read(2)`: fewer bytes than `max` is not end of file |

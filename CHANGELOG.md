@@ -5,6 +5,16 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## Unreleased
+
+- **macOS: a thread that ended could touch memory that was already given back**, and very rarely crash the program, or under
+  AddressSanitizer take another thread's memory with it. Its stack is now the system's, which frees it only when the thread is
+  gone, and its signal stack is put back as it was. All programs were concerned: `main` runs on such a thread. Rebuild with this version (#311).
+- macOS: a build with nothing changed is answered from the manifest, as on Linux.
+- Every release is now tested on macOS (Apple silicon and Intel) and Windows as on Linux: memory safety, the core under the
+  sanitizers, the compiler, std and packages. What differs there is a list with a reason for each line
+  (`scripts/platform-known.txt`); anything else stops the release, and a memory-safety failure cannot be put on the list.
+
 ## 0.11.1
 
 - macOS: `install.sh` installs from GitHub again. 0.11.0's stopped with "release v0.11.0 has no SHA256SUMS": it read the

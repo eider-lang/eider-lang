@@ -20,7 +20,7 @@ windows-*|skip os: a sleep interrupted by a signal|Windows has no such thing
 windows-*|skip os: a symbolic link|needs Developer Mode or an administrator
 windows-*|skip os: a sparse file|NTFS allocates what a file is extended by
 windows-*|skip os: the signal pipe with no descriptor free|there is no limit to lower
-windows-*|skip task (|the scheduler's test, and tasks are threads there, #179
+*|skip task (|the scheduler's test, and tasks are threads there, #179
 *|skip safety san: leaks|only Linux's AddressSanitizer looks for leaks; scripts/test-compiler.sh counts allocations everywhere
 *|skip the precision of tests/std/timer_fine.ei|waits are rounded up to a millisecond, #310
 *|FAIL run: eiderc run tests/run/wait_holding_mutex.ei|a task that is a thread may wait while it holds a Mutex, #179

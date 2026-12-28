@@ -834,6 +834,8 @@ static int w32_thread_join(ei_thread *t) {
 //
 //   [ alternate signal stack | guard (no access) | stack, growing down towards the guard ]
 //
+// (On macOS the guard and the stack are the C library's, of the same sizes: thread_start_sized.)
+//
 // Overflowing the stack touches the guard and raises SIGSEGV (SIGBUS on some systems). The
 // handler runs on the alternate stack (the thread's own is exhausted), sees that the fault
 // address is in this thread's guard, writes the trap message with write(2) only
@@ -921,20 +923,37 @@ static unsigned char *map_anon(size_t n) {
   return m == MAP_FAILED ? NULL : (unsigned char *)m;
 }
 
+#if !defined(__APPLE__) /* (the guard is the system's there) */
 /* One mprotect: no access at all to [p, p + n). */
 static bool map_protect_none(unsigned char *p, size_t n) { return mprotect(p, n, PROT_NONE) == 0; }
+#endif
 
 static void map_release(unsigned char *p, size_t n) {
   if (p) munmap(p, n);
 }
 
-/* One sigaltstack: [p, p + n) is this thread's alternate signal stack (n == 0: none). */
-static void altstack_set(unsigned char *p, size_t n) {
+/* One sigaltstack: [p, p + n) is this thread's alternate signal stack; old: what it had. */
+static void altstack_set(unsigned char *p, size_t n, stack_t *old) {
   stack_t ss;
   memset(&ss, 0, sizeof ss);
+  memset(old, 0, sizeof *old);
+  old->ss_flags = SS_DISABLE;
   ss.ss_sp = p;
   ss.ss_size = n;
-  ss.ss_flags = n ? 0 : SS_DISABLE;
+  sigaltstack(&ss, old);
+}
+
+/* ... and back to what the thread had before (none, or a sanitizer's). A sanitizer unmaps the stack
+   it finds here when the thread ends, so ours, a part of the thread's mapping, may not stay: the
+   mapping is released as a whole after the join, and by then the hole could be another thread's
+   memory. Darwin refuses a size of 0 even to turn the stack off. */
+static void altstack_restore(const stack_t *old, size_t n) {
+  stack_t ss = *old;
+  if (ss.ss_flags & SS_DISABLE) {
+    ss.ss_sp = NULL;
+    ss.ss_size = n;
+    ss.ss_flags = SS_DISABLE;
+  }
   sigaltstack(&ss, NULL);
 }
 
@@ -955,9 +974,15 @@ static void *thread_main(void *p) {
   ei_thread *t = p;
   size_t alt, guard, stack;
   stack_parts(&alt, &guard, &stack);
-  altstack_set(t->map, alt);
+  stack_t before;
+  altstack_set(t->map, alt, &before);
+#if defined(__APPLE__)
+  guard_hi = (uintptr_t)pthread_get_stackaddr_np(pthread_self()) - pthread_get_stacksize_np(pthread_self());
+  guard_lo = guard_hi - guard;
+#else
   guard_lo = (uintptr_t)(t->map + alt);
   guard_hi = guard_lo + guard;
+#endif
 #ifdef EI_RT_PROFILE
   prof_thread_begin();
 #endif
@@ -966,7 +991,7 @@ static void *thread_main(void *p) {
   prof_thread_end();
 #endif
   guard_lo = guard_hi = 0;
-  altstack_set(NULL, 0);
+  altstack_restore(&before, alt);
   return r;
 }
 
@@ -976,16 +1001,32 @@ static bool thread_start_sized(ei_thread *t, size_t want) {
   size_t alt, guard, stack;
   stack_parts(&alt, &guard, &stack);
   stack = page_round(want, page_size());
+#if defined(__APPLE__)
+  /* The guard and the stack are the system's here, and only the alternate stack is ours: Darwin's
+     pthread_join can return while the thread is still in the last lines of its exit, on its stack,
+     unless the system frees that stack (the kernel does, when the thread is gone). */
+  size_t len = alt;
+#else
   size_t len = alt + guard + stack;
+#endif
   unsigned char *m = map_anon(len);
   if (!m) return false;
   pthread_attr_t a;
+#if defined(__APPLE__)
+  int err = 0;
+#else
   int err = map_protect_none(m + alt, guard) ? 0 : errno;
+#endif
   if (!err) err = pthread_attr_init(&a);
   if (!err) {
     t->map = m;
     t->map_len = len;
+#if defined(__APPLE__)
+    err = pthread_attr_setstacksize(&a, stack);
+    if (!err) err = pthread_attr_setguardsize(&a, guard);
+#else
     err = pthread_attr_setstack(&a, m + alt + guard, stack);
+#endif
     if (!err) err = pthread_create(&t->th, &a, thread_main, t);
     pthread_attr_destroy(&a);
   }

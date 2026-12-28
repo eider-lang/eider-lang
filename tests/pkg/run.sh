@@ -1170,7 +1170,7 @@ check "they leave one package and no staging" "1 0" "$(ls "$T/many/home/pkg" | w
 check "and its content is what was locked" "$(sed -n 's/^hash = "\(.*\)"/\1/p' "$T/bigapp/eider.lock")" "$(tree_hash "$T"/many/home/pkg/big-*)"
 check "eight fetches at once with an override" "$TOGETHER" "$(together "big=$T/repos/big")"
 # what a killed run left is removed after a day, not before
-mkdir -p "$EIDER_HOME/tmp/old-1" "$EIDER_HOME/tmp/new-1"; touch -d "2 days ago" "$EIDER_HOME/tmp/old-1"
+mkdir -p "$EIDER_HOME/tmp/old-1" "$EIDER_HOME/tmp/new-1"; touch -t "$(date -d "2 days ago" +%Y%m%d%H%M 2> /dev/null || date -v-2d +%Y%m%d%H%M)" "$EIDER_HOME/tmp/old-1"
 pkg bigapp fetch > /dev/null
 check "old staging is swept" "new-1" "$(ls "$EIDER_HOME/tmp" | grep -- '-1$')"
 rm -rf "$EIDER_HOME/tmp/new-1" "$T/many"
