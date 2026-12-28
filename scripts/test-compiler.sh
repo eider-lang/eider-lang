@@ -1287,7 +1287,10 @@ mkdir -p $sa
 printf 'fn main() uses io {\n    print("hi")\n}\n' >$sa/p.ei
 for fl in --sanitize --race --sanitize=thread; do
   EIDER_CACHE=off $newabs build $fl $sa/p.ei -o $sa/p >$tmp/san_got 2>&1
-  if [ $? != 0 ]; then echo "FAIL usage: build $fl gives:"; head -5 $tmp/san_got; uok=0; continue; fi
+  rc=$?
+  # Windows has no ThreadSanitizer: a usage error that says so
+  if [ $rc = 2 ] && [ "$fl" != --sanitize ] && grep -q "is not available on Windows" $tmp/san_got; then continue; fi
+  if [ $rc != 0 ]; then echo "FAIL usage: build $fl gives:"; head -5 $tmp/san_got; uok=0; continue; fi
   case $fl in --race|--sanitize=thread) want=__tsan_init ;; *) want=__asan_init ;; esac
   grep -aq $want $sa/p || { echo "FAIL usage: build $fl: no $want in the binary"; uok=0; }
 done

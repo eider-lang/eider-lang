@@ -10,9 +10,10 @@ CC=${CC:-cc}
 T=target/exporttest
 rm -rf $T
 mkdir -p $T
+so=so; case $(uname -s) in MINGW* | MSYS*) so=dll ;; esac
 for l in shapes nested points; do
   $E build --lib compiler/tests/export/$l.ei -o $T/$l >$T/$l.log 2>&1 || { echo "FAIL build --lib $l"; cat $T/$l.log; exit 1; }
-  [ "$(cat $T/$l.log)" = "built $T/lib$l.a, $T/lib$l.so, $T/$l.h" ] || { echo "FAIL build --lib $l message: $(cat $T/$l.log)"; exit 1; }
+  [ "$(cat $T/$l.log)" = "built $T/lib$l.a, $T/lib$l.$so, $T/$l.h" ] || { echo "FAIL build --lib $l message: $(cat $T/$l.log)"; exit 1; }
   for x in c c++; do
     if [ $x = c ]; then cmd="$CC -std=c11 -pedantic -Wall -Wextra -Werror -x c"; else command -v c++ >/dev/null || continue; cmd="c++ -Wall -Wextra -Werror -x c++"; fi
     printf '#include "%s.h"\nint main(void) { return 0; }\n' $l >$T/h_$l.src

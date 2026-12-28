@@ -66,12 +66,16 @@ reports() { # sanitizer program text... : the program, built with the sanitizer,
   if [ $ok = 1 ]; then echo "ok   safety san: $p: $1"; else printf '%s\n' "$got" | head -8; fail=1; fi
   rm -f "$T/$p"
 }
+# leaks are looked for where AddressSanitizer can (Apple's and Windows' have no LeakSanitizer, and refuse the option): elsewhere
+# the leak check of scripts/test-compiler.sh, which counts allocations, is the one there is
+leaks=1
+if works address && ! ASAN_OPTIONS=detect_leaks=1 "$T/probe" >/dev/null 2>&1; then leaks=0; echo "skip safety san: leaks: AddressSanitizer has no leak check here"; fi
 clean() { # sanitizer runs
   if ! build $1 clean; then echo "FAIL safety san: clean does not build with -fsanitize=$1"; head -5 "$T/build.log"; fail=1; return; fi
   bad=0; i=0
   while [ $i -lt $2 ]; do
     i=$((i + 1))
-    got=$(ASAN_OPTIONS="detect_leaks=1" TSAN_OPTIONS="halt_on_error=1 exitcode=66" "$T/clean" 2>&1)
+    got=$(ASAN_OPTIONS="detect_leaks=$leaks" TSAN_OPTIONS="halt_on_error=1 exitcode=66" "$T/clean" 2>&1)
     [ "$got" = "$(cat $D/clean.out)" ] || { bad=1; printf '%s\n' "$got" | diff $D/clean.out - | head -8; }
   done
   if [ $bad = 0 ]; then echo "ok   safety san: a program with no bug under -fsanitize=$1 ($2 runs, no report)"; else echo "FAIL safety san: clean under -fsanitize=$1"; fail=1; fi

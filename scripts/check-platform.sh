@@ -53,7 +53,7 @@ command -v timeout > /dev/null 2>&1 || { cp scripts/timeout.pl "$T/bin/timeout";
 command -v nproc > /dev/null 2>&1 || { printf '#!/bin/sh\nsysctl -n hw.ncpu\n' > "$T/bin/nproc"; chmod +x "$T/bin/nproc"; }
 command -v sha256sum > /dev/null 2>&1 || { printf '#!/bin/sh\nexec shasum -a 256 "$@"\n' > "$T/bin/sha256sum"; chmod +x "$T/bin/sha256sum"; }
 PATH=$PATH:$T/bin; export PATH
-if [ $os = windows ]; then CC=${CC:-clang}; export CC; fi
+if [ $os = windows ]; then CC=${CC:-clang}; MSYS=winsymlinks:nativestrict; export CC MSYS; fi   # (`ln -s` makes links there, not copies)
 
 if [ "$1" = --one ]; then # a test of tests/std, as tests/std/run.sh does it
   f=$2 in=${2%.ei}.in
@@ -150,7 +150,8 @@ while IFS= read -r line; do
     case $sys in '' | '#'*) continue ;; esac
     # shellcheck disable=SC2254
     case $target in $sys) ;; *) continue ;; esac
-    case $line in "$text"*) known=$why; break ;; esac
+    # shellcheck disable=SC2254
+    case $line in $text*) known=$why; break ;; esac
   done < scripts/platform-known.txt
   case $line in
     'FAIL safety'* | 'FAIL compile-fail'* | 'FAIL crossing'*) known= ;;   # memory safety: never waived
