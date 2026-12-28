@@ -1,0 +1,91 @@
+# Making a release, start to finish
+
+What to do, in order, for a release of Eider on every platform. The rules behind it (versions, qualification, signing) are in
+[releases.md](../../docs/site/tooling/releases.md); this is the procedure, so that it is not in one person's head or on one machine.
+
+| Platform | Built and tested on |
+|---|---|
+| Linux x86_64, and arm64 cross-built | a machine of its own: Fedora 44, made for each release with Harbormaster's `hm` |
+| macOS arm64 and x86_64, Windows x86_64 | GitHub, by the workflow `release.yml` (`scripts/release-native.sh`) |
+
+**Why Fedora 44:** ThreadSanitizer does not work with Fedora 45's glibc ([README.md](README.md)), and the committed seed has to come
+from the clang it names (`seed/eiderc.wasm.clang`), which is Fedora 44's. An ordinary development machine is usually neither. No `hm`?
+Any Fedora 44 machine or VM will do: copy `hm-guest.sh`, `packages.txt` and a bundle of the branch (`eider-lang.bundle`) to `/root` and
+run `sh /root/hm-guest.sh start <step>` there; or use hatchd or podman ([README.md](README.md)).
+
+You need: `hm` signed in (`hm login`, with the server in `HM_URL`), `gh` signed in with write access, and the owner to approve the
+signing run. **No machine in this process holds the release key**; it is only in GitHub's environment `release`.
+
+## 1. Version and changelogs
+
+On a branch `release-<major>.<minor>` in eider-lang and in every sibling (`SIBLINGS` in `scripts/version.sh`):
+
+```sh
+sh scripts/version.sh bump minor        # or patch; writes eider-lang and the siblings next to it
+sh scripts/version.sh check-siblings
+```
+
+Write the `## <version>` section of each `CHANGELOG.md`. Then, in this order, because each needs the one before:
+
+1. Commit the libraries and tag them **locally** `v<version>`; push their branches, not the tags.
+2. `sh scripts/vendor.sh json v<version>`, the same for `markdown` and `toml`: `vendor.lock` names those commits.
+3. Update the committed `eider.lock` files: `packages/{doc,eider,pkg}`, eider-analyzer, eider-profiler and the shopping example's
+   `server`, `shared` and `shared-wasm`. `eider-pkg update` reads tags from GitHub; to use the local ones, point git at the checkouts
+   with `url.file:///<dir>/<repo>.insteadOf=https://github.com/klxdev/<repo>.git` (`GIT_CONFIG_COUNT` and friends, for that command
+   only) and an empty `EIDER_HOME`. `eider-pkg` itself has to be built with the new version.
+4. Commit eider-lang. Do not push it yet: its seed is still the old one.
+
+## 2. The Linux machine
+
+```sh
+H="sh scripts/release-env/hm-release.sh"; M=eider-release-<version>
+$H new $M          # makes and sets up the machine
+$H status $M       # wait for "END setup exit=0" (it has every step: when it began, how it ended)
+$H send $M         # this commit, and the siblings' branches from GitHub
+$H run $M seed     # the four crypto backends, seed, recorded outputs, fixed point; commits them there
+$H get $M seed.bundle target/seed.bundle && git fetch target/seed.bundle HEAD && git merge --ff-only FETCH_HEAD
+```
+
+**Read the recorded outputs' diff** (`git show --stat`, `git show -- tests compiler/tests`): in a version bump only version numbers may
+change. A minor bump needs one more bootstrap, because the old seed refuses the new sources (E0811, [seed/README.md](../../seed/README.md));
+`seed` does it. Now push the branch: that starts `release.yml`.
+
+## 3. Tests
+
+These can run while GitHub builds the macOS and Windows packages:
+
+```sh
+$H run $M checks   # crypto under the sanitizers, and check-tools.sh: every sibling's own tests
+$H run $M san      # safety suite, generated programs and fuzzing under the sanitizers
+$H run $M qualify  # proofs, CBMC, the full compiler matrix: the record that lets the release say "qualified"
+$H log $M tools    # the end of any log that status names
+```
+
+One at a time: two together make timing-sensitive tests fail. A fix means a new commit, so `send` it again and repeat: the record and
+the packages are for one exact commit. When a step fails, find out why before running it again; a skipped check counts as a failure
+unless the owner accepts it (`--allow-skipped-legs`, `--pending`), and then the release says so.
+
+## 4. Assemble it without publishing
+
+```sh
+gh run download <run of release.yml> -R klxdev/eider-lang -D target/native   # native-macos-aarch64 and so on
+$H native $M target/native
+$H run $M ship <version> --native=/home/dev/run/native
+```
+
+This is `ship.sh --unsigned --dry-run`: every release test, then every file, and an install from them. The packages have to be of the
+same commit; `release.sh` checks that.
+
+## 5. Publish
+
+1. Fast-forward `main` to the release branch in eider-lang and the siblings, and push the siblings' `v<version>` tags.
+2. Tag eider-lang, push the tag, and create the release as a **draft** with the files of step 4 (`target/release/assets/v<version>`):
+   `publish.sh` prints both commands at the end of its dry run.
+3. `gh workflow run sign-release.yml --repo klxdev/eider-lang --ref main -f version=<version>`. It waits for the owner:
+   **approving that run publishes the release.** Nobody else does it, and no script does it for them.
+
+## 6. Afterwards
+
+- Install the published release on each platform with `install.sh` and run a program (`scripts/test-install.sh`).
+- eider-alloy tests against a released Eider, so its version is merged and released now (its own `scripts/release.sh`).
+- Remove the machine: `hm rm -f <machine>`, only the one made in step 2. Delete the temporary branches.

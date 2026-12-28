@@ -186,6 +186,9 @@ the published toolchain 0.7.0") is not rewritten.
 
 ## Releasing
 
+The whole procedure in order, for every platform and with the machines it uses, is
+`scripts/release-env/hm-release.md`; this section explains its parts.
+
 A release is published as a GitHub Release of klxdev/eider-lang, tagged `v<version>`. The
 repository is public, so anyone can download a release, with no GitHub token
 ([eider](eider.md#installing-eider)). One command does

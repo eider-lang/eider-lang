@@ -13,7 +13,8 @@ so on Fedora 45 the TSan legs skip. Fedora 44 works. This directory is that envi
 | `Containerfile` | the same for podman or docker: `podman build -t eider-release:44 -f scripts/release-env/Containerfile scripts/release-env` |
 | `vm-run.sh`, `vm-job.sh` | run a command in a hatchd VM from that image (below) |
 | `pg-hatchd.sh`, `podman-hatchd`, `podman-forward`, `tcp-forward.py` | PostgreSQL 17 as hatchd VMs for the database tests (below) |
-| `check-sync.sh` | fails if the two recipes stop sharing `packages.txt` or pin different Lean versions |
+| `hm-release.md`, `hm-release.sh`, `hm-guest.sh` | **making a release, step by step**, and the scripts for its Linux machine (Harbormaster's `hm`) |
+| `check-sync.sh` | fails if the recipes stop sharing `packages.txt` or pin different Lean versions |
 
 Lean 4.36.0 (`/opt/lean`, hash-checked) and CBMC are in the image; so is everything `verify.sh` calls.
 
