@@ -5,6 +5,12 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.11.1
+
+- macOS: `install.sh` installs from GitHub again. 0.11.0's stopped with "release v0.11.0 has no SHA256SUMS": it read the
+  release with a pattern that only GNU's `sed` knows. The install test of each platform's package now downloads through a
+  stand-in for GitHub too, not only from a directory.
+
 ## 0.11.0
 
 Eider for macOS and Windows: the first release with toolchains to download for them.

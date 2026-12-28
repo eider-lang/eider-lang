@@ -80,6 +80,11 @@ seed() {
   [ -z "$(git status --porcelain)" ] || { git status --short; return 1; }
   git bundle create -q $R/seed.bundle HEAD~1..HEAD && git log -1 --stat --format=%H
 }
+prepare() { # the crypto backends and the compiler of a tree whose seed is committed
+  cd $R/eider-lang || return 1
+  for b in awslc boringssl awslc-fips libressl; do run crypto-$b sh scripts/crypto-build.sh $b || return 1; done
+  run from-seed sh scripts/selfhost.sh --from-seed
+}
 checks() {
   cd $R/eider-lang || return 1; bad=0
   run crypto-san sh tests/crypto/run.sh --san || bad=1
@@ -88,7 +93,7 @@ checks() {
   return $bad
 }
 san() {
-  cd $R/eider-lang || return 1; E=$PWD/target/selfhost/stage2; T=$(mktemp -d)
+  cd $R/eider-lang || return 1; E=$PWD/target/selfhost/stage2; [ -x $E ] || run stages sh scripts/selfhost.sh || return 1; T=$(mktemp -d)
   run safety sh tests/safety/run.sh $E > /dev/null; echo "safety $?" > $T/r.safety
   s9() { # the copy-elision programs under one sanitizer
     fl="-Werror -O2 -fsanitize=$1 -DEI_RT_CHECK_INVARIANTS"; [ $1 = undefined ] && fl="$fl -fsanitize-undefined-trap-on-error"; bad=0
@@ -114,7 +119,13 @@ case $1 in
 start) shift; mkdir -p $L; setsid nohup sh /root/hm-guest.sh root "$@" > /dev/null 2>&1 < /dev/null & sleep 1; echo "started: $*" ;;
 status) cat $L/STATUS 2>/dev/null; echo "-- running: $(pgrep -af 'hm-guest.sh as_dev|hm-guest.sh root' | sed 's/.*hm-guest.sh [a-z_]* //' | sort -u | tr '\n' ' ')"; df -h /home | tail -n 1; cat /proc/loadavg ;;
 root) # as root: the settings, then the step
-  shift; limits; say "START $*"
+  shift; limits; b=$(cat /proc/sys/kernel/random/boot_id); mkdir -p $R
+  # The machine can stop in the middle of a step. What was being written then is empty or cut, and a build cache with such files
+  # gives link errors that look like bugs: after a restart the steps begin with a new one.
+  if [ -f $R/boot ] && [ "$(cat $R/boot)" != "$b" ] && [ -d $R/h/.cache/eider ]; then
+    mv $R/h/.cache/eider "$R/cache-before-$b" && say "the machine was restarted: the build cache is set aside in cache-before-$b"
+  fi
+  echo "$b" > $R/boot; say "START $*"
   if [ "$1" = setup ]; then (setup) > $L/setup.log 2>&1; rc=$?; say "END setup exit=$rc"; exit $rc; fi
   cp /root/hm-guest.sh $R/hm-guest.sh; [ "$1" != clone ] || cp /root/eider-lang.bundle $R/; chown dev:dev $R $R/hm-guest.sh $R/*.bundle 2>/dev/null; chown -R dev:dev $L
   # setpriv, not runuser: runuser's PAM resets the limits

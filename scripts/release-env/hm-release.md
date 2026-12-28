@@ -61,6 +61,9 @@ $H run $M qualify  # proofs, CBMC, the full compiler matrix: the record that let
 $H log $M tools    # the end of any log that status names
 ```
 
+If the machine stops by itself (`status` cannot reach it, `hm ls` says `exited`), `hm start $M` and run the step again; the build
+cache, which such a stop damages, is set aside first. It has happened during `checks`, for a reason not known yet.
+
 One at a time: two together make timing-sensitive tests fail. A fix means a new commit, so `send` it again and repeat: the record and
 the packages are for one exact commit. When a step fails, find out why before running it again; a skipped check counts as a failure
 unless the owner accepts it (`--allow-skipped-legs`, `--pending`), and then the release says so.
