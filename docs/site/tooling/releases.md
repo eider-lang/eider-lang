@@ -189,7 +189,7 @@ the published toolchain 0.7.0") is not rewritten.
 The whole procedure in order, for every platform and with the machines it uses, is
 `scripts/release-env/hm-release.md`; this section explains its parts.
 
-A release is published as a GitHub Release of klxdev/eider-lang, tagged `v<version>`. The
+A release is published as a GitHub Release of eider-lang/eider-lang, tagged `v<version>`. The
 repository is public, so anyone can download a release, with no GitHub token
 ([eider](eider.md#installing-eider)). One command does
 it:
@@ -286,12 +286,12 @@ What does run, runs in parallel: the legs (`$VERIFY_JOBS`), and inside them the 
 ### Signing in GitHub
 
 The release key is not on the machines that build releases (they are short-lived containers).
-It is the secret `EIDER_RELEASE_KEY` of the GitHub environment `release` of klxdev/eider-lang
+It is the secret `EIDER_RELEASE_KEY` of the GitHub environment `release` of eider-lang/eider-lang
 (decision C937), so a release is made in two halves:
 
 ```sh
 sh scripts/ship.sh 0.9.0 --unsigned      # qualify, test, build, tag: a draft release without signatures
-gh workflow run sign-release.yml --repo klxdev/eider-lang --ref main -f version=0.9.0
+gh workflow run sign-release.yml --repo eider-lang/eider-lang --ref main -f version=0.9.0
 ```
 
 1. `--unsigned` (`ship.sh` and `publish.sh` take it) does every step above that needs no key and
@@ -356,7 +356,7 @@ adds them to `QUALIFICATION.txt`. So `qualified` in a release means every target
 tested under an emulator only as far as the core's tests go. Not covered there: the Lean proofs and CBMC (they are about the
 source, not a system), the other clang versions, and the siblings' own tests.
 
-To qualify a branch without releasing it: `gh workflow run release.yml --repo klxdev/eider-lang --ref <branch>`.
+To qualify a branch without releasing it: `gh workflow run release.yml --repo eider-lang/eider-lang --ref <branch>`.
 
 ### One command
 

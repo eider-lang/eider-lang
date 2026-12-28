@@ -52,14 +52,14 @@ allocation exactly and costs more) and leave it on. Then capture when you need t
 - `kill -USR2 <pid>`: the profile so far, while it keeps running;
 - from the program: `profile.snapshot(path)`, `profile.reset()`, `profile.start()` and
   `profile.stop()` in [std/profile](api:std/profile);
-- over HTTP, if you turn it on: [eider-http](https://github.com/klxdev/eider-http)'s
+- over HTTP, if you turn it on: [eider-http](https://github.com/eider-lang/eider-http)'s
   `http/profiling`, `profiling.mount(inout router, opts)` with
   `opts.enabled = true` serves `GET /debug/profile?seconds=N` and `GET /debug/heap`, to the
   local host only unless `opts.remote` is set.
 
 Labels split a profile by request. `profiling.label_routes(inout router)` runs each route
 under the labels `method` and `route` (the pattern, such as `/todos/:id`), on whichever pool
-worker serves it; JSON-RPC calls ([eider-rpc](https://github.com/klxdev/eider-rpc)) get `rpc`
+worker serves it; JSON-RPC calls ([eider-rpc](https://github.com/eider-lang/eider-rpc)) get `rpc`
 with the method name. Your own code can add labels:
 
 ```eider,ignore

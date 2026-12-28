@@ -48,10 +48,10 @@ run() { # name command...: log/<name>.log, a line in STATUS; the command's statu
 clone() { # branch commit
   mkdir -p $R/src; cd $R || return 1
   rm -rf eider-lang src/*; git clone -q $R/eider-lang.bundle eider-lang || return 1
-  (cd eider-lang && git remote set-url origin https://github.com/klxdev/eider-lang.git && git -c advice.detachedHead=false checkout -q -B "$1" "$2" && git fetch -q origin main) || return 1
+  (cd eider-lang && git remote set-url origin https://github.com/eider-lang/eider-lang.git && git -c advice.detachedHead=false checkout -q -B "$1" "$2" && git fetch -q origin main) || return 1
   sib=$(sed -n 's/^SIBLINGS="\(.*\)"/\1/p' eider-lang/scripts/version.sh); [ -n "$sib" ] || { echo "no SIBLINGS in version.sh"; return 1; }
   for r in $sib; do
-    git clone -q --branch "$1" https://github.com/klxdev/$r.git src/$r 2>/dev/null || git clone -q https://github.com/klxdev/$r.git src/$r || { echo "cannot clone $r"; return 1; }
+    git clone -q --branch "$1" https://github.com/eider-lang/$r.git src/$r 2>/dev/null || git clone -q https://github.com/eider-lang/$r.git src/$r || { echo "cannot clone $r"; return 1; }
     echo "$r $(cat src/$r/VERSION) $(git -C src/$r log -1 --format=%h) $(git -C src/$r branch --show-current)"
   done
   (cd src/tree-sitter-eider && npm install --no-audit --no-fund) || return 1

@@ -3,7 +3,7 @@
 A type goes to a data format and back through two traits in `std/serialization`, `Serialize` and
 `Deserialize`, over a small data model (booleans, integers, floats, strings, bytes, times,
 lists, maps, records and variants). A format is a package that implements the model's two
-halves, `Serializer` and `Deserializer`; [eider-json](https://github.com/klxdev/eider-json)
+halves, `Serializer` and `Deserializer`; [eider-json](https://github.com/eider-lang/eider-json)
 is the JSON one. Your type does not know which format it is written in.
 
 Serialization is opt-in. `Serialize` and `Deserialize` are [`@[derive]`

@@ -71,7 +71,7 @@ trusts only its own.
 ## Names
 
 A package's identity is its canonical source: the URL without scheme, credentials and the
-`.git` suffix, lowercase host: `github.com/klxdev/eider-json`. The package name in
+`.git` suffix, lowercase host: `github.com/eider-lang/eider-json`. The package name in
 `eider.toml` (`json`) stays what importers write and stays a key local to a manifest
 (`[deps.json]`).
 
@@ -87,7 +87,7 @@ A short name is never stored in a manifest or a lock.
 Static files over HTTPS, one per package, at the package's canonical source:
 
 ```text
-https://index.eider.dev/github.com/klxdev/eider-json
+https://index.eider.dev/github.com/eider-lang/eider-json
 ```
 
 One JSON object per line, one line per version, oldest first:
@@ -148,8 +148,8 @@ design of Certificate Transparency applied to packages.
 **Records.** One record per `(source, version)`, two lines:
 
 ```text
-github.com/klxdev/eider-json 0.10.0 sha256-c5b0f23061f3015d32055acbfd4065f1db605e1afee09886e6560f1fb0f428e0
-github.com/klxdev/eider-json 0.10.0/eider.toml sha256-<hex>
+github.com/eider-lang/eider-json 0.10.0 sha256-c5b0f23061f3015d32055acbfd4065f1db605e1afee09886e6560f1fb0f428e0
+github.com/eider-lang/eider-json 0.10.0/eider.toml sha256-<hex>
 ```
 
 **Tree.** The records are the leaves of a Merkle tree, hashed as in RFC 6962: a leaf is

@@ -48,7 +48,7 @@ The quickest way in is a published release, installed with `eider`, the Eider co
 ([eider](../tooling/eider.md)). They are for Linux, macOS and Windows (there in Git's shell):
 
 ```sh
-curl -fsSLO https://github.com/klxdev/eider-lang/releases/latest/download/install.sh
+curl -fsSLO https://github.com/eider-lang/eider-lang/releases/latest/download/install.sh
 sh install.sh --toolchain        # eider into ~/.eider/bin, then the latest toolchain
 export PATH="$HOME/.eider/bin:$PATH"
 eider version                    # eider 0.8.1, then the toolchain's version and path
@@ -263,7 +263,7 @@ can also `cd greet` and leave it out. The examples below run inside `greet/`, wi
 
 ### Add a dependency
 
-Add [eider-json](https://github.com/klxdev/eider-json) as a git dependency (its release
+Add [eider-json](https://github.com/eider-lang/eider-json) as a git dependency (its release
 0.8.1, the tag `v0.8.1`):
 
 ```sh

@@ -39,10 +39,10 @@ has "self update, again" "$("$E" self update --force 2>&1)" "to $V (checksum and
 # from GitHub, as users do: install.sh and eider read the API's answer with this system's own tools
 py=; for p in python3 python; do "$p" -I -c 'import http.server' 2> /dev/null && { py=$p; break; }; done
 if [ -n "$py" ]; then
-  "$py" -I tests/eider/fake_github.py "$T/releases" klxdev/eider-lang no-token "$T/port" public & srv=$!
+  "$py" -I tests/eider/fake_github.py "$T/releases" eider-lang/eider-lang no-token "$T/port" public & srv=$!
   i=0; while [ ! -f "$T/port" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
   [ -f "$T/port" ] || die "the stand-in for GitHub did not start"
-  gh_env() { env -u GITHUB_TOKEN GH_TOKEN=no-token EIDER_HOME="$T/gh" EIDER_RELEASES=github:klxdev/eider-lang EIDER_GITHUB_API="http://127.0.0.1:$(cat "$T/port")" "$@" 2>&1; }
+  gh_env() { env -u GITHUB_TOKEN GH_TOKEN=no-token EIDER_HOME="$T/gh" EIDER_RELEASES=github:eider-lang/eider-lang EIDER_GITHUB_API="http://127.0.0.1:$(cat "$T/port")" "$@" 2>&1; }
   out=$(gh_env sh install.sh --toolchain) || die "install.sh from GitHub: $out"
   has "install.sh from GitHub" "$out" "signature checked with"
   has "the toolchain from GitHub" "$out" "installed eider $V in"

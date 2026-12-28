@@ -1,7 +1,7 @@
 # Projections: reading out of a collection without the copy
 
 Status: **part built (0.10.4), part designed for a minor release**. Issue
-[#11](https://github.com/klxdev/eider-lang/issues/11), last criterion: "Std accessors (for
+[#11](https://github.com/eider-lang/eider-lang/issues/11), last criterion: "Std accessors (for
 example a List element or a Map value) can return a reference". This file says what the
 accessors cost, which shapes were weighed, what is built and why it is sound, and what is left.
 The implementation is in docs/compiler.md, "C8.119"; the rules it relies on are in

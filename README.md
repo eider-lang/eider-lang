@@ -27,12 +27,12 @@ and to WebAssembly.
 - **Errors that carry their fix.** The compiler reports every independent error at once, often with an edit that your editor or
   coding agent can apply (`--json`).
 - **Tested for safety first.** Every release runs its memory-safety suite on Linux, macOS and Windows, and parts of the C core are
-  model checked. The record is published [with each release](https://github.com/klxdev/eider-lang/releases/latest).
+  model checked. The record is published [with each release](https://github.com/eider-lang/eider-lang/releases/latest).
 
 ## Get started
 
 ```sh
-curl -fsSLO https://github.com/klxdev/eider-lang/releases/latest/download/install.sh
+curl -fsSLO https://github.com/eider-lang/eider-lang/releases/latest/download/install.sh
 sh install.sh --toolchain
 export PATH="$HOME/.eider/bin:$PATH"
 
@@ -50,7 +50,7 @@ The installer checks the signature and the checksum of what it downloads. To bui
 | Windows 10 or newer, x86-64 | Git Bash, and LLVM-MinGW: `winget install MartinStorsjo.LLVM-MinGW.UCRT` |
 
 The Linux arm64 release is cross-compiled and less tested than the others. On macOS and Windows each task is an operating-system
-thread for now ([#179](https://github.com/klxdev/eider-lang/issues/179)).
+thread for now ([#179](https://github.com/eider-lang/eider-lang/issues/179)).
 
 ## Examples
 
@@ -149,19 +149,19 @@ They are written in Eider and live in repositories of their own. Like the langua
 
 | Area | Libraries |
 |---|---|
-| Web services | [eider-http](https://github.com/klxdev/eider-http), [eider-openapi](https://github.com/klxdev/eider-openapi), [eider-rpc](https://github.com/klxdev/eider-rpc), [eider-template](https://github.com/klxdev/eider-template) |
-| Security | [eider-tls](https://github.com/klxdev/eider-tls) (TLS 1.3), [eider-auth](https://github.com/klxdev/eider-auth) (JWT, OAuth 2, OpenID Connect) |
-| Databases | [eider-postgres](https://github.com/klxdev/eider-postgres), [eider-sql](https://github.com/klxdev/eider-sql) (queries checked against your schema), [eider-kv](https://github.com/klxdev/eider-kv) (embedded key-value store) |
-| Data formats | [eider-json](https://github.com/klxdev/eider-json), [eider-toml](https://github.com/klxdev/eider-toml), [eider-proto](https://github.com/klxdev/eider-proto), [eider-markdown](https://github.com/klxdev/eider-markdown), [eider-compression](https://github.com/klxdev/eider-compression) |
-| Cloud | [eider-aws](https://github.com/klxdev/eider-aws), [eider-smithy](https://github.com/klxdev/eider-smithy) |
-| Programs and operations | [eider-command](https://github.com/klxdev/eider-command) (command lines), [eider-logging](https://github.com/klxdev/eider-logging), [eider-tracing](https://github.com/klxdev/eider-tracing) |
-| Built with Eider | [eider-alloy](https://github.com/klxdev/eider-alloy) (desktop apps, a prototype), [eider-bao](https://github.com/klxdev/eider-bao) (a JavaScript runtime, early), [a shopping service](https://github.com/klxdev/eider-example-shopping-service) |
+| Web services | [eider-http](https://github.com/eider-lang/eider-http), [eider-openapi](https://github.com/eider-lang/eider-openapi), [eider-rpc](https://github.com/eider-lang/eider-rpc), [eider-template](https://github.com/eider-lang/eider-template) |
+| Security | [eider-tls](https://github.com/eider-lang/eider-tls) (TLS 1.3), [eider-auth](https://github.com/eider-lang/eider-auth) (JWT, OAuth 2, OpenID Connect) |
+| Databases | [eider-postgres](https://github.com/eider-lang/eider-postgres), [eider-sql](https://github.com/eider-lang/eider-sql) (queries checked against your schema), [eider-kv](https://github.com/eider-lang/eider-kv) (embedded key-value store) |
+| Data formats | [eider-json](https://github.com/eider-lang/eider-json), [eider-toml](https://github.com/eider-lang/eider-toml), [eider-proto](https://github.com/eider-lang/eider-proto), [eider-markdown](https://github.com/eider-lang/eider-markdown), [eider-compression](https://github.com/eider-lang/eider-compression) |
+| Cloud | [eider-aws](https://github.com/eider-lang/eider-aws), [eider-smithy](https://github.com/eider-lang/eider-smithy) |
+| Programs and operations | [eider-command](https://github.com/eider-lang/eider-command) (command lines), [eider-logging](https://github.com/eider-lang/eider-logging), [eider-tracing](https://github.com/eider-lang/eider-tracing) |
+| Built with Eider | [eider-alloy](https://github.com/eider-lang/eider-alloy) (desktop apps, a prototype), [eider-bao](https://github.com/eider-lang/eider-bao) (a JavaScript runtime, early), [a shopping service](https://github.com/eider-lang/eider-example-shopping-service) |
 
 ## Tools
 
 The `eider` command builds, runs, tests, formats and documents code, manages packages and installs toolchains. There is a
-[language server](https://github.com/klxdev/eider-analyzer), a [tree-sitter grammar](https://github.com/klxdev/tree-sitter-eider)
-([editor setup](docs/site/tooling/editors.md)) and a [profiler](https://github.com/klxdev/eider-profiler) with flame graphs.
+[language server](https://github.com/eider-lang/eider-analyzer), a [tree-sitter grammar](https://github.com/eider-lang/tree-sitter-eider)
+([editor setup](docs/site/tooling/editors.md)) and a [profiler](https://github.com/eider-lang/eider-profiler) with flame graphs.
 
 ## Repository
 
@@ -181,7 +181,7 @@ are in [docs/overview.md](docs/overview.md).
 
 ## Issues and license
 
-Bug reports and ideas are welcome in [issues](https://github.com/klxdev/eider-lang/issues). A safe program that breaks memory safety is
+Bug reports and ideas are welcome in [issues](https://github.com/eider-lang/eider-lang/issues). A safe program that breaks memory safety is
 a bug in Eider whatever the cause: [SECURITY.md](SECURITY.md) says what is promised and how to report it.
 
 Copyright 2026 klxdev. Eider is licensed under the [Apache License 2.0](LICENSE). Material from other projects, such as test data and

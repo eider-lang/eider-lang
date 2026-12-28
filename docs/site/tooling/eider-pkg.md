@@ -73,7 +73,7 @@ an existing file, and every one has a test that passes:
 |---|---|---|
 | `cli` (default) | `main.ei` | a program with a `main` that prints a line, and a test |
 | `lib` | `<name>.ei` | a library: `entry = "<name>.ei"` and no `main`, a `pub fn` and its test; importers write `import <name>` |
-| `service` | `main.ei` | an HTTP service on [eider-http](https://github.com/klxdev/eider-http): `[deps.http]` at the toolchain's MAJOR.MINOR.0 granted `clock`, `fs`, `io`, `net` and `threads`, a router with one route, `main` serving on 127.0.0.1:8080 and a test through `http/testing`; `eider-pkg fetch` (or the first build) fetches the dependency |
+| `service` | `main.ei` | an HTTP service on [eider-http](https://github.com/eider-lang/eider-http): `[deps.http]` at the toolchain's MAJOR.MINOR.0 granted `clock`, `fs`, `io`, `net` and `threads`, a router with one route, `main` serving on 127.0.0.1:8080 and a test through `http/testing`; `eider-pkg fetch` (or the first build) fetches the dependency |
 | `wasm` | `<name>.ei` | a WebAssembly module: `export fn add`, built with `eider build --wasm <name>.ei -o <name>` |
 
 ```sh

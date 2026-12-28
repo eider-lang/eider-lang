@@ -77,7 +77,7 @@ unless the owner accepts it (`--allow-skipped-legs`, `--pending`), and then the 
 ## 4. Assemble it without publishing
 
 ```sh
-gh run download <run of release.yml> -R klxdev/eider-lang -D target/native   # native-<target>: the packages; qualification-<system>-<group>: the records
+gh run download <run of release.yml> -R eider-lang/eider-lang -D target/native   # native-<target>: the packages; qualification-<system>-<group>: the records
 $H native $M target/native
 $H run $M ship <version> --native=/home/dev/run/native
 ```
@@ -90,7 +90,7 @@ have to be of the same commit, which `release.sh` and `ship.sh` check; `QUALIFIC
 1. Fast-forward `main` to the release branch in eider-lang and the siblings, and push the siblings' `v<version>` tags.
 2. Tag eider-lang, push the tag, and create the release as a **draft** with the files of step 4 (`target/release/assets/v<version>`):
    `publish.sh` prints both commands at the end of its dry run.
-3. `gh workflow run sign-release.yml --repo klxdev/eider-lang --ref main -f version=<version>`. It waits for the owner:
+3. `gh workflow run sign-release.yml --repo eider-lang/eider-lang --ref main -f version=<version>`. It waits for the owner:
    **approving that run publishes the release.** Nobody else does it, and no script does it for them.
 
 ## 6. Afterwards

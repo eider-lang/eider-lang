@@ -3,7 +3,7 @@
 #
 #   sh install.sh [--version <version>] [--toolchain | --toolchain-version <version>] [--modify-path]
 #
-# Downloads `eider-<version>-<target>` (Linux and macOS on x86_64 and aarch64, Windows on x86_64 in Git's shell) from the latest release of klxdev/eider-lang (or
+# Downloads `eider-<version>-<target>` (Linux and macOS on x86_64 and aarch64, Windows on x86_64 in Git's shell) from the latest release of eider-lang/eider-lang (or
 # --version's), with SHA256SUMS and SHA256SUMS.minisig, and checks before installing:
 #   1. SHA256SUMS.minisig is a minisign signature (legacy `Ed`: Ed25519 over the file) of
 #      SHA256SUMS by the release key below, including its global signature over the trusted
@@ -48,7 +48,7 @@ while [ $# -gt 0 ]; do
 done
 
 home=${EIDER_HOME:-$HOME/.eider}
-releases=${EIDER_RELEASES:-github:klxdev/eider-lang}
+releases=${EIDER_RELEASES:-github:eider-lang/eider-lang}
 api=${EIDER_GITHUB_API:-https://api.github.com}
 key=${EIDER_RELEASE_PUBKEY:-$EIDER_PUBKEY}
 [ -f "$key" ] && key=$(sed -n 2p "$key")

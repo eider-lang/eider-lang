@@ -18,12 +18,12 @@ eider +0.1.0 test lib.ei         # one command with another installed version
 
 ## Installing eider
 
-The releases are on the public repository klxdev/eider-lang, and downloading them needs no
+The releases are on the public repository eider-lang/eider-lang, and downloading them needs no
 account. Download `install.sh` from the latest release (or take it from an eider-lang
 checkout) and run it:
 
 ```sh
-curl -fsSLO https://github.com/klxdev/eider-lang/releases/latest/download/install.sh
+curl -fsSLO https://github.com/eider-lang/eider-lang/releases/latest/download/install.sh
 sh install.sh                    # eider into ~/.eider/bin
 sh install.sh --toolchain        # ... and then `eider toolchain install`
 sh install.sh --toolchain-version 0.11  # ... and then `eider toolchain install 0.11`
@@ -197,7 +197,7 @@ GitHub redirects the download to its storage host. `curl`, `tar`, `uname`, `chmo
 | `EIDER_TOOLCHAIN` | | a toolchain directory or eider-lang checkout to use |
 | `EIDER_AUTO_INSTALL` | | `1`: install a missing toolchain when a command needs it |
 | `GH_TOKEN`, `GITHUB_TOKEN` | `gh auth token` | a GitHub token: optional, used when there is one (see below) |
-| `EIDER_RELEASES` | `github:klxdev/eider-lang` | where releases come from: `github:<owner>/<repo>`, or `file://<dir>`, a directory with one `v<version>/` per release holding its files (offline machines, tests: `scripts/publish.sh --dry-run` leaves one in `target/release/assets`) |
+| `EIDER_RELEASES` | `github:eider-lang/eider-lang` | where releases come from: `github:<owner>/<repo>`, or `file://<dir>`, a directory with one `v<version>/` per release holding its files (offline machines, tests: `scripts/publish.sh --dry-run` leaves one in `target/release/assets`) |
 | `EIDER_GITHUB_API` | `https://api.github.com` | the API's address |
 | `EIDER_RELEASE_PUBKEY` | the embedded key | another minisign public key (a `.pub` file or its key line), for testing |
 | `EIDER_TARGET` | this machine's | another of the targets above |

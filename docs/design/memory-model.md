@@ -10,13 +10,13 @@ and where (docs/compiler.md's C8 sections); what is not yet is listed in
 |---|---|
 | Copy-on-write heap values | implemented (C8.1) |
 | Operation traits | implemented (C8.4; `Default` added as an eighth, C8.23) |
-| `let` references, `let mut` aliases, `.copy()`, the protection rule | implemented (C8.6); a read-only reference through heap memory is a pointer, other references are re-derived places (C8.54, [#1](https://github.com/klxdev/eider-lang/issues/1)); `var` deprecated, not yet retired ([#2](https://github.com/klxdev/eider-lang/issues/2)) |
-| `Ref[T]` | implemented (C8.7; inout fn values at the export boundary: [#3](https://github.com/klxdev/eider-lang/issues/3)) |
+| `let` references, `let mut` aliases, `.copy()`, the protection rule | implemented (C8.6); a read-only reference through heap memory is a pointer, other references are re-derived places (C8.54, [#1](https://github.com/eider-lang/eider-lang/issues/1)); `var` deprecated, not yet retired ([#2](https://github.com/eider-lang/eider-lang/issues/2)) |
+| `Ref[T]` | implemented (C8.7; inout fn values at the export boundary: [#3](https://github.com/eider-lang/eider-lang/issues/3)) |
 | `for` over a List, an array or a Map | implemented: a snapshot taken before the loop (C8.20, C303) |
 | Closures | implemented: a closure that is run before its call returns (the argument of a List combinator, `Ref.read`/`update`, `Mutex.update`) captures by **reference**; every other closure captures a **snapshot** (by value, copy-on-write), C8.53 |
 | Threads: `Mutex`, `Chan`, `select` | implemented (C7 threads; std/chan's channels with deadlines and `select`, docs/runtime.md) |
 | Copy and cycle lints | implemented: `escape_copy`, `ref_cycle` (C8.114) |
-| Projections | the copy is left out where an accessor's result is consumed at once and nothing can write the collection (C8.119, [projections.md](projections.md)); `m[k]` as a place and functions that return a reference are designed there, for a minor release ([#11](https://github.com/klxdev/eider-lang/issues/11)) |
+| Projections | the copy is left out where an accessor's result is consumed at once and nothing can write the collection (C8.119, [projections.md](projections.md)); `m[k]` as a place and functions that return a reference are designed there, for a minor release ([#11](https://github.com/eider-lang/eider-lang/issues/11)) |
 
 ## Goal ✅
 
@@ -310,7 +310,7 @@ fn remember(ctx: Ctx, key: String, a: Answer) {
 - Return values are always values (owned). Returning a reference into an argument is not
   possible; accessors that return a reference ("projections") are designed in
   [projections.md](projections.md) for a minor release
-  ([#11](https://github.com/klxdev/eider-lang/issues/11)). Until then the compiler leaves out
+  ([#11](https://github.com/eider-lang/eider-lang/issues/11)). Until then the compiler leaves out
   the copy of a `get` that is matched, or of which only a part is used (C8.119).
 - **Closures that are run before their call returns capture by reference** (C8.53): a
   closure written as the argument of a List combinator (`map`, `filter`, `fold`, `for_each`,
@@ -323,7 +323,7 @@ fn remember(ctx: Ctx, key: String, a: Answer) {
 - Closures change captured state only through their own `inout` parameters (`|inout m|`,
   C8.7) or a `Ref`; no implicit mutable captures.
 
-✅ Non-escaping closures capture by reference (C8 item 8.8, [#4](https://github.com/klxdev/eider-lang/issues/4)):
+✅ Non-escaping closures capture by reference (C8 item 8.8, [#4](https://github.com/eider-lang/eider-lang/issues/4)):
 the sites are the ones the compiler runs to completion before the call returns, so nothing
 can write a captured variable while the closure runs (the closure itself can't, and the one
 write a combinator could make, to its receiver, is a resize the protection rule rejects).
@@ -358,14 +358,14 @@ true?
    re-derived at each use: no clone, no drop; C8.6). `var` was a deprecated
    spelling with an automatic fix (`var x = place` became `let mut x = place.copy()`, `var x = fresh`
    `let mut x = fresh`; `eiderc migrate-var`) and is a syntax error since 0.7.5 (C897,
-   [#2](https://github.com/klxdev/eider-lang/issues/2)). Read-only references
+   [#2](https://github.com/eider-lang/eider-lang/issues/2)). Read-only references
    through heap memory are pointers (C8.54), and so are mutable aliases (C8.113).
 3. ✅ `Ref[T]` on the existing handle machinery (C8.7).
 4. ✅ Non-escaping closures capture by reference (C8.53).
 5. ✅ Lints for real copies and `Ref` cycles (`escape_copy`, `ref_cycle`: docs/compiler.md,
    "C8.114"). ✅ Accessors' results read in place where they are consumed at once (C8.119).
    ❓ Later: `m[k]` as a place, functions that return a reference
-   ([projections.md](projections.md), [#11](https://github.com/klxdev/eider-lang/issues/11)).
+   ([projections.md](projections.md), [#11](https://github.com/eider-lang/eider-lang/issues/11)).
 
 ## Decisions
 
@@ -385,16 +385,16 @@ true?
 | Name of the shared handle | `Ref[T]` |
 | `mut` parameters | Not now; `let mut x = x.copy()` |
 | Closure captures | Non-escaping by reference, escaping by value (implemented, C8.53) |
-| What a reference is | Its place (C8.6); a pointer to it when it is read-only and goes through heap memory, refreshed after writes that may move that memory (C8.54, [#1](https://github.com/klxdev/eider-lang/issues/1)) |
+| What a reference is | Its place (C8.6); a pointer to it when it is read-only and goes through heap memory, refreshed after writes that may move that memory (C8.54, [#1](https://github.com/eider-lang/eider-lang/issues/1)) |
 | `for` over a sequence | A snapshot taken before the loop, for Lists as for arrays and Maps (C303) |
 
 ## Open items
 
 No design question is open. Work still to do on the model:
 
-- [#1](https://github.com/klxdev/eider-lang/issues/1) C pointer variables for references (done: read-only references in 0.5.0, mutable aliases in 0.10.2, #157).
-- [#2](https://github.com/klxdev/eider-lang/issues/2) Retire `var` (done in 0.7.5, C897).
-- [#3](https://github.com/klxdev/eider-lang/issues/3) `Ref[T]`: inout fn values and the export boundary.
-- [#4](https://github.com/klxdev/eider-lang/issues/4) Closures capture by reference (non-escaping ones).
-- [#11](https://github.com/klxdev/eider-lang/issues/11) Projections and copy/cycle lints (lints done in 0.10.2; the copies of matched and partly used accessors removed in 0.10.4; `m[k]` and `ref` returns: [projections.md](projections.md)).
-- [#90](https://github.com/klxdev/eider-lang/issues/90) std/sync's `Lock` copies the whole guarded value on every use.
+- [#1](https://github.com/eider-lang/eider-lang/issues/1) C pointer variables for references (done: read-only references in 0.5.0, mutable aliases in 0.10.2, #157).
+- [#2](https://github.com/eider-lang/eider-lang/issues/2) Retire `var` (done in 0.7.5, C897).
+- [#3](https://github.com/eider-lang/eider-lang/issues/3) `Ref[T]`: inout fn values and the export boundary.
+- [#4](https://github.com/eider-lang/eider-lang/issues/4) Closures capture by reference (non-escaping ones).
+- [#11](https://github.com/eider-lang/eider-lang/issues/11) Projections and copy/cycle lints (lints done in 0.10.2; the copies of matched and partly used accessors removed in 0.10.4; `m[k]` and `ref` returns: [projections.md](projections.md)).
+- [#90](https://github.com/eider-lang/eider-lang/issues/90) std/sync's `Lock` copies the whole guarded value on every use.

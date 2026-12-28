@@ -40,4 +40,4 @@ if [ "$1" = test ]; then
   fi
   exec $bin test "$@"
 fi
-exec $bin build --out target/site --repo-url "${EIDER_REPO_URL:-https://github.com/klxdev/eider-lang/blob/main}" "$@"
+exec $bin build --out target/site --repo-url "${EIDER_REPO_URL:-https://github.com/eider-lang/eider-lang/blob/main}" "$@"

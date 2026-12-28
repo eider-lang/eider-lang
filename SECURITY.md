@@ -8,7 +8,7 @@ out of bounds, use freed memory, reinterpret a value, read uninitialised memory 
 ## Reporting
 
 - **Preferred: a private report** through GitHub's "Report a vulnerability" on the repository's Security tab
-  (https://github.com/klxdev/eider-lang/security/advisories/new). Use it for anything that could be exploited in a
+  (https://github.com/eider-lang/eider-lang/security/advisories/new). Use it for anything that could be exploited in a
   program that takes input from outside: a crash or corruption reachable from safe code, a flaw in `eider-pkg`,
   `eider toolchain install` or the release signature check.
 - **Otherwise** open an issue with the label `soundness` (the reproduction in the open is fine for a soundness bug

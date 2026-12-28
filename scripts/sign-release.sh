@@ -35,7 +35,7 @@ for a in "$@"; do
 done
 [ -n "$want" ] || { echo "usage: sh scripts/sign-release.sh <version> [--dry-run]" >&2; exit 2; }
 case $want in *[!0-9.]*|"") die "\`$want\` is not a version (like 0.9.0)" ;; esac
-REPO=${EIDER_PUBLISH_REPO:-klxdev/eider-lang}
+REPO=${EIDER_PUBLISH_REPO:-eider-lang/eider-lang}
 key=${EIDER_RELEASE_KEY:-}
 [ -n "$key" ] && [ -f "$key" ] || die "EIDER_RELEASE_KEY must name the secret key file"
 command -v minisign >/dev/null || die "needs minisign"

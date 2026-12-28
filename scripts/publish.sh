@@ -23,7 +23,7 @@
 #    with eider-sign, then installs the release from the assets directory into a scratch
 #    EIDER_HOME with the release's own eider (EIDER_RELEASES=file://...) and runs a program.
 # 4. Unless --dry-run: tags v<version> (annotated) in eider-lang at HEAD, pushes the tag to
-#    origin, and creates the GitHub release on klxdev/eider-lang (`gh release create
+#    origin, and creates the GitHub release on eider-lang/eider-lang (`gh release create
 #    v<version> --verify-tag`, notes from CHANGELOG.md's section) with every file of the
 #    assets directory. The repository is private, so the release is visible only to those
 #    with access to it. The siblings (eider-analyzer, tree-sitter-eider, eider-profiler) keep
@@ -52,7 +52,7 @@ for a in "$@"; do
 done
 [ -n "$want" ] || { echo "usage: sh scripts/publish.sh <version> [--dry-run] [--skip-verify] [--allow-skipped-legs]" >&2; exit 2; }
 [ -n "$skip" ] && [ -z "$dry" ] && die "--skip-verify is only for --dry-run: a published release is verified"
-REPO=${EIDER_PUBLISH_REPO:-klxdev/eider-lang}
+REPO=${EIDER_PUBLISH_REPO:-eider-lang/eider-lang}
 V=$(tr -d ' \n' < VERSION)
 [ "$want" = "$V" ] || die "VERSION is $V, not $want (scripts/version.sh bump, then commit)"
 [ -z "$(git status --porcelain)" ] || { git status --short | head -10 >&2; die "the tree is not clean: commit or remove these first"; }

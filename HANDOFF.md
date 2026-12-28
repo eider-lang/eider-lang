@@ -52,7 +52,7 @@ Tests (extend an existing one before adding a file: docs/compiler.md "Testing"):
 - Front end is whole-program; the cache skips the C compiler per unit and the linker (docs/compiler.md, "C8.27: incremental builds"; the per-module split comes with the LLVM backend, #129).
 - Only x86-64 Linux was exercised.
 
-The backlog is the GitHub issues of klxdev/eider-lang (#89 is the roadmap); docs/compiler.md, "C8 plan: the backlog", lists the language items.
+The backlog is the GitHub issues of eider-lang/eider-lang (#89 is the roadmap); docs/compiler.md, "C8 plan: the backlog", lists the language items.
 
 ## Measured compile time (3,000-line synthetic program, 150 types, 2 cores, no cache)
 

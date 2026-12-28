@@ -8,18 +8,18 @@ complete example with an end-to-end test.
 
 | Repository | Package | What |
 |---|---|---|
-| [eider-http](https://github.com/klxdev/eider-http) | `http` | HTTP/1.1: a strict incremental parser, a server with deadlines, back-pressure and graceful shutdown, a client, a router, middleware (request ids, access logs, problem+json errors, body limits and timeouts per route, CORS, bearer and Basic auth), Prometheus metrics, and the profiler's labels and endpoints |
-| [eider-rpc](https://github.com/klxdev/eider-rpc) | `rpc` | JSON-RPC 2.0 over eider-http: a method table, typed parameters, batches and notifications, the HTTP handler and a client; `examples/kvstore` |
-| [eider-openapi](https://github.com/klxdev/eider-openapi) | `openapi` | OpenAPI 3.1 services: one operation value drives the route, validation (problem+json) and `/openapi.json`; typed handlers; `examples/todo` |
-| [eider-json](https://github.com/klxdev/eider-json) | `json` | RFC 8259 JSON: an arena value tree, strict parsing with positions, writing, and typed values with derived codecs ([Deriving JSON](json.md)) |
-| [eider-toml](https://github.com/klxdev/eider-toml) | `toml` | the TOML subset of `eider.toml` and `eider.lock` |
-| [eider-markdown](https://github.com/klxdev/eider-markdown) | `markdown` | a CommonMark subset plus GFM tables, rendered to safe HTML |
-| [eider-logging](https://github.com/klxdev/eider-logging) | `logging` | structured logging as JSON lines: levels (and `Off`), typed fields, context fields for trace ids, a memory sink for tests |
-| [eider-command](https://github.com/klxdev/eider-command) | `command` | a program's command line derived from a record: flags, subcommands, generated help, bash/zsh/fish completions |
-| [eider-tracing](https://github.com/klxdev/eider-tracing) | `tracing` | distributed tracing: spans, W3C trace context, samplers, JSON-lines and OTLP exporters, middleware for eider-http and JSON-RPC |
-| [eider-kv](https://github.com/klxdev/eider-kv) | `kv` | a persistent embedded ordered key-value store with atomic conditional batches, scans and snapshots |
-| [eider-auth](https://github.com/klxdev/eider-auth) | `auth` | JWT verification and signing, an OAuth 2 / OIDC client (authorization code with PKCE), password hashing |
-| [eider-template](https://github.com/klxdev/eider-template) | `template` | HTML templates escaped by context, checked against the data's type at compile time |
+| [eider-http](https://github.com/eider-lang/eider-http) | `http` | HTTP/1.1: a strict incremental parser, a server with deadlines, back-pressure and graceful shutdown, a client, a router, middleware (request ids, access logs, problem+json errors, body limits and timeouts per route, CORS, bearer and Basic auth), Prometheus metrics, and the profiler's labels and endpoints |
+| [eider-rpc](https://github.com/eider-lang/eider-rpc) | `rpc` | JSON-RPC 2.0 over eider-http: a method table, typed parameters, batches and notifications, the HTTP handler and a client; `examples/kvstore` |
+| [eider-openapi](https://github.com/eider-lang/eider-openapi) | `openapi` | OpenAPI 3.1 services: one operation value drives the route, validation (problem+json) and `/openapi.json`; typed handlers; `examples/todo` |
+| [eider-json](https://github.com/eider-lang/eider-json) | `json` | RFC 8259 JSON: an arena value tree, strict parsing with positions, writing, and typed values with derived codecs ([Deriving JSON](json.md)) |
+| [eider-toml](https://github.com/eider-lang/eider-toml) | `toml` | the TOML subset of `eider.toml` and `eider.lock` |
+| [eider-markdown](https://github.com/eider-lang/eider-markdown) | `markdown` | a CommonMark subset plus GFM tables, rendered to safe HTML |
+| [eider-logging](https://github.com/eider-lang/eider-logging) | `logging` | structured logging as JSON lines: levels (and `Off`), typed fields, context fields for trace ids, a memory sink for tests |
+| [eider-command](https://github.com/eider-lang/eider-command) | `command` | a program's command line derived from a record: flags, subcommands, generated help, bash/zsh/fish completions |
+| [eider-tracing](https://github.com/eider-lang/eider-tracing) | `tracing` | distributed tracing: spans, W3C trace context, samplers, JSON-lines and OTLP exporters, middleware for eider-http and JSON-RPC |
+| [eider-kv](https://github.com/eider-lang/eider-kv) | `kv` | a persistent embedded ordered key-value store with atomic conditional batches, scans and snapshots |
+| [eider-auth](https://github.com/eider-lang/eider-auth) | `auth` | JWT verification and signing, an OAuth 2 / OIDC client (authorization code with PKCE), password hashing |
+| [eider-template](https://github.com/eider-lang/eider-template) | `template` | HTML templates escaped by context, checked against the data's type at compile time |
 
 The guides:
 
@@ -67,7 +67,7 @@ EIDER_PKG_OVERRIDE=http=../eider-http,rpc=../eider-rpc,json=../eider-json eider-
 
 ## Logging, configuration and shutdown
 
-Logging is a library, [eider-logging](https://github.com/klxdev/eider-logging) (it was `std/log`
+Logging is a library, [eider-logging](https://github.com/eider-lang/eider-logging) (it was `std/log`
 up to Eider 0.7.2); configuration and shutdown are std modules every service wants, so that they
 look the same in each one.
 
@@ -142,7 +142,7 @@ let signal = watcher.join()    // 15 for SIGTERM, 2 for SIGINT
 ## What to know before you start
 
 - The server speaks plain HTTP unless you give it TLS: eider-http's `http/secure` serves and
-  dials TLS 1.3 through [eider-tls](https://github.com/klxdev/eider-tls), written in Eider,
+  dials TLS 1.3 through [eider-tls](https://github.com/eider-lang/eider-tls), written in Eider,
   which has had no outside review or audit; or run on loopback or a private interface behind
   a TLS-terminating proxy.
 - Each connection is a lightweight task ([Concurrency](concurrency.md)).

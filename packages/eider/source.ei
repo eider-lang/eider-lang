@@ -1,6 +1,6 @@
 //! source: where releases come from, and downloading their files.
 //!
-//! `EIDER_RELEASES` (else `releases` in config.toml, else `github:klxdev/eider-lang`):
+//! `EIDER_RELEASES` (else `releases` in config.toml, else `github:eider-lang/eider-lang`):
 //!
 //! - `github:<owner>/<repo>`: the repository's GitHub Releases, through the GitHub API
 //!   (`EIDER_GITHUB_API`, default https://api.github.com). A token is used when there is
@@ -25,7 +25,7 @@ import std.proc
 import json
 import eider.vers
 
-pub const DEFAULT: str = "github:klxdev/eider-lang"
+pub const DEFAULT: str = "github:eider-lang/eider-lang"
 
 /// `url` is the asset's API URL (github) or its path (a directory).
 pub type Asset = { name: List[u8], url: List[u8] }
