@@ -36,7 +36,7 @@ The paths below are placeholders: `/path/to/eider-lang`, `/path/to/eider-analyze
 
 Not provided: renaming an import alias or a directory of modules, renaming a symbol across packages
 that are not analysed together, and a hint for a function's own `uses` on its declaration.
-eider-analyzer's README lists them.
+[eider-analyzer's reference](https://github.com/eider-lang/eider-analyzer/blob/main/docs/reference.md) lists them.
 
 Unsaved buffers are analysed from memory (the compiler's overlays). Edits are debounced, so
 a burst of typing costs one analysis. When a buffer doesn't parse, a lexical fallback
@@ -57,12 +57,12 @@ command line: `eiderc build [--test] -g --no-opt <file> -o <program>`), `program
 a launch configuration for `lldb-dap` (`type`, `request`, `program`, `args`, `cwd`, `env`, and
 `preRunCommands` that load the toolchain's `debug/eider_lldb.py`), which the client starts: VS Code
 with `vscode.debug.startDebugging(folder, config)`, Neovim with `require("dap").run(config)`.
-eider-analyzer's README has both handlers written out. The test binary runs every test whose name
+[eider-analyzer's reference](https://github.com/eider-lang/eider-analyzer/blob/main/docs/reference.md#debugging) has both handlers written out. The test binary runs every test whose name
 contains the filter. The launch configuration has not been tried against lldb-dap yet.
 
 ### Build it
 
-It needs an eider-lang checkout, a C11 compiler and clang 17 or newer (eiderc builds
+It needs an eider-lang checkout, and clang 17 or newer (eiderc builds
 programs through LLVM IR), nothing else:
 
 ```sh
@@ -218,7 +218,7 @@ call; and it trails the compiler on the newest syntax: bitwise operators, `let m
 `mut` patterns, `while let`, labeled loops, type aliases, `for (k, v)` patterns, string
 escapes beyond `\n \t \" \\`, and method chains across lines are described in the
 compiler's design notes ("Syntax changes" in each section of the repository's
-`docs/compiler.md`) for the grammar to follow. Check the grammar's README for what it
+`docs/compiler.md`) for the grammar to follow. Check the grammar's docs/reference.md for what it
 covers today.
 
 ## From the command line
