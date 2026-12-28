@@ -5,6 +5,16 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## Unreleased
+
+### Windows
+
+- **Eider builds and runs on Windows** (x86-64, LLVM-MinGW with the UCRT, a shell such as Git's for the scripts):
+  `sh scripts/ei --version` makes the compiler from the seed. The system calls are in `core/eider_win32.inc`, which no
+  other system compiles; what differs there is in core/ABI.md, "Windows". Not there: ThreadSanitizer, `--sandbox`,
+  namespaces, tasks that share threads (each is a thread), the crypto library's FIPS build.
+- New: `fs.is_absolute`, `fs.from_native`, `env.temp_dir`.
+
 ## 0.10.11
 
 ### Error messages (#307)

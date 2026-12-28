@@ -160,6 +160,7 @@ pub fn compile(units: List[Unit], cache: List[u8], dir: List[u8], jobs: u64, qui
     let mut which: List[usize] = List.new()
     let mut made: List[List[u8]] = List.new()
     let mut srcs: List[List[u8]] = List.new()
+    let mut dirs: List[List[u8]] = List.new()
     for i in 0..units.len() {
         let u = units[i]
         let k = unit_key(u)
@@ -187,6 +188,7 @@ pub fn compile(units: List[Unit], cache: List[u8], dir: List[u8], jobs: u64, qui
         bytes.append(inout oname, s(".o"))
         let mut argv: List[List[u8]] = List.new()
         let mut src = u.file.copy()
+        let mut from: List[u8] = List.new()
         let mut obj = fs.join(dir, sub)
         if src.len() == 0 {
             src = fs.join(udir, srcname)
@@ -203,10 +205,7 @@ pub fn compile(units: List[Unit], cache: List[u8], dir: List[u8], jobs: u64, qui
                 return Built(objs, keys, none, i as i64, src)
             }
             obj = fs.join(udir, oname)
-            argv.push(s("sh"))
-            argv.push(s("-c"))
-            argv.push(s("cd \"$0\" && exec \"$@\""))
-            argv.push(udir)
+            from = udir
             for a in u.argv { argv.push(a) }
             argv.push(s("-c"))
             argv.push(s("-o"))
@@ -221,11 +220,12 @@ pub fn compile(units: List[Unit], cache: List[u8], dir: List[u8], jobs: u64, qui
             argv.push(src)
         }
         cmds.push(argv)
+        dirs.push(from)
         which.push(i)
         made.push(obj)
         srcs.push(src)
     }
-    let codes = run_jobs(cmds, jobs, quiet)
+    let codes = run_jobs_in(cmds, dirs, jobs, quiet)
     for j in 0..cmds.len() {
         if codes[j] != 0 { return Built(objs, keys, which, which[j] as i64, srcs[j]) }
     }
@@ -390,18 +390,26 @@ pub fn link(argv: List[List[u8]], nokey: List[List[u8]], keys: List[List[u8]], o
 /// /dev/null and stdout/stderr ours (or /dev/null when `quiet`). Returns each command's exit
 /// code in order: 128 + n when signal n killed it, 127 when it couldn't be started.
 pub fn run_jobs(cmds: List[List[List[u8]]], jobs: u64, quiet: bool) -> List[i32] uses io, fs, net, clock {
+    let none: List[List[u8]] = List.new()
+    run_jobs_in(cmds, none, jobs, quiet)
+}
+
+/// `run_jobs`, command i in the directory `dirs[i]` ("", or no entry: ours).
+fn run_jobs_in(cmds: List[List[List[u8]]], dirs: List[List[u8]], jobs: u64, quiet: bool) -> List[i32] uses io, fs, net, clock {
     let mut codes: List[i32] = List.new()
     for c in cmds { codes.push(127) }
     let mut limit = jobs.copy()
     if limit == 0 { limit = cpus() }
-    let out = if quiet { child.NULL } else { child.INHERIT }
+    let mut base = child.options().with_stdin(child.Null)
+    if quiet { base = base.with_stdout(child.Null).with_stderr(child.Null) }
     let mut pids: List[i32] = List.new()
     let mut idx: List[usize] = List.new()
     let mut next: usize = 0
     let mut nap: i64 = 1
     while next < cmds.len() || pids.len() > 0 {
         while (pids.len() as u64) < limit && next < cmds.len() {
-            match child.start(cmds[next], child.NULL, out, out) {
+            let o = if next < dirs.len() && dirs[next].len() > 0 { base.with_cwd(dirs[next]) } else { base.copy() }
+            match child.start_with(cmds[next], o) {
                 Ok(c) => {
                     pids.push(c.pid)
                     idx.push(next)
@@ -464,7 +472,7 @@ fn exit_code(r: Result[child.Exit, String]) -> i32 {
 /// How many jobs run at once by default: the CPUs this process may run on (Linux:
 /// /proc/self/status's Cpus_allowed_list, capped by a cgroup v2 CPU quota), else the online
 /// CPUs (/sys/devices/system/cpu/online), else 1.
-pub fn cpus() -> u64 uses fs {
+pub fn cpus() -> u64 uses io, fs {
     let mut n: u64 = 0
     match fs.read(s("/proc/self/status")) {
         Ok(t) => {
@@ -478,6 +486,17 @@ pub fn cpus() -> u64 uses fs {
         match fs.read(s("/sys/devices/system/cpu/online")) {
             Ok(t) => { n = count_list(t) }
             Err(_) => {}
+        }
+    }
+    if n == 0 && sys.OS == "windows" {
+        match env.get(s("NUMBER_OF_PROCESSORS")) {
+            Some(x) => {
+                match bytes.parse_u64(bytes.trim(x)) {
+                    Some(k) => { n = k }
+                    None => {}
+                }
+            }
+            None => {}
         }
     }
     if n == 0 { n = 1 }

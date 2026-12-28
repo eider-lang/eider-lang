@@ -5,6 +5,8 @@
 # through eider.lock; no deps/ link farm). Prints `ok   <step>` or `FAIL <step>` plus a diff per step.
 cd "$(dirname "$0")/../.." || exit 1
 R=$(pwd)
+# (Windows: as its programs write a path, C:/...)
+case $(uname -s) in MINGW* | MSYS*) R=$(cygpath -m "$R"); [ -z "$EIDERC" ] || EIDERC=$(cygpath -m "$EIDERC") ;; esac
 T="$R/target/tmp/pkgtest"
 rm -rf "$T"
 mkdir -p "$T/repos" "$T/home"
@@ -150,8 +152,13 @@ check "lib tests pass" "test add ... ok
 exit 0" "$(cd "$T/mylib" && "$EC" test mylib.ei 2>&1; echo "exit $?")"
 check "init --template wasm" "created package \`mywasm\` from the template wasm
 exit 0" "$(pkg mywasm init --template wasm)"
+# (needs a clang with the wasm32 target, as tests/wasm)
+if echo "int x;" | ${EIDER_LLVM_CC:-clang} --target=wasm32 -x c -c -o "$T/w.o" - 2>/dev/null; then
 check "wasm module builds" "built mywasm.wasm, mywasm.d.ts, mywasm.js
 exit 0" "$(cd "$T/mywasm" && "$EC" build --wasm mywasm.ei -o mywasm 2>&1; echo "exit $?")"
+else
+  echo "skip wasm module builds: no wasm32 target in ${EIDER_LLVM_CC:-clang}"
+fi
 check "init cli --template cli names the package" "created package \`tool\`
 exit 0" "$(pkg tool init tool --template cli)"
 check "cli template tests pass" "test greeting ... ok
@@ -784,17 +791,47 @@ mkdir -p "$T/fakebin" "$T/authapp"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "$AUTHLOG"\nexit 1\n' > "$T/fakebin/git"
 printf '#!/bin/sh\n[ -n "$FAKE_GH_TOKEN" ] || exit 1\necho "$FAKE_GH_TOKEN"\n' > "$T/fakebin/gh"
 chmod +x "$T/fakebin/git" "$T/fakebin/gh"
+fakebin=$T/fakebin
+case $(uname -s) in
+  MINGW* | MSYS*) # (a Windows program starts no script: the same two as programs)
+    fakebin=$(cygpath -u "$fakebin")
+    rm -f "$fakebin/git" "$fakebin/gh"
+    cat > "$T/fakegit.c" <<'EOF'
+#include <stdio.h>
+#include <stdlib.h>
+int main(int c, char **v) {
+  FILE *f = fopen(getenv("AUTHLOG"), "ab");
+  if (!f) return 2;
+  for (int i = 1; i < c; i++) fprintf(f, "%s%s", i > 1 ? " " : "", v[i]);
+  fputs("\n", f);
+  fclose(f);
+  return 1;
+}
+EOF
+    cat > "$T/fakegh.c" <<'EOF'
+#include <stdio.h>
+#include <stdlib.h>
+int main(void) {
+  const char *t = getenv("FAKE_GH_TOKEN");
+  if (!t || !*t) return 1;
+  puts(t);
+  return 0;
+}
+EOF
+    { ${CC:-cc} -o "$T/fakebin/git.exe" "$T/fakegit.c" && ${CC:-cc} -o "$T/fakebin/gh.exe" "$T/fakegh.c"; } || { echo "FAIL build the fake git and gh"; fail=1; } ;;
+esac
 AUTHLOG="$T/auth.log"; export AUTHLOG
 manifest "$T/authapp" authapp 0.1.0
 # auth <url> [VAR=value...]: the arguments git got for a first fetch of <url>
 auth() {
   u=$1; shift; : > "$AUTHLOG"; rm -rf "$EIDER_HOME/git"
-  env -u GH_TOKEN -u GITHUB_TOKEN "$@" PATH="$T/fakebin:$PATH" EIDER_ROOT="$R" EIDERC="$EC" target/eider-pkg -C "$T/authapp" add secret --git "$u" --version 1.0.0 >/dev/null 2>&1
+  env -u GH_TOKEN -u GITHUB_TOKEN "$@" PATH="$fakebin:$PATH" EIDER_ROOT="$R" EIDERC="$EC" target/eider-pkg -C "$T/authapp" add secret --git "$u" --version 1.0.0 >/dev/null 2>&1
   cat "$AUTHLOG"
 }
 GH=https://github.com/o/secret.git
 check "auth: GH_TOKEN: a helper for github.com, the other helpers dropped" "1
 1" "$(got=$(auth $GH GH_TOKEN=s3cret); printf '%s\n' "$got" | grep -c '^-c credential.https://github.com.helper= -c credential.https://github.com.helper=!f() .* clone --mirror'; printf '%s\n' "$got" | grep -c 'password=\$t')"
+check "auth: the fake git is asked" "yes" "$([ -n "$(auth $GH GH_TOKEN=s3cret)" ] && echo yes)"
 check "auth: the token is not on git's command line" "0" "$(auth $GH GH_TOKEN=s3cret | grep -c s3cret)"
 check "auth: GITHUB_TOKEN" "1" "$(auth $GH GITHUB_TOKEN=s3cret | grep -c 'helper=!f()')"
 check "auth: gh auth token" "1" "$(auth $GH FAKE_GH_TOKEN=s3cret | grep -c 'helper=!f()')"
@@ -1039,6 +1076,10 @@ end" "$(cat "$K")"
 cat > "$T/count.c" <<EOF
 #include <stdio.h>
 #include <unistd.h>
+#ifdef _WIN32 /* (execv would end this process before the other one) */
+#include <process.h>
+#define execv(p, v) return (int)_spawnv(_P_WAIT, p, (const char *const *)(v))
+#endif
 int main(int c, char **v) { (void)c; FILE *f = fopen("$T/runs", "a"); if (f) { fputs("run\n", f); fclose(f); } v[0] = "$EC"; execv("$EC", v); return 9; }
 EOF
 ${CC:-cc} -o "$T/count" "$T/count.c" || { echo "FAIL build the counting compiler"; fail=1; }

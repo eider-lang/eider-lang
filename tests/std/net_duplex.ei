@@ -1,0 +1,38 @@
+// A thread that waits to read a socket does not hold up another one that writes to it: were the write
+// to wait for the reader's time-out, each round would take the whole of it.
+
+import std.fd
+import std.net
+import std.task
+import std.time
+
+fn main() uses io, net, clock, threads {
+    let p = net.pair(net.STREAM).unwrap()
+    let a = p.r
+    let b = p.w
+    let echo = spawn(|| -> i32 {
+        for i in 0..5 {
+            let g = fd.read(b, 64).unwrap()
+            let z = fd.write(b, g).unwrap()
+        }
+        0
+    })
+    let reader = spawn(|| -> i32 {
+        let mut late = 0
+        for i in 0..5 {
+            match fd.read_by(a, 64, time.after_ms(5000)) {
+                Ok(Some(x)) => {}
+                _ => { late += 1 }
+            }
+        }
+        late
+    })
+    let s = time.mono_ms()
+    for i in 0..5 {
+        time.sleep_ms(20)
+        let z = fd.write(a, "x".bytes()).unwrap()
+    }
+    print("late: {reader.join()}")
+    print("prompt: {time.mono_ms() - s < 2500}")
+    let e = echo.join()
+}

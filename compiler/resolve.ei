@@ -269,7 +269,7 @@ fn dir_of(path: List[u8]) -> List[u8] {
 
 /// `dir` joined with `rel`: an absolute `rel` replaces `dir`.
 fn join(dir: List[u8], rel: List[u8]) -> List[u8] {
-    if dir.len() == 0 || (rel.len() > 0 && rel[0] == 47) { return rel }
+    if dir.len() == 0 || fs.is_absolute(rel) { return rel }
     let mut out = dir.copy()
     if out[out.len() - 1] != 47 { out.push(47) }
     bytes.append(inout out, rel)
@@ -1516,7 +1516,7 @@ fn eider_home() -> List[u8] uses io, fs {
     match env.get(sys.lit("EIDER_HOME")) {
         Some(h) => {
             if h.len() > 0 {
-                let a = match fs.absolute(h) {
+                let a = match fs.absolute(fs.from_native(h)) {
                     Ok(x) => x
                     Err(_) => h
                 }
@@ -1526,8 +1526,11 @@ fn eider_home() -> List[u8] uses io, fs {
         None => {}
     }
     match env.get(sys.lit("HOME")) {
-        Some(h) => join(h, sys.lit(".eider"))
-        None => sys.lit(".eider")
+        Some(h) => join(fs.from_native(h), sys.lit(".eider"))
+        None => match env.get(sys.lit("USERPROFILE")) { // Windows
+            Some(h) => join(fs.from_native(h), sys.lit(".eider"))
+            None => sys.lit(".eider")
+        }
     }
 }
 

@@ -32,9 +32,15 @@
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <time.h>
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN 1
+#include <windows.h>
+#include <process.h>
+#else
+#include <sys/mman.h>
 #include <unistd.h>
+#endif
 
 #if !defined(MAP_ANONYMOUS) && defined(MAP_ANON)
 #define MAP_ANONYMOUS MAP_ANON
@@ -55,6 +61,18 @@ static void prof_clean_exit(void);
 static void prof_mutex_lock(ei_mutex *m);
 static void prof_wait(int32_t kind, uint64_t ns);
 static uint64_t prof_now(void);
+#endif
+
+#if defined(_WIN32)
+/* fopen of a UTF-8 path, without the C library's line end translation */
+static FILE *rt_fopen(const char *path, const char *mode) {
+  wchar_t p[4096], m[8];
+  if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, p, 4096) || !MultiByteToWideChar(CP_UTF8, 0, mode, -1, m, 7)) return NULL;
+  wcscat(m, L"b");
+  return _wfopen(p, m);
+}
+#else
+#define rt_fopen fopen
 #endif
 
 // ---- traps
@@ -744,6 +762,70 @@ int32_t ei_try(void (*fn)(void *, void *), void *a, void *b, ei_String *msg) {
   return 1;
 }
 void ei_mutex_destroy(ei_mutex *m) { pthread_mutex_destroy(&m->mu); }
+
+#if defined(_WIN32)
+// ---- thread stacks on Windows (core/RUNTIME.md "Stack overflow"). The system gives every thread a
+// stack with a guard and raises an exception when it is used up; the handler below reports that
+// and ends the process. It runs on what SetThreadStackGuarantee keeps back of the same stack.
+// The thread is the C library's (_beginthreadex), because pthread_create commits the whole stack
+// instead of reserving it; ei_thread.th holds its handle.
+
+/* (on a thread of its own: stdout may be locked by a thread that will not let go of it) */
+static DWORD WINAPI w32_flush(void *p) {
+  (void)p;
+  fflush(stdout);
+  return 0;
+}
+
+/* (no ASan checks in it: ASan maps its shadow memory from a fault handler of its own, which has to
+   see such a fault first) */
+__attribute__((no_sanitize("address"))) static LONG CALLBACK w32_on_fault(EXCEPTION_POINTERS *x) {
+  if (x->ExceptionRecord->ExceptionCode != EXCEPTION_STACK_OVERFLOW) return EXCEPTION_CONTINUE_SEARCH;
+  HANDLE fl = CreateThread(NULL, 0, w32_flush, NULL, 0, NULL);
+  if (fl) WaitForSingleObject(fl, 1000);
+  const char *file = atomic_load(&trap_file);
+  const char *part[3] = {"eider: runtime error: stack overflow (", file ? file : "", ")\n"};
+  HANDLE e = GetStdHandle(STD_ERROR_HANDLE);
+  for (int i = 0; i < 3; i++) {
+    DWORD n = 0;
+    while (part[i][n]) n++;
+    WriteFile(e, part[i], n, &n, NULL);
+  }
+  TerminateProcess(GetCurrentProcess(), 101);
+  return EXCEPTION_CONTINUE_SEARCH;
+}
+static pthread_once_t fault_once = PTHREAD_ONCE_INIT;
+static void fault_handlers_install(void) { AddVectoredExceptionHandler(0, w32_on_fault); }
+
+static unsigned __stdcall w32_thread_main(void *p) {
+  ei_thread *t = p;
+  ULONG keep = 64 << 10;
+  SetThreadStackGuarantee(&keep);
+#ifdef EI_RT_PROFILE
+  prof_thread_begin();
+#endif
+  t->run(t->arg);
+#ifdef EI_RT_PROFILE
+  prof_thread_end();
+#endif
+  return 0;
+}
+
+/* Starts t with a stack of `want` bytes (address space until touched); false with errno if refused. */
+static bool w32_thread_start(ei_thread *t, size_t want) {
+  pthread_once(&fault_once, fault_handlers_install);
+  if (want > (size_t)0xffff0000u) want = (size_t)0xffff0000u;
+  uintptr_t h = _beginthreadex(NULL, (unsigned)want, w32_thread_main, t, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+  t->th = (pthread_t)h;
+  return h != 0;
+}
+static int w32_thread_join(ei_thread *t) {
+  HANDLE h = (HANDLE)(uintptr_t)t->th;
+  if (WaitForSingleObject(h, INFINITE) != WAIT_OBJECT_0) return EINVAL;
+  CloseHandle(h);
+  return 0;
+}
+#endif
 
 // ---- thread stacks (core/RUNTIME.md "Stack overflow"). A thread the runtime starts runs on
 // one anonymous mapping of its own, lowest address first:
@@ -3138,6 +3220,9 @@ void ei_thread_start(ei_thread *t, void *(*run)(void *), void *arg) {
   pthread_once(&fault_once, fault_handlers_install);
   if (thread_start_guarded(t)) return;
   int err = errno;
+#elif defined(_WIN32)
+  if (w32_thread_start(t, EI_THREAD_STACK)) return;
+  int err = errno;
 #else
   int err = pthread_create(&t->th, NULL, run, arg);
   if (err == 0) return;
@@ -3166,7 +3251,11 @@ void ei_thread_join(ei_thread *t) {
 #endif
   ei_mutex_lock(&t->mu);
   if (!t->joined) {
+#if defined(_WIN32)
+    if (w32_thread_join(t) != 0) {
+#else
     if (pthread_join(t->th, NULL) != 0) {
+#endif
       ei_mutex_unlock(&t->mu);
       ei_trap("cannot join a thread", 0);
     }
@@ -3208,6 +3297,16 @@ typedef struct {
 static void *main_run(void *p) {
   main_ctx *m = p;
   pthread_sigmask(SIG_SETMASK, &m->mask, NULL);
+  m->code = m->body();
+  return NULL;
+}
+#elif defined(_WIN32)
+typedef struct {
+  int (*body)(void);
+  int code;
+} main_ctx;
+static void *main_run(void *p) {
+  main_ctx *m = p;
   m->code = m->body();
   return NULL;
 }
@@ -3285,6 +3384,19 @@ int ei_main(int (*body)(void)) {
       return m.code;
     }
     pthread_sigmask(SIG_SETMASK, &m.mask, NULL);
+  }
+#elif defined(_WIN32)
+  main_ctx m = {body, 0};
+  ei_thread t;
+  memset(&t, 0, sizeof t);
+  t.run = main_run;
+  t.arg = &m;
+  const char *ms = getenv("EIDER_MAIN_STACK");
+  long long want = ms && *ms ? strtoll(ms, NULL, 10) : 0;
+  if (want < (long long)(64 << 10)) want = (long long)EI_MAIN_STACK_DEFAULT;
+  if (w32_thread_start(&t, (size_t)want) || w32_thread_start(&t, EI_THREAD_STACK)) {
+    if (w32_thread_join(&t) != 0) ei_trap("cannot join a thread", 0);
+    return m.code;
   }
 #endif
   /* no guarded thread: the body runs here, on the kernel's stack (an overflow is SIGSEGV) */
@@ -3594,7 +3706,7 @@ static pthread_once_t ei_cov_once = PTHREAD_ONCE_INIT;
 static void ei_cov_dump(void) {
   const char *path = getenv("EIDER_COVERAGE");
   if (!path || !ei_cov_counts) return;
-  FILE *f = fopen(path, "w");
+  FILE *f = rt_fopen(path, "w");
   if (!f) return;
   for (uint32_t i = 0; i < EI_COV_MAX; i++) {
     uint64_t n = atomic_load_explicit(&ei_cov_counts[i], memory_order_relaxed);

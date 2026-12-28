@@ -8,6 +8,8 @@
 # Prints `ok   <step>` or `FAIL <step>`; EIDERC=<binary> names the compiler (tests/pkg/run.sh).
 cd "$(dirname "$0")/../.." || exit 1
 R=$(pwd)
+# (Windows: as its programs write a path, C:/...)
+case $(uname -s) in MINGW* | MSYS*) R=$(cygpath -m "$R"); [ -z "$EIDERC" ] || EIDERC=$(cygpath -m "$EIDERC") ;; esac
 T="$R/target/tmp/tctest"
 rm -rf "$T"
 mkdir -p "$T/home" "$T/repos"

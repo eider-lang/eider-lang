@@ -7,11 +7,8 @@
 //
 // Portability: C11 + POSIX.1-2008, no compiler extensions except where marked. Exercised on
 // Linux (glibc, x86-64); written for macOS and the BSDs (argument access differs per OS, see
-// ec_args). Windows needs its own backend implementing ABI.md and is refused at compile time
-// rather than half-supported.
-#if defined(_WIN32)
-#error "eider_core: no Windows backend yet (write eider_core_win32.c against core/ABI.md)"
-#endif
+// ec_args). On Windows eider_win32.inc gives this file the POSIX calls it makes (ABI.md "Windows");
+// what has no counterpart there (fork, signal masks) has a branch of its own here.
 
 /* Feature macros: each system's own "everything" switch. On the BSDs the default environment
    already exposes POSIX plus the BSD calls the core needs (flock, kqueue, accept4,
@@ -31,6 +28,9 @@
 #define _XOPEN_SOURCE 700 /* realpath (XSI) */
 #endif
 
+#if defined(_WIN32)
+#include "eider_win32.inc"
+#else
 #include <dirent.h>
 #include <errno.h>
 #include <pthread.h>
@@ -58,11 +58,14 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#endif
 #if defined(__APPLE__)
 #include <crt_externs.h>
 #endif
 #include "eider_core_ext.h"
-#if defined(__linux__) || defined(__APPLE__) || defined(EC_BSD)
+#if defined(_WIN32)
+#define EC_HAVE_FLOCK 1
+#elif defined(__linux__) || defined(__APPLE__) || defined(EC_BSD)
 #include <sys/file.h> /* flock: not POSIX, but on every system with a backend here */
 #define EC_HAVE_FLOCK 1
 #endif
@@ -247,12 +250,15 @@ static int sig_portable(int n) {
 static int sig_pipe[2] = {-1, -1};
 static pthread_mutex_t sig_pipe_mu = PTHREAD_MUTEX_INITIALIZER;
 
+#if !defined(_WIN32)
 /* Darwin keeps a signal for the process, blocked by all threads, pending on one of them, mostly the
    first. Eider's main runs on another (ei_main), where unblocking it then does nothing. So blocking a
    signal that is watched is done here: the handler notes it, and unblocking puts it into the pipe. */
 #if defined(__APPLE__) || defined(EC_HOLD_SIGNALS)
 #define EC_HOLDS 1
 static atomic_int sig_watched[64], sig_held[64], sig_came[64];
+#endif
+
 #endif
 
 static void put_signal(int n) {
@@ -262,6 +268,9 @@ static void put_signal(int n) {
   errno = e;
 }
 
+#if defined(_WIN32)
+static void ignore_sigpipe_once(void) {} /* there is no SIGPIPE: a write answers EPIPE */
+#else
 static void on_signal(int n) {
 #if defined(EC_HOLDS)
   if (n > 0 && n < 64) {
@@ -312,6 +321,7 @@ static void child_reset_signals(void) {
   sigemptyset(&none);
   sigprocmask(SIG_SETMASK, &none, NULL);
 }
+#endif
 
 // ---- buffers
 
@@ -449,7 +459,7 @@ EC_FN(void, ec_exit, (int32_t code)) {
 
 // ---- process: arguments and environment
 
-#if !defined(__APPLE__) && !defined(__linux__)
+#if !defined(__APPLE__) && !defined(__linux__) && !defined(_WIN32)
 /* The BSDs pass (argc, argv, envp) to init_array functions (GNU C extension). */
 static int saved_argc;
 static char **saved_argv;
@@ -501,6 +511,20 @@ EC_FN(int64_t, ec_args, (void)) {
   int n = *_NSGetArgc();
   char **v = *_NSGetArgv();
   for (int i = 0; i < n; i++) out_put(v[i], strlen(v[i]) + 1);
+  return 0;
+#elif defined(_WIN32)
+  int n = 0;
+  wchar_t **v = CommandLineToArgvW(GetCommandLineW(), &n);
+  if (!v) return -ENOMEM;
+  /* the program's name as its full path: what was typed may be without `.exe`, or found on PATH */
+  static wchar_t self[32768];
+  DWORD sl = GetModuleFileNameW(NULL, self, 32768);
+  for (int i = 0; i < n; i++) {
+    char *a = i == 0 && sl > 0 && sl < 32768 ? w32_path_out(self) : w32_utf8(v[i]);
+    if (a) out_put(a, strlen(a) + 1);
+    free(a);
+  }
+  LocalFree(v);
   return 0;
 #elif defined(__linux__)
   FILE *f = fopen("/proc/self/cmdline", "rb");
@@ -798,7 +822,9 @@ EC_FN(int64_t, ec_read_fd, (int32_t fd, int64_t max)) {
 
 /* A pipe with both ends close-on-exec (atomically where the OS has pipe2). */
 static int cloexec_pipe(int p[2]) {
-#if defined(__linux__)
+#if defined(_WIN32)
+  return w32_pipe(p);
+#elif defined(__linux__)
   return pipe2(p, O_CLOEXEC);
 #else
   if (pipe(p) != 0) return -1;
@@ -822,11 +848,13 @@ static int64_t now_ms(void) {
   return (int64_t)t.tv_sec * 1000 + (int64_t)t.tv_nsec / 1000000;
 }
 
+#if !defined(_WIN32)
 /* In the child: a close-on-exec copy of `fd` above 0..2, so the dup2s onto 1 and 2 can't
    overwrite it (our pipes only land on 0..2 if the parent had closed its stdio). */
 static int above_stdio(int fd) {
   return fd >= 0 && fd <= 2 ? fcntl(fd, F_DUPFD_CLOEXEC, 3) : fd;
 }
+#endif
 
 #define EC_RUN_TIMEOUT 256
 #define EC_RUN_GRACE_MS 200
@@ -869,6 +897,9 @@ EC_NOINLINE static int64_t read_file_task(void) {
 
 EC_FN(int64_t, ec_read_file, (void)) {
   out_reset();
+#if defined(_WIN32)
+  return read_file_task(); /* (the C library opens no UTF-8 path) */
+#else
   if (ur_on()) return read_file_task();
   FILE *f = fopen(arg(0), "rb");
   if (!f) return fail();
@@ -878,6 +909,7 @@ EC_FN(int64_t, ec_read_file, (void)) {
   int bad = ferror(f);
   fclose(f);
   return bad ? -EIO : (int64_t)out_len;
+#endif
 }
 
 /* ec_write_file and ec_write_file_mode in a task: open, write everything through the ring,
@@ -910,6 +942,11 @@ EC_NOINLINE static int64_t write_file_task(unsigned char *b, size_t n, int32_t a
 
 /* in = path NUL data... ; append != 0 appends instead of replacing. */
 EC_FN(int64_t, ec_write_file, (int32_t append)) {
+#if defined(_WIN32)
+  size_t tn;
+  unsigned char *tb = in_dup(&tn);
+  return tb ? write_file_task(tb, tn, append, 0666, 0) : -ENOMEM;
+#else
   if (ur_on()) {
     size_t tn;
     unsigned char *tb = in_dup(&tn);
@@ -922,6 +959,7 @@ EC_FN(int64_t, ec_write_file, (int32_t append)) {
   size_t w = n ? fwrite(in_p + off, 1, n, f) : 0;
   if (fclose(f) != 0 || w != n) return -EIO;
   return 0;
+#endif
 }
 
 /* ec_write_file, but a file that is created gets `mode & 07777` (before the umask) in the same
@@ -1155,7 +1193,11 @@ EC_FN(int64_t, ec_statvfs, (void)) {
 }
 
 /* in[0] path: its access and modification times set to now (utimensat; follows symlinks). */
+#if defined(_WIN32)
+EC_FN(int64_t, ec_touch, (void)) { return w32_touch(arg(0)) == 0 ? 0 : fail(); }
+#else
 EC_FN(int64_t, ec_touch, (void)) { return utimensat(AT_FDCWD, arg(0), NULL, 0) == 0 ? 0 : fail(); }
+#endif
 
 EC_FN(int64_t, ec_fd_chmod, (int32_t fd, int32_t mode)) {
   return fchmod(fd, (mode_t)(mode & 07777)) == 0 ? 0 : fail();
@@ -1383,7 +1425,9 @@ EC_FN(int64_t, ec_sock_pair, (int32_t type)) {
   out_len = 0;
   if (ty < 0) return -EINVAL;
   ignore_sigpipe_once();
-#if defined(SOCK_CLOEXEC)
+#if defined(_WIN32)
+  if (w32_pair(ty, p, 0) != 0) return fail();
+#elif defined(SOCK_CLOEXEC)
   if (socketpair(AF_UNIX, ty | SOCK_CLOEXEC, 0, p) != 0) return fail();
 #else
   if (socketpair(AF_UNIX, ty, 0, p) != 0) return fail();
@@ -1582,7 +1626,7 @@ EC_FN(int64_t, ec_sock_setopt, (int32_t fd, int32_t opt, int64_t value)) {
   if (opt == 9 || opt == 10) {
     if (value < 0) return -EINVAL;
     struct timeval tv;
-    tv.tv_sec = (time_t)(value / 1000);
+    tv.tv_sec = (long)(value / 1000);
     tv.tv_usec = (suseconds_t)((value % 1000) * 1000);
     return setsockopt(fd, level, name, &tv, sizeof tv) == 0 ? 0 : fail();
   }
@@ -1907,6 +1951,9 @@ static int64_t wait_left(int64_t timeout_ns, int64_t end) {
 /* poll(2) with the timeout in nanoseconds (< 0 forever): ppoll where the system has it, else
    poll with the milliseconds rounded up, so that a wait never ends early. One system call. */
 static int poll_ns(struct pollfd *p, nfds_t n, int64_t ns) {
+#if defined(_WIN32)
+  return w32_poll_ns(p, n, ns);
+#else
 #if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
   struct timespec ts = {(time_t)(ns < 0 ? 0 : ns / 1000000000), (long)(ns < 0 ? 0 : ns % 1000000000)};
   return ppoll(p, n, ns < 0 ? NULL : &ts, NULL);
@@ -1914,13 +1961,14 @@ static int poll_ns(struct pollfd *p, nfds_t n, int64_t ns) {
   int64_t ms = ns < 0 ? -1 : ns / 1000000 + (ns % 1000000 != 0);
   return poll(p, n, ms > INT_MAX ? INT_MAX : (int)ms);
 #endif
+#endif
 }
 
 // ---- readiness (ABI.md "Readiness")
 
 #define EC_POLL_MAX 1024
 
-#if defined(EC_EPOLL) || defined(EC_KQUEUE)
+#if defined(EC_EPOLL) || defined(EC_KQUEUE) || defined(_WIN32)
 /* One event record into out: token (8 bytes LE), flags (4), 4 zero bytes. */
 static void event_put(uint64_t token, uint32_t flags) {
   out_u64(token);
@@ -1956,6 +2004,9 @@ EC_FN(int64_t, ec_poll_new, (void)) {
     return r;
   }
   return fd;
+#elif defined(_WIN32)
+  int fd = w32_poll_new();
+  return fd < 0 ? fail() : fd;
 #else
   return -ENOSYS;
 #endif
@@ -2003,6 +2054,8 @@ EC_FN(int64_t, ec_poll_ctl, (int32_t pfd, int32_t op, int32_t fd, int32_t intere
     return -(int64_t)res[i].data;
   }
   return 0;
+#elif defined(_WIN32)
+  return w32_poll_ctl(pfd, op, fd, interest, (uint64_t)token) == 0 ? 0 : fail();
 #else
   (void)pfd; (void)fd; (void)token;
   return -ENOSYS;
@@ -2117,6 +2170,14 @@ __attribute__((noinline)) static int64_t poll_collect(int32_t pfd, int m, int64_
   }
   free(ev);
   return n;
+#elif defined(_WIN32)
+  w32_event *ev = malloc((size_t)m * sizeof *ev);
+  if (!ev) return -ENOMEM;
+  int n = w32_poll_wait(pfd, ev, m, t);
+  int64_t r = n < 0 ? fail() : n;
+  for (int i = 0; i < n; i++) event_put(ev[i].token, ev[i].flags);
+  free(ev);
+  return r;
 #else
   (void)pfd;
   (void)m;
@@ -2192,6 +2253,7 @@ static void pk_reinit(void) {
   for (int i = 0; i < PK_STRIPES; i++) pthread_mutex_init(&pk_stripe[i], NULL);
 }
 
+#if !defined(_WIN32)
 static void pk_atfork_child(void) {
   pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
   pk_glob = m;
@@ -2203,10 +2265,13 @@ static void pk_atfork_child(void) {
     c[(i - 1) % PK_CHUNK].waiter = NULL;
   }
 }
+#endif
 
 static void pk_init(void) {
   pk_reinit();
+#if !defined(_WIN32)
   pthread_atfork(NULL, NULL, pk_atfork_child);
+#endif
 }
 
 static pk_ent *pk_at(uint32_t idx) { return &atomic_load_explicit(&pk_tab[(idx - 1) / PK_CHUNK], memory_order_acquire)[(idx - 1) % PK_CHUNK]; }
@@ -2393,7 +2458,39 @@ static void pk_wake_fd(void *w) { ec_waker_wake((int32_t)(intptr_t)w); }
 
 static int64_t poll_flags(short revents);
 
-#if !defined(__APPLE__)
+#if defined(_WIN32)
+/* A thread that waits for a parker alone waits on an event of its own, together with a timer of high
+   resolution (a condition variable's time-out has the 15 ms of the system's tick). The event outlives
+   every wait, so a late SetEvent only makes one more round of a loop that looks at `woken`. */
+#define PK_COND 1
+typedef struct {
+  HANDLE ev;
+  atomic_int woken;
+} pk_cond;
+
+static void pk_wake_cond(void *w) {
+  pk_cond *k = w;
+  HANDLE ev = k->ev;
+  atomic_store(&k->woken, 1);
+  SetEvent(ev);
+}
+
+static int64_t pk_wait_cond(int64_t h, int64_t timeout_ns) {
+  pk_cond k;
+  k.ev = w32_thread_event();
+  if (!k.ev) return fail();
+  atomic_init(&k.woken, 0);
+  int64_t got = ec_pk_attach(h, &k, pk_wake_cond);
+  if (got == 0) {
+    int64_t end = wait_end(timeout_ns);
+    while (!atomic_load(&k.woken))
+      if (!w32_wait_event(k.ev, timeout_ns < 0 ? -1 : end)) break;
+    got = ec_pk_detach(h, 1);
+  }
+  if (got < 0) return got;
+  return got ? PK_FLAG : 0;
+}
+#elif !defined(__APPLE__)
 /* A thread that waits for a parker alone waits on a condition variable: it needs no descriptor, so a
    process that has none left can still wait (#302). The record is on the waiter's stack: the wake
    runs with the parker's stripe locked, and ec_pk_detach takes that lock, so none is running once
@@ -3025,6 +3122,27 @@ EC_FN(int64_t, ec_signal_fd, (void)) {
   return r;
 }
 
+#if defined(_WIN32)
+/* how: 0 default action, 1 ignore, 2 deliver to the signal pipe (ABI.md "Windows"). */
+EC_FN(int64_t, ec_signal_set, (int32_t sig, int32_t how)) {
+  int n = sig_native(sig);
+  if (n <= 0 || how < 0 || how > 2) return -EINVAL;
+  if (how == 2) {
+    int64_t p = ec_signal_fd();
+    if (p < 0) return p;
+    w32_sig_put = put_signal;
+  }
+  return w32_signal(n, how) == 0 ? 0 : fail();
+}
+
+/* Hold sig back (block != 0) or let it come: for the whole process, there is no mask per thread. */
+EC_FN(int64_t, ec_signal_mask, (int32_t sig, int32_t block)) {
+  int n = sig_native(sig);
+  if (n <= 0) return -EINVAL;
+  w32_sigmask(n, block != 0);
+  return 0;
+}
+#else
 /* how: 0 default action, 1 ignore, 2 deliver to the signal pipe (SA_RESTART). */
 EC_FN(int64_t, ec_signal_set, (int32_t sig, int32_t how)) {
   int n = sig_native(sig);
@@ -3080,6 +3198,8 @@ EC_FN(int64_t, ec_signal_mask, (int32_t sig, int32_t block)) {
   return e ? -(int64_t)e : 0;
 }
 
+#endif
+
 // ---- randomness (ABI.md "Randomness")
 
 /* n bytes (at most EC_READ_MAX) from the OS's CSPRNG into out. Linux: getrandom, which
@@ -3102,6 +3222,9 @@ EC_FN(int64_t, ec_random, (int64_t n, int32_t nonblock)) {
 #elif defined(__APPLE__) || defined(EC_BSD)
   (void)nonblock;
   arc4random_buf(out_p, (size_t)n);
+#elif defined(_WIN32)
+  (void)nonblock;
+  if (BCryptGenRandom(NULL, out_p, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) return -EIO;
 #else
   (void)nonblock;
   return -ENOSYS; /* never a time-based fallback */
@@ -3132,6 +3255,8 @@ int64_t ec_random_fill(void *dst, uint64_t n) {
 #elif defined(__APPLE__) || defined(EC_BSD)
   arc4random_buf(dst, (size_t)n);
   return 0;
+#elif defined(_WIN32)
+  return BCryptGenRandom(NULL, dst, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 ? 0 : -EIO;
 #else
   return -ENOSYS;
 #endif
@@ -3141,7 +3266,7 @@ int64_t ec_random_fill(void *dst, uint64_t n) {
 
 #if defined(__APPLE__)
 #define EC_ENVIRON (*_NSGetEnviron())
-#else
+#elif !defined(_WIN32)
 extern char **environ;
 #define EC_ENVIRON environ
 #endif
@@ -3243,6 +3368,11 @@ enum { SP_FORK = 0, SP_OPEN = 10 /* + stream 0..2 */, SP_CHDIR = 20, SP_SESSION 
 
 /* The child's environment: ours without the names `ent` sets, then `ent` (NAME=value); or only
    `ent` when `clear`. Built before the fork (it allocates). NULL: out of memory. */
+#if defined(_WIN32)
+typedef wchar_t *spawn_envp;
+static spawn_envp spawn_env(int clear, int n, const char **ent) { return w32_env_block(clear, n, ent); }
+#else
+typedef char **spawn_envp;
 static char **spawn_env(int clear, int n, const char **ent) {
   size_t base = 0;
   if (!clear)
@@ -3263,6 +3393,7 @@ static char **spawn_env(int clear, int n, const char **ent) {
   for (int j = 0; j < n; j++) envp[m++] = (char *)ent[j];
   return envp;
 }
+#endif
 
 /* The one process start. `*_spec`: stream mode in the low byte (0 inherit, 1 /dev/null, 2 pipe,
    3 file: read for stdin, created and truncated for stdout and stderr, 4 file appended (not stdin),
@@ -3323,18 +3454,22 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
   const char *path[3] = {NULL, NULL, NULL};
   for (int k = 0; k < 3; k++)
     if (mode[k] == 3 || mode[k] == 4) path[k] = arg(next++);
-  char **envp = (envc > 0 || (flags & SPAWN_CLEAR_ENV)) ? spawn_env(flags & SPAWN_CLEAR_ENV, envc, ent) : NULL;
+  spawn_envp envp = (envc > 0 || (flags & SPAWN_CLEAR_ENV)) ? spawn_env(flags & SPAWN_CLEAR_ENV, envc, ent) : NULL;
   free(ent);
   if ((envc > 0 || (flags & SPAWN_CLEAR_ENV)) && !envp) {
     free(argv);
     return -ENOMEM;
   }
-  int p[3][2] = {{-1, -1}, {-1, -1}, {-1, -1}}, xp[2] = {-1, -1}, nul = -1, fsrc[3] = {-1, -1, -1};
+  int p[3][2] = {{-1, -1}, {-1, -1}, {-1, -1}}, nul = -1, fsrc[3] = {-1, -1, -1};
   int64_t err = 0;
   int stage = SP_FORK;
   if (mode[0] == 2) ignore_sigpipe_once();
   for (int k = 0; k < 3 && !err; k++)
+#if defined(_WIN32)
+    if (mode[k] == 2 && w32_real_pipe(p[k]) != 0) err = fail();
+#else
     if (mode[k] == 2 && cloexec_pipe(p[k]) != 0) err = fail();
+#endif
   if (!err && (mode[0] == 1 || mode[1] == 1 || mode[2] == 1)) {
     nul = open("/dev/null", O_RDWR | O_CLOEXEC);
     if (nul < 0) err = fail();
@@ -3352,6 +3487,17 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
       stage = SP_OPEN + k;
     }
   }
+#if defined(_WIN32)
+  int64_t pid = -1;
+  if (!err) {
+    int src[3];
+    for (int k = 0; k < 3; k++)
+      src[k] = mode[k] == 0 ? k : mode[k] == 1 ? nul : mode[k] == 2 ? p[k][k == 0 ? 0 : 1] : mode[k] == 5 ? sfd[k] : mode[k] == 6 ? src[1] : fsrc[k];
+    pid = w32_spawn(argc, argv, cwd, envp, src, (flags & SPAWN_NEW_GROUP) != 0, (flags & SPAWN_NEW_SESSION) != 0, &stage);
+    if (pid < 0) err = fail();
+  }
+#else
+  int xp[2] = {-1, -1};
   if (!err && cloexec_pipe(xp) != 0) err = fail();
   pid_t pid = -1;
   if (!err) {
@@ -3402,14 +3548,16 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
     SPAWN_FAIL(SP_EXEC);
 #undef SPAWN_FAIL
   }
+#endif
   free(argv);
   free(envp);
   close_fd(&nul);
-  close_fd(&xp[1]);
   close_fd(&p[0][0]);
   close_fd(&p[1][1]);
   close_fd(&p[2][1]);
   for (int k = 0; k < 3; k++) close_fd(&fsrc[k]);
+#if !defined(_WIN32)
+  close_fd(&xp[1]);
   if (!err) {
     int rep[2] = {0, 0};
     ssize_t got;
@@ -3422,6 +3570,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
     }
   }
   close_fd(&xp[0]);
+#endif
   if (err) {
     close_fd(&p[0][1]);
     close_fd(&p[1][0]);
@@ -3650,7 +3799,9 @@ static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int flag
     op = (int)le32_at(out_p + 4);
     ep = (int)le32_at(out_p + 8);
   }
+#if !defined(_WIN32)
   if (limited) setpgid(pid, pid); /* also here, so the group exists whichever runs first */
+#endif
   size_t soff = 0;
   if (ip >= 0) {
     int fl = fcntl(ip, F_GETFL);
@@ -3790,6 +3941,15 @@ EC_FN(int64_t, ec_run_ex, (int32_t out_mode, int32_t err_mode, int64_t timeout_m
   return r;
 }
 
+#if defined(_WIN32)
+/* A process group is what ec_spawn_ex starts; a process cannot move to another one. */
+EC_FN(int64_t, ec_setsid, (void)) { return -ENOSYS; }
+EC_FN(int64_t, ec_setpgid, (int32_t pid, int32_t pgid)) {
+  (void)pid;
+  (void)pgid;
+  return -ENOSYS;
+}
+#else
 /* setsid(2): this process leads a new session and group; the new id. */
 EC_FN(int64_t, ec_setsid, (void)) {
   pid_t r = setsid();
@@ -3798,6 +3958,8 @@ EC_FN(int64_t, ec_setsid, (void)) {
 
 /* setpgid(2): process pid (0: this one) joins group pgid (0: its own pid). */
 EC_FN(int64_t, ec_setpgid, (int32_t pid, int32_t pgid)) { return setpgid((pid_t)pid, (pid_t)pgid) == 0 ? 0 : fail(); }
+
+#endif
 
 /* getpgid(2): the group of pid (0: this process). */
 EC_FN(int64_t, ec_getpgid, (int32_t pid)) {
@@ -3999,7 +4161,7 @@ EC_FN(int64_t, ec_prof, (int32_t op, int64_t arg)) {
    missing and every result a NaN (#284): with EC_STATIC_LIBM (`eiderc build` defines it for a
    static link: --target, or -static in EIDER_CFLAGS) the references are ordinary ones, and the
    link needs -lm. */
-#ifdef EC_STATIC_LIBM
+#if defined(EC_STATIC_LIBM) || defined(_WIN32) /* (the UCRT, which every program has, holds libm) */
 #define EC_LIBM(f) 1
 #else
 #define EC_LIBM(f) f

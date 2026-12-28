@@ -29,7 +29,7 @@ fn search_up(dir: List[u8]) -> List[u8] uses fs {
 /// The toolchain root (see the top of this file), or "" when there is none.
 pub fn find() -> List[u8] uses io, fs {
     match env.get(sys.lit("EIDER_ROOT")) {
-        Some(r) => { if r.len() > 0 { return r } }
+        Some(r) => { if r.len() > 0 { return fs.from_native(r) } }
         None => {}
     }
     let argv = env.args()

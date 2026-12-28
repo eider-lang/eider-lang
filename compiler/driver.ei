@@ -301,7 +301,7 @@ fn find_musl(cc: List[u8], tgt: List[u8]) -> Cross uses io, fs, net {
         a.push(tf)
         a.push(s("-print-libgcc-file-name"))
         let g = first_line(a)
-        if g.len() > 0 && g[0] == 47 && fs.exists(g) { rt = g }
+        if fs.is_absolute(g) && fs.exists(g) { rt = g }
     }
     let mut kinc: List[List[u8]] = List.new()
     if !fs.exists(fs.join(x.inc, s("linux/version.h"))) { kinc = kernel_incs(base, sysroot.len() > 0, cpu) }
@@ -590,9 +590,18 @@ pub fn cc_argv(core: List[u8], release: bool, tgt: List[u8], x: Cross) -> List[L
     argv
 }
 
-fn add_libs(inout argv: List[List[u8]], libs: List[List[u8]]) {
+fn add_libs(inout argv: List[List[u8]], libs: List[List[u8]]) uses io, fs, net {
     // libm: std/math's functions and `%` on floats (docs/decisions.md C660)
     argv.push(s("-lm"))
+    if for_windows() {
+        // the thread library by its archive, so that a program needs no DLL beside it
+        argv.push(s("-Wl,-Bstatic"))
+        argv.push(s("-lpthread"))
+        argv.push(s("-Wl,-Bdynamic"))
+        // the same program from the same source: no time of day in it
+        argv.push(s("-Wl,--no-insert-timestamp"))
+        argv.push(s("-Wno-unused-command-line-argument"))
+    }
     for l in libs {
         if l.len() > 0 && l[0] == 45 {
             // a linker flag as it is (-L<dir>, -Wl,...): crypto_libs
@@ -739,7 +748,8 @@ pub fn crypto_libs_for(file: List[u8], opt: List[u8]) -> List[List[u8]] uses io,
     let mut dirs: List[List[u8]] = List.new()
     let mut words: List[List[u8]] = List.new()
     if fs.exists(fs.join(root(), s("scripts/crypto-build.sh"))) {
-        dirs = bytes.split(bytes.trim(crypto_script("--libdir", provider)), 58)
+        // (`;` on Windows, where a directory has a `:` of its own)
+        dirs = bytes.split(bytes.trim(crypto_script("--libdir", provider)), if sys.OS == "windows" { 59 } else { 58 })
         words = bytes.split(bytes.trim(crypto_script("--libs", provider)), 32)
     } else {
         // an installed toolchain has no build scripts: it ships the backend built for its
@@ -809,16 +819,16 @@ pub fn cache_dir() -> List[u8] uses io {
     match env.get(s("EIDER_CACHE")) {
         Some(d) => {
             if bytes.eq(d, s("off")) { return List.new() }
-            if d.len() > 0 { return d }
+            if d.len() > 0 { return fs.from_native(d) }
         }
         None => {}
     }
     match env.get(s("XDG_CACHE_HOME")) {
-        Some(x) => { if x.len() > 0 { return fs.join(x, s("eider")) } }
+        Some(x) => { if x.len() > 0 { return fs.join(fs.from_native(x), s("eider")) } }
         None => {}
     }
     match env.get(s("HOME")) {
-        Some(h) => { if h.len() > 0 { return fs.join(h, s(".cache/eider")) } }
+        Some(h) => { if h.len() > 0 { return fs.join(fs.from_native(h), s(".cache/eider")) } }
         None => {}
     }
     List.new()
@@ -882,7 +892,7 @@ pub fn try_work_dir() -> List[u8] uses io, fs, clock {
     if r.len() > 0 { bases.push(fs.join(r, s("target/tmp"))) }
     let mut t = s("/tmp")
     match env.get(s("TMPDIR")) {
-        Some(x) => { if x.len() > 0 { t = x } }
+        Some(x) => { if x.len() > 0 { t = fs.from_native(x) } }
         None => {}
     }
     bases.push(t)
@@ -929,6 +939,7 @@ fn core_units(cc: List[List[u8]], core: List[u8], tool: List[u8]) -> List[build.
     let mut cdeps: List[List[u8]] = List.new()
     cdeps.push(read_or_fail(fs.join(core, s("eider_core_ext.h"))))
     cdeps.push(read_or_fail(fs.join(core, s("eider_sandbox.inc"))))
+    cdeps.push(read_or_fail(fs.join(core, s("eider_win32.inc"))))
     units.push(build.Unit(s("eider_core"), s(".c"), read_or_fail(co), co, cc, tool, cdeps))
     units
 }
@@ -1004,10 +1015,10 @@ fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8
     bytes.append(inout afile, name)
     let mut sofile = afile.copy()
     bytes.append(inout afile, s(".a"))
-    bytes.append(inout sofile, s(".so"))
+    bytes.append(inout sofile, if for_windows() { s(".dll") } else { s(".so") })
     let core = fs.join(root(), s("core"))
     let mut cc = cc_argv(core, release, List.new(), no_cross())
-    cc.push(s("-fPIC"))
+    if !for_windows() { cc.push(s("-fPIC")) }
     let tl = tool_of(cc)
     let units = core_units(cc, core, tl)
     let b = build.compile(units, cache_dir(), dir, jobs_or_default(jobs), false)
@@ -1169,13 +1180,17 @@ fn llvm_cc_of(said: Said, min: u64) -> List[u8] uses io {
 }
 
 /// The target clang builds for (`<clang> -dumpmachine`): llvm_abi's AARCH64 for aarch64 or
-/// arm64, else X86_64 (also without clang: emit-llvm then emits x86-64 IR).
+/// arm64, X86_64_WIN for Windows, else X86_64 (also without clang: emit-llvm then emits x86-64 IR).
 pub fn target_arch(tgt: List[u8]) -> u32 uses io, fs, net {
     if tgt.len() > 0 { return if bytes.starts_with(tgt, s("aarch64")) { 1 } else { 0 } }
     let m = clang_machine()
     if bytes.starts_with(m, s("aarch64")) || bytes.starts_with(m, s("arm64")) { return 1 }
+    if windows_triple(m) { return 3 }
     0
 }
+
+/// Whether triple `m` is a Windows one (`x86_64-w64-windows-gnu`, `x86_64-w64-mingw32`).
+fn windows_triple(m: List[u8]) -> bool { bytes.find(m, s("windows"), 0).is_some() || bytes.find(m, s("mingw"), 0).is_some() }
 
 /// The triple clang builds for (`<clang> -dumpmachine`), or empty without clang.
 fn clang_machine() -> List[u8] uses io, fs, net {
@@ -1213,7 +1228,7 @@ pub fn target_names(tgt: List[u8], wasm: bool) -> (List[u8], List[u8]) uses io, 
         if m.len() == 0 { return (List.new(), List.new()) }
     }
     let arch = if bytes.starts_with(m, s("aarch64")) || bytes.starts_with(m, s("arm64")) { s("aarch64") } else { s("x86_64") }
-    let os = if bytes.find(m, s("darwin"), 0).is_some() || bytes.find(m, s("apple"), 0).is_some() { s("macos") } else { s("linux") }
+    let os = if bytes.find(m, s("darwin"), 0).is_some() || bytes.find(m, s("apple"), 0).is_some() { s("macos") } else if windows_triple(m) { s("windows") } else { s("linux") }
     (arch, os)
 }
 
@@ -1223,14 +1238,28 @@ fn for_macos() -> bool uses io, fs, net {
     bytes.eq(if os.len() > 0 { os } else { s(sys.OS) }, s("macos"))
 }
 
+/// Whether this compiler builds for Windows (without `--target`).
+fn for_windows() -> bool uses io, fs, net {
+    let (_, os) = target_names(List.new(), false)
+    bytes.eq(if os.len() > 0 { os } else { s(sys.OS) }, s("windows"))
+}
+
+/// The name a program built for this machine gets when `name` was asked for: with `.exe` on Windows.
+fn exe_name(name: List[u8]) -> List[u8] uses io, fs, net {
+    if !for_windows() || bytes.ends_with(name, s(".exe")) { return name }
+    let mut n = name.copy()
+    bytes.append(inout n, s(".exe"))
+    n
+}
+
 /// clang's argv for the IR (without the output and input files).
-fn llvm_argv(lcc: List[u8], release: bool, debug: bool, pic: bool, lto: bool) -> List[List[u8]] uses io {
+fn llvm_argv(lcc: List[u8], release: bool, debug: bool, pic: bool, lto: bool) -> List[List[u8]] uses io, fs, net {
     let mut argv: List[List[u8]] = List.new()
     argv.push(lcc)
     argv.push(s("-c"))
     if release { argv.push(s("-O2")) } else { argv.push(s("-O0")) }
     if debug { argv.push(s("-g")) }
-    if pic { argv.push(s("-fPIC")) }
+    if pic && !for_windows() { argv.push(s("-fPIC")) }
     if lto { argv.push(s("-flto")) }
     match env.get(s("EIDER_CFLAGS")) {
         Some(f) => {
@@ -1350,8 +1379,9 @@ pub fn manifest_on() -> bool uses io {
 
 /// What identifies this compiler for a manifest's key: `<length>:<SHA-256>` of its own binary
 /// (/proc/self/exe), or "" where that can't be read (then no manifest is used).
-pub fn self_id() -> List[u8] uses fs {
-    match fs.read(s("/proc/self/exe")) {
+pub fn self_id() -> List[u8] uses io, fs {
+    let me = if sys.OS == "windows" { env.args()[0] } else { s("/proc/self/exe") }
+    match fs.read(me) {
         Ok(t) => {
             if t.len() == 0 { return List.new() }
             let mut parts: List[List[u8]] = List.new()
@@ -1518,13 +1548,13 @@ fn plan_llvm(dir: List[u8], release: bool, libs: List[List[u8]], debug: bool, pr
         // not a PIE: the core is compiled by $CC, whose default may be non-PIE (Fedora's gcc),
         // while an upstream clang (17 to 23, as downloaded) links PIE by default and lld then
         // refuses the core's absolute relocations (#169)
-        ld.push(s("-no-pie"))
+        if !for_windows() { ld.push(s("-no-pie")) }
         let mut j = s("-Wl,--thinlto-jobs=")
         let mut n = jobs_or_default(jobs)
         if n == 0 { n = build.cpus() }
         bytes.append(inout j, bytes.from_u64(n))
         nokey.push(j)
-        if cache.len() > 0 {
+        if cache.len() > 0 && !for_windows() {
             let mut d = s("-Wl,--thinlto-cache-dir=")
             bytes.append(inout d, fs.join(cache, s("lto")))
             nokey.push(d)
@@ -1586,7 +1616,7 @@ pub fn try_executable(ll: List[u8], file: List[u8]) -> Option[Exe] uses io, fs, 
     names.push(s("prog"))
     let mut lls: List[List[u8]] = List.new()
     lls.push(ll)
-    let path = compile_llvm(names, lls, dir, fs.join(dir, stem(file)), false, List.new(), false, false, 0, true, List.new(), no_cross(), manifest.none())
+    let path = compile_llvm(names, lls, dir, fs.join(dir, exe_name(stem(file))), false, List.new(), false, false, 0, true, List.new(), no_cross(), manifest.none())
     if path.len() == 0 {
         fs.remove_all(dir)
         return None
@@ -1607,13 +1637,14 @@ fn lcc_argv(lcc: List[u8]) -> List[List[u8]] {
 pub fn build_llvm(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, release: bool, tgt: List[u8], x: Cross, mf: manifest.Pending) uses io, fs, net, clock {
     let mut dest = out.copy()
     if dest.len() == 0 { dest = stem(file) }
+    if tgt.len() == 0 { dest = exe_name(dest) }
     // `-o target/debug/app` in a fresh checkout: the directory is made, as `cargo` and `go build -o` do
     let _ = fs.mkdir_all(fs.dirname(dest))
     let dir = work_dir()
     if cache_dir().len() == 0 {
         compile_llvm(lnames, lls, dir, dest, release, libs, debug, prof, jobs, false, tgt, x, manifest.none())
     } else {
-        let path = compile_llvm(lnames, lls, dir, fs.join(dir, stem(file)), release, libs, debug, prof, jobs, false, tgt, x, mf)
+        let path = compile_llvm(lnames, lls, dir, fs.join(dir, exe_name(stem(file))), release, libs, debug, prof, jobs, false, tgt, x, mf)
         copy_out(path, dest)
     }
     fs.remove_all(dir)
@@ -1621,6 +1652,23 @@ pub fn build_llvm(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], o
 
 /// Copy the program `path` out of the cache to `dest`.
 fn copy_out(path: List[u8], dest: List[u8]) uses io, fs, net {
+    if sys.OS == "windows" {
+        // a program that is running can be renamed there, not removed
+        let mut old = dest.copy()
+        bytes.append(inout old, s(".old"))
+        let _ = fs.remove_all(old)
+        let gone = match fs.remove_all(dest) {
+            Ok(_) => true
+            Err(_) => false
+        }
+        if !gone { let _ = fs.rename(dest, old) }
+        let none: List[List[u8]] = List.new()
+        match fs.copy_all(path, dest, none) {
+            Ok(_) => {}
+            Err(_) => fail(s("cannot copy the program out of the cache"), 3)
+        }
+        return
+    }
     // a new file rather than a rewrite of the old one, which may be running
     fs.remove_all(dest)
     let mut cp: List[List[u8]] = List.new()
@@ -1636,6 +1684,7 @@ fn copy_out(path: List[u8], dest: List[u8]) uses io, fs, net {
 pub fn build_cached(st: manifest.Stored, file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, release: bool, tgt: List[u8], x: Cross, said: Said) -> bool uses io, fs, net, clock {
     let mut dest = out.copy()
     if dest.len() == 0 { dest = stem(file) }
+    if tgt.len() == 0 { dest = exe_name(dest) }
     let _ = fs.mkdir_all(fs.dirname(dest))
     let dir = work_dir()
     let path = cached_llvm(st, dir, release, libs, debug, prof, jobs, tgt, x, said)
@@ -1660,7 +1709,7 @@ pub type Ran = { code: i32, cov: List[u8] }
 /// counters there at exit) and `Ran.cov` is that file's text.
 pub fn run_llvm_ran(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, cov: bool, mf: manifest.Pending) -> Ran uses io, fs, net, clock {
     let dir = work_dir()
-    let exe = compile_llvm(lnames, lls, dir, fs.join(dir, stem(file)), release, libs, debug, prof, jobs, false, List.new(), no_cross(), mf)
+    let exe = compile_llvm(lnames, lls, dir, fs.join(dir, exe_name(stem(file))), release, libs, debug, prof, jobs, false, List.new(), no_cross(), mf)
     run_exe(exe, dir, args, envs, cov)
 }
 
@@ -1677,21 +1726,26 @@ pub fn run_cached(st: manifest.Stored, release: bool, libs: List[List[u8]], debu
     env.exit(r.code)
 }
 
+/// `sp` with the `NAME=value` setting `x`.
+pub fn with_setting(sp: proc.Spec, x: List[u8]) -> proc.Spec {
+    match bytes.find(x, s("="), 0) {
+        Some(i) => sp.with_env(bytes.slice(x, 0, i), bytes.slice(x, i + 1, x.len()))
+        None => sp
+    }
+}
+
 /// Run the program `exe` (built in, or beside, the work directory `dir`, which is removed).
 fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u8]], cov: bool) -> Ran uses io, fs, net {
     let mut argv: List[List[u8]] = List.new()
     let covfile = fs.join(dir, s("coverage.txt"))
-    let mut envs2 = envs.copy()
-    if cov { envs2.push(bytes.concat(s("EIDER_COVERAGE="), covfile.copy())) }
-    // `NAME=value` settings for the program (`eiderc test --filter`, --bench, --fuzz): through env(1)
-    if envs2.len() > 0 {
-        argv.push(s("env"))
-        for x in envs2 { argv.push(x) }
-    }
+    // `NAME=value` settings for the program (`eiderc test --filter`, --bench, --fuzz)
+    let mut sp = proc.spec()
+    for x in envs { sp = with_setting(sp, x) }
+    if cov { sp = sp.with_env(s("EIDER_COVERAGE"), covfile.copy()) }
     argv.push(exe)
     for x in args { argv.push(x) }
-    let code = match proc.run(argv) {
-        Ok(n) => n
+    let code = match proc.run_spec(argv, proc.Options(false, false, 0), sp) {
+        Ok(o) => o.code
         Err(_) => {
             fs.remove_all(dir)
             fail(s("cannot run the compiled program"), 3)

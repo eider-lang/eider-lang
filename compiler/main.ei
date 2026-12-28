@@ -336,8 +336,23 @@ fn package_entry() -> List[u8] uses io, fs {
     }
 }
 
-fn parse_args() -> Args uses io, fs {
+/// The arguments, on Windows with `/` in the paths where the user wrote `\`: up to `--`, or to the
+/// file of a `run` (what follows is the program's).
+fn native_args() -> List[List[u8]] uses io {
     let argv = env.args()
+    if sys.OS != "windows" { return argv }
+    let mut out: List[List[u8]] = List.new()
+    let mut ours = true
+    for a in argv {
+        if is(a, "--") { ours = false }
+        out.push(if ours { fs.from_native(a) } else { a })
+        if out.len() > 2 && is(argv[1], "run") && bytes.ends_with(a, sys.lit(".ei")) { ours = false }
+    }
+    out
+}
+
+fn parse_args() -> Args uses io, fs {
+    let argv = native_args()
     let mut cmd: List[u8] = List.new()
     let mut file: List[u8] = List.new()
     let mut json = false

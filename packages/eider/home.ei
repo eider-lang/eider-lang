@@ -21,12 +21,15 @@ pub type Config = { default: List[u8], auto_install: bool, releases: List[u8] }
 
 pub fn home() -> Result[List[u8], String] uses io, fs {
     match env.get("EIDER_HOME".bytes()) {
-        Some(h) => { if h.len() > 0 { return fs.absolute(h) } }
+        Some(h) => { if h.len() > 0 { return fs.absolute(fs.from_native(h)) } }
         None => {}
     }
     match env.get("HOME".bytes()) {
-        Some(h) => Ok(fs.join(h, ".eider".bytes()))
-        None => Err(String.from("set EIDER_HOME or HOME"))
+        Some(h) => Ok(fs.join(fs.from_native(h), ".eider".bytes()))
+        None => match env.get("USERPROFILE".bytes()) { // Windows
+            Some(h) => Ok(fs.join(fs.from_native(h), ".eider".bytes()))
+            None => Err(String.from("set EIDER_HOME or HOME"))
+        }
     }
 }
 

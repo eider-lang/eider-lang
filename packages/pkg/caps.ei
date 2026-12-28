@@ -363,7 +363,9 @@ pub type Id = { name: List[u8], hash: List[u8] }
 /// known: a name looked up on PATH, a script that runs something else, an unreadable file.
 pub fn compiler_id(eiderc: List[u8]) -> List[u8] uses fs {
     if bytes.find_byte(eiderc, 47, 0).is_none() { return List.new() }
-    match fs.read(eiderc) {
+    // (Windows: a program may be named without its .exe)
+    let exe = bytes.concat(eiderc, sys.lit(".exe"))
+    match fs.read(if sys.OS == "windows" && !fs.exists(eiderc) { exe } else { eiderc }) {
         Ok(d) => if bytes.starts_with(d, sys.lit("#!")) { List.new() } else { bytes.hex(sha256.digest(sha256.new(), d)) }
         Err(_) => List.new()
     }

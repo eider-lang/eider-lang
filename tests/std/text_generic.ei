@@ -28,7 +28,7 @@ fn main() uses io, fs, clock {
     testing.table(msg, List[(1, 2)], |x: i32| -> i32 { x + 1 })
     match testing.temp_dir(msg) {
         Ok(d) => {
-            print(bytes.starts_with(d, "/tmp/case 3-".bytes()))
+            print(bytes.find(d, "/case 3-".bytes(), 0).is_some())
             testing.remove_dir(d)
         }
         Err(m) => print(m)

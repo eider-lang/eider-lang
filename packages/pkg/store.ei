@@ -28,12 +28,15 @@ pub type Export = { dir: List[u8], hash: List[u8] }
 
 pub fn home() -> Result[List[u8], String] uses io, fs {
     match env.get(sys.lit("EIDER_HOME")) {
-        Some(h) => { return fs.absolute(h) }
+        Some(h) => { return fs.absolute(fs.from_native(h)) }
         None => {}
     }
     match env.get(sys.lit("HOME")) {
-        Some(h) => Ok(fs.join(h, sys.lit(".eider")))
-        None => Err(String.from("set EIDER_HOME or HOME"))
+        Some(h) => Ok(fs.join(fs.from_native(h), sys.lit(".eider")))
+        None => match env.get("USERPROFILE".bytes()) { // Windows
+            Some(h) => Ok(fs.join(fs.from_native(h), ".eider".bytes()))
+            None => Err(String.from("set EIDER_HOME or HOME"))
+        }
     }
 }
 
@@ -358,6 +361,9 @@ pub fn checkout(home: List[u8], url: List[u8], commit: List[u8], name: List[u8],
     let mut tar = tmp.copy()
     bytes.append(inout tar, sys.lit(".tar"))
     let mut args = a2(sys.lit("-C"), mirror_dir(home, url))
+    // the files as they are in the commit (Git for Windows is set up to give them CR LF)
+    args.push(sys.lit("-c"))
+    args.push(sys.lit("core.autocrlf=false"))
     args.push(sys.lit("archive"))
     args.push(sys.lit("--format=tar"))
     args.push(sys.lit("-o"))
@@ -367,10 +373,16 @@ pub fn checkout(home: List[u8], url: List[u8], commit: List[u8], name: List[u8],
     let mut untar: List[List[u8]] = List.new()
     untar.push(sys.lit("tar"))
     untar.push(sys.lit("-xf"))
-    untar.push(tar)
-    untar.push(sys.lit("-C"))
-    untar.push(tmp)
-    proc.check(untar)?
+    // by its name, in the directory: GNU tar takes the `C:` of a Windows path for a host
+    untar.push(bytes.concat(sys.lit("../"), bytes.slice(tar, fs.dirname(tar).len() + 1, tar.len())))
+    let o = proc.run_spec(untar, proc.captured(), proc.spec().with_cwd(tmp))?
+    if o.code != 0 {
+        let mut e = String.from("cannot unpack ")
+        e.append(sys.to_string(tar))
+        e.push_str(": ")
+        e.append(sys.to_string(bytes.trim(o.err)))
+        return Err(e)
+    }
     fs.remove_all(tar)?
     let h = tree_hash(tmp)?
     let dir = store_dir(home, name, h)

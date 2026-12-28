@@ -743,7 +743,7 @@ fn run(c: Cli) -> Result[bool, String] uses io, fs, net {
         if c.args.len() != 1 { return Err(usage()) }
         // relative to -C, like every other path the tool takes
         let a = c.args[0]
-        let d = if a.len() > 0 && a[0] == 47 { fs.normalize(a) } else { fs.normalize(fs.join(c.dir, a)) }
+        let d = if fs.is_absolute(a) { fs.normalize(a) } else { fs.normalize(fs.join(c.dir, a)) }
         io.outln(store.tree_hash(d)?)
         return Ok(true)
     }

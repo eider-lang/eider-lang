@@ -422,7 +422,7 @@ fn dir_files(root: List[u8], sub: List[u8], inout out: List[List[u8]], inout rec
 /// confinement and the readable-file rules are the same as `embed`'s.
 fn embed_dir_pack(p: resolve.Program, m: u32, rel: List[u8], inout rec: track.Rec) -> Result[List[u8], List[u8]] uses fs {
     if rel.len() == 0 { return Err(s("the path is empty")) }
-    if rel[0] == 47 { return Err(s("the path must be relative to the file and inside its package")) }
+    if fs.is_absolute(rel) { return Err(s("the path must be relative to the file and inside its package")) }
     let md = p.mods[m as usize]
     let top = fs.join(fs.dirname(md.path), rel)
     if !track.exists(inout rec, top) { return Err(s("no such directory")) }
@@ -471,7 +471,7 @@ fn embed_dir_pack(p: resolve.Program, m: u32, rel: List[u8], inout rec: track.Re
 
 fn embed_read(p: resolve.Program, m: u32, rel: List[u8], binary: bool, inout rec: track.Rec) -> Result[List[u8], List[u8]] uses fs {
     if rel.len() == 0 { return Err(s("the path is empty")) }
-    if rel[0] == 47 { return Err(s("the path must be relative to the file and inside its package")) }
+    if fs.is_absolute(rel) { return Err(s("the path must be relative to the file and inside its package")) }
     let md = p.mods[m as usize]
     let dir = fs.dirname(md.path)
     let file = match track.canonical(inout rec, fs.join(dir, rel)) {

@@ -73,7 +73,8 @@ pub fn run_if_asked() uses io, fs, net {
     }
     if san.len() == 0 { return }
     if !(is(cmd, "build") || is(cmd, "run") || is(cmd, "test")) { usage("`--sanitize` and `--race` go with build, run or test") }
-    let mut flags = s("EIDER_CFLAGS=")
+    if sys.OS == "windows" && is(san, "thread") { usage("ThreadSanitizer (`--race`, `--sanitize=thread`) is not available on Windows; `--sanitize` is") }
+    let mut flags: List[u8] = List.new()
     match env.get(s("EIDER_CFLAGS")) {
         Some(f) => {
             bytes.append(inout flags, f)
@@ -88,11 +89,10 @@ pub fn run_if_asked() uses io, fs, net {
     }
     bytes.append(inout flags, s(" -fno-omit-frame-pointer -g"))
     let mut child: List[List[u8]] = List.new()
-    child.push(s("env"))
-    child.push(flags)
     for a in rest { child.push(a) }
-    match proc.run(child) {
-        Ok(code) => env.exit(code)
+    let sp = proc.spec().with_env(s("EIDER_CFLAGS"), flags)
+    match proc.run_spec(child, proc.Options(false, false, 0), sp) {
+        Ok(o) => env.exit(o.code)
         Err(e) => {
             io.errln(e.bytes())
             env.exit(3)

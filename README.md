@@ -52,7 +52,7 @@ scripts/selfhost.sh                       # seed -> stage1 -> stage2 -> stage3, 
 - WASM exports take integers, floats, `bool`, `String` and `List[u8]` (no records, other Lists, `Option` or `Result` across the boundary yet); no threads on WASM. FFI to `extern "c"` uses an ELF `asm` label (Mach-O would need a prefix).
 - `comptime` re-runs the whole front end per constant.
 - The front end is whole-program every time; the cache only skips clang.
-- Exercised on x86-64 Linux, and natively on AArch64 Linux (tests/core, tests/safety and the task tests under TSan; the musl cross-built aarch64 release binary has not been run). macOS is untested.
+- Exercised on x86-64 Linux, and natively on AArch64 Linux (tests/core, tests/safety and the task tests under TSan; the musl cross-built aarch64 release binary has not been run). macOS is untested. On x86-64 Windows natively (core/ABI.md, "Windows"), with threads in place of tasks.
 
 ## Layout
 

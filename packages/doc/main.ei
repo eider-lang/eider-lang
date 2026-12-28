@@ -244,11 +244,7 @@ fn run_tests(a: Args) uses io, fs, net {
         }
     }
     for c in doctest.api_cases(api) { cases.push(c) }
-    let mut base = match env.get("TMPDIR".bytes()) {
-        Some(t) => t
-        None => "/tmp".bytes()
-    }
-    if base.len() == 0 { base = "/tmp".bytes() }
+    let mut base = env.temp_dir()
     let tag = match random.bytes(6) {
         Ok(r) => bytes.hex(r)
         Err(_) => "0".bytes()

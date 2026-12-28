@@ -27,6 +27,6 @@ fn main() uses io {
     print("a known architecture: {known}")
     print("comptime if agrees: {docker_arch() == at_run_time()}")
     print("a comptime constant agrees: {NAME == at_run_time()}")
-    let os = sys.OS == "linux" || sys.OS == "macos"
+    let os = sys.OS == "linux" || sys.OS == "macos" || sys.OS == "windows"
     print("a known operating system: {os}")
 }

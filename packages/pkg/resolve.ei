@@ -55,7 +55,7 @@ fn req_of(d: manifest.Dep, base: List[u8], by: List[u8], by_git: bool) -> Result
                 }
                 return Err(m)
             }
-            let loc = if p.len() > 0 && p[0] == 47 { fs.normalize(p) } else { fs.normalize(fs.join(base, p)) }
+            let loc = if fs.is_absolute(p) { fs.normalize(p) } else { fs.normalize(fs.join(base, p)) }
             Ok(Req(d.name, false, false, loc, none, false, d.grants, by))
         }
         manifest.Git(url, v, r) => {

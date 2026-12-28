@@ -3,6 +3,10 @@
 //! absolute when it starts with one. Components are the parts between separators; empty
 //! ones (`a//b`) and `.` are not components, except that a path made only of `.` is ".".
 //! Trailing separators don't change what a path names ("a/b/" is "a/b").
+//! In a program built for Windows a path that starts with a drive and a separator ("C:/a") is
+//! absolute too, and "C:/" is its root; `\` is not a separator (std/fs.from_native).
+
+import core.sys
 
 /// The separator, `/`.
 pub const SEP: u8 = 47
@@ -11,12 +15,6 @@ fn dot() -> List[u8] {
     let mut d: List[u8] = List.new()
     d.push(46)
     d
-}
-
-fn root() -> List[u8] {
-    let mut r: List[u8] = List.new()
-    r.push(SEP)
-    r
 }
 
 fn sub(p: List[u8], a: usize, b: usize) -> List[u8] {
@@ -32,7 +30,17 @@ fn sub(p: List[u8], a: usize, b: usize) -> List[u8] {
 fn is_dotdot(c: List[u8]) -> bool { c.len() == 2 && c[0] == 46 && c[1] == 46 }
 fn is_dot(c: List[u8]) -> bool { c.len() == 1 && c[0] == 46 }
 
-pub fn is_absolute(p: List[u8]) -> bool { p.len() > 0 && p[0] == SEP }
+// How long the root in front of `p` is: 1 for "/", 3 for "C:/" on Windows, 0 for a relative path.
+fn root_len(p: List[u8]) -> usize {
+    if p.len() > 0 && p[0] == SEP { return 1 }
+    if sys.OS == "windows" && p.len() > 2 && p[1] == 58 && p[2] == SEP && ((p[0] >= 65 && p[0] <= 90) || (p[0] >= 97 && p[0] <= 122)) { return 3 }
+    0
+}
+
+// Whether component `c` is a root.
+fn is_root(c: List[u8]) -> bool { c.len() > 0 && root_len(c) == c.len() }
+
+pub fn is_absolute(p: List[u8]) -> bool { root_len(p) > 0 }
 pub fn is_relative(p: List[u8]) -> bool { !is_absolute(p) }
 
 /// The components, without separators or `.`: "/usr//lib/./x" is ["/", "usr", "lib", "x"]
@@ -40,9 +48,11 @@ pub fn is_relative(p: List[u8]) -> bool { !is_absolute(p) }
 /// job, since it isn't textual when symlinks are involved).
 pub fn components(p: List[u8]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
-    if is_absolute(p) { out.push(root()) }
+    let top = root_len(p)
+    if top > 0 { out.push(sub(p, 0, top)) }
     let mut cur: List[u8] = List.new()
-    for b in p {
+    for i in top..p.len() {
+        let b = p[i]
         if b == SEP {
             if cur.len() > 0 && !is_dot(cur) { out.push(cur) }
             cur = List.new()
@@ -58,8 +68,8 @@ pub fn components(p: List[u8]) -> List[List[u8]] {
 pub fn from_components(cs: List[List[u8]]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut i: usize = 0
-    if cs.len() > 0 && cs[0].len() == 1 && cs[0][0] == SEP {
-        out.push(SEP)
+    if cs.len() > 0 && is_root(cs[0]) {
+        for b in cs[0] { out.push(b) }
         i = 1
     }
     let mut first = true
@@ -94,7 +104,8 @@ pub fn join_all(parts: List[List[u8]]) -> List[u8] {
 // The end of `p` without its trailing separators (but keeping a lone root).
 fn trimmed_end(p: List[u8]) -> usize {
     let mut z = p.len()
-    while z > 1 && p[z - 1] == SEP { z -= 1 }
+    let top = root_len(p)
+    while z > 1 && z > top && p[z - 1] == SEP { z -= 1 }
     z
 }
 
@@ -119,7 +130,7 @@ pub fn file_name(p: List[u8]) -> Option[List[u8]] {
     let cs = components(p)
     if cs.len() == 0 { return None }
     let last = cs[cs.len() - 1]
-    if is_dotdot(last) || (last.len() == 1 && last[0] == SEP) { return None }
+    if is_dotdot(last) || is_root(last) { return None }
     Some(last)
 }
 
@@ -188,11 +199,11 @@ pub fn normalize(p: List[u8]) -> List[u8] {
     let abs = is_absolute(p)
     let mut keep: List[List[u8]] = List.new()
     for c in components(p) {
-        if c.len() == 1 && c[0] == SEP {
+        if is_root(c) {
             keep.push(c)
         } else if is_dotdot(c) {
             let n = keep.len()
-            if n > 0 && !is_dotdot(keep[n - 1]) && !(keep[n - 1].len() == 1 && keep[n - 1][0] == SEP) {
+            if n > 0 && !is_dotdot(keep[n - 1]) && !is_root(keep[n - 1]) {
                 keep.pop()
             } else if !abs {
                 keep.push(c)

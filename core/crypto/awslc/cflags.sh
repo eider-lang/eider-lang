@@ -6,6 +6,9 @@
 #   build script runs (AWS_LC_BUILTIN_SWAP_SUPPORTED, HAVE_LINUX_RANDOM_H).
 AWSLC_DEFS="-D_XOPEN_SOURCE=700 -DDISABLE_CPU_JITTER_ENTROPY=1 -DAWS_LC_STDALIGN_AVAILABLE=1"
 
+# Windows, besides those (aws-lc's CMakeLists.txt, "if(WIN32)")
+AWSLC_WIN_DEFS="-DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00 -D__USE_MINGW_ANSI_STDIO=1"
+
 # the feature probes: $1 = C compiler, $2 = a scratch directory; prints the defines
 awslc_probes() {
   mkdir -p "$2"

@@ -7491,6 +7491,8 @@ fn caps_mask(caps: List[u8]) -> u64 {
 /// this, so the sanitizers' attributes (san_attr) follow it here.
 fn probe_attr(e: E) -> List[u8] {
     if e.lay.wasm { return lit("") }
+    // (on Windows the system's convention has every function probe its stack)
+    if e.lay.win { return san_attr(e) }
     catb(lit(" \"probe-stack\"=\"inline-asm\""), san_attr(e))
 }
 

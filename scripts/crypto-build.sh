@@ -35,6 +35,11 @@
 # ./eider.toml, else awslc. Exit 2 means "not available here" (missing tool or headers).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
+# Windows (a POSIX shell such as Git's): the compiler takes C:/..., and `;` separates directories
+sep=: win=
+case $(uname -s) in
+  MINGW* | MSYS* | CYGWIN*) win=1 sep=';' root=$(cygpath -m "$root") ;;
+esac
 CC=${CC:-cc}
 san=0; mode=build; backend=
 for a in "$@"; do
@@ -84,6 +89,7 @@ awslc() {
     esac
   fi
   [ $arch = portable ] && defs="$defs -DOPENSSL_NO_ASM=1"
+  [ -n "$win" ] && defs="$defs $AWSLC_WIN_DEFS"
   # the feature probes aws-lc-sys's cc builder runs
   defs="$defs$(awslc_probes "$CC" "$lc/probe")"
   flags="-std=c11 -O2 -fPIC -pthread -Wno-unused-parameter $defs $(awslc_includes "$v")"
@@ -353,6 +359,6 @@ if [ $mode = build ] || [ ! -f "$out/libeider_crypto.a" ] || [ "$root/core/crypt
   if [ $mode = build ]; then $step; else $step >&2; fi
 fi
 case $mode in
-  libdir) if [ -f "$out/extra_libdir" ]; then echo "$out:$(cat "$out/extra_libdir")"; else echo "$out"; fi ;;
+  libdir) if [ -f "$out/extra_libdir" ]; then echo "$out$sep$(cat "$out/extra_libdir")"; else echo "$out"; fi ;;
   libs) cat "$out/libs" ;;
 esac

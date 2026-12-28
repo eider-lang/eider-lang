@@ -106,6 +106,14 @@ typedef struct prof_thr {
   timer_t timer;
   bool timed;
 #endif
+#if defined(_WIN32)
+  HANDLE th;                /* for the sampler thread (prof_sampler), with where its thread-locals are: */
+  ei_prof_frame *own;
+  ei_prof_frame *volatile *cur;
+  volatile uint16_t *depth;
+  volatile uint32_t *label;
+  uint64_t cycles, owed;    /* its CPU cycles when last looked at, and those not sampled yet */
+#endif
   struct prof_slot *cache; /* this thread's counts per site (prof_slot_of) */
   /* this thread's allocations, bytes and frees (written by it alone), and the live bytes and
      blocks not yet added to the global heap counters */
@@ -253,9 +261,7 @@ static void prof_fr_of(prof_fr *r, const ei_prof_frame *f) {
 }
 
 /* The calling thread's shadow stack (at most PROF_SDEPTH innermost frames) into f. */
-static uint32_t prof_capture(prof_fr *f, uint32_t *trunc) {
-  uint32_t d = shadow_depth;
-  ei_prof_frame *stack = shadow_stack();
+static uint32_t prof_capture_of(prof_fr *f, uint32_t *trunc, uint32_t d, ei_prof_frame *stack) {
   uint32_t real = d > EI_PROF_DEPTH ? EI_PROF_DEPTH : d;
   uint32_t k = real > PROF_SDEPTH ? PROF_SDEPTH : real;
   *trunc = real > k || d > EI_PROF_DEPTH;
@@ -263,6 +269,8 @@ static uint32_t prof_capture(prof_fr *f, uint32_t *trunc) {
   if (d > EI_PROF_DEPTH && k > 0) prof_fr_of(&f[k - 1], &stack[EI_PROF_DEPTH]);
   return k;
 }
+
+static uint32_t prof_capture(prof_fr *f, uint32_t *trunc) { return prof_capture_of(f, trunc, shadow_depth, shadow_stack()); }
 
 /* A stack sample of the calling thread (not in a signal handler). */
 static void prof_stack_now(uint32_t kind, uint64_t weight) {
@@ -580,6 +588,73 @@ static void tl_add(void) {
 
 // ---- sampling: the signal handler and the timers
 
+#if defined(_WIN32)
+/* Windows has no SIGPROF: a thread of the profiler's own stops each of the others for a moment at the
+   profiling rate and copies its shadow stack. A thread that used no CPU time since is not sampled
+   (unless the clock is the wall's): one sample stands for a period of its CPU cycles. Between
+   SuspendThread and ResumeThread nothing may be called that takes a lock the stopped thread could
+   hold: the capture only copies memory. */
+static HANDLE prof_sampler_th;
+static atomic_bool prof_sampler_stop;
+static long prof_period_ns(void);
+
+static void prof_sample_one(prof_thr *t) {
+  unsigned tail = atomic_load_explicit(&t->tail, memory_order_relaxed);
+  unsigned head = atomic_load_explicit(&t->head, memory_order_acquire);
+  if (tail - head >= PROF_RING) {
+    atomic_fetch_add_explicit(&t->dropped, 1, memory_order_relaxed);
+    return;
+  }
+  prof_sample *s = &t->ring[tail % PROF_RING];
+  uint32_t trunc = 0, n = 0, label = 0;
+  CONTEXT c;
+  c.ContextFlags = CONTEXT_CONTROL;
+  if (SuspendThread(t->th) == (DWORD)-1) return;
+  bool stopped = GetThreadContext(t->th, &c) != 0; /* SuspendThread alone does not wait until it is */
+  if (stopped) {
+    ei_prof_frame *st = *t->cur;
+    n = prof_capture_of(s->f, &trunc, *t->depth, st ? st : t->own);
+    label = *t->label;
+  }
+  ResumeThread(t->th);
+  if (!stopped) return;
+  s->n = n | (trunc ? 0x80000000u : 0);
+  s->label = label;
+  atomic_store_explicit(&t->tail, tail + 1, memory_order_release);
+}
+
+static DWORD WINAPI prof_sampler(void *u) {
+  (void)u;
+  HANDLE tm = CreateWaitableTimerExW(NULL, NULL, 2 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
+  uint64_t tsc0 = __builtin_ia32_rdtsc(), ns0 = prof_now();
+  while (!atomic_load(&prof_sampler_stop)) {
+    LARGE_INTEGER due;
+    due.QuadPart = -(prof_period_ns() / 100);
+    if (tm && SetWaitableTimer(tm, &due, 0, NULL, NULL, FALSE)) WaitForSingleObject(tm, INFINITE);
+    else Sleep((DWORD)(prof_period_ns() / 1000000 + 1));
+    uint64_t dn = prof_now() - ns0, dt = __builtin_ia32_rdtsc() - tsc0;
+    uint64_t period = dn ? (uint64_t)((double)dt / (double)dn * (double)prof_period_ns()) : 0;
+    pthread_mutex_lock(&prof_reg_mu);
+    for (prof_thr *t = prof_threads; t; t = t->next) {
+      if (atomic_load(&t->done) || !t->ring || !t->th) continue;
+      ULONG64 cy = 0;
+      QueryThreadCycleTime(t->th, &cy);
+      t->owed += cy - t->cycles;
+      t->cycles = cy;
+      if (!atomic_load(&prof_running)) t->owed = 0;
+      else if (prof_wall) prof_sample_one(t);
+      else if (period && t->owed >= period) {
+        t->owed -= period;
+        if (t->owed > 4 * period) t->owed = 4 * period; /* the sampler itself got no turn for long */
+        prof_sample_one(t);
+      }
+    }
+    pthread_mutex_unlock(&prof_reg_mu);
+  }
+  if (tm) CloseHandle(tm);
+  return 0;
+}
+#else
 static void prof_on_sigprof(int sig) {
   (void)sig;
   int e = errno;
@@ -600,12 +675,15 @@ static void prof_on_sigprof(int sig) {
   }
   errno = e;
 }
+#endif
 
 static atomic_bool prof_usr2;
+#if !defined(_WIN32)
 static void prof_on_sigusr2(int sig) {
   (void)sig;
   atomic_store(&prof_usr2, true);
 }
+#endif
 
 static long prof_period_ns(void) { return 1000000000L / prof_hz; }
 
@@ -639,7 +717,7 @@ static void prof_timer_delete(prof_thr *t) {
   if (t->timed) timer_delete(t->timer);
   t->timed = false;
 }
-#else
+#elif !defined(_WIN32)
 /* Elsewhere one process-wide interval timer (ITIMER_PROF: CPU time), whose SIGPROF lands on a
    running thread. */
 static void prof_itimer_set(bool on) {
@@ -660,7 +738,7 @@ static void prof_set_running(bool on) {
 #if PROF_THREAD_TIMERS
     for (prof_thr *t = prof_threads; t; t = t->next)
       if (!atomic_load(&t->done)) prof_timer_set(t, on);
-#else
+#elif !defined(_WIN32)
     prof_itimer_set(on);
 #endif
   }
@@ -681,6 +759,13 @@ static void prof_thread_begin(void) {
   t->id = prof_nthreads++;
   t->next = prof_threads;
   prof_threads = t;
+#if defined(_WIN32)
+  t->own = shadow_own;
+  t->cur = &shadow_cur;
+  t->depth = &shadow_depth;
+  t->label = &prof_label;
+  if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &t->th, 0, FALSE, DUPLICATE_SAME_ACCESS)) t->th = NULL;
+#endif
 #if PROF_THREAD_TIMERS
   if (prof_cpu) {
     prof_timer_create(t);
@@ -699,6 +784,10 @@ static void prof_thread_end(void) {
   pthread_mutex_lock(&prof_reg_mu);
 #if PROF_THREAD_TIMERS
   prof_timer_delete(t);
+#endif
+#if defined(_WIN32)
+  if (t->th) CloseHandle(t->th);
+  t->th = NULL;
 #endif
   if (t->cache)
     for (size_t i = 0; i < PROF_CACHE; i++) slot_flush(&t->cache[i]);
@@ -832,6 +921,22 @@ static const char *prof_what_text(void) {
   return b;
 }
 
+/* rename(2): it takes the place of a file that is there. */
+static int prof_rename(const char *from, const char *to) {
+#if defined(_WIN32)
+  wchar_t a[4200], b[4200];
+  if (!MultiByteToWideChar(CP_UTF8, 0, from, -1, a, 4200) || !MultiByteToWideChar(CP_UTF8, 0, to, -1, b, 4200)) {
+    errno = ENAMETOOLONG;
+    return -1;
+  }
+  if (MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING)) return 0;
+  errno = EACCES;
+  return -1;
+#else
+  return rename(from, to);
+#endif
+}
+
 /* Writes the profile to `path` (through `path`.tmp and a rename, so a reader never sees half
    a file); 0 or -errno. */
 static int64_t prof_write(const char *path, const char *reason) {
@@ -840,7 +945,11 @@ static int64_t prof_write(const char *path, const char *reason) {
   prof_drain();
   char tmp[4200];
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
+#if defined(_WIN32)
+  FILE *f = rt_fopen(tmp, "w");
+#else
   FILE *f = fopen(tmp, "w");
+#endif
   if (!f) {
     int e = errno;
     pthread_mutex_unlock(&prof_write_mu);
@@ -955,7 +1064,7 @@ static int64_t prof_write(const char *path, const char *reason) {
     bad = 1;
     e = errno;
   }
-  if (!bad && rename(tmp, path) != 0) {
+  if (!bad && prof_rename(tmp, path) != 0) {
     bad = 1;
     e = errno;
   }
@@ -1020,7 +1129,14 @@ static void prof_at_exit(void) {
   if (prof_off) return;
   if (prof_cpu) {
     atomic_store(&prof_running, false);
-#if !PROF_THREAD_TIMERS
+#if defined(_WIN32)
+    if (prof_sampler_th) {
+      atomic_store(&prof_sampler_stop, true);
+      WaitForSingleObject(prof_sampler_th, INFINITE);
+      CloseHandle(prof_sampler_th);
+      prof_sampler_th = NULL;
+    }
+#elif !PROF_THREAD_TIMERS
     prof_itimer_set(false);
 #endif
   }
@@ -1088,6 +1204,7 @@ static long prof_env_long(const char *name, long def, long lo, long hi) {
   return *end == 0 && x >= lo && x <= hi ? x : def;
 }
 
+#if !defined(_WIN32)
 static void prof_handler(int sig, void (*h)(int)) {
   struct sigaction sa;
   memset(&sa, 0, sizeof sa);
@@ -1096,6 +1213,7 @@ static void prof_handler(int sig, void (*h)(int)) {
   sigemptyset(&sa.sa_mask);
   sigaction(sig, &sa, NULL);
 }
+#endif
 
 void ei_prof_init(const ei_prof_table *t) {
   if (atomic_load(&prof_inited)) return;
@@ -1119,15 +1237,22 @@ void ei_prof_init(const ei_prof_table *t) {
   atomic_store(&prof_t0_atomic, prof_t0);
   atomic_store(&ec_prof_hook, prof_ctl);
   atomic_store(&prof_inited, true);
+#if !defined(_WIN32)
   if (prof_cpu) prof_handler(SIGPROF, prof_on_sigprof);
   prof_handler(SIGUSR2, prof_on_sigusr2);
+#endif
   prof_thread_begin();
+#if defined(_WIN32)
+  if (prof_cpu) prof_sampler_th = CreateThread(NULL, 0, prof_sampler, NULL, 0, NULL);
+  prof_coll_on = pthread_create(&prof_coll, NULL, prof_collector, NULL) == 0;
+#else
   /* the collector never takes the profiling signals */
   sigset_t all, old;
   sigfillset(&all);
   pthread_sigmask(SIG_SETMASK, &all, &old);
   prof_coll_on = pthread_create(&prof_coll, NULL, prof_collector, NULL) == 0;
   pthread_sigmask(SIG_SETMASK, &old, NULL);
+#endif
   atexit(prof_at_exit);
   if (prof_env_long("EIDER_PROF_START", 1, 0, 1)) prof_set_running(true);
 }

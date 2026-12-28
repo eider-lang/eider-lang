@@ -67,11 +67,7 @@ pub fn snapshot(path: List[u8]) -> Result[(), String] uses fs {
 /// The profile as it is now, as the bytes of a profile file (written to a temporary file in
 /// $TMPDIR, else /tmp, read back and removed).
 pub fn capture() -> Result[List[u8], String] uses fs, io, clock {
-    let mut path = "/tmp".bytes()
-    match env.get("TMPDIR".bytes()) {
-        Some(t) => { if t.len() > 0 { path = t } }
-        None => {}
-    }
+    let mut path = env.temp_dir()
     path.push(47)
     let mut name = String.from("eider-prof-")
     name.append(String.from_int(os.getpid()))

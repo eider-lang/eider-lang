@@ -16,4 +16,10 @@ if [ ! -x "$bin" ] || [ -n "$newest" ]; then
 fi
 # eider-pkg asks the compiler what each package uses (`eiderc caps`, docs/compiler.md "C8.5:
 # capabilities per package"): $EIDERC, else the compiler above.
+# (Windows: the shell gives a program C:/... for a variable that is a path, but not for a list of name=/c/...)
+case $(uname -s) in
+  MINGW* | MSYS* | CYGWIN*)
+    EIDER_PKG_OVERRIDE=$(printf '%s' "${EIDER_PKG_OVERRIDE:-}" | sed 's|=/\([A-Za-z]\)/|=\1:/|g')
+    export EIDER_PKG_OVERRIDE ;;
+esac
 EIDERC="${EIDERC:-$ec}" EIDER_ROOT="${EIDER_ROOT:-$root}" exec "$bin" "$@"

@@ -167,7 +167,7 @@ pub fn load(dir: List[u8]) -> Result[List[Record], String] uses fs {
             m.push_str("] needs `path = \"<file>\"` (another audits.toml on this machine; an import by URL is not provided yet)")
             return Err(m)
         }
-        let other = if path[0] == 47 { fs.normalize(path) } else { fs.normalize(fs.join(fs.dirname(file), path)) }
+        let other = if fs.is_absolute(path) { fs.normalize(path) } else { fs.normalize(fs.join(fs.dirname(file), path)) }
         if !fs.exists(other) {
             let mut m = sys.to_string(file)
             m.push_str(": [imports.")

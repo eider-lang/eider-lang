@@ -56,7 +56,7 @@ pub fn usage() -> String { String.from("usage: eider-pkg [-C dir] audit [--db <d
 /// The database directory and how it was named, for the error when it is not there.
 fn database(dir: List[u8], flag: List[u8]) -> Result[List[u8], String] uses io, fs {
     if flag.len() > 0 {
-        let d = if flag[0] == 47 { fs.normalize(flag) } else { fs.normalize(fs.join(dir, flag)) }
+        let d = if fs.is_absolute(flag) { fs.normalize(flag) } else { fs.normalize(fs.join(dir, flag)) }
         if !fs.is_dir(d) { return Err(err2("no advisory database at ", d, " (--db names a directory of OSV .json files)")) }
         return Ok(d)
     }

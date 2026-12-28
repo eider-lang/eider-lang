@@ -9,12 +9,35 @@
 # Both are rebuilt when missing or older than the seed or anything in core/ (compiler/ is what
 # the seed was made from: seed/README.md, "The rule"). Concurrent callers are safe: files are
 # made next to their target and renamed into place.
+# On Windows (a POSIX shell such as Git's, and LLVM-MinGW's clang) the seed does not know the system
+# it runs on, so there is one step more: the LLVM IR stage0 emits for compiler/ is corrected for
+# Windows (no stack probe in the ELF form; core/sys's OS is "windows") and linked as
+# target/eiderc-stage1, which builds target/eiderc.
 # Usage: scripts/ei run prog.ei [--] [args...]   (any eiderc command; `scripts/ei --help`)
 root="$(cd "$(dirname "$0")/.." && pwd)"
 t="$root/target"
 bin="$t/eiderc"
 s0="$t/eiderc-stage0"
 CC=${CC:-cc}
+exe= win= wlink=
+case $(uname -s) in
+  MINGW* | MSYS* | CYGWIN*) exe=.exe win=1 wlink=-static root=$(cygpath -m "$root") ;;
+esac
+# windows_eiderc <out>: target/eiderc from stage0 (above)
+windows_eiderc() {
+  W="$t/stage1.$$"
+  WCC=${EIDER_LLVM_CC:-clang}
+  EIDER_ROOT="$root" EIDER_CACHE=off "$s0" emit-llvm "$root/compiler/main.ei" > "$W.0.ll" &&
+    sed -e 's/ "probe-stack"="inline-asm"//' -e 's/\[6 x i8\] c"linux\\00"/[8 x i8] c"windows\\00"/' "$W.0.ll" > "$W.ll" &&
+    "$WCC" -O1 -w -pthread -static -o "$W.exe" "$W.ll" -x c -std=c11 "$root/core/eider_rt.c" "$root/core/eider_core.c" &&
+    EIDER_ROOT="$root" EIDER_CACHE=off "$W.exe" build "$root/compiler/main.ei" -o "$1"
+  rc=$?
+  rm -f "$W.0.ll" "$W.ll" "$W.exe"
+  return $rc
+}
+build_eiderc() {
+  if [ -n "$win" ]; then windows_eiderc "$1"; else EIDER_ROOT="$root" EIDER_CACHE=off "$s0" build "$root/compiler/main.ei" -o "$1"; fi
+}
 stale() { [ ! -x "$1" ] || [ -n "$(find "$root/seed/eiderc.wasm" "$root/seed/wasm2c.c" "$root/core" -newer "$1" 2>/dev/null | head -1)" ]; }
 has_clang() {
   major=$("${EIDER_LLVM_CC:-clang}" --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\)\..*/\1/p' | head -1)
@@ -25,28 +48,28 @@ if stale "$s0"; then
   w="$t/wasm2c.$$"
   c="$t/eiderc-stage0.$$.c"
   if $CC -std=c11 -O2 -o "$w" "$root/seed/wasm2c.c" && "$w" "$root/seed/eiderc.wasm" -o "$c" &&
-    $CC -std=c11 -O1 -w -pthread -o "$s0.$$" "$c" "$root/core/eider_core.c"; then
-    mv -f "$s0.$$" "$s0"
+    $CC -std=c11 -O1 -w -pthread $wlink -o "$s0.$$$exe" "$c" "$root/core/eider_core.c"; then
+    mv -f "$s0.$$$exe" "$s0$exe"
     rm -f "$w" "$c"
   else
-    rm -f "$w" "$c" "$s0.$$"
+    rm -f "$w" "$c" "$s0.$$$exe"
     echo "ei: could not build target/eiderc-stage0 from seed/eiderc.wasm" >&2
     exit 3
   fi
 fi
 if stale "$bin" || [ "$s0" -nt "$bin" ] || { cmp -s "$s0" "$bin" && has_clang; }; then
   if has_clang; then
-    if EIDER_ROOT="$root" EIDER_CACHE=off "$s0" build "$root/compiler/main.ei" -o "$bin.$$" >"$t/eiderc.build.log.$$" 2>&1; then
-      mv -f "$bin.$$" "$bin"
+    if build_eiderc "$bin.$$" >"$t/eiderc.build.log.$$" 2>&1; then
+      mv -f "$bin.$$$exe" "$bin$exe"
       rm -f "$t/eiderc.build.log.$$"
     else
-      rm -f "$bin.$$"
+      rm -f "$bin.$$$exe"
       cat "$t/eiderc.build.log.$$" >&2
       echo "ei: stage0 could not build compiler/ (target/eiderc.build.log.$$)" >&2
       exit 3
     fi
   else
-    cp "$s0" "$bin.$$" && mv -f "$bin.$$" "$bin"
+    cp "$s0$exe" "$bin.$$$exe" && mv -f "$bin.$$$exe" "$bin$exe"
   fi
 fi
 exec "$bin" "$@"

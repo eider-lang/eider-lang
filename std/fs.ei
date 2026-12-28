@@ -24,6 +24,24 @@ fn one(path: List[u8]) {
     sys.send_all(p)
 }
 
+/// Whether `p` starts with a Windows drive (`C:`). Never on another system, where that is a file name.
+fn has_drive(p: List[u8]) -> bool {
+    if sys.OS != "windows" { return false }
+    p.len() >= 2 && p[1] == 58 && ((p[0] >= 65 && p[0] <= 90) || (p[0] >= 97 && p[0] <= 122))
+}
+
+/// Whether `p` names a file from the root on: `/...`, and on Windows also `C:/...`.
+pub fn is_absolute(p: List[u8]) -> bool { (p.len() > 0 && p[0] == 47) || (has_drive(p) && p.len() > 2 && p[2] == 47) }
+
+/// A path as the system or its user writes it, with the separator every path here has: on Windows
+/// each `\` becomes `/`; elsewhere `p` as it is (a `\` is part of a name there).
+pub fn from_native(p: List[u8]) -> List[u8] {
+    if sys.OS != "windows" { return p }
+    let mut out: List[u8] = List.new()
+    for c in p { out.push(if c == 92 { 47 } else { c }) }
+    out
+}
+
 pub fn read(path: List[u8]) -> Result[List[u8], String] uses fs {
     one(path)
     let n = sys.read_file()
@@ -366,7 +384,7 @@ pub fn cwd() -> Result[List[u8], String] uses fs {
 
 /// Make `p` absolute (against the current directory) and fold `.` and `..` segments.
 pub fn absolute(p: List[u8]) -> Result[List[u8], String] uses fs {
-    let full = if p.len() > 0 && p[0] == 47 { p } else { join(cwd()?, p) }
+    let full = if is_absolute(p) { p } else { join(cwd()?, p) }
     Ok(normalize(full))
 }
 
@@ -380,6 +398,12 @@ pub fn canonical(p: List[u8]) -> Result[List[u8], String] uses fs {
 
 /// Fold `.`, `..` and repeated slashes (purely textual; `..` above the root stays at the root).
 pub fn normalize(p: List[u8]) -> List[u8] {
+    if has_drive(p) && is_absolute(p) {
+        // the drive stays in front, and nothing is above its root
+        let mut d = bytes.slice(p, 0, 2)
+        bytes.append(inout d, normalize(bytes.slice(p, 2, p.len())))
+        return d
+    }
     let abs = p.len() > 0 && p[0] == 47
     let mut keep: List[List[u8]] = List.new()
     for seg in bytes.split(p, 47) {
@@ -477,7 +501,10 @@ pub fn dirname(p: List[u8]) -> List[u8] {
             r.push(47)
             return r
         }
-        Some(i) => { return bytes.slice(p, 0, i) }
+        Some(i) => {
+            if i == 2 && has_drive(p) { return bytes.slice(p, 0, 3) }
+            return bytes.slice(p, 0, i)
+        }
         None => {
             let mut d: List[u8] = List.new()
             d.push(46)

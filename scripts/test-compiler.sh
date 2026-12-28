@@ -163,7 +163,11 @@ needs_vendor() { [ -n "$novendor" ] && grep -q '^path = "\.\./\.\./\.vendor/' "$
 O=tests/oracle
 oracle() { echo "$O/${1%.ei}.$2"; }
 rootre=$(pwd | sed 's/[]\/.[*^$|]/\\&/g')
-norm() { sed "s|$rootre/|<root>/|g"; }
+# (Windows: a program names it C:/..., the shell /c/...)
+case $(uname -s) in
+  MINGW* | MSYS* | CYGWIN*) winre=$(cygpath -m "$(pwd)" | sed 's/[]\/.[*^$|]/\\&/g'); norm() { tr -d '\r' | sed -e "s|$winre|<root>|g" -e "s|$rootre/|<root>/|g"; } ;;
+  *) norm() { sed "s|$rootre/|<root>/|g"; } ;;
+esac
 # want_of <source> <kind>: the expected text (a placeholder that never matches if there is
 # no oracle file; BLESS=1 records one)
 want_of() { p=$(oracle "$1" "$2"); if [ -f "$p" ]; then cat "$p"; else echo "(no oracle file $p)"; fi; }

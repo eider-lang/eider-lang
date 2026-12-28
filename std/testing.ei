@@ -833,10 +833,7 @@ pub fn property[T: Arbitrary + Show, N: strings.Text](name: N, seed: u64, runs: 
 /// sets to a directory of the test file's own) or /tmp; remove it with `testing.remove_dir(dir)`
 /// (a `defer` right after is the usual way).
 pub fn temp_dir[N: strings.Text](prefix: N) -> Result[List[u8], String] uses fs, clock, io {
-    let mut name = match env.get("TMPDIR".bytes()) {
-        Some(t) => if t.len() > 0 { t } else { "/tmp".bytes() }
-        None => "/tmp".bytes()
-    }
+    let mut name = env.temp_dir()
     name.push(47)
     bytes.append(inout name, prefix.text().bytes())
     name.push(45)

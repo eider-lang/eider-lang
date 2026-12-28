@@ -8,6 +8,8 @@
 # eider-pkg that is already built (default: scripts/eider-pkg builds target/eider-pkg).
 cd "$(dirname "$0")/../.." || exit 1
 R=$(pwd)
+# (Windows: as its programs write a path, C:/...)
+case $(uname -s) in MINGW* | MSYS*) R=$(cygpath -m "$R"); [ -z "$EIDERC" ] || EIDERC=$(cygpath -m "$EIDERC") ;; esac
 T="$R/target/tmp/audittest"
 rm -rf "$T"
 mkdir -p "$T/repos" "$T/home"

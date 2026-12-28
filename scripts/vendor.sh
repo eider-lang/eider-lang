@@ -87,7 +87,7 @@ store_mirror() {
 }
 has_commit() { git -C "$1" cat-file -e "$2^{commit}" 2>/dev/null; }
 # export_to <git dir> <commit> <dir>: the commit's files, as `git archive` gives them
-export_to() { rm -rf "$3" && mkdir -p "$3" && git -C "$1" archive --format=tar "$2" | tar -x -C "$3"; }
+export_to() { rm -rf "$3" && mkdir -p "$3" && git -C "$1" -c core.autocrlf=false archive --format=tar "$2" | tar -x -C "$3"; }
 
 # untar <tarball> <dir>: its files into <dir> (a single top-level directory is stripped);
 # fails (hard) when the archive records another commit than $c

@@ -598,7 +598,7 @@ pub fn lcov(files: List[Cov], cwd: List[u8]) -> List[u8] {
     let mut o: List[u8] = List.new()
     for c in files {
         bytes.append(inout o, sys.lit("TN:\nSF:"))
-        if c.path.len() > 0 && c.path[0] == 47 {
+        if fs.is_absolute(c.path) {
             bytes.append(inout o, c.path.copy())
         } else {
             bytes.append(inout o, fs.join(cwd, c.path.copy()))

@@ -733,3 +733,26 @@ backend. Contract, backends, the API subset and tests: `core/crypto/README.md`.
 | WebAssembly (wasm32) | none: a module has no OS. The runtime has a wasm backend (`core/wasm/`); `ec_*` calls become host imports (`core/wasm/README.md`) |
 
 The compiler itself (`seed/eiderc.wasm` and its self-hosting chain) is also only exercised on x86-64 Linux.
+
+## Windows
+
+On Windows (x86-64, LLVM-MinGW's clang with the UCRT) eider_core.c includes `eider_win32.inc`, which
+gives the POSIX calls the core makes over Win32; elsewhere that file is not compiled. The contract above
+holds, with these differences:
+
+- Paths are UTF-8 with `/`; a program's arguments are taken as they are (`fs.from_native` turns `\` into
+  `/`). `C:/...` is absolute. UNC paths are not handled by std/path.
+- Special names: `/dev/null`, `/dev/stdin`, `/dev/stdout`, `/dev/stderr`; `/proc/self/exe` (the program);
+  `/dev/eider/roots.pem` (read-only: the certificates the system trusts for servers, as PEM). Windows
+  fetches a root when its own TLS first needs it, so one it trusts but has not met yet is not there.
+- Modes: a file is private to its owner (`0600`, `0700`) or not, and writable or not; other bits read
+  back as `0644`/`0755`. Symbolic links need Developer Mode or an administrator (`-EPERM`).
+- A pipe is a pair of sockets, so that a poller can wait for it; a child's streams are real pipes. The
+  first send to a peer that has just closed can succeed, and a reset connection drops what was not read.
+- Processes: a group is a job object. `kill` with TERM or INT reaches Eider programs as a signal (a named
+  pipe), others end; the exit status says by which signal. A program is looked for in the child's `PATH`,
+  then in ours.
+- Tasks are threads (as with `EIDER_TASKS=threads`). Not available: ThreadSanitizer, the `--sandbox`
+  filter, network namespaces and netlink, abstract unix sockets, SIGUSR2 profile snapshots. The CPU
+  profiler samples from a thread of its own (core/eider_prof.c).
+- `long` is 32 bits in C: declare such a parameter `i32` in an `extern "c" fn`, or call a `long long` one.

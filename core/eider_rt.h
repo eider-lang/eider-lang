@@ -14,6 +14,9 @@
 
 #include <inttypes.h>
 #include <pthread.h>
+#if defined(_WIN32) && !defined(__USE_MINGW_SETJMP_NON_SEH)
+#define __USE_MINGW_SETJMP_NON_SEH 1 /* a trap's longjmp only restores registers: no frame is unwound */
+#endif
 #include <setjmp.h>
 #include <stdatomic.h>
 #include <stdbool.h>
