@@ -1971,8 +1971,37 @@ static int64_t wait_left(int64_t timeout_ns, int64_t end) {
   return d < 0 ? 0 : d > EC_WAIT_CHUNK_NS ? EC_WAIT_CHUNK_NS : d;
 }
 
-/* poll(2) with the timeout in nanoseconds (< 0 forever): ppoll where the system has it, else
-   poll with the milliseconds rounded up, so that a wait never ends early. One system call. */
+#if defined(__APPLE__)
+/* poll_ns for the last part of a wait, shorter than a millisecond: poll takes whole ones and macOS
+   has no ppoll, so a one-shot timer of a kqueue is polled next to the descriptors (#310). poll's own
+   time-out is only there in case the timer never comes. Without a descriptor for the queue the
+   millisecond is rounded up. */
+static int poll_short(struct pollfd *p, nfds_t n, int64_t ns) {
+  struct pollfd q[3];
+  int kq = n <= 2 ? kqueue() : -1;
+  if (kq < 0) return poll(p, n, 1);
+  struct kevent t;
+  EV_SET(&t, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_NSECONDS | NOTE_CRITICAL, (intptr_t)ns, NULL);
+  if (kevent(kq, &t, 1, NULL, 0, NULL) != 0) {
+    close(kq);
+    return poll(p, n, 1);
+  }
+  for (nfds_t i = 0; i < n; i++) q[i] = p[i];
+  q[n].fd = kq;
+  q[n].events = POLLIN;
+  q[n].revents = 0;
+  int r = poll(q, n + 1, 2), e = errno;
+  if (r > 0 && q[n].revents) r--;
+  for (nfds_t i = 0; i < n; i++) p[i].revents = q[i].revents;
+  close(kq);
+  errno = e;
+  return r;
+}
+#endif
+
+/* poll(2) with the timeout in nanoseconds (< 0 forever): ppoll where the system has it; on macOS
+   poll for the whole milliseconds and poll_short for the rest; else poll with the milliseconds
+   rounded up. It may answer 0 before the time is up: its callers wait again until it is. */
 static int poll_ns(struct pollfd *p, nfds_t n, int64_t ns) {
 #if defined(_WIN32)
   return w32_poll_ns(p, n, ns);
@@ -1980,6 +2009,11 @@ static int poll_ns(struct pollfd *p, nfds_t n, int64_t ns) {
 #if defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__)
   struct timespec ts = {(time_t)(ns < 0 ? 0 : ns / 1000000000), (long)(ns < 0 ? 0 : ns % 1000000000)};
   return ppoll(p, n, ns < 0 ? NULL : &ts, NULL);
+#elif defined(__APPLE__)
+  if (ns <= 0) return poll(p, n, ns < 0 ? -1 : 0);
+  if (ns < 1000000) return poll_short(p, n, ns);
+  int64_t ms = ns / 1000000;
+  return poll(p, n, ms > INT_MAX ? INT_MAX : (int)ms);
 #else
   int64_t ms = ns < 0 ? -1 : ns / 1000000 + (ns % 1000000 != 0);
   return poll(p, n, ms > INT_MAX ? INT_MAX : (int)ms);
