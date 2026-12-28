@@ -1,40 +1,108 @@
 #!/bin/sh
-# One part of the tests on a system that scripts/verify.sh does not know yet (macOS, .github/workflows/macos.yml).
-# Goes on after a failure, so that a run shows all there is, and stops a test that hangs.
-#   scripts/check-platform.sh std|objc|build
-# Needs `timeout` (macOS has none: scripts/timeout.pl under that name in PATH).
+# Qualification on macOS and Windows (docs/site/tooling/releases.md, "Qualification on macOS and Windows"): the suites
+# of scripts/verify.sh and scripts/qualify.sh that make sense there, run by .github/workflows/release.yml.
+#
+#   scripts/check-platform.sh <group> [<directory>]   safety | core | programs | compiler: run it; the record goes into <directory>
+#                                                     (default target/platform) as <target>.<group>.txt
+#   scripts/check-platform.sh part <part>             one part of a group, its output as it comes
+#   scripts/check-platform.sh accept <directory> <target>...   every group of each target has a record for this commit that
+#                                                     says qualified; prints the records (scripts/ship.sh)
+#
+# A record is `result: qualified` or `result: failed`, the commit, the system and its tools, and every ok, FAIL and skip line.
+# Every FAIL and every skip must be in scripts/platform-known.txt, with its reason, so what is new stands out and a check that
+# silently did not run (a sanitizer, say) is not a pass. A group goes on after a failure: one run shows all there is.
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
+GROUPS_="safety core programs compiler"
+parts_of() {
+  case $1 in
+    safety) echo "compile-fail safety" ;;   # memory safety, with the sanitizers there are
+    core) echo "core core-again" ;;        # the C code under it, the same way
+    programs) echo "build run std export objc" ;;
+    compiler) echo "compiler pkg" ;;
+    *) return 1 ;;
+  esac
+}
+case $(uname -s) in
+  Darwin) os=macos ;;
+  MINGW* | MSYS*) os=windows; root=$(cygpath -m "$root") ;;
+  *) os=linux ;;
+esac
+case $(uname -m) in arm64 | aarch64) arch=aarch64 ;; *) arch=x86_64 ;; esac
+target=$os-$arch
+clean() { tr -d '\r' | sed "s|$root/||g"; }
+
+if [ "$1" = accept ]; then
+  dir=$2; shift 2; bad=0; commit=$(git rev-parse HEAD)
+  for t in "$@"; do for g in $GROUPS_; do
+    f=$dir/$t.$g.txt
+    if [ ! -f "$f" ]; then echo "no qualification record $t.$g.txt in $dir" >&2; bad=1; continue; fi
+    [ "$(sed -n 1p "$f")" = "result: qualified" ] || { echo "$t.$g.txt says \`$(sed -n 1p "$f")\`:" >&2; grep '^NEW' "$f" >&2; bad=1; continue; }
+    [ "$(sed -n 's/^eider-lang //p' "$f")" = "$commit" ] || { echo "$t.$g.txt is for another commit" >&2; bad=1; continue; }
+    [ "$(sed -n 's/^group //p' "$f")" = "$t $g" ] || { echo "$t.$g.txt is of another group" >&2; bad=1; continue; }
+    echo; sed 1d "$f"
+  done; done
+  exit $bad
+fi
+
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-fail=0
-case $1 in
-  --one) # a test of tests/std, as tests/std/run.sh does it
-    f=$2 in=${2%.ei}.in
-    [ -f "$in" ] || in=/dev/null
-    if [ "$(uname)" != Linux ]; then
-      why=
-      case ${f##*/} in
-        child_spawn.ei|proc_spec.ei) why='reads /proc' ;;
-        namespace.ei|netlink.ei) why='an interface of Linux' ;;
-        tasks.ei) why='4,000 tasks at once, which are threads here, and too many (#179)' ;;
-      esac
-      [ -n "$why" ] && { echo "skip $f: $why"; exit 0; }
-    fi
-    got=$(TMPDIR=/tmp EIDER_STD_TEST=set timeout 180 scripts/ei run "$f" < "$in" 2>&1; echo "exit $?")
-    if [ "$got" = "$(cat "${f%.ei}.out")" ]; then echo "ok   $f"
-    else { echo "FAIL $f"; printf '%s\n' "$got" | diff "${f%.ei}.out" - | cut -c1-300 | head -25; }; fi
-    exit 0 ;;
-  std)
-    scripts/ei --help > /dev/null 2>&1
-    printf '%s\n' tests/std/*.ei | xargs -P 2 -I{} sh -c 'o=$(sh scripts/check-platform.sh --one "$1"); printf "%s\n" "$o"' sh {} | tee "$T/out"
-    grep -q '^FAIL' "$T/out" && fail=1
-    echo "$(grep -c '^ok' "$T/out") passed, $(grep -c '^skip' "$T/out") skipped, $(grep -c '^FAIL' "$T/out") failed:"; grep -E '^(FAIL|skip)' "$T/out" ;;
-  build) # an optimized program
-    printf 'fn main() uses io { print("built") }\n' > "$T/p.ei"
-    scripts/ei build "$T/p.ei" -o "$T/p" && [ "$("$T/p")" = built ] && echo "ok   build" || { echo "FAIL build"; fail=1; } ;;
-  objc) # a library with tasks, in a program whose main is Objective-C (eider-alloy#4)
-    cat > "$T/app.ei" <<'I'
+# macOS has no timeout(1), nproc(1) or sha256sum(1), and the suites use them
+mkdir "$T/bin"
+command -v timeout > /dev/null 2>&1 || { cp scripts/timeout.pl "$T/bin/timeout"; chmod +x "$T/bin/timeout"; }
+command -v nproc > /dev/null 2>&1 || { printf '#!/bin/sh\nsysctl -n hw.ncpu\n' > "$T/bin/nproc"; chmod +x "$T/bin/nproc"; }
+command -v sha256sum > /dev/null 2>&1 || { printf '#!/bin/sh\nexec shasum -a 256 "$@"\n' > "$T/bin/sha256sum"; chmod +x "$T/bin/sha256sum"; }
+PATH=$PATH:$T/bin; export PATH
+if [ $os = windows ]; then CC=${CC:-clang}; export CC; fi
+
+if [ "$1" = --one ]; then # a test of tests/std, as tests/std/run.sh does it
+  f=$2 in=${2%.ei}.in
+  [ -f "$in" ] || in=/dev/null
+  if [ $os != linux ]; then
+    why=
+    case ${f##*/} in
+      child_spawn.ei|proc_spec.ei) why='reads /proc' ;;
+      namespace.ei|netlink.ei) why='an interface of Linux' ;;
+      tasks.ei) why='4,000 tasks at once, which are threads here, and too many (#179)' ;;
+    esac
+    [ -n "$why" ] && { echo "skip $f: $why"; exit 0; }
+  fi
+  got=$(EIDER_STD_TEST=set timeout 180 scripts/ei run "$f" < "$in" 2>&1; echo "exit $?")
+  got=$(printf '%s\n' "$got" | tr -d '\r')
+  if [ "$got" = "$(cat "${f%.ei}.out")" ]; then echo "ok   $f"
+  else { echo "FAIL $f"; printf '%s\n' "$got" | diff "${f%.ei}.out" - | cut -c1-300 | head -25; }; fi
+  exit 0
+fi
+
+part() {
+  case $1 in
+    compile-fail) # one line per suite: its count, or what failed
+      out=$(scripts/ei test --compile-fail tests/checks 2>&1); rc=$?
+      last=$(printf '%s\n' "$out" | grep ' passed, ' | tail -1 | tr -d '\r')
+      if [ $rc = 0 ] && printf '%s' "$last" | grep -q ' 0 failed'; then echo "ok   compile-fail: $last"
+      else echo "FAIL compile-fail: $last"; printf '%s\n' "$out" | grep -v '^  ok' | head -30; return 1; fi ;;
+    safety) sh tests/safety/run.sh ;;
+    core) sh tests/core/run.sh ;;
+    core-again) # the core's system calls, 30 times: races between threads and signals
+      ${CC:-cc} -O2 -o "$T/os_test" tests/core/os_test.c core/eider_core.c -pthread || { echo "FAIL core os, 30 times: build"; return 1; }
+      bad=0; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+        "$T/os_test" > "$T/os.log" 2>&1 || { bad=$((bad + 1)); tail -5 "$T/os.log"; }; done
+      if [ $bad = 0 ]; then echo "ok   core os, 30 times"; else echo "FAIL core os, 30 times: $bad failed"; return 1; fi ;;
+    build) # an optimized program
+      printf 'fn main() uses io { print("built") }\n' > "$T/p.ei"
+      if scripts/ei build "$T/p.ei" -o "$T/p" && [ "$("$T/p" | tr -d '\r')" = built ]; then echo "ok   build"; else echo "FAIL build"; return 1; fi ;;
+    run)
+      sh tests/run.sh > "$T/run.log"; rc=$?; cat "$T/run.log"
+      for f in $(sed -n 's/^FAIL //p' "$T/run.log"); do echo "== $f"; timeout 60 scripts/ei run "$f" 2>&1 | diff "${f%.ei}.out" - | cut -c1-200 | head -12; done
+      return $rc ;;
+    std)
+      scripts/ei --help > /dev/null 2>&1
+      printf '%s\n' tests/std/*.ei | xargs -P 2 -I{} sh -c 'o=$(sh scripts/check-platform.sh --one "$1"); printf "%s\n" "$o"' sh {} | tee "$T/std"
+      ! grep -q '^FAIL' "$T/std" ;;
+    export) sh tests/export/run.sh && echo "ok   export" || { echo "FAIL export"; return 1; } ;;
+    objc) # a library with tasks, in a program whose main is Objective-C (eider-alloy#4)
+      [ $os = macos ] || return 0
+      cat > "$T/app.ei" <<'I'
 export fn app_run(n: i64) -> i64 uses threads {
     let c: Chan[i64] = Chan.new()
     let t = spawn(|| -> () { for i in 0..n { c.send(i) } })
@@ -43,13 +111,65 @@ export fn app_run(n: i64) -> i64 uses threads {
     sum
 }
 I
-    cat > "$T/main.m" <<'I'
+      cat > "$T/main.m" <<'I'
 #import <Foundation/Foundation.h>
 #include "app.h"
 int main(void) { @autoreleasepool { NSLog(@"sum %lld main %d", (long long)eider_app_run(1000), [NSThread isMainThread]); return eider_app_run(1000) == 499500 ? 0 : 1; } }
 I
-    if scripts/ei build --lib "$T/app.ei" -o "$T/app" && clang -fobjc-arc -I"$T" -o "$T/prog" "$T/main.m" "$T/libapp.a" -framework Foundation -lm && timeout 30 "$T/prog"
-    then echo "ok   objc"; else echo "FAIL objc"; cat "$T/app.h"; fail=1; fi ;;
-  *) echo "usage: check-platform.sh std|build|objc" >&2; exit 2 ;;
-esac
-exit $fail
+      if scripts/ei build --lib "$T/app.ei" -o "$T/app" && clang -fobjc-arc -I"$T" -o "$T/prog" "$T/main.m" "$T/libapp.a" -framework Foundation -lm && timeout 30 "$T/prog"
+      then echo "ok   objc"; else echo "FAIL objc"; cat "$T/app.h"; return 1; fi ;;
+    compiler) sh scripts/test-compiler.sh ;;
+    pkg) sh tests/pkg/run.sh ;;
+    *) echo "FAIL no part $1"; return 2 ;;
+  esac
+}
+
+if [ "$1" = part ]; then part "$2"; exit; fi
+parts=$(parts_of "$1") || { sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 2; }
+group=$1 dir=${2:-target/platform}
+mkdir -p "$dir"
+rec=$dir/$target.$group.txt; rm -f "$rec"
+[ -z "$(git status --porcelain)" ] || { echo "the tree is not clean: a record is for a commit" >&2; exit 1; }
+commit=$(git rev-parse HEAD)
+: > "$T/lines"; : > "$T/new"
+for p in $parts; do
+  echo "== $p"
+  s=$(date +%s)
+  { part "$p" 2>&1; echo $? > "$T/rc"; } | clean | tee "$T/out"
+  rc=$(cat "$T/rc"); n=$(grep -c '^ok ' "$T/out"); f=$(grep -c '^FAIL' "$T/out")
+  grep -E '^(ok|FAIL|skip) ' "$T/out" >> "$T/lines"
+  echo "part $p: $n ok, $f failed, $(grep -c '^skip ' "$T/out") skipped, exit $rc, $(($(date +%s) - s)) s" | tee -a "$T/parts"
+  # a suite that ends early or says nothing has not passed
+  [ "$rc" != 0 ] && [ "$f" = 0 ] && echo "FAIL $p: exit $rc without a failing check" >> "$T/lines"
+  [ "$n" = 0 ] && [ "$p" != objc ] && echo "FAIL $p: no check passed" >> "$T/lines"
+done
+# what is not in the list of known differences
+grep -E '^(FAIL|skip) ' "$T/lines" > "$T/differ"
+while IFS= read -r line; do
+  known=
+  while IFS='|' read -r sys text why; do
+    case $sys in '' | '#'*) continue ;; esac
+    # shellcheck disable=SC2254
+    case $target in $sys) ;; *) continue ;; esac
+    case $line in "$text"*) known=$why; break ;; esac
+  done < scripts/platform-known.txt
+  case $line in
+    'FAIL safety'* | 'FAIL compile-fail'* | 'FAIL crossing'*) known= ;;   # memory safety: never waived
+    FAIL*) case $known in *'#'[0-9]*) ;; *) known= ;; esac ;;             # any other failure needs its issue
+  esac
+  if [ -n "$known" ]; then echo "known: $line   ($known)"; else echo "NEW   $line" | tee -a "$T/new"; fi
+done < "$T/differ" > "$T/judged"
+result=qualified; [ -s "$T/new" ] && result=failed
+[ "$(git rev-parse HEAD)" = "$commit" ] || result=failed
+{
+  echo "result: $result"; echo
+  echo "group $target $group"
+  echo "eider-lang $commit"
+  echo "system $(uname -srm)"
+  echo "cc $(${CC:-cc} --version 2>/dev/null | head -1 | tr -d '\r')"
+  echo "clang $(${EIDER_LLVM_CC:-clang} --version 2>/dev/null | head -1 | tr -d '\r')"
+  cat "$T/parts"; echo
+  cat "$T/judged"; grep '^ok ' "$T/lines"
+} > "$rec"
+echo; echo "== $target $group: $result"; cat "$T/parts" "$T/judged"
+[ $result = qualified ]

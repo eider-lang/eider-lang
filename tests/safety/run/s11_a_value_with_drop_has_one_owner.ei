@@ -122,7 +122,7 @@ fn joined(drops: Mutex[i32]) -> Task[Res] uses threads {
 }
 
 fn owned() -> sync.Lock[fd.Owned] uses fs {
-    let f = fd.open_owned(b"/dev/zero", fd.READ, 0).unwrap()
+    let f = fd.open_owned(b"VERSION", fd.READ, 0).unwrap()
     sync.lock(f)
 }
 

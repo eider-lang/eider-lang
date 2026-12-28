@@ -19,7 +19,10 @@ CC=${CC:-cc}
 STRICT="-std=c11 -pedantic -Wall -Wextra -Wconversion -Wshadow -Werror"
 CLASH=-fstack-clash-protection
 # Darwin: clang has no such protection there, and helpers of the Linux-only tests are unused
-case $(uname -s) in Darwin) CLASH=; STRICT="$STRICT -Wno-unused-function" ;; esac
+case $(uname -s) in
+  Darwin) CLASH=; STRICT="$STRICT -Wno-unused-function" ;;
+  MINGW* | MSYS*) CLASH= ;;   # (the PE ABI probes the stack itself)
+esac
 # the checks run side by side, at most $CORE_JOBS at once (default: half the CPUs, at least 2)
 self=tests/core/run.sh
 jobs=${CORE_JOBS:-$(n=$(($(nproc 2>/dev/null || echo 4) / 2)); [ "$n" -lt 2 ] && n=2; echo "$n")}
@@ -223,7 +226,8 @@ sandbox hardened -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong $CLASH
 [ "$(uname -s)" = Linux ] && sandbox_numbers "$(uname -m)" $CC
 # the stack of an ended task is discarded before it is published as free (decision C917): the hook widens the window;
 # the hooks build also counts slabs and wake-ups (#181: test_slabs, test_spawn_join_local)
-task hooks -O2 -DEI_RT_TEST_HOOKS
+if [ "$(uname -s)" = Linux ]; then task hooks -O2 -DEI_RT_TEST_HOOKS
+else note "skip task (hooks): they are in the scheduler, and tasks are threads here (#179)"; fi
 # the default switch: assembly on x86-64 and AArch64, whatever the C library (#179)
 task O2 -O2
 [ $ucontext = 1 ] && task ucontext -O2 -DEI_TASK_UCONTEXT

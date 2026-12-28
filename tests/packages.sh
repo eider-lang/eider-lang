@@ -34,7 +34,7 @@ for f in packages/*/tests/*.ei .vendor/*/tests/*.ei; do
   if [ "$got" = "$(cat "${f%.ei}.out")" ]; then echo "ok   $f"
   # a test that loads a pinned library which isn't there (E0810 at .vendor/<name>)
   elif [ -n "$novendor" ] && printf '%s\n' "$got" | grep -q 'E0810.*/\.vendor/'; then echo "skip packages: $f loads a pinned library: $novendor"
-  else echo "FAIL $f"; echo "$got" | diff "${f%.ei}.out" - | head -10; fail=1; fi
+  else echo "FAIL $f"; printf '%s\n' "$got" | diff "${f%.ei}.out" - | head -10; fail=1; fi
 done
 
 [ $own = 1 ] || exit $fail

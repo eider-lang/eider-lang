@@ -26,13 +26,13 @@ for f in tests/std/*.ei; do
   in="${f%.ei}.in"
   [ -f "$in" ] || in=/dev/null
   got=$(EIDER_STD_TEST=set scripts/ei run "$f" <"$in" 2>&1; echo "exit $?")
-  if [ "$got" = "$(cat "$exp")" ]; then echo "ok   $f"; else echo "FAIL $f"; echo "$got" | diff "$exp" -; keep "$(basename "${f%.ei}")" "$exp" "$got"; fail=1; fi
+  if [ "$got" = "$(cat "$exp")" ]; then echo "ok   $f"; else echo "FAIL $f"; printf '%s\n' "$got" | diff "$exp" -; keep "$(basename "${f%.ei}")" "$exp" "$got"; fail=1; fi
 done
 # file I/O from tasks (#41) without io_uring, and on threads: the same output
 for e in EIDER_IO_URING=off EIDER_TASKS=threads; do
   f=tests/std/fs_tasks.ei
   got=$(env $e EIDER_STD_TEST=set scripts/ei run "$f" </dev/null 2>&1; echo "exit $?")
-  if [ "$got" = "$(cat "${f%.ei}.out")" ]; then echo "ok   $f ($e)"; else echo "FAIL $f ($e)"; echo "$got" | diff "${f%.ei}.out" -; keep "fs_tasks.$e" "${f%.ei}.out" "$got"; fail=1; fi
+  if [ "$got" = "$(cat "${f%.ei}.out")" ]; then echo "ok   $f ($e)"; else echo "FAIL $f ($e)"; printf '%s\n' "$got" | diff "${f%.ei}.out" -; keep "fs_tasks.$e" "${f%.ei}.out" "$got"; fail=1; fi
 done
 
 T=$(mktemp -d)
@@ -53,7 +53,7 @@ elif ${CC:-cc} -fsanitize=thread -o "$T/probe" "$T/probe.c" 2>/dev/null && "$T/p
     while [ $i -lt "$runs" ]; do
       got=$(TSAN_OPTIONS="halt_on_error=1 exitcode=66" EIDER_STD_TEST=set "$T/$t" </dev/null 2>&1; echo "exit $?")
       if [ "$got" != "$(cat "${f%.ei}.out")" ]; then
-        bad=1; echo "$got" | diff "${f%.ei}.out" -; keep "$t.tsan" "${f%.ei}.out" "$got"
+        bad=1; printf '%s\n' "$got" | diff "${f%.ei}.out" -; keep "$t.tsan" "${f%.ei}.out" "$got"
       fi
       i=$((i + 1))
     done

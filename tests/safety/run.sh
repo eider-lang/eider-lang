@@ -14,7 +14,7 @@ else echo "FAIL safety: compile-fail corpus"; printf '%s\n' "$out" | grep -v "^ 
 
 for f in tests/safety/run/*.ei; do
   got=$($E run "$f" 2>&1)
-  if [ "$got" = "$(cat "${f%.ei}.out")" ]; then echo "ok   safety: $f"; else echo "FAIL safety: $f"; echo "$got" | diff "${f%.ei}.out" - | head -8; fail=1; fi
+  if [ "$got" = "$(cat "${f%.ei}.out")" ]; then echo "ok   safety: $f"; else echo "FAIL safety: $f"; printf '%s\n' "$got" | diff "${f%.ei}.out" - | head -8; fail=1; fi
 done
 
 # S11 under ThreadSanitizer, where TSan works (the release container; Fedora 45's TSan cannot follow longjmp, so it skips there):
@@ -30,7 +30,7 @@ elif ${CC:-cc} -fsanitize=thread -o "$T/probe" "$T/probe.c" 2>/dev/null && "$T/p
     bad=0
     for i in 1 2 3 4 5 6; do
       got=$(TSAN_OPTIONS="halt_on_error=1 exitcode=66" "$T/s11" 2>&1)
-      [ "$got" = "$(cat $f.out)" ] || { bad=1; echo "$got" | diff $f.out - | head -6; }
+      [ "$got" = "$(cat $f.out)" ] || { bad=1; printf '%s\n' "$got" | diff $f.out - | head -6; }
     done
     if [ $bad = 0 ]; then echo "ok   safety: $f under ThreadSanitizer (6 runs, no report)"; else echo "FAIL safety: $f under ThreadSanitizer"; fail=1; fi
   else echo "FAIL safety: $f does not build with -fsanitize=thread"; cat "$T/build.log" | head -5; fail=1; fi

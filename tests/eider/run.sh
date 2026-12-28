@@ -180,7 +180,7 @@ mkrel 2.0.2 "$T/other.key"
 out=$(e toolchain install 2.0.2); check "signed by another key" "the signature was made by key" "$out"
 mkrel 2.0.3 "$T/test.key" 2.0.9
 out=$(e toolchain install 2.0.3); check "another release's signed sums" "refusing release v2.0.3: its signed SHA256SUMS is for \`eider 2.0.9\`, not \`eider 2.0.3\`" "$out"
-mkrel 2.0.4; sed -i 's/release:eider 2.0.4/release:eider 2.0.4 extra/' "$REL/v2.0.4/SHA256SUMS.minisig"
+mkrel 2.0.4; sed 's/release:eider 2.0.4/release:eider 2.0.4 extra/' "$REL/v2.0.4/SHA256SUMS.minisig" > "$T/changed" && cp "$T/changed" "$REL/v2.0.4/SHA256SUMS.minisig"
 out=$(e toolchain install 2.0.4); check "a changed trusted comment" "the trusted comment's signature does not match" "$out"
 mkrel 2.0.5; rm "$REL/v2.0.5/SHA256SUMS.minisig"
 out=$(e toolchain install 2.0.5); check "no signature" "has no SHA256SUMS.minisig" "$out"

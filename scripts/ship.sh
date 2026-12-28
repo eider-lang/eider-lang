@@ -54,6 +54,16 @@ else
       die "qualification failed (the lines above; logs in target/qualification/), or publish it as pending with --pending"
     fi
   fi
+  # the macOS and Windows packages come with the qualification records of their systems, which join this one
+  native=$(printf '%s\n' $pass | sed -n 's/^--native=//p')
+  if [ -n "$native" ]; then
+    all=target/qualification/$commit.all.txt
+    targets=$(for f in "$native"/*.toml; do basename "$f" .toml; done)
+    # shellcheck disable=SC2086
+    { cat "$rec" && sh scripts/check-platform.sh accept "$native" $targets; } > "$all" || die "the macOS and Windows packages are not qualified (above): fix it, or publish as pending with --pending"
+    echo "ship: qualified on $(echo $targets) too"
+    rec=$all
+  fi
   EIDER_QUALIFICATION=$(pwd -P)/$rec
   export EIDER_QUALIFICATION
 fi
