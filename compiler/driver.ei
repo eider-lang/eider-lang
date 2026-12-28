@@ -576,7 +576,7 @@ pub fn cc_argv(core: List[u8], release: bool, tgt: List[u8], x: Cross) -> List[L
     argv.push(s("-Wno-unused-but-set-variable"))
     argv.push(s("-Wno-unused-parameter"))
     // (of EIDER_CFLAGS: clang for Windows says so of an `-L` where nothing is linked)
-    if for_windows() { argv.push(s("-Wno-unused-command-line-argument")) }
+    if sys.OS == "windows" { argv.push(s("-Wno-unused-command-line-argument")) }
     if release { argv.push(s("-O2")) } else { argv.push(s("-O0")) }
     argv.push(s("-pthread"))
     target_flags(inout argv, tgt, x)
