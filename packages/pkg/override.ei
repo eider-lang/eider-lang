@@ -12,7 +12,8 @@
 //! locked release, the lock is the one a fetch from the network writes. The commit recorded
 //! is the locked one when the content hash is unchanged, else the checkout's HEAD.
 //! Entries are separated by commas or white space; a relative directory is relative to the
-//! current directory. The checkout's version must be at least the one required.
+//! current directory. On Windows /c/src is C:/src: Git's shell writes paths so, and corrects them for a
+//! program only where a whole variable is a path. The checkout's version must be at least the one required.
 
 import core.sys
 import std.bytes
@@ -24,6 +25,18 @@ import pkg.store
 pub type Override = { name: List[u8], dir: List[u8] }
 
 fn text(b: List[u8]) -> String { sys.to_string(b) }
+
+/// `/c/src` as `C:/src` on Windows; any other path, and any on another system, as it is.
+fn native(dir: List[u8]) -> List[u8] {
+    if sys.OS != "windows" || dir.len() < 2 || dir[0] != 47 || !bytes.is_alpha(dir[1]) { return dir }
+    if dir.len() > 2 && dir[2] != 47 { return dir }
+    let mut out: List[u8] = List.new()
+    out.push(dir[1])
+    out.push(58)
+    out.push(47)
+    bytes.append(inout out, bytes.slice(dir, if dir.len() > 3 { 3 } else { dir.len() }, dir.len()))
+    out
+}
 
 /// The overrides `EIDER_PKG_OVERRIDE` names (none when it is unset or empty).
 pub fn from_env() -> Result[List[Override], String] uses io, fs {
@@ -63,7 +76,7 @@ pub fn from_env() -> Result[List[Override], String] uses io, fs {
             m.push_str("` is not <name>=<dir>")
             return Err(m)
         }
-        out.push(Override(name, fs.normalize(fs.absolute(dir)?)))
+        out.push(Override(name, fs.normalize(fs.absolute(native(dir))?)))
     }
     Ok(out)
 }

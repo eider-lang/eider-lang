@@ -885,10 +885,12 @@ fn locate_dotted(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Resul
     Err(pkg_diag("E0809", n, msg, h))
 }
 
-/// The path of `to` from directory `from` (both absolute and normalized): `../../lock.ei`.
+/// The path of `to` from directory `from` (both absolute and normalized): `../../lock.ei`. On Windows
+/// `to` itself when it is on another drive.
 fn relative(from: List[u8], to: List[u8]) -> List[u8] {
     let a = bytes.split(from, 47)
     let b = bytes.split(to, 47)
+    if !bytes.eq(a[0], b[0]) { return to }
     let mut i: usize = 0
     while i < a.len() && i + 1 < b.len() && bytes.eq(a[i], b[i]) { i += 1 }
     let mut out: List[u8] = List.new()

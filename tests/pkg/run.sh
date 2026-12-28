@@ -744,6 +744,22 @@ check "override: target/ stays out of the store" "util.ei" "$(cd "$(store_dir ov
 printf 'pub fn level() -> i64 { 14 }\n' > "$T/ovutil/util.ei"
 check "override: an edit is picked up by the next fetch" "14
 exit 0" "$(EIDER_PKG_OVERRIDE="util=$T/ovutil" pkg ov fetch --offline >/dev/null; run ov)"
+if command -v cygpath > /dev/null; then # Windows: a path as Git's shell writes it (/c/src)
+  check "override: a path of Git's shell" "locked 1 package(s)
+exit 0" "$(EIDER_PKG_OVERRIDE="util=$(cygpath -u "$T/ovutil")" pkg ov fetch --offline)"
+  # The checkout on another drive: no relative path leads there.
+  d=; for l in V W X Y; do [ -e "$l:/" ] || { d=$l:; break; }; done
+  if [ -n "$d" ] && MSYS2_ARG_CONV_EXCL="*" subst "$d" "$(cygpath -w "$T/ovutil")"; then
+    mkdir -p "$T/drive"
+    printf "[package]\nname = \"drive\"\nversion = \"0.1.0\"\n\n[deps.util]\npath = \"$d/\"\n" > "$T/drive/eider.toml"
+    printf "import util\n\nfn main() uses io { print(util.level()) }\n" > "$T/drive/main.ei"
+    check "a dependency on another drive" "locked 1 package(s)
+exit 0" "$(pkg drive fetch --offline)"
+    check "and the program runs" "14
+exit 0" "$(run drive)"
+    MSYS2_ARG_CONV_EXCL="*" subst "$d" /D
+  fi
+fi
 manifest "$T/ovutil" util 1.1.0
 check "override: an older checkout is refused" "eider-pkg: EIDER_PKG_OVERRIDE: the checkout of \`util\` has version 1.1.0, but 1.2.0 or later is required
 exit 1" "$(EIDER_PKG_OVERRIDE="util=$T/ovutil" pkg ov fetch --offline)"

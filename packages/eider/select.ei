@@ -12,6 +12,7 @@
 //! A version that isn't installed is a `Missing`, which names the install command; the
 //! caller installs it instead when auto-install is on.
 
+import core.sys
 import std.bytes
 import std.fs
 import std.serialization
@@ -50,13 +51,18 @@ fn read_version(dir: List[u8]) -> List[u8] uses fs {
     }
 }
 
+/// A program's file: with .exe on Windows.
+fn program(name: str) -> List[u8] { if sys.OS == "windows" { "{name}.exe".bytes() } else { name.bytes() } }
+
 /// The toolchain at `dir`: an install or a checkout.
 pub fn at_path(dir: List[u8]) -> Result[Tool, String] uses fs {
     let d = fs.absolute(dir)?
-    if fs.exists(fs.join(d, "bin/eiderc".bytes())) {
-        return Ok(Tool(d, fs.join(d, "bin/eiderc".bytes()), fs.join(d, "bin/eider-pkg".bytes()), fs.join(d, "bin/eider-doc".bytes()), read_version(d), "install".bytes()))
+    if fs.exists(fs.join(d, program("bin/eiderc"))) {
+        return Ok(Tool(d, fs.join(d, program("bin/eiderc")), fs.join(d, program("bin/eider-pkg")), fs.join(d, program("bin/eider-doc")), read_version(d), "install".bytes()))
     }
     if fs.exists(fs.join(d, "scripts/ei".bytes())) && fs.exists(fs.join(d, "seed/eiderc.wasm".bytes())) {
+        // Windows starts no shell scripts: there it is what they have built last
+        if sys.OS == "windows" { return Ok(Tool(d, fs.join(d, program("target/eiderc")), fs.join(d, program("target/eider-pkg")), fs.join(d, program("target/eider-doc")), read_version(d), "checkout".bytes())) }
         return Ok(Tool(d, fs.join(d, "scripts/ei".bytes()), fs.join(d, "scripts/eider-pkg".bytes()), fs.join(d, "target/eider-doc".bytes()), read_version(d), "checkout".bytes()))
     }
     let mut m = String.from("EIDER_TOOLCHAIN=")

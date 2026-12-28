@@ -994,6 +994,30 @@ pub fn lib_name(file: List[u8], out: List[u8]) -> List[u8] {
     }
 }
 
+/// Windows: links the DLL of a library; whether there is one. ELF and Mach-O leave a function that nothing here has to the
+/// program that loads the library, but a DLL cannot: a library that calls such functions is a static one only.
+fn link_dll(argv: List[List[u8]], file: List[u8]) -> bool uses io, fs, net {
+    match proc.run_with(argv, proc.captured()) {
+        Ok(o) => {
+            if o.code == 0 { return true }
+            if bytes.find(o.err, s("undefined symbol"), 0).is_none() {
+                io.err(o.err)
+                fail(s("linking the shared library failed"), 3)
+            }
+            fs.remove_all(file)
+            let mut m = s("note: no ")
+            bytes.append(inout m, file)
+            bytes.append(inout m, s(": the library calls functions that it does not have, which a DLL cannot"))
+            io.errln(m)
+            false
+        }
+        Err(_) => {
+            fail(s("cannot run the C compiler"), 3)
+            false
+        }
+    }
+}
+
 /// `eiderc build --lib`: lib<name>.a, lib<name>.so and <name>.h (see the top of this file)
 /// from the library's objects `extra` (its IR's) and the C core, in work directory `dir`.
 fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], extra: List[List[u8]], dir: List[u8], jobs: u64, release: bool) uses io, fs, net, clock {
@@ -1044,14 +1068,17 @@ fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8
     // the user's flags too: `-L<dir>` for the `-l` libraries, a sanitizer's runtime
     extra_flags(inout so)
     add_libs(inout so, libs)
-    tool(so, "linking the shared library failed")
+    let mut made = true
+    if for_windows() { made = link_dll(so, sofile) } else { tool(so, "linking the shared library failed") }
     write_or_fail(hfile, h)
     fs.remove_all(dir)
     let mut m = s("built ")
     bytes.append(inout m, afile)
     bytes.append(inout m, s(", "))
-    bytes.append(inout m, sofile)
-    bytes.append(inout m, s(", "))
+    if made {
+        bytes.append(inout m, sofile)
+        bytes.append(inout m, s(", "))
+    }
     bytes.append(inout m, hfile)
     io.outln(m)
 }

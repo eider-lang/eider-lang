@@ -13,17 +13,18 @@ want="42
 hello from eider
 3"
 $CC -std=c11 -Wall -I"$T" -o "$T/d_static" "$T/driver.c" "$T/libmathlib.a" || { echo "FAIL static link"; exit 1; }
-got=$("$T/d_static")
+# (C's printf ends lines with \r\n on Windows, and a DLL is found on the PATH)
+got=$("$T/d_static" | tr -d "\r")
 [ "$got" = "$want" ] || { echo "FAIL static output: $got"; exit 1; }
 $CC -std=c11 -Wall -I"$T" -o "$T/d_shared" "$T/driver.c" -L"$T" -lmathlib || { echo "FAIL shared link"; exit 1; }
-got=$(LD_LIBRARY_PATH="$T" "$T/d_shared")
+got=$(PATH="$T:$PATH" LD_LIBRARY_PATH="$T" "$T/d_shared" | tr -d "\r")
 [ "$got" = "$want" ] || { echo "FAIL shared output: $got"; exit 1; }
 # --no-opt: the library unoptimized, so another one (#306)
 cp "$T/libmathlib.a" "$T/opt.a"
 $E build --lib --no-opt "$T/mathlib.ei" -o "$T/mathlib" >/dev/null || { echo "FAIL build --lib --no-opt"; exit 1; }
 [ "$(cksum < "$T/opt.a")" != "$(cksum < "$T/libmathlib.a")" ] || { echo "FAIL --no-opt: the library is optimized"; exit 1; }
 $CC -std=c11 -Wall -I"$T" -o "$T/d_noopt" "$T/driver.c" "$T/libmathlib.a" || { echo "FAIL --no-opt link"; exit 1; }
-[ "$("$T/d_noopt")" = "$want" ] || { echo "FAIL --no-opt output"; exit 1; }
+[ "$("$T/d_noopt" | tr -d "\r")" = "$want" ] || { echo "FAIL --no-opt output"; exit 1; }
 # the header must also be valid C++
 if command -v c++ >/dev/null; then
   printf '#include "mathlib.h"\nint main(){return eider_add(1,2)==3?0:1;}\n' > "$T/t.cpp"

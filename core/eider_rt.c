@@ -37,6 +37,8 @@
 #define WIN32_LEAN_AND_MEAN 1
 #include <windows.h>
 #include <process.h>
+/* the thread library, by its archive: a C program that links an Eider library need not name it */
+__asm__(".section .drectve,\"yni\"\n .ascii \" -defaultlib:libpthread.a\"\n .text\n");
 #else
 #include <sys/mman.h>
 #include <unistd.h>

@@ -69,10 +69,11 @@ fn line(inout out: List[u8], k: str, v: List[u8]) {
     out.push(10)
 }
 
-/// Path from directory `from` to `to` (both absolute and normalized).
+/// Path from directory `from` to `to` (both absolute and normalized). On Windows `to` itself when it is on another drive.
 pub fn relative(from: List[u8], to: List[u8]) -> List[u8] {
     let a = bytes.split(from, 47)
     let b = bytes.split(to, 47)
+    if !bytes.eq(a[0], b[0]) { return to }
     let mut i: usize = 0
     while i < a.len() && i < b.len() && bytes.eq(a[i], b[i]) { i += 1 }
     let mut parts: List[List[u8]] = List.new()

@@ -13,6 +13,11 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   `sh scripts/ei --version` makes the compiler from the seed. The system calls are in `core/eider_win32.inc`, which no
   other system compiles; what differs there is in core/ABI.md, "Windows". Not there: ThreadSanitizer, `--sandbox`,
   namespaces, tasks that share threads (each is a thread), the crypto library's FIPS build.
+- `eider` finds the programs of a toolchain or a checkout on Windows, and `build --lib` makes the static library also where a DLL cannot be made,
+  because the library calls functions that its user has.
+- The profiler's sampler thread runs above the program's: with every processor busy it took too few samples.
+- A package can depend on one on another drive (`path = "D:/lib"`).
+- `EIDER_PKG_OVERRIDE` takes paths as Git's shell writes them (`/c/src`).
 - New: `fs.is_absolute`, `fs.from_native`, `env.temp_dir`.
 
 ## 0.10.11

@@ -7,6 +7,8 @@ cd "$(dirname "$0")/../../.." || exit 1
 E=${1:-${EIDER:-scripts/ei}}
 D=tests/export/callback
 T=$(mktemp -d) || exit 1
+# the linker is given -L$T inside a variable, in which Git Bash turns no path into a Windows one
+! command -v cygpath > /dev/null || T=$(cygpath -m "$T")
 trap 'rm -rf "${T:?}"' EXIT
 C=${CB_CC:-${CC:-cc}}
 flags="${EIDER_CFLAGS:-}"
@@ -49,6 +51,9 @@ if [ -z "$CB_TARGET" ]; then
   # run (-O0; clang may warn on stderr about a -L it has no use for) and test
   same "run" "$($E run $D/host.ei -l cb 2>"$T/log")" "$want"
   $E test $D/trap.ei -l div 2>&1 | grep -q "1 tests, 0 failed" || fail "eiderc test"
+fi
+# On Windows a DLL cannot leave calls to the program that loads it.
+if [ -z "$CB_TARGET" ] && ! command -v cygpath > /dev/null; then
   # C in a shared library
   # (its calls of the program are left open, which Mach-O has to be told)
   open=; [ "$(uname -s)" = Darwin ] && open=-Wl,-undefined,dynamic_lookup

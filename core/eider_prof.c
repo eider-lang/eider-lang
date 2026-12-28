@@ -1244,6 +1244,8 @@ void ei_prof_init(const ei_prof_table *t) {
   prof_thread_begin();
 #if defined(_WIN32)
   if (prof_cpu) prof_sampler_th = CreateThread(NULL, 0, prof_sampler, NULL, 0, NULL);
+  /* above the threads it samples: with all processors busy it would else get few turns, and take few samples */
+  if (prof_sampler_th) SetThreadPriority(prof_sampler_th, THREAD_PRIORITY_TIME_CRITICAL);
   prof_coll_on = pthread_create(&prof_coll, NULL, prof_collector, NULL) == 0;
 #else
   /* the collector never takes the profiling signals */
