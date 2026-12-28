@@ -5,6 +5,18 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.11.3
+
+- **`eider run` and `eider build` work in a package without a file name**: they take the program that `main` names in `eider.toml`, so
+  `eider new hello && cd hello && eider run` is all there is to it. Arguments for the program go after `--` (#313).
+- **macOS: waits end when they should.** The system lets the time-outs of sleeps and other waits slip to save power; a sleep of 20 ms was
+  measured to take 100. A sleep, a channel, a parker or a descriptor with a deadline now ends within some hundred
+  microseconds of it, as on Linux. Rebuild a program to have this (#310).
+- **The libraries have new addresses**: `https://github.com/eider-lang/eider-<name>.git` in place of `github.com/klxdev`. A package is known
+  by its address, so change all of them in an `eider.toml` together, each with `version = "0.11.1"` or later. A project that keeps the old
+  ones stays on the libraries' 0.11.0 and still builds. `eider-pkg` says so when a project names both (#314).
+- `eider new --template service` depends on eider-http at its new address.
+
 ## 0.11.2
 
 - **macOS: a thread that ended could touch memory that was already given back**, and very rarely crash the program, or under
