@@ -49,6 +49,15 @@ C=$work/cache
 R=$work/ref
 
 same() { [ "$(cksum < "$1")" = "$(cksum < "$2")" ]; }
+# ... two programs. Apple's linker makes the program's id (LC_UUID) from the paths of the objects too, and with -g the
+# program names them: there it is everything else that has to be the same, so also not the signature, which covers both.
+if [ "$(uname -s)" = Darwin ]; then
+  bare() {
+    cp "$1" "$work/bare" && strip -S "$work/bare" 2> /dev/null; codesign --remove-signature "$work/bare" 2> /dev/null
+    perl -0777 -pe 'my ($n, $o) = (unpack("V", substr($_, 16, 4)), 32); for my $i (1 .. $n) { my ($c, $z) = unpack("VV", substr($_, $o, 8)); substr($_, $o + 8, 16) = "\0" x 16 if $c == 0x1b; $o += $z }' "$work/bare" | cksum
+  }
+  same_program() { [ "$(bare "$1")" = "$(bare "$2")" ]; }
+else same_program() { same "$1" "$2"; }; fi
 # the manifests in cache $1 (default $C), with their inodes
 man() { find "${1:-$C}/man" -type f -exec ls -i {} + 2>/dev/null | sort; }
 nman() { find "${1:-$C}/man" -type f 2>/dev/null | wc -l | tr -d ' '; }
@@ -71,7 +80,7 @@ both() {
   agree=1
   same "$work/m.rc" "$work/r.rc" && same "$work/m.out" "$work/r.out" && same "$work/m.err" "$work/r.err" || agree=0
   if [ -f "$work/m.bin" ] || [ -f "$work/r.bin" ]; then
-    [ -f "$work/m.bin" ] && [ -f "$work/r.bin" ] && same "$work/m.bin" "$work/r.bin" || agree=0
+    [ -f "$work/m.bin" ] && [ -f "$work/r.bin" ] && same_program "$work/m.bin" "$work/r.bin" || agree=0
   fi
   if [ "$before" = "$after" ]; then hit=1; else hit=0; fi
 }
@@ -390,7 +399,7 @@ EIDER_CACHE="$C" EIDER_CACHE_MAX=1 "$eiderc" cache trim > /dev/null 2>&1
 C=$work/cache.off
 (cd "$d" && EIDER_CACHE="$C" EIDER_MANIFEST=0 "$eiderc" build main.ei -o prog && EIDER_CACHE="$C" EIDER_MANIFEST=off "$eiderc" build main.ei -o prog && EIDER_CACHE=off "$eiderc" build main.ei -o prog) || { echo "FAIL manifest: a build with the manifest or the cache off"; fail=1; }
 [ "$(nman)" = 0 ] && [ -d "$C/bin" ] || { echo "FAIL manifest: EIDER_MANIFEST=0 wrote $(nman) manifests"; fail=1; }
-same "$d/prog" "$work/r.bin" || { echo "FAIL manifest: the program built with the cache off differs"; fail=1; }
+same_program "$d/prog" "$work/r.bin" || { echo "FAIL manifest: the program built with the cache off differs"; fail=1; }
 ok "the cache: a program that is gone is built again, objects are not needed, size counts manifests, trim and clean remove them, a hit marks its entries used, EIDER_MANIFEST=0 and EIDER_CACHE=off write none"
 
 # eight builds at once into an empty cache
@@ -400,7 +409,7 @@ for i in 1 2 3 4 5 6 7 8; do
 done
 wait
 [ ! -f "$work/par.fail" ] || { echo "FAIL manifest: a concurrent build failed: $(cat "$work/par.fail")"; fail=1; }
-for i in 1 2 3 4 5 6 7 8; do same "$d/par$i" "$work/r.bin" || { echo "FAIL manifest: concurrent build $i made another program"; fail=1; }; done
+for i in 1 2 3 4 5 6 7 8; do same_program "$d/par$i" "$work/r.bin" || { echo "FAIL manifest: concurrent build $i made another program"; fail=1; }; done
 [ "$(nman)" = 1 ] || { echo "FAIL manifest: eight builds of one program should leave 1 manifest, not $(nman)"; fail=1; }
 [ -z "$(ls "$C/tmp")" ] || { echo "FAIL manifest: concurrent builds left work directories"; fail=1; }
 both "$d" build main.ei -o prog; ck hit "after eight concurrent builds"
