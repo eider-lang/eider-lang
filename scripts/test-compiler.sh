@@ -777,6 +777,7 @@ if part meaning; then
 # (docs/compiler.md, "C8.6"); a difference is code that relied on the copy
 m_ok=0; m_n=0; m_skip=
 for f in $(for f in tests/std/*.ei packages/*/tests/*.ei examples/*/tests/*.ei; do [ -f "${f%.ei}.out" ] && echo "$f"; done | sharded); do
+  case $TC_NO_STD$f in 1tests/std/*) continue ;; esac   # scripts/check-platform.sh runs them itself
   m_n=$((m_n + 1))
   in="${f%.ei}.in"; [ -f "$in" ] || in=/dev/null
   case $f in

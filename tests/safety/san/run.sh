@@ -12,6 +12,7 @@ cd "$(dirname "$0")/../../.." || exit 1
 E=${1:-scripts/ei}
 D=tests/safety/san
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+case $(uname -s) in MINGW* | MSYS*) T=$(cygpath -m "$T") ;; esac   # it is in EIDER_CFLAGS, which clang reads
 CC=${CC:-cc}
 export EIDER_CACHE=${EIDER_CACHE:-off}
 fail=0

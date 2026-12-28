@@ -3,7 +3,7 @@
 # of scripts/verify.sh and scripts/qualify.sh that make sense there, run by .github/workflows/release.yml.
 #
 #   scripts/check-platform.sh <group> [<directory>]   safety | core | programs | compiler: run it; the record goes into <directory>
-#                                                     (default target/platform) as <target>.<group>.txt
+#                                                     (default target/platform) as <target>.<group>.txt, all output as .log
 #   scripts/check-platform.sh part <part>             one part of a group, its output as it comes
 #   scripts/check-platform.sh accept <directory> <target>...   every group of each target has a record for this commit that
 #                                                     says qualified; prints the records (scripts/ship.sh)
@@ -18,7 +18,7 @@ parts_of() {
   case $1 in
     safety) echo "compile-fail safety" ;;   # memory safety, with the sanitizers there are
     core) echo "core core-again" ;;        # the C code under it, the same way
-    programs) echo "build run std export objc" ;;
+    programs) echo "build std export objc" ;;
     compiler) echo "compiler pkg" ;;
     *) return 1 ;;
   esac
@@ -69,8 +69,10 @@ if [ "$1" = --one ]; then # a test of tests/std, as tests/std/run.sh does it
   fi
   got=$(EIDER_STD_TEST=set timeout 180 scripts/ei run "$f" < "$in" 2>&1; echo "exit $?")
   got=$(printf '%s\n' "$got" | tr -d '\r')
-  if [ "$got" = "$(cat "${f%.ei}.out")" ]; then echo "ok   $f"
-  else { echo "FAIL $f"; printf '%s\n' "$got" | diff "${f%.ei}.out" - | cut -c1-300 | head -25; }; fi
+  # X.windows.out: what is right there where the system differs (core/ABI.md, "Windows")
+  want=${f%.ei}.out; [ -f "${f%.ei}.$os.out" ] && want=${f%.ei}.$os.out
+  if [ "$got" = "$(cat "$want")" ]; then echo "ok   $f"
+  else { echo "FAIL $f"; printf '%s\n' "$got" | diff "$want" - | cut -c1-300 | head -25; }; fi
   exit 0
 fi
 
@@ -91,10 +93,6 @@ part() {
     build) # an optimized program
       printf 'fn main() uses io { print("built") }\n' > "$T/p.ei"
       if scripts/ei build "$T/p.ei" -o "$T/p" && [ "$("$T/p" | tr -d '\r')" = built ]; then echo "ok   build"; else echo "FAIL build"; return 1; fi ;;
-    run)
-      sh tests/run.sh > "$T/run.log"; rc=$?; cat "$T/run.log"
-      for f in $(sed -n 's/^FAIL //p' "$T/run.log"); do echo "== $f"; timeout 60 scripts/ei run "$f" 2>&1 | diff "${f%.ei}.out" - | cut -c1-200 | head -12; done
-      return $rc ;;
     std)
       scripts/ei --help > /dev/null 2>&1
       printf '%s\n' tests/std/*.ei | xargs -P 2 -I{} sh -c 'o=$(sh scripts/check-platform.sh --one "$1"); printf "%s\n" "$o"' sh {} | tee "$T/std"
@@ -118,7 +116,7 @@ int main(void) { @autoreleasepool { NSLog(@"sum %lld main %d", (long long)eider_
 I
       if scripts/ei build --lib "$T/app.ei" -o "$T/app" && clang -fobjc-arc -I"$T" -o "$T/prog" "$T/main.m" "$T/libapp.a" -framework Foundation -lm && timeout 30 "$T/prog"
       then echo "ok   objc"; else echo "FAIL objc"; cat "$T/app.h"; return 1; fi ;;
-    compiler) sh scripts/test-compiler.sh ;;
+    compiler) TC_NO_STD=1 sh scripts/test-compiler.sh ;;   # tests/run too; tests/std is the part std
     pkg) sh tests/pkg/run.sh ;;
     *) echo "FAIL no part $1"; return 2 ;;
   esac
@@ -128,7 +126,7 @@ if [ "$1" = part ]; then part "$2"; exit; fi
 parts=$(parts_of "$1") || { sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 2; }
 group=$1 dir=${2:-target/platform}
 mkdir -p "$dir"
-rec=$dir/$target.$group.txt; rm -f "$rec"
+rec=$dir/$target.$group.txt; rm -f "$rec" "$dir/$target.$group.log"
 [ -z "$(git status --porcelain)" ] || { echo "the tree is not clean: a record is for a commit" >&2; exit 1; }
 commit=$(git rev-parse HEAD)
 : > "$T/lines"; : > "$T/new"
@@ -136,6 +134,7 @@ for p in $parts; do
   echo "== $p"
   s=$(date +%s)
   { part "$p" 2>&1; echo $? > "$T/rc"; } | clean | tee "$T/out"
+  { echo "== $p"; cat "$T/out"; } >> "$dir/$target.$group.log"
   rc=$(cat "$T/rc"); n=$(grep -c '^ok ' "$T/out"); f=$(grep -c '^FAIL' "$T/out")
   grep -E '^(ok|FAIL|skip) ' "$T/out" >> "$T/lines"
   echo "part $p: $n ok, $f failed, $(grep -c '^skip ' "$T/out") skipped, exit $rc, $(($(date +%s) - s)) s" | tee -a "$T/parts"

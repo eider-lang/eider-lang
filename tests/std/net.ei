@@ -122,7 +122,7 @@ fn udp() -> Result[bool, String] uses io, net, ffi {
     Ok(true)
 }
 
-fn unix_socket() -> Result[bool, String] uses io, fs, net, ffi {
+fn unix_socket() -> Result[bool, String] uses io, fs, net, ffi, clock {
     let dir = sys.lit("target/tmp/std_net")
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?
@@ -140,11 +140,14 @@ fn unix_socket() -> Result[bool, String] uses io, fs, net, ffi {
     show(net.recv(s.fd, 100)?)
     show(net.text(net.peer_addr(c)?))
     fd.close(s.fd)?
-    // the peer is gone: an error, not a SIGPIPE
-    match net.send(c, sys.lit("late")) {
-        Ok(_) => print("unexpected send")
-        Err(_) => print("send failed")
+    // the peer is gone: an error, not a SIGPIPE (on Windows the first sends can still succeed: core/ABI.md)
+    let mut gone = false
+    for i in 0..100 {
+        if net.send(c, sys.lit("late")).is_err() { gone = true
+            break }
+        time.sleep_ms(1)
     }
+    print(if gone { "send failed" } else { "unexpected send" })
     fd.close(c)?
     fd.close(ls)?
     let pr = net.pair(net.STREAM)?

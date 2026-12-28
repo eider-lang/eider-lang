@@ -6,7 +6,7 @@ What to do, in order, for a release of Eider on every platform. The rules behind
 | Platform | Built and tested on |
 |---|---|
 | Linux x86_64, and arm64 cross-built | a machine of its own: Fedora 44, made for each release with Harbormaster's `hm` |
-| macOS arm64 and x86_64, Windows x86_64 | GitHub, by the workflow `release.yml` (`scripts/release-native.sh`) |
+| macOS arm64 and x86_64, Windows x86_64 | GitHub, by the workflow `release.yml`: the packages (`scripts/release-native.sh`) and their qualification (`scripts/check-platform.sh`) |
 
 **Why Fedora 44:** ThreadSanitizer does not work with Fedora 45's glibc ([README.md](README.md)), and the committed seed has to come
 from the clang it names (`seed/eiderc.wasm.clang`), which is Fedora 44's. An ordinary development machine is usually neither. No `hm`?
@@ -52,7 +52,13 @@ change. A minor bump needs one more bootstrap, because the old seed refuses the 
 
 ## 3. Tests
 
-These can run while GitHub builds the macOS and Windows packages:
+**macOS and Windows** are qualified by the run of `release.yml` that the push started, twelve jobs beside the three packages. All
+must be green: `ship` refuses packages whose system isn't qualified for this commit. In a red job, look for the lines that begin with
+`NEW` at the end of the step "Qualification". Fix the cause; a difference that is right there goes into `scripts/platform-known.txt`
+with its reason, and a failure only with an open issue ([releases.md](../../docs/site/tooling/releases.md), "Qualification on macOS
+and Windows"). Apple silicon machines are sometimes not to be had for a while: `gh run rerun <run> --failed`.
+
+**Linux** can run meanwhile:
 
 ```sh
 $H run $M checks   # crypto under the sanitizers, and check-tools.sh: every sibling's own tests
@@ -71,13 +77,13 @@ unless the owner accepts it (`--allow-skipped-legs`, `--pending`), and then the 
 ## 4. Assemble it without publishing
 
 ```sh
-gh run download <run of release.yml> -R klxdev/eider-lang -D target/native   # native-macos-aarch64 and so on
+gh run download <run of release.yml> -R klxdev/eider-lang -D target/native   # native-<target>: the packages; qualification-<system>-<group>: the records
 $H native $M target/native
 $H run $M ship <version> --native=/home/dev/run/native
 ```
 
-This is `ship.sh --unsigned --dry-run`: every release test, then every file, and an install from them. The packages have to be of the
-same commit; `release.sh` checks that.
+This is `ship.sh --unsigned --dry-run`: every release test, then every file, and an install from them. The packages and the records
+have to be of the same commit, which `release.sh` and `ship.sh` check; `QUALIFICATION.txt` then has the records of every system.
 
 ## 5. Publish
 

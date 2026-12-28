@@ -333,6 +333,31 @@ A release tests that Eider works; qualification checks that it is safe. They run
 supports the memory-safety claim. `publish.sh` on its own does not wait for it: `RELEASE.toml` says
 `qualification = "pending"` and the release notes make no claim.
 
+### Qualification on macOS and Windows
+
+`qualify.sh` runs on Linux. What it can't see is what differs elsewhere: another linker and ABI, another threads library, the
+system calls of `core/eider_win32.inc`. So each macOS and Windows target is qualified on its own system, by the workflow
+"Release build", in four groups that run at the same time (`scripts/check-platform.sh <group>`):
+
+| Group | What |
+|---|---|
+| `safety` | the compile-fail suite, and all of `tests/safety`: the rules of the memory-safety specification, C overruns through FFI, the compile-time interpreter against compiled code, and AddressSanitizer and ThreadSanitizer on generated code |
+| `core` | the C runtime and core: strict warnings, hardened builds, UBSan, ASan, TSan, and the system-call test 30 times |
+| `programs` | an optimized build, the run tests, std's tests, libraries for C, C++ and Objective-C |
+| `compiler` | `scripts/test-compiler.sh` and eider-pkg's tests |
+
+A group writes a record, `<target>.<group>.txt`, for its commit: `result: qualified` or `result: failed`, and every ok, FAIL and
+skip line. **Every FAIL and every skip must be in `scripts/platform-known.txt`**, with its reason, and a FAIL with the number of an
+open issue. Whatever is not in the list is marked `NEW` and fails the group: a new bug, and also a check that silently didn't run
+(a sanitizer that is not there is not a pass). A FAIL of the memory-safety suites can't be waived; it is fixed first.
+
+`ship.sh --native=<directory>` takes the packages only with the four records of each target, all qualified and of this commit, and
+adds them to `QUALIFICATION.txt`. So `qualified` in a release means every target it has packages for, except linux-aarch64, which is
+tested under an emulator only as far as the core's tests go. Not covered there: the Lean proofs and CBMC (they are about the
+source, not a system), the other clang versions, and the siblings' own tests.
+
+To qualify a branch without releasing it: `gh workflow run release.yml --repo klxdev/eider-lang --ref <branch>`.
+
 ### One command
 
 ```sh
@@ -421,7 +446,8 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    one where it runs, with the same layout; `--native=<directory>` (also of `publish.sh` and `ship.sh`) takes a directory of
    them into the release, if each is of this very commit and has the SHA-256 noted when it was built. The workflow "Release
    build" (`.github/workflows/release.yml`) makes them for a `release-*` branch, installs each as a user does
-   (`scripts/test-install.sh`), and only reads the repository; `gh run download <run> -p 'native-*'` fetches them.
+   (`scripts/test-install.sh`), qualifies each system (above), and only reads the repository; `gh run download <run>` fetches the
+   packages and the records.
 5. **The assets.** `target/release/assets/v<version>/` collects the toolchain archives,
    the `eider` binaries, the source bundle, `RELEASE.toml`, `install.sh` and
    `SHA256SUMS` (the SHA-256 of each). It is also a release directory `eider` can install
