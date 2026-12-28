@@ -3,13 +3,14 @@
 #
 #   sh install.sh [--version <version>] [--toolchain | --toolchain-version <version>] [--modify-path]
 #
-# Downloads `eider-<version>-linux-<arch>` from the latest release of klxdev/eider-lang (or
+# Downloads `eider-<version>-<target>` (Linux and macOS on x86_64 and aarch64, Windows on x86_64 in Git's shell) from the latest release of klxdev/eider-lang (or
 # --version's), with SHA256SUMS and SHA256SUMS.minisig, and checks before installing:
 #   1. SHA256SUMS.minisig is a minisign signature (legacy `Ed`: Ed25519 over the file) of
 #      SHA256SUMS by the release key below, including its global signature over the trusted
 #      comment, and the trusted comment names this release (`release:eider <version>`);
 #   2. the binary's SHA-256 is the one SHA256SUMS lists.
-# The signature is checked with OpenSSL 3 (`openssl pkeyutl -rawin`), else with minisign.
+# The signature is checked with OpenSSL 3 (`openssl pkeyutl -rawin`), else with minisign, else on macOS
+# with the system's CryptoKit through `swift` (it comes with clang in Apple's command line tools).
 # Anything that doesn't match stops the script, and nothing is installed.
 #
 #   --version V      a release other than the latest
@@ -52,13 +53,24 @@ api=${EIDER_GITHUB_API:-https://api.github.com}
 key=${EIDER_RELEASE_PUBKEY:-$EIDER_PUBKEY}
 [ -f "$key" ] && key=$(sed -n 2p "$key")
 
-case $(uname -s) in Linux) ;; *) die "there are no Eider releases for $(uname -s) yet (linux-x86_64 and linux-aarch64)" ;; esac
-case $(uname -m) in
-  x86_64|amd64) target=linux-x86_64 ;;
-  aarch64|arm64) target=linux-aarch64 ;;
-  *) die "there are no Eider releases for $(uname -m) yet (linux-x86_64 and linux-aarch64)" ;;
+known="Linux and macOS on x86_64 and aarch64, Windows on x86_64"
+exe=
+case $(uname -s) in
+  Linux) os=linux ;;
+  Darwin) os=macos ;;
+  MINGW*|MSYS*) os=windows exe=.exe ;;
+  *) die "there are no Eider releases for $(uname -s) yet ($known)" ;;
 esac
-for t in sha256sum base64 dd od; do command -v $t >/dev/null || die "needs $t"; done
+case $(uname -m) in
+  x86_64|amd64) target=$os-x86_64 ;;
+  aarch64|arm64) target=$os-aarch64 ;;
+  *) die "there are no Eider releases for $(uname -m) yet ($known)" ;;
+esac
+[ $target != windows-aarch64 ] || die "there are no Eider releases for $target yet ($known)"
+for t in base64 dd od; do command -v $t >/dev/null || die "needs $t"; done
+if command -v sha256sum >/dev/null; then sha256() { sha256sum "$1"; }
+elif command -v shasum >/dev/null; then sha256() { shasum -a 256 "$1"; }
+else die "needs sha256sum or shasum"; fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -108,8 +120,9 @@ case $releases in
       case $code in 200) ;; 403|429) denied "$code" "$1" ;; *) die "GitHub answered $code for $1" ;; esac
     }
     ;;
-  file://*|/*)
+  file://*|/*|[A-Za-z]:/*)
     dir=${releases#file://}
+    case $dir in /[A-Za-z]:/*) dir=${dir#/} ;; esac
     if [ "$version" = latest ]; then
       tag=$(ls "$dir" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
       [ -n "$tag" ] || die "no releases in $dir"
@@ -123,7 +136,7 @@ case $releases in
   *) die "EIDER_RELEASES: github:<owner>/<repo> or file:///<dir>" ;;
 esac
 v=${tag#v}
-name=eider-$v-$target
+name=eider-$v-$target$exe
 echo "install.sh: eider $v for $target from $releases"
 fetch SHA256SUMS "$work/SHA256SUMS"
 fetch SHA256SUMS.minisig "$work/SHA256SUMS.minisig"
@@ -151,16 +164,36 @@ case $trusted in "trusted comment: "*) ;; *) die "the signature's third line is 
 trusted=${trusted#trusted comment: }
 { cat "$work/sig.bin"; printf '%s' "$trusted"; } > "$work/global.msg"
 verified=
-if command -v openssl >/dev/null && openssl pkeyutl -help 2>&1 | grep -q -- -rawin; then
+# macOS's own openssl is LibreSSL, without -rawin: Homebrew's is beside it, not on PATH
+openssl=
+for o in openssl /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl; do
+  if command -v $o >/dev/null && $o pkeyutl -help 2>&1 | grep -q -- -rawin; then openssl=$o; break; fi
+done
+if [ -n "$openssl" ]; then
   # the raw key in an Ed25519 SubjectPublicKeyInfo (RFC 8410): 302a300506032b6570032100 || key
   { printf '\060\052\060\005\006\003\053\145\160\003\041\000'; cat "$work/pk"; } > "$work/pk.der"
-  osslv() { openssl pkeyutl -verify -pubin -keyform DER -inkey "$work/pk.der" -rawin -in "$1" -sigfile "$2" >/dev/null 2>&1; }
+  osslv() { $openssl pkeyutl -verify -pubin -keyform DER -inkey "$work/pk.der" -rawin -in "$1" -sigfile "$2" >/dev/null 2>&1; }
   osslv "$work/SHA256SUMS" "$work/sig.bin" || die "refusing: SHA256SUMS.minisig does not verify (SHA256SUMS was changed, or not signed by the release key)"
   osslv "$work/global.msg" "$work/global.bin" || die "refusing: the trusted comment's signature does not verify"
   verified=openssl
 elif command -v minisign >/dev/null; then
   minisign -V -q -P "$key" -m "$work/SHA256SUMS" -x "$sig" || die "refusing: minisign rejects SHA256SUMS.minisig"
   verified=minisign
+elif [ $os = macos ] && xcode-select -p >/dev/null 2>&1 && command -v swift >/dev/null; then
+  cat > "$work/verify.swift" <<'EOF'
+import CryptoKit
+import Foundation
+let a = CommandLine.arguments
+func data(_ p: String) throws -> Data { try Data(contentsOf: URL(fileURLWithPath: p)) }
+let key = try Curve25519.Signing.PublicKey(rawRepresentation: data(a[1]))
+exit(key.isValidSignature(try data(a[3]), for: try data(a[2])) ? 0 : 1)
+EOF
+  swiftv() { swift "$work/verify.swift" "$work/pk" "$1" "$2" >/dev/null 2>&1; }
+  swiftv "$work/SHA256SUMS" "$work/sig.bin" || die "refusing: SHA256SUMS.minisig does not verify (SHA256SUMS was changed, or not signed by the release key)"
+  swiftv "$work/global.msg" "$work/global.bin" || die "refusing: the trusted comment's signature does not verify"
+  verified=CryptoKit
+elif [ $os = macos ]; then
+  die "cannot check the signature: install Apple's command line tools (xcode-select --install), which building programs needs too, or minisign (brew install minisign)"
 else
   die "cannot check the signature: needs OpenSSL 3 (openssl pkeyutl -rawin) or minisign"
 fi
@@ -173,15 +206,15 @@ esac
 want=$(awk -v n="$name" '$2 == n || $2 == "*" n { print $1 }' "$work/SHA256SUMS")
 [ -n "$want" ] || die "SHA256SUMS does not list $name"
 fetch "$name" "$work/eider"
-got=$(sha256sum "$work/eider" | cut -d' ' -f1)
+got=$(sha256 "$work/eider" | cut -d' ' -f1)
 [ "$got" = "$want" ] || die "refusing $name: its SHA-256 is $got, but the signed SHA256SUMS says $want"
 
 # ---- install
 mkdir -p "$home/bin"
 cp "$work/eider" "$home/bin/eider.new"
 chmod 755 "$home/bin/eider.new"
-mv -f "$home/bin/eider.new" "$home/bin/eider"
-echo "install.sh: installed $home/bin/eider ($("$home/bin/eider" --version); signature checked with $verified, checksum with sha256sum)"
+mv -f "$home/bin/eider.new" "$home/bin/eider$exe"
+echo "install.sh: installed $home/bin/eider ($("$home/bin/eider" --version); signature checked with $verified, and its SHA-256)"
 line="export PATH=\"$home/bin:\$PATH\""
 if [ -n "$modify_path" ]; then
   for rc in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
@@ -196,7 +229,7 @@ fi
 cc=${EIDER_LLVM_CC:-clang}
 major=$("$cc" --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\).*/\1/p' | head -1)
 if [ -z "$major" ] || [ "$major" -lt 17 ]; then
-  echo "install.sh: warning: building Eider programs needs clang from LLVM 17 or newer ($cc: ${major:+LLVM $major}${major:-not found}); install it (Fedora: dnf install clang; Debian/Ubuntu: apt install clang-17 or newer), or set EIDER_LLVM_CC" >&2
+  echo "install.sh: warning: building Eider programs needs clang from LLVM 17 or newer ($cc: ${major:+LLVM $major}${major:-not found}); install it (Fedora: dnf install clang; Debian/Ubuntu: apt install clang-17 or newer; macOS: xcode-select --install; Windows: winget install MartinStorsjo.LLVM-MinGW.UCRT), or set EIDER_LLVM_CC" >&2
 fi
 if [ -n "$toolchain" ]; then
   # shellcheck disable=SC2086

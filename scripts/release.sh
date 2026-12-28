@@ -2,7 +2,7 @@
 # Cut a release of the Eider toolchain and the tools shipped with it
 # (docs/site/tooling/releases.md). scripts/publish.sh runs it, then signs and publishes.
 #
-#   scripts/release.sh [--skip-verify] [--allow-skipped-legs] [--targets "<target>..."] [--no-binaries]
+#   scripts/release.sh [--skip-verify] [--allow-skipped-legs] [--targets "<target>..."] [--native=<directory>] [--no-binaries]
 #
 # Runs the release (unit and functional) tests only: proofs and memory safety are scripts/qualify.sh's, and
 # RELEASE.toml says `qualification = "pending"`.
@@ -41,6 +41,9 @@
 #    project with `[deps.crypto] toolchain = true` fetched, built and run with it alone.
 #    linux-aarch64 is cross-built, and untested beyond file and readelf until an arm64
 #    machine or CI exists (RELEASE.toml says `tested = false`).
+#    macOS and Windows: --native names a directory with what scripts/release-native.sh wrote on
+#    those systems (the workflow "Native packages"). Each has to be of this very commit and match
+#    the SHA-256 its .toml says; it was tested where it was built, and is taken as it is.
 # 5. Collects the release's files in target/release/assets/v<VERSION>/, what publish.sh
 #    uploads and a release directory `eider` installs from (EIDER_RELEASES=file://<assets>):
 #    the archives, the eider binaries, the source bundle, RELEASE.toml, install.sh, and
@@ -52,14 +55,16 @@ here=$(pwd -P)
 skip_verify=
 allow_skipped=
 binaries=1
+native=
 TARGETS="linux-x86_64 linux-aarch64"
 while [ $# -gt 0 ]; do
   case $1 in
     --skip-verify) skip_verify=1; shift ;;
     --allow-skipped-legs) allow_skipped=1; shift ;;
     --no-binaries) binaries=; shift ;;
+    --native=?*) native=${1#*=}; shift ;;
     --targets) [ $# -ge 2 ] || { echo "release: --targets needs a list" >&2; exit 2; }; TARGETS=$2; shift 2 ;;
-    *) echo "usage: scripts/release.sh [--skip-verify] [--allow-skipped-legs] [--targets \"linux-x86_64 linux-aarch64\"] [--no-binaries]" >&2; exit 2 ;;
+    *) echo "usage: scripts/release.sh [--skip-verify] [--allow-skipped-legs] [--targets \"linux-x86_64 linux-aarch64\"] [--native=<directory>] [--no-binaries]" >&2; exit 2 ;;
   esac
 done
 for t in $TARGETS; do
@@ -69,6 +74,25 @@ die() { echo "release: $*" >&2; exit 1; }
 V=$(tr -d ' \n' < VERSION)
 S=${V%.*}
 sibs=${EIDER_SIBLINGS:-$here/..}
+
+# ---- the packages built on macOS and Windows
+nfield() { sed -n "s/^$2 = \"\([^\"]*\)\".*/\1/p" "$native/$1.toml"; }
+NATIVE=
+if [ -n "$native" ]; then
+  [ -n "$binaries" ] || die "--native with --no-binaries"
+  for f in "$native"/*.toml; do
+    [ -f "$f" ] || die "$native has no packages (scripts/release-native.sh)"
+    t=$(basename "$f" .toml)
+    case $t in macos-aarch64|macos-x86_64) x= ;; windows-x86_64) x=.exe ;; *) die "$f: unknown target $t" ;; esac
+    [ "$(nfield $t commit)" = "$(git rev-parse HEAD)" ] || die "$t was built from $(nfield $t commit), not from this commit"
+    for p in "archive:sha256:eider-$V-$t.tar.gz" "eider:sha256_eider:eider-$V-$t$x"; do
+      file=${p##*:}; k=${p#*:}; k=${k%%:*}
+      [ "$(nfield $t ${p%%:*})" = "$file" ] && [ -f "$native/$file" ] || die "$t: no $file in $native"
+      [ "$(sha256sum "$native/$file" | cut -d" " -f1)" = "$(nfield $t $k)" ] || die "$t: $file is not the file that was built and tested (its SHA-256 differs)"
+    done
+    NATIVE="$NATIVE $t"
+  done
+fi
 
 # ---- the components
 dir_of() {
@@ -240,6 +264,7 @@ host_arch=$(uname -m); case $host_arch in amd64) host_arch=x86_64 ;; arm64) host
         echo "tested = false   # cross-built on $(uname -sm); untested until an $arch machine or CI exists (file and readelf checks only)"
       fi
     done
+    for t in $NATIVE; do echo; grep -v "^commit = \|^sha256" "$native/$t.toml"; done
   fi
 } > "$B/RELEASE.toml"
 
@@ -276,7 +301,7 @@ packages say \`eider = "$S"\` in their eider.toml (or a range that accepts it, s
 | tree-sitter-eider/ | $(tr -d ' \n' < "$B/tree-sitter-eider/VERSION") | the tree-sitter grammar (Neovim and others) |
 | eider-profiler/ | $(tr -d ' \n' < "$B/eider-profiler/VERSION") | profiles of Eider programs |
 
-Prebuilt toolchains (linux-x86_64, linux-aarch64) are the release's
+Prebuilt toolchains ($(echo $TARGETS$NATIVE | sed "s/ /, /g")) are the release's
 eider-$V-<target>.tar.gz files; \`eider toolchain install $V\` installs one
 (eider-lang/docs/site/tooling/eider.md).
 
@@ -455,6 +480,10 @@ EOF
     else
       echo "release: $t: cross-built, not run (no $arch machine here): untested beyond file and readelf"
     fi
+  done
+  for t in $NATIVE; do
+    cp "$native/$(nfield $t archive)" "$native/$(nfield $t eider)" "$A/"
+    echo "release: $t: built and tested on its own system, from this commit"
   done
   cp "$B.tar.gz" "$B/RELEASE.toml" "$A/"
   cp install.sh "$A/install.sh"

@@ -16,6 +16,7 @@
 //!
 //! Nothing here is trusted: install.ei checks every file against the signed SHA256SUMS.
 
+import core.sys
 import core.version
 import std.bytes
 import std.fs
@@ -58,7 +59,13 @@ pub fn from_settings(configured: List[u8]) -> Result[Source, String] uses io, fs
     }
     let mut dir = s.copy()
     if bytes.starts_with(dir, "file://".bytes()) { dir = bytes.slice(dir, 7, dir.len()) }
-    if dir.len() == 0 || dir[0] != 47 {
+    if sys.OS == "windows" {
+        // file:///C:/releases, C:\releases
+        if dir.len() > 2 && dir[0] == 47 && dir[2] == 58 { dir = bytes.slice(dir, 1, dir.len()) }
+        dir = fs.from_native(dir)
+    }
+    let drive = sys.OS == "windows" && dir.len() > 2 && dir[1] == 58 && dir[2] == 47
+    if !drive && (dir.len() == 0 || dir[0] != 47) {
         let mut m = String.from("EIDER_RELEASES=")
         m.append(text(s))
         m.push_str(": use github:<owner>/<repo>, file:///<directory> or an absolute directory")
@@ -107,6 +114,7 @@ pub fn token() -> List[u8] uses io, fs, net {
 fn private_dir(tmp: List[u8]) -> Result[List[u8], String] uses io, fs, net {
     let d = fs.join(tmp, ".curl".bytes())
     fs.mkdir_all(d)?
+    if sys.OS == "windows" { return Ok(d) } // the user's profile is closed to other users
     let mut argv: List[List[u8]] = List.new()
     argv.push("chmod".bytes())
     argv.push("700".bytes())

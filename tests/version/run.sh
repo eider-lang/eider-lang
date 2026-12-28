@@ -7,7 +7,7 @@
 # A minor bump must move, with no hand edit: VERSION and its copies, `eider` in every manifest,
 # a library's own `version` line (also where it has no scripts/version.sh, and a second package
 # of it), the `[deps.*]` pins on other siblings (git before or after version), the series text of
-# docs, tests and goldens (including a quoted `eider = \"0.10\"`), the `eiderc doc` goldens'
+# docs, tests and goldens (including a quoted `eider = \"0.11\"`), the `eiderc doc` goldens'
 # toolchain version, the releases page's version output block and `eider add --version` lines;
 # leave a range (`eider = ">=X.Y"`, `">=X.Y, <A.B"`) as written, check-siblings accepting it
 # while it covers the series and naming it once a bump passes its ceiling (#269);

@@ -51,8 +51,7 @@ fn read_version(dir: List[u8]) -> List[u8] uses fs {
     }
 }
 
-/// A program's file: with .exe on Windows.
-fn program(name: str) -> List[u8] { if sys.OS == "windows" { "{name}.exe".bytes() } else { name.bytes() } }
+fn program(name: str) -> List[u8] { home.program(name) }
 
 /// The toolchain at `dir`: an install or a checkout.
 pub fn at_path(dir: List[u8]) -> Result[Tool, String] uses fs {

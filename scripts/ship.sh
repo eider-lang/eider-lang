@@ -1,7 +1,7 @@
 #!/bin/sh
 # One command for a release: qualify, then publish (docs/site/tooling/releases.md, "One command"; #252).
 #
-#   sh scripts/ship.sh <version> [--dry-run] [--pending] [--allow-skipped-legs] [--unsigned]
+#   sh scripts/ship.sh <version> [--dry-run] [--pending] [--allow-skipped-legs] [--unsigned] [--native=<directory>]
 #
 # 1. Qualification (scripts/qualify.sh: proofs and memory safety). A record for this very state
 #    (target/qualification/<commit>.txt: the commit, the siblings, the toolchain) that says
@@ -12,7 +12,7 @@
 #    the tag and the GitHub release), told of the record: RELEASE.toml says `qualification =
 #    "qualified"`, the notes say so, and the record goes into the release as QUALIFICATION.txt
 #    with a signature of its own.
-# --dry-run, --allow-skipped-legs and --unsigned (a draft for the Sign release workflow) are publish.sh's. Each step says what it runs or reuses, and why.
+# --dry-run, --allow-skipped-legs, --unsigned (a draft for the Sign release workflow) and --native (no spaces in it) are publish.sh's. Each step says what it runs or reuses, and why.
 cd "$(dirname "$0")/.." || exit 1
 die() { echo "ship: $*" >&2; exit 1; }
 want=
@@ -21,8 +21,8 @@ pass=
 for a in "$@"; do
   case $a in
     --pending) pending=1 ;;
-    --dry-run|--allow-skipped-legs|--unsigned) pass="$pass $a" ;;
-    -*) die "unknown option $a (--dry-run, --pending, --allow-skipped-legs, --unsigned)" ;;
+    --dry-run|--allow-skipped-legs|--unsigned|--native=?*) pass="$pass $a" ;;
+    -*) die "unknown option $a (--dry-run, --pending, --allow-skipped-legs, --unsigned, --native=<directory>)" ;;
     *) [ -z "$want" ] || die "one version only"; want=$a ;;
   esac
 done

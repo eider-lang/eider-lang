@@ -188,7 +188,7 @@ name = "warehouse"        # lowercase letters, digits, _; not `core` or `std`
 version = "0.1.0"         # MAJOR.MINOR.PATCH
 entry = "warehouse.ei"    # what `import warehouse` loads (default: <name>.ei)
 main = "main.ei"          # the program entry for eider-pkg (optional)
-eider = "0.10"             # the toolchain it needs (optional): "0.10", ">=0.10" or ">=0.10, <0.12" (a floor may name a patch: ">=0.10.3")
+eider = "0.11"             # the toolchain it needs (optional): "0.10", ">=0.10" or ">=0.10, <0.12" (a floor may name a patch: ">=0.10.3")
 
 [deps.json]               # one table per dependency, named like the package
 path = "../json"          # a local directory ...
@@ -262,7 +262,7 @@ floor, a floor and a ceiling; a floor may name a patch):
 
 | Form | Accepts |
 |---|---|
-| `eider = "0.10"` | exactly 0.10.x |
+| `eider = "0.11"` | exactly 0.10.x |
 | `eider = ">=0.10"` | 0.10 and every later toolchain (a floor) |
 | `eider = ">=0.10, <0.12"` | from 0.10 up to, not including, 0.12 (a floor and a ceiling) |
 | `eider = ">=0.10.3"` | 0.10.3 and every later toolchain (a floor that names a patch: the package needs what 0.10.3 added) |

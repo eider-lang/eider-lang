@@ -9,6 +9,7 @@
 //!     config.toml                `default = "<version>"` (`eider toolchain use`),
 //!                                `auto_install = true|false`, `releases = "<source>"`
 
+import core.sys
 import std.bytes
 import std.fs
 import std.env
@@ -41,10 +42,13 @@ pub fn config_file(h: List[u8]) -> List[u8] { fs.join(h, "config.toml".bytes()) 
 /// Where version `v` is (or would be) installed.
 pub fn toolchain_dir(h: List[u8], v: vers.Version) -> List[u8] { fs.join(toolchains(h), vers.text(v)) }
 
+/// A program's file: with .exe on Windows.
+pub fn program(name: str) -> List[u8] { if sys.OS == "windows" { "{name}.exe".bytes() } else { name.bytes() } }
+
 /// An installed toolchain is a directory named by its version, with bin/eiderc and its
 /// manifest (a half-unpacked one is `.partial-*`, never a version).
 pub fn is_installed(dir: List[u8]) -> bool uses fs {
-    fs.exists(fs.join(dir, "bin/eiderc".bytes())) && fs.exists(fs.join(dir, "toolchain.toml".bytes()))
+    fs.exists(fs.join(dir, program("bin/eiderc"))) && fs.exists(fs.join(dir, "toolchain.toml".bytes()))
 }
 
 /// The installed versions, newest first.

@@ -89,7 +89,7 @@ consent, and eider-pkg writes it from what the compiler says the package uses
 (`eiderc caps` over every module of the package):
 
 ```text
-$ eider-pkg add http --git https://github.com/klxdev/eider-http.git --version 0.10.0
+$ eider-pkg add http --git https://github.com/klxdev/eider-http.git --version 0.11.0
 added http 0.8.1 — it uses: clock, fs, io, net, threads (granted)
 locked 3 package(s)
 
@@ -143,7 +143,7 @@ name = "warehouse"          # lowercase letters, digits and `_`, starting with a
 version = "0.1.0"           # MAJOR.MINOR.PATCH
 entry = "warehouse.ei"      # what `import warehouse` loads (default: <name>.ei)
 main = "main.ei"            # the program, for packages that are one (optional)
-eider = "0.10"               # the toolchain it needs (optional; the compiler checks it, E0811): "0.10", ">=0.10" or ">=0.10, <0.12" (a floor may name a patch: ">=0.10.3")
+eider = "0.11"               # the toolchain it needs (optional; the compiler checks it, E0811): "0.10", ">=0.10" or ">=0.10, <0.12" (a floor may name a patch: ">=0.10.3")
 description = "What it is"  # optional
 sandbox = true              # optional: build its programs sandboxed (see Capabilities, the runtime sandbox)
 

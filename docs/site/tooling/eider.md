@@ -10,7 +10,7 @@ eider toolchain install          # the latest release, which becomes the default
 eider run hello.ei               # eiderc run, with the selected toolchain
 eider new warehouse              # a new package (eider-pkg init)
 eider new api --template service   # or lib, wasm; cli is the default
-eider add json --git https://github.com/klxdev/eider-json.git --version 0.10.0
+eider add json --git https://github.com/klxdev/eider-json.git --version 0.11.0
                                  # a dependency, granted what it uses
 eider update                     # stops if a dependency now uses more; --grant json accepts
 eider +0.1.0 test lib.ei         # one command with another installed version
@@ -26,23 +26,27 @@ checkout) and run it:
 curl -fsSLO https://github.com/klxdev/eider-lang/releases/latest/download/install.sh
 sh install.sh                    # eider into ~/.eider/bin
 sh install.sh --toolchain        # ... and then `eider toolchain install`
-sh install.sh --toolchain-version 0.8   # ... and then `eider toolchain install 0.10`
+sh install.sh --toolchain-version 0.11  # ... and then `eider toolchain install 0.11`
 sh install.sh --modify-path      # ... and add ~/.eider/bin to PATH in ~/.profile (and
                                  #     ~/.bashrc, ~/.zshrc when they exist)
 ```
 
-`install.sh` downloads `eider-<version>-linux-<arch>` with `SHA256SUMS` and
+On Windows, run it in Git's shell (Git Bash). `install.sh` downloads `eider-<version>-<target>` with `SHA256SUMS` and
 `SHA256SUMS.minisig`, checks the signature with the release key it carries (with OpenSSL 3,
-else minisign) and the checksum, and only then installs. Without `--modify-path` it prints
+else minisign, else macOS's CryptoKit) and the checksum, and only then installs. Without `--modify-path` it prints
 the line to add to your shell's profile:
 
 ```sh
 export PATH="$HOME/.eider/bin:$PATH"
 ```
 
-Releases exist for linux-x86_64 and linux-aarch64 (the aarch64 build is cross-compiled
-and has not been run: only static checks; [Cross-compiling](cross.md#aarch64) lists what was run natively on arm64). Elsewhere, build
-from source: [Getting started](../guide/getting-started.md).
+Releases exist for these systems. Elsewhere, build from source: [Getting started](../guide/getting-started.md).
+
+| Target | Needs, to build programs | |
+|---|---|---|
+| `linux-x86_64`, `linux-aarch64` | clang 17 or newer | static executables, for any distribution; the aarch64 ones are cross-compiled ([Cross-compiling](cross.md#aarch64) lists what was run natively on arm64) |
+| `macos-aarch64`, `macos-x86_64` | Apple's command line tools (`xcode-select --install`) | macOS 11 or newer; built and tested on macOS 26 and 15. Not notarized: `install.sh` and `eider` check the signature, a browser's download is stopped by Gatekeeper |
+| `windows-x86_64` | [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw) with the UCRT (`winget install MartinStorsjo.LLVM-MinGW.UCRT`) | Windows 10 or newer. Not signed for Windows, whose Smart App Control may stop it, as it stops programs that you build |
 
 ## Commands
 
@@ -90,7 +94,7 @@ When the version asked for isn't installed, eider stops and names the command th
 installs it:
 
 ```text
-eider: /home/me/warehouse/eider.toml (eider = "0.10") asks for Eider 0.10, which is not installed. Run `eider toolchain install 0.10` (or set EIDER_AUTO_INSTALL=1, or `auto_install = true` in config.toml, to install it when needed)
+eider: /home/me/warehouse/eider.toml (eider = "0.11") asks for Eider 0.11, which is not installed. Run `eider toolchain install 0.11` (or set EIDER_AUTO_INSTALL=1, or `auto_install = true` in config.toml, to install it when needed)
 ```
 
 For a range no installed toolchain is in, the message names `eider toolchain install latest`
@@ -196,7 +200,7 @@ GitHub redirects the download to its storage host. `curl`, `tar`, `uname`, `chmo
 | `EIDER_RELEASES` | `github:klxdev/eider-lang` | where releases come from: `github:<owner>/<repo>`, or `file://<dir>`, a directory with one `v<version>/` per release holding its files (offline machines, tests: `scripts/publish.sh --dry-run` leaves one in `target/release/assets`) |
 | `EIDER_GITHUB_API` | `https://api.github.com` | the API's address |
 | `EIDER_RELEASE_PUBKEY` | the embedded key | another minisign public key (a `.pub` file or its key line), for testing |
-| `EIDER_TARGET` | from `uname -sm` | `linux-x86_64` or `linux-aarch64` |
+| `EIDER_TARGET` | this machine's | another of the targets above |
 
 ## Developing eider
 

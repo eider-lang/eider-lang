@@ -1,0 +1,49 @@
+# Builds and tests everything of a release (docs/site/tooling/releases.md, "Building in GitHub"), and publishes nothing: the token
+# can only read. The files are the run's artifact `release-assets`; "Sign release" signs and publishes the draft made of them.
+name: Release build
+on:
+  push:
+    branches: ['release-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, target: macos-aarch64 }
+          - { os: macos-15-intel, target: macos-x86_64 }
+          - { os: windows-2025, target: windows-x86_64 }
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep line ends
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: LLVM-MinGW
+        if: runner.os == 'Windows'
+        run: |
+          sh scripts/fetch-llvm-mingw.sh "$RUNNER_TEMP/llvm-mingw"
+          cygpath -w "$RUNNER_TEMP/llvm-mingw/bin" >> "$GITHUB_PATH"
+      - name: Sources
+        run: sh scripts/fetch-awslc.sh && sh scripts/vendor.sh fetch
+      - name: The package
+        run: sh scripts/release-native.sh
+      - name: Install it as a user does
+        run: sh scripts/test-install.sh target/release/native
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.target }}
+          path: target/release/native/
+          if-no-files-found: error

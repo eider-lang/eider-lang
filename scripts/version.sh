@@ -12,7 +12,7 @@
 # tree-sitter-eider and eider-profiler, each have their own VERSION, with the same
 # MAJOR.MINOR and their own PATCH; they are released together (scripts/release.sh). So,
 # before 1.0, are the libraries and frameworks in repositories of their own (eider-toml,
-# eider-json, eider-markdown, eider-logging, eider-command, eider-proto, eider-http, eider-rpc, eider-openapi, eider-compression, eider-tls, eider-postgres, eider-sql, eider-tracing, eider-kv, eider-auth, eider-template; LAYERS.md, U19): their
+# eider-json, eider-markdown, eider-logging, eider-command, eider-proto, eider-http, eider-rpc, eider-openapi, eider-compression, eider-tls, eider-postgres, eider-sql, eider-tracing, eider-kv, eider-auth, eider-template, eider-smithy, eider-aws, eider-alloy; LAYERS.md, U19): their
 # VERSION keeps the toolchain's MAJOR.MINOR, with their own PATCH. Before 1.0 a MINOR bump
 # may break compatibility, so packages name the MAJOR.MINOR they need (`eider = "0.1"` in
 # eider.toml; the compiler refuses another, E0811), or a range of them (#269: `">=0.1"`, a
@@ -64,12 +64,12 @@
 # directories whose eider.lock needs `eider-pkg update`.
 #
 # Siblings: EIDER_ANALYZER, TREE_SITTER_EIDER, EIDER_PROFILER, EIDER_TOML, EIDER_JSON,
-# EIDER_MARKDOWN, EIDER_LOGGING, EIDER_COMMAND, EIDER_PROTO, EIDER_HTTP, EIDER_RPC, EIDER_OPENAPI, EIDER_COMPRESSION, EIDER_TLS, EIDER_POSTGRES, EIDER_SQL, EIDER_TRACING, EIDER_KV, EIDER_AUTH, EIDER_TEMPLATE, EIDER_EXAMPLE_SHOPPING_SERVICE name the repositories (default
+# EIDER_MARKDOWN, EIDER_LOGGING, EIDER_COMMAND, EIDER_PROTO, EIDER_HTTP, EIDER_RPC, EIDER_OPENAPI, EIDER_COMPRESSION, EIDER_TLS, EIDER_POSTGRES, EIDER_SQL, EIDER_TRACING, EIDER_KV, EIDER_AUTH, EIDER_TEMPLATE, EIDER_SMITHY, EIDER_AWS, EIDER_ALLOY, EIDER_EXAMPLE_SHOPPING_SERVICE name the repositories (default
 # $EIDER_SIBLINGS/<name>, EIDER_SIBLINGS defaulting to .., the directory holding this
 # checkout); one that is absent is skipped and said so.
 cd "$(dirname "$0")/.." || exit 1
 here=$(pwd -P)
-SIBLINGS="eider-analyzer tree-sitter-eider eider-profiler eider-toml eider-json eider-markdown eider-logging eider-command eider-proto eider-http eider-rpc eider-openapi eider-compression eider-tls eider-postgres eider-sql eider-tracing eider-kv eider-auth eider-template eider-example-shopping-service"
+SIBLINGS="eider-analyzer tree-sitter-eider eider-profiler eider-toml eider-json eider-markdown eider-logging eider-command eider-proto eider-http eider-rpc eider-openapi eider-compression eider-tls eider-postgres eider-sql eider-tracing eider-kv eider-auth eider-template eider-smithy eider-aws eider-alloy eider-example-shopping-service"
 
 die() { echo "version.sh: $*" >&2; exit 2; }
 valid() { echo "$1" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; }
@@ -253,6 +253,8 @@ text_files() {
       -not -name 'CHANGELOG*.md' -not -name decisions.md -not -name compiler.md -not -name package-lock.json \
       -not -name tree-sitter.json -print) | sed 's|^\./||' | sort
 }
+# with_text <dir> <pattern>: those of its text_files that match it (one grep for all: the files are thousands)
+with_text() { (cd "$1" && text_files . | tr '\n' '\0' | xargs -0 grep -lE -e "$2" /dev/null); }
 dots() { printf '%s' "$1" | sed 's/\./\\./g'; }
 
 # rewrite_text <dir> <kind> <old version> <old series> <new version> <new series>: the
@@ -281,7 +283,8 @@ rewrite_text() {
   # Its version is the library's, not eider-lang's: after a patch release (0.7.1) the docs still name 0.7.0, so
   # any patch of the old series is rewritten
   [ "$rt_kind" = patch ] || [ "$rt_os" = "$rt_ns" ] || echo "/klxdev\\/eider-[a-z]+\\.git/ s/(--version )$os\\.[0-9]+( |\$)/\\1$rt_nv\\2/g" >> "$sedf"
-  for f in $(text_files "$rt_d"); do
+  says="(eider = \\\\?\"|toolchain is |port it to |asks for Eider |toolchain install )$os|\"toolchain\": ?\"$ov\"|\"name\": ?\"eider-analyzer\"|klxdev/eider-[a-z]+\.git|^$ov\$"
+  for f in $(with_text "$rt_d" "$says"); do
     f="$rt_d/$f"
     sed -E -f "$sedf" "$f" > "$f.tmp" || { rm -f "$f.tmp"; continue; }
     # the releases page prints version.VERSION and version.SERIES: an output block of the two lines
@@ -302,7 +305,7 @@ rewrite_text() {
 # shapes rewrite_text knows; prints them; fails when there is one
 audit_text() {
   at_bad=0; ov=$(dots "$2"); os=$(dots "$3")
-  for f in $(text_files "$1"); do
+  for f in $(with_text "$1" "eider = |toolchain is |port it to |\"toolchain\"|\"eider-analyzer\""); do
     out=$(grep -nE "eider = (\\\\?\")$os(\\\\?\")|toolchain is $os([^.0-9]|\\.?\$)|port it to $os([^.0-9]|\\.?\$)|\"toolchain\": ?\"$ov\"|\"name\": ?\"eider-analyzer\", ?\"version\": ?\"$ov\"" "$1/$f" 2>/dev/null)
     [ -z "$out" ] || { printf '%s\n' "$out" | sed "s|^|FAIL left over: $f:|"; at_bad=1; }
   done
@@ -431,7 +434,7 @@ bump() {
   if [ "$kind" != patch ]; then
     echo "  then, once each library is committed (vendor.lock and the lock files pin their commits):"
     echo "  tag the siblings that publish.sh and release.sh do not (the libraries and the example; release.sh prints the three tools'):"
-    for name in eider-toml eider-json eider-markdown eider-logging eider-command eider-proto eider-http eider-rpc eider-openapi eider-compression eider-tls eider-postgres eider-sql eider-tracing eider-kv eider-auth eider-template eider-example-shopping-service; do
+    for name in eider-toml eider-json eider-markdown eider-logging eider-command eider-proto eider-http eider-rpc eider-openapi eider-compression eider-tls eider-postgres eider-sql eider-tracing eider-kv eider-auth eider-template eider-smithy eider-aws eider-alloy eider-example-shopping-service; do
       d=$(sibling_dir "$name"); [ -n "$d" ] && tag_command "$d" "$name" "$NEWV" "$NEWV"
     done
     echo "  sh scripts/vendor.sh toml <commit of eider-toml's $NEWV>   # likewise json, markdown: vendor.lock names $S releases"
@@ -443,7 +446,7 @@ bump() {
       done
     done
   elif [ "$comp" != eider-lang ]; then
-    case " eider-toml eider-json eider-markdown eider-logging eider-command eider-proto eider-http eider-rpc eider-openapi eider-compression eider-tls eider-postgres eider-sql eider-tracing eider-kv eider-auth eider-template eider-example-shopping-service " in
+    case " eider-toml eider-json eider-markdown eider-logging eider-command eider-proto eider-http eider-rpc eider-openapi eider-compression eider-tls eider-postgres eider-sql eider-tracing eider-kv eider-auth eider-template eider-smithy eider-aws eider-alloy eider-example-shopping-service " in
       *" $comp "*) echo "  tag it (publish.sh and release.sh do not):"; tag_command "$(sibling_dir "$comp")" "$comp" "$NEWV" "$V" ;;
     esac
   fi

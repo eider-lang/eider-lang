@@ -260,19 +260,13 @@ fn run_tool(t: select.Tool, prog: List[u8], args: List[List[u8]], what: str) use
         die(m)
     }
     let mut eiderc = t.eiderc.copy()
-    if is(t.kind, "checkout") { eiderc = fs.join(t.root, "target/eiderc".bytes()) }
+    if is(t.kind, "checkout") { eiderc = fs.join(t.root, home.program("target/eiderc")) }
     let mut argv: List[List[u8]] = List.new()
-    argv.push("env".bytes())
-    let mut r = "EIDER_ROOT=".bytes()
-    bytes.append(inout r, t.root)
-    argv.push(r)
-    let mut e = "EIDERC=".bytes()
-    bytes.append(inout e, eiderc)
-    argv.push(e)
     argv.push(prog)
     for a in args { argv.push(a) }
-    match proc.run(argv) {
-        Ok(code) => env.exit(code)
+    let own = proc.spec().with_env("EIDER_ROOT".bytes(), t.root).with_env("EIDERC".bytes(), eiderc)
+    match proc.run_spec(argv, proc.Options(false, false, 0), own) {
+        Ok(o) => env.exit(o.code)
         Err(m) => die(m)
     }
 }

@@ -2182,12 +2182,12 @@ eider = "9.9"
 ```
 
 ```text
-error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.10
+error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.11
   --> e0811_toolchain_series.ei:3:1
   |
 3 | import lib.newer.newer
   | ^
-  help: build it with an Eider 9.9.x toolchain, or port it to 0.10 and set `eider = "0.10"` in <dir>/lib/newer/eider.toml
+  help: build it with an Eider 9.9.x toolchain, or port it to 0.11 and set `eider = "0.11"` in <dir>/lib/newer/eider.toml
 ```
 
 With a range the message names the range and the toolchain
@@ -2195,9 +2195,9 @@ With a range the message names the range and the toolchain
 [`e0811_toolchain_ceiling.ei`](../../../tests/checks/fail/e0811_toolchain_ceiling.ei)):
 
 ```text
-error[E0811]: package `floor` needs Eider 9.9 or newer (`eider = ">=9.9"` in <dir>/lib/floor/eider.toml), but this toolchain is 0.10
+error[E0811]: package `floor` needs Eider 9.9 or newer (`eider = ">=9.9"` in <dir>/lib/floor/eider.toml), but this toolchain is 0.11
   help: build it with an Eider 9.9 or newer toolchain
-error[E0811]: package `capped` needs Eider from 0.1 up to, not including, 0.2 (`eider = ">=0.1, <0.2"` in <dir>/lib/capped/eider.toml), but this toolchain is 0.10
+error[E0811]: package `capped` needs Eider from 0.1 up to, not including, 0.2 (`eider = ">=0.1, <0.2"` in <dir>/lib/capped/eider.toml), but this toolchain is 0.11
   help: build it with an Eider toolchain older than 0.2, or check the package on this toolchain and raise the ceiling in <dir>/lib/capped/eider.toml
 ```
 
@@ -2209,7 +2209,7 @@ that is the series of this toolchain the message names its full version:
 ```text
 error[E0811]: package `auth` needs Eider 0.10.3 or newer (`eider = ">=0.10.3"` in <dir>/auth/eider.toml), but this toolchain is 0.10.2
   help: build it with an Eider 0.10.3 or newer toolchain
-error[E0811]: package `patchfloor` needs Eider 9.9.9 or newer (`eider = ">=9.9.9"` in <dir>/lib/patchfloor/eider.toml), but this toolchain is 0.10
+error[E0811]: package `patchfloor` needs Eider 9.9.9 or newer (`eider = ">=9.9.9"` in <dir>/lib/patchfloor/eider.toml), but this toolchain is 0.11
   help: build it with an Eider 9.9.9 or newer toolchain
 ```
 
@@ -2222,7 +2222,7 @@ A value that is none of the accepted forms
 
 ```text
 error[E0811]: package `badrange` has `eider = "^0.9"` (<dir>/lib/badrange/eider.toml), which is not a toolchain version or range
-  help: write `eider = "0.10"` (that series only), `eider = ">=X.Y"` (X.Y or any later toolchain) or `eider = ">=X.Y, <A.B"` (from X.Y up to, not including, A.B)
+  help: write `eider = "0.11"` (that series only), `eider = ">=X.Y"` (X.Y or any later toolchain) or `eider = ">=X.Y, <A.B"` (from X.Y up to, not including, A.B)
 ```
 
 Fix: build with a toolchain the package accepts (a release bundle has matching versions of
@@ -2241,7 +2241,7 @@ error[E0401]: expected i64, found bool
   |
 5 |     let a: i64 = true
   |                  ^
-  note: package `floornote` declares `eider = ">=0.1"` and this toolchain is 0.10: a change after 0.1 may be the cause
+  note: package `floornote` declares `eider = ">=0.1"` and this toolchain is 0.11: a change after 0.1 may be the cause
 ```
 
 ## E0812

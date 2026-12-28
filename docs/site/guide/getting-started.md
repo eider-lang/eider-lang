@@ -32,7 +32,8 @@ compiler needs nothing but a C compiler; building programs with it needs clang.
   IR. Without it, eiderc still checks programs (`check`), but can't build them.
 - A POSIX system with threads (`-pthread`). Development happens on x86-64 Linux. AArch64
   Linux has been tested natively (Ubuntu 24.04, clang 18: `tests/core`, `tests/safety` and
-  the task tests under ThreadSanitizer passed); macOS is untested.
+  the task tests under ThreadSanitizer passed). macOS (Apple silicon and Intel) and x86-64 Windows, with
+  LLVM-MinGW and a shell such as Git's, have releases too; what differs there is in `core/ABI.md`.
 
 Optional:
 
@@ -44,13 +45,10 @@ There is no other dependency: no Python, no make, no third-party C libraries.
 ## Install with eider
 
 The quickest way in is a published release, installed with `eider`, the Eider command
-([eider](../tooling/eider.md)). The releases are on the GitHub repository
-klxdev/eider-lang (public, so no special access is needed), but `install.sh` and `eider`
-send a GitHub token with every request and stop without one: set `GH_TOKEN`, or run
-`gh auth login`. Then:
+([eider](../tooling/eider.md)). They are for Linux, macOS and Windows (there in Git's shell):
 
 ```sh
-gh release download --repo klxdev/eider-lang --pattern install.sh
+curl -fsSLO https://github.com/klxdev/eider-lang/releases/latest/download/install.sh
 sh install.sh --toolchain        # eider into ~/.eider/bin, then the latest toolchain
 export PATH="$HOME/.eider/bin:$PATH"
 eider version                    # eider 0.8.1, then the toolchain's version and path
@@ -256,7 +254,7 @@ This makes `greet/eider.toml` and a `greet/main.ei` that prints a line:
 name = "greet"
 version = "0.1.0"
 main = "main.ei"
-eider = "0.10"
+eider = "0.11"
 ```
 
 Run it like any file: `scripts/ei run greet/main.ei`. (`-C dir` runs eider-pkg in `dir`; you
@@ -269,7 +267,7 @@ Add [eider-json](https://github.com/klxdev/eider-json) as a git dependency (its 
 0.8.1, the tag `v0.8.1`):
 
 ```sh
-$EIDER/scripts/eider-pkg add json --git https://github.com/klxdev/eider-json.git --version 0.10.0
+$EIDER/scripts/eider-pkg add json --git https://github.com/klxdev/eider-json.git --version 0.11.0
 ```
 
 ```text

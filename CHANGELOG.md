@@ -5,7 +5,17 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
-## Unreleased
+## 0.11.0
+
+Eider for macOS and Windows: the first release with toolchains to download for them.
+
+### macOS and Windows
+
+- **Releases for macOS (Apple silicon and Intel, 11 or newer) and Windows (x86-64)**, beside those for Linux: `install.sh`, `eider toolchain
+  install` and `eider self update` work there as on Linux. `install.sh` runs in Git's shell on Windows, and checks the release's
+  signature on macOS without anything but Apple's command line tools.
+- `eider` starts the toolchain's programs itself, no longer through `env`.
+- macOS: the crypto library (AWS-LC) builds on Apple silicon.
 
 ### Windows
 

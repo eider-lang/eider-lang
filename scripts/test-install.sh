@@ -1,0 +1,48 @@
+#!/bin/sh
+# Install a release's files on this machine as a user does, into a scratch EIDER_HOME: install.sh, `eider toolchain install`, a
+# program built and run, `eider self update`; and see changed files refused. The files are signed with a key made here.
+#   sh scripts/test-install.sh <directory with eider-<version>-<target>.tar.gz and eider-<version>-<target>>
+cd "$(dirname "$0")/.." || exit 1
+die() { echo "FAIL install: $*" >&2; exit 1; }
+[ -d "${1:-}" ] || { echo "usage: sh scripts/test-install.sh <directory>" >&2; exit 2; }
+V=$(tr -d ' \r\n' < VERSION)
+sums() { if command -v sha256sum > /dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+sh scripts/eider --build-only || die "target/eider-sign does not build"
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+x=
+case $(uname -s) in MINGW*|MSYS*) x=.exe T=$(cygpath -ml "$T") ;; esac
+R=$T/releases/v$V
+mkdir -p "$R"
+cp "$1/eider-$V-"* "$R/"
+tab=$(printf '\t')
+seal() { (cd "$R" && sums eider-*) > "$T/s" && mv "$T/s" "$R/SHA256SUMS" && "target/eider-sign$x" sign "$T/key" "$R/SHA256SUMS" "timestamp:1${tab}file:SHA256SUMS${tab}release:eider $V" > /dev/null || die "signing"; }
+"target/eider-sign$x" keygen "$T/key" "$T/key.pub" > /dev/null || die "keygen"
+seal
+unset EIDER_TOOLCHAIN EIDER_ROOT EIDER_AUTO_INSTALL
+url=file://$T/releases   # (on Windows $T is C:/...)
+export EIDER_HOME="$T/home" EIDER_RELEASES="$url" EIDER_RELEASE_PUBKEY="$T/key.pub" EIDER_CACHE=off
+has() { case $2 in *"$3"*) echo "ok   install: $1" ;; *) die "$1: no \`$3\` in: $2" ;; esac; }
+
+out=$(sh install.sh --toolchain 2>&1) || die "install.sh: $out"
+has "install.sh" "$out" "signature checked with"
+echo "     $(echo "$out" | grep 'signature checked with')"
+has "the toolchain" "$out" "installed eider $V in"
+E=$EIDER_HOME/bin/eider$x
+printf 'fn main() uses io {\n    print("installed")\n}\n' > "$T/p.ei"
+has "a program" "$(cd "$T" && "$E" run p.ei 2>&1)" installed
+has "a new project" "$(cd "$T" && "$E" new hello --template cli 2>&1 && cd hello && "$E" test 2>&1 || echo "exit $?")" "ok"
+has "self update" "$("$E" self update --force 2>&1)" "to $V (checksum and signature verified)"
+has "and it still runs" "$("$E" --version 2>&1)" "eider $V"
+has "self update, again" "$("$E" self update --force 2>&1)" "to $V (checksum and signature verified)"
+
+# changed files
+echo x >> "$R/SHA256SUMS"
+out=$(EIDER_HOME=$T/h2 sh install.sh 2>&1) && die "install.sh took a changed SHA256SUMS"
+has "install.sh refuses a changed SHA256SUMS" "$out" "refusing"
+seal
+for f in "$R"/eider-*; do printf x >> "$f"; done
+out=$(EIDER_HOME=$T/h2 sh install.sh 2>&1) && die "install.sh took a changed eider"
+has "install.sh refuses a changed eider" "$out" "refusing"
+out=$("$E" toolchain install "$V" --force 2>&1) && die "eider took a changed archive"
+has "eider refuses a changed archive" "$out" "SHA-256"
+[ ! -e "$T/h2/bin/eider$x" ] || die "a refused eider was installed"

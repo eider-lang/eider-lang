@@ -1,7 +1,8 @@
 //! install: downloading, checking and unpacking a release's files.
 //!
-//! A release has, for each target (`linux-x86_64`, `linux-aarch64`), the toolchain archive
-//! `eider-<version>-<target>.tar.gz` and the standalone command `eider-<version>-<target>`,
+//! A release has, for each target (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`, `macos-x86_64`,
+//! `windows-x86_64`), the toolchain archive `eider-<version>-<target>.tar.gz` and the standalone
+//! command `eider-<version>-<target>` (with `.exe` for Windows),
 //! plus `SHA256SUMS` (every file's SHA-256) and `SHA256SUMS.minisig`, its minisign signature
 //! (docs/site/tooling/releases.md). Before anything is unpacked or installed:
 //!
@@ -17,6 +18,7 @@
 //!
 //! Any mismatch stops with an error and installs nothing; the download is removed.
 
+import core.sys
 import core.version
 import std.bytes
 import std.fs
@@ -45,43 +47,30 @@ fn run(argv: List[List[u8]]) -> Result[proc.Output, String] uses io, fs, net {
     Ok(o)
 }
 
-fn argv3(a: str, b: str, c: List[u8]) -> List[List[u8]] {
+fn argv3(a: List[u8], b: str, c: List[u8]) -> List[List[u8]] {
     let mut v: List[List[u8]] = List.new()
-    v.push(a.bytes())
+    v.push(a)
     v.push(b.bytes())
     v.push(c)
     v
 }
 
-/// This machine's target, `linux-<arch>` (EIDER_TARGET overrides it).
-pub fn target() -> Result[List[u8], String] uses io, fs, net {
+/// This machine's target, `<system>-<arch>` (EIDER_TARGET overrides it): the one this eider was built for.
+pub fn target() -> Result[List[u8], String] uses io {
     let t = getenv("EIDER_TARGET")
     if t.len() > 0 { return Ok(t) }
-    let mut argv: List[List[u8]] = List.new()
-    argv.push("uname".bytes())
-    argv.push("-sm".bytes())
-    let o = run(argv)?
-    let parts = bytes.split(bytes.trim(o.out), 32)
-    if parts.len() != 2 { return Err(errs("cannot tell this machine's system and architecture (uname -sm)")) }
-    if !bytes.eq(parts[0], "Linux".bytes()) {
-        let mut m = String.from("there are no Eider releases for ")
-        m.append(text(parts[0]))
-        m.push_str(" yet (linux-x86_64 and linux-aarch64 only); build eider-lang from source")
-        return Err(m)
+    let mine = "{sys.OS}-{sys.ARCH}"
+    for known in List["linux-x86_64", "linux-aarch64", "macos-aarch64", "macos-x86_64", "windows-x86_64"] {
+        if mine.bytes() == known.bytes() { return Ok(known.bytes()) }
     }
-    let a = parts[1]
-    let mut out = "linux-".bytes()
-    if bytes.eq(a, "x86_64".bytes()) || bytes.eq(a, "amd64".bytes()) {
-        bytes.append(inout out, "x86_64".bytes())
-    } else if bytes.eq(a, "aarch64".bytes()) || bytes.eq(a, "arm64".bytes()) {
-        bytes.append(inout out, "aarch64".bytes())
-    } else {
-        let mut m = String.from("there are no Eider releases for ")
-        m.append(text(a))
-        m.push_str(" yet (linux-x86_64 and linux-aarch64 only)")
-        return Err(m)
-    }
-    Ok(out)
+    Err("there are no Eider releases for {mine} yet; build eider-lang from source")
+}
+
+/// The tar to unpack with. On Windows its own: another one that is found first (Git's) takes `C:` for a host.
+fn tar() -> List[u8] uses io, fs {
+    if sys.OS != "windows" { return "tar".bytes() }
+    let root = getenv("SystemRoot")
+    fs.join(if root.len() > 0 { fs.from_native(root) } else { "C:/Windows".bytes() }, "System32/tar.exe".bytes())
 }
 
 /// The release key: EIDER_RELEASE_PUBKEY (a .pub file or the key's line), else the embedded one.
@@ -204,11 +193,11 @@ pub fn checked_file(src: source.Source, r: source.Release, list: List[sums.Sum],
 /// Step 3: the archive's entries, as `tar -tvzf` lists them, are regular files and
 /// directories under `top/`.
 fn check_entries(archive: List[u8], top: List[u8]) -> Result[bool, String] uses io, fs, net {
-    let o = run(argv3("tar", "-tvzf", archive))?
+    let o = run(argv3(tar(), "-tvzf", archive))?
     if o.code != 0 { return Err(errs("the archive is not a gzip'd tar file")) }
     let mut prefix = top.copy()
     prefix.push(47)
-    let names = run(argv3("tar", "-tzf", archive))?
+    let names = run(argv3(tar(), "-tzf", archive))?
     for l in bytes.lines(o.out) {
         if l.len() == 0 { continue }
         if l[0] != 45 && l[0] != 100 { return Err(errs("refusing the archive: it holds a link or a special file")) }
@@ -296,7 +285,7 @@ fn unpack(src: source.Source, r: source.Release, t: List[u8], top: List[u8], fil
     let mut partial = fs.join(home.toolchains(h), ".partial-".bytes())
     bytes.append(inout partial, vers.text(r.version))
     fresh_dir(partial)?
-    let mut argv = argv3("tar", "-xzf", archive)
+    let mut argv = argv3(tar(), "-xzf", archive)
     argv.push("-C".bytes())
     argv.push(partial)
     argv.push("--no-same-owner".bytes())
@@ -373,7 +362,7 @@ pub fn clang_problem(backend: List[u8]) -> Option[String] uses io, fs, net {
         m.push_str(" is LLVM ")
         m.append(String.from_int(major as i64))
     }
-    m.push_str("): install it (Fedora: dnf install clang; Debian/Ubuntu: apt install clang-17 or newer), or set EIDER_LLVM_CC to one")
+    m.push_str("): install it (Fedora: dnf install clang; Debian/Ubuntu: apt install clang-17 or newer; macOS: xcode-select --install; Windows: winget install MartinStorsjo.LLVM-MinGW.UCRT), or set EIDER_LLVM_CC to one")
     Some(m)
 }
 
@@ -392,11 +381,12 @@ pub fn self_update(h: List[u8], src: source.Source, force: bool) -> Result[Updat
             return Err(m)
         }
     }
-    let path = fs.join(home.bin(h), "eider".bytes())
+    let path = fs.join(home.bin(h), home.program("eider"))
     let cur = vers.parse(version.VERSION.bytes()).unwrap()
     if vers.compare(r.version, cur) <= 0 && !force && fs.exists(path) { return Ok(Updated(cur, path, true)) }
     let t = target()?
-    let name = archive_name(r.version, t)
+    let mut name = archive_name(r.version, t)
+    if bytes.starts_with(t, "windows-".bytes()) { bytes.append(inout name, ".exe".bytes()) }
     let mut dl = fs.join(tmp, "self-".bytes())
     bytes.append(inout dl, vers.text(r.version))
     fresh_dir(dl)?
@@ -413,7 +403,15 @@ fn replace_self(src: source.Source, r: source.Release, name: List[u8], dl: List[
     let mut next = path.copy()
     bytes.append(inout next, ".new".bytes())
     fs.write(next, fs.read(p)?)?
-    let o = run(argv3("chmod", "755", next))?
+    if sys.OS == "windows" {
+        // a program that runs cannot be replaced, only renamed; the next update removes it
+        let mut old = path.copy()
+        bytes.append(inout old, ".old".bytes())
+        if fs.exists(old) { let _ = fs.remove_all(old) }
+        if fs.exists(path) { fs.rename(path, old)? }
+        return fs.rename(next, path)
+    }
+    let o = run(argv3("chmod".bytes(), "755", next))?
     if o.code != 0 { return Err(errs("chmod 755 failed on the new eider")) }
     fs.rename(next, path)
 }

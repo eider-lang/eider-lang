@@ -1,8 +1,9 @@
 #!/bin/sh
 # Publish a release of Eider on GitHub (docs/site/tooling/releases.md, "Publishing").
 #
-#   sh scripts/publish.sh <version> [--dry-run] [--skip-verify] [--unsigned]
+#   sh scripts/publish.sh <version> [--dry-run] [--skip-verify] [--unsigned] [--native=<directory>]
 #
+# --native=<directory>: the macOS and Windows packages (scripts/release-native.sh), given to release.sh.
 # --unsigned is for a machine that does not hold the release key (the usual case: the key is a
 # secret of the GitHub environment `release`, decision C937). Steps 1 and 2 run as below without
 # the key; step 3 is left out; step 4 creates the release as a *draft* without SHA256SUMS.minisig.
@@ -37,13 +38,15 @@ dry=
 skip=
 allow=
 unsigned=
+native=
 for a in "$@"; do
   case $a in
     --dry-run) dry=1 ;;
     --skip-verify) skip=--skip-verify ;;
     --allow-skipped-legs) allow=--allow-skipped-legs ;;
     --unsigned) unsigned=1 ;;
-    -*) die "unknown option $a (--dry-run, --skip-verify, --allow-skipped-legs, --unsigned)" ;;
+    --native=?*) native=$a ;;
+    -*) die "unknown option $a (--dry-run, --skip-verify, --allow-skipped-legs, --unsigned, --native=<directory>)" ;;
     *) [ -z "$want" ] || die "one version only"; want=${a#v} ;;
   esac
 done
@@ -77,7 +80,7 @@ id=$(sed -n '1s/.*minisign public key //p' target/publish-key.pub)
 grep -q "PUBLIC_KEY: str = \"$line\"" packages/eider/release_key.ei || die "the key is not the one embedded in packages/eider/release_key.ei (sh scripts/release-key.sh --embed, then commit)"
 grep -q "^EIDER_PUBKEY=$line\$" install.sh || die "the key is not the one in install.sh (sh scripts/release-key.sh --embed, then commit)"
 echo "publish: release key $id${unsigned:+ (not on this machine: the Sign release workflow signs)}"
-sh scripts/release.sh $skip $allow || die "scripts/release.sh failed"
+sh scripts/release.sh $skip $allow ${native:+"$native"} || die "scripts/release.sh failed"
 A=target/release/assets/v$V
 [ -f "$A/SHA256SUMS" ] || die "release.sh wrote no $A/SHA256SUMS"
 grep -q "^verified = true" target/release/eider-$V/RELEASE.toml || [ -n "$skip" ] || die "RELEASE.toml does not say verified = true"
@@ -124,7 +127,7 @@ if [ -n "$EIDER_QUALIFICATION" ] && grep -q '^qualification = "qualified"' targe
 else
   { echo; echo "**Not yet qualified.** This release passed its unit and functional tests. Proofs and memory-safety testing run separately; no memory-safety claim is made for it until its qualification record is attached."; } >> "$notes"
 fi
-{ echo; echo "Install: \`sh install.sh\` (needs a GitHub token with access to $REPO), then \`eider toolchain install $V\`. SHA256SUMS is signed with the Eider release key $id (minisign; packages/eider/release.pub)."; } >> "$notes"
+{ echo; echo "Install: \`sh install.sh\` (Linux, macOS; Windows in Git's shell), then \`eider toolchain install $V\`. SHA256SUMS is signed with the Eider release key $id (minisign; packages/eider/release.pub)."; } >> "$notes"
 files=$(cd "$A" && ls | sort | sed "s|^|$A/|" | tr '\n' ' ')
 if [ -n "$dry" ]; then
   echo "publish: --dry-run: not tagging, pushing or creating the release. It would run:"

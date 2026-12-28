@@ -51,8 +51,8 @@ fn main() uses io {
 ```
 
 ```output
-0.10.11
-0.10
+0.11.0
+0.11
 ```
 
 `version.MAJOR`, `version.MINOR` and `version.PATCH` are the numbers.
@@ -65,12 +65,12 @@ A package's `eider.toml` can say which toolchain it needs:
 [package]
 name = "warehouse"
 version = "1.4.2"   # the package's own version
-eider = "0.10"       # the toolchain it needs: exactly 0.10.x
+eider = "0.11"       # the toolchain it needs: exactly 0.10.x
 ```
 
 | Form | Accepts |
 |---|---|
-| `eider = "0.10"` | exactly 0.10.x |
+| `eider = "0.11"` | exactly 0.10.x |
 | `eider = ">=0.10"` | 0.10 and every later toolchain |
 | `eider = ">=0.10, <0.12"` | from 0.10 up to, not including, 0.12 |
 | `eider = ">=0.10.3"` | 0.10.3 and every later toolchain (a floor that names a patch) |
@@ -95,12 +95,12 @@ The compiler checks the field on every build. A package whose `eider` does not a
 running toolchain is error E0811:
 
 ```text
-error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.10
+error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.11
   --> e0811_toolchain_series.ei:3:1
   |
 3 | import lib.newer.newer
   | ^
-  help: build it with an Eider 9.9.x toolchain, or port it to 0.10 and set `eider = "0.10"` in <dir>/lib/newer/eider.toml
+  help: build it with an Eider 9.9.x toolchain, or port it to 0.11 and set `eider = "0.11"` in <dir>/lib/newer/eider.toml
 ```
 
 `eider-pkg init` writes the field (the plain form, for the toolchain that ran it), and
@@ -351,7 +351,7 @@ commit. A release's `CHANGELOG.md` section has a **Soundness** line when it fixe
 ### What scripts/release.sh builds
 
 ```sh
-scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--no-binaries]
+scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--native=<directory>] [--no-binaries]
 ```
 
 1. **Checks.** eider-lang and the three siblings are present and clean (no uncommitted or
@@ -414,8 +414,13 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    is fetched, built and run with the unpacked toolchain alone (no `scripts/`, no AWS-LC
    sources); `readelf` checks the machine of the shipped `libeider_crypto.a` too. **linux-aarch64 is cross-built and untested**
    beyond `file` and `readelf` until an arm64 machine or CI exists (`tested = false`).
-5. **The assets.** `target/release/assets/v<version>/` collects the two toolchain archives,
-   the two `eider` binaries, the source bundle, `RELEASE.toml`, `install.sh` and
+   **macOS and Windows** packages need their own system's headers and linker. `scripts/release-native.sh` builds and tests
+   one where it runs, with the same layout; `--native=<directory>` (also of `publish.sh` and `ship.sh`) takes a directory of
+   them into the release, if each is of this very commit and has the SHA-256 noted when it was built. The workflow "Release
+   build" (`.github/workflows/release.yml`) makes them for a `release-*` branch, installs each as a user does
+   (`scripts/test-install.sh`), and only reads the repository; `gh run download <run> -p 'native-*'` fetches them.
+5. **The assets.** `target/release/assets/v<version>/` collects the toolchain archives,
+   the `eider` binaries, the source bundle, `RELEASE.toml`, `install.sh` and
    `SHA256SUMS` (the SHA-256 of each). It is also a release directory `eider` can install
    from: `EIDER_RELEASES=file://$PWD/target/release/assets eider toolchain install`.
 
