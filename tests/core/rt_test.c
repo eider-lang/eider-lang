@@ -1,13 +1,20 @@
 // Tests for core/eider_rt.{h,c}: every function, every trap edge. Run by tests/core/run.sh.
 // Traps are caught with the runtime's own test hook (ei_set_trap_jmp), and their output is
-// captured and compared byte for byte; the exit path (no hook) runs in a forked child.
+// captured and compared byte for byte; the exit path (no hook) runs in a forked child (on Windows,
+// which has no fork, in this program started again as `child <number>`).
 #define _POSIX_C_SOURCE 200809L
 
 #include "../../core/eider_rt.h"
 
 #include <signal.h>
 #include <stdio.h>
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#include <process.h>
+#else
 #include <sys/wait.h>
+#endif
 #include <unistd.h>
 
 static int failures, checks;
@@ -685,6 +692,9 @@ static void test_clock(void) {
 
 // ---- the exit path (no hook), in forked children
 
+#if defined(_WIN32)
+static int in_child(void (*fn)(void), char *buf, size_t cap_n); /* below, with the table of the children */
+#else
 /* Runs fn in a child with stdout+stderr on a pipe; returns its exit status, output in buf. */
 static int in_child(void (*fn)(void), char *buf, size_t cap_n) {
   int fds[2];
@@ -711,6 +721,7 @@ static int in_child(void (*fn)(void), char *buf, size_t cap_n) {
   waitpid(pid, &status, 0);
   return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 }
+#endif
 
 static void child_trap(void) {
   printf("out ");
@@ -1077,12 +1088,16 @@ static void child_bad_write(void) {
 
 /* ei_main, the program entry: the body runs on a guarded runtime thread, with the signal
    mask of the caller, and its result is the exit code; an overflow there is a trap too. */
+#if !defined(_WIN32) /* a thread has no signal mask on Windows */
 static sigset_t main_mask;
+#endif
 static int main_body_ok(void) {
+#if !defined(_WIN32)
   sigset_t now;
   pthread_sigmask(SIG_SETMASK, NULL, &now);
   /* the caller blocked SIGUSR1 (and nothing else): the body has the same mask */
   if (sigismember(&now, SIGUSR1) != 1 || sigismember(&now, SIGUSR2) != 0) return 1;
+#endif
   int64_t n = 120;
   small_frames(&n);
   return 42;
@@ -1095,6 +1110,9 @@ static int main_body_deep(void) {
 static void child_main_overflow(void) { exit(ei_main(main_body_deep)); }
 
 static void test_main_entry(void) {
+#if defined(_WIN32)
+  EQI(ei_main(main_body_ok), 42);
+#else
   sigset_t one;
   sigemptyset(&one);
   sigaddset(&one, SIGUSR1);
@@ -1106,6 +1124,7 @@ static void test_main_entry(void) {
   EQI(sigismember(&now, SIGUSR1), 1);
   EQI(sigismember(&now, SIGUSR2), 0);
   pthread_sigmask(SIG_SETMASK, &main_mask, NULL);
+#endif
   char buf[8192];
   EQI(in_child(child_main_overflow, buf, sizeof buf), 101);
   EQS(buf, "before\neider: runtime error: stack overflow (rt_test)\n");
@@ -1134,15 +1153,72 @@ static void test_stack_overflow(void) {
   EQS(buf, "before\neider: runtime error: stack overflow (rt_test)\n");
   int st = in_child(child_bad_write, buf, sizeof buf);
 #if defined(EI_TEST_SANITIZED)
-  CHECK(st != 0 && st != 101 && strstr(buf, "SEGV") != NULL); /* the sanitizer's report */
+  CHECK(st != 0 && st != 101 && (strstr(buf, "SEGV") || strstr(buf, "access-violation"))); /* the sanitizer's report (Windows has the second name) */
+#else
+#if defined(_WIN32)
+  EQI(st, (int)0xC0000005u); /* the access violation is the exit status */
 #else
   EQI(st, 128 + SIGSEGV);
+#endif
   EQS(buf, "");
 #endif
 }
 
-int main(void) {
+#if defined(_WIN32)
+static void (*const children[])(void) = {child_trap,           child_overflow,  child_many,         child_hook_is_per_thread,
+                                         child_stack_overflow, child_bad_write, child_main_overflow};
+#define N_CHILDREN (sizeof children / sizeof children[0])
+static char *self;
+
+/* Runs fn in this program started again, with stdout+stderr in one file; returns its exit status, output in buf. */
+static int in_child(void (*fn)(void), char *buf, size_t cap_n) {
+  size_t k = 0;
+  while (k < N_CHILDREN && children[k] != fn) k++;
+  if (k == N_CHILDREN) { fprintf(stderr, "in_child: not in the table\n"); exit(2); }
+  char num[8];
+  snprintf(num, sizeof num, "%d", (int)k);
+  FILE *f = tmpfile();
+  if (!f) { perror("tmpfile"); exit(2); }
+  fflush(stdout);
+  fflush(stderr);
+  int out = dup(1), err = dup(2);
+  dup2(fileno(f), 1);
+  dup2(fileno(f), 2);
+  const char *const args[] = {"rt_test", "child", num, NULL};
+  errno = 0;
+  intptr_t st = _spawnv(_P_WAIT, self, args);
+  int e = errno;
+  dup2(out, 1);
+  dup2(err, 2);
+  close(out);
+  close(err);
+  if (st == -1 && e != 0) { errno = e; perror("spawn"); exit(2); }
+  rewind(f);
+  buf[fread(buf, 1, cap_n - 1, f)] = 0;
+  fclose(f);
+  return (int)st;
+}
+#endif
+
+int main(int argc, char **argv) {
+#if defined(_WIN32)
+  _setmode(1, _O_BINARY); /* the bytes the runtime writes, not "\r\n" for "\n" */
+  _setmode(2, _O_BINARY);
+#endif
   ei_set_file("rt_test");
+#if defined(_WIN32)
+  self = argv[0];
+  if (argc == 3 && strcmp(argv[1], "child") == 0) {
+    size_t k = (size_t)strtoul(argv[2], NULL, 10);
+    if (k >= N_CHILDREN) return 2;
+    children[k]();
+    fflush(NULL);
+    _exit(0);
+  }
+#else
+  (void)argc;
+  (void)argv;
+#endif
   test_bits();
   test_i32();
   test_i64();
