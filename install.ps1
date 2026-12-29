@@ -152,7 +152,8 @@ function Install-Eider {
     if ($go -and $winget) {
       foreach ($m in $missing) {
         Say "winget install $($m.Id)"
-        & winget install --id $m.Id --exact --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity | Out-Host
+        & winget install --id $m.Id --exact --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity |
+          Where-Object { $_ -match '^\s*(Found|Downloading|Successfully|An? |No |The )|fail|error|0x8' } | ForEach-Object { Write-Host "  $($_.Trim())" }
         if ($LASTEXITCODE -ne 0) { Say "winget could not install $($m.What) (exit $LASTEXITCODE)" }
       }
       Update-SessionPath
