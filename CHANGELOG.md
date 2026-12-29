@@ -7,6 +7,10 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 ## Unreleased
 
+- `eider search <words>` finds packages in the new [registry](https://github.com/eider-lang/registry), and `eider add <name>` adds
+  one without its address. `eider.toml` still records the Git address. A package of the toolchain is added by name too.
+- A version that a project uses for the first time must have the content that was published in the registry: a moved tag stops
+  `add`, `fetch` and `update`. `EIDER_INDEX=off` turns this off.
 - Building Eider from a checkout starts from the previous release when `sh scripts/previous.sh fetch` has got it: seconds in place of
   minutes. The seed stays, for a machine with only a C compiler, and a check requires the same compiler from both.
 - The Linux programs of a release are built with clang, lld and musl; Zig is no longer used.

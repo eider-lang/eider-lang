@@ -196,7 +196,7 @@ check "an error goes to stderr" "stdout: []
 stderr: [eider-pkg: eider.toml already exists]
 exit 1" "$(streams app init)"
 check "a usage error goes to stderr" "stdout: []
-stderr: [eider-pkg: usage: eider-pkg [-C dir] (init [name] [--template cli|lib|service|wasm] | add <name> --path P | add <name> --toolchain | add <name> --git URL --version V|--rev R [--uses a,b | --confirm | --no-grant] | remove <name> | grant|revoke <name> <cap,...> | fetch|update [--offline] [--grant a,b | --grant-all] | vendor | tree | audit [--db <dir>] [--json] | vet | vet certify <package> --who <text> [--criteria <text>] [--notes <text>] | hash <dir> | --version | --help)]
+stderr: [eider-pkg: usage: eider-pkg [-C dir] (init [name] [--template cli|lib|service|wasm] | search <words> | add <name> [--version V] | add <name> --path P | add <name> --toolchain | add <name> --git URL --version V|--rev R [--uses a,b | --confirm | --no-grant] | remove <name> | grant|revoke <name> <cap,...> | fetch|update [--offline] [--grant a,b | --grant-all] | vendor | tree | audit [--db <dir>] [--json] | vet | vet certify <package> --who <text> [--criteria <text>] [--notes <text>] | hash <dir> | --version | --help)]
 exit 1" "$(streams app frobnicate)"
 check "a missing eider.toml goes to stderr" "stdout: []
 stderr: [eider-pkg: cannot read <T>/nowhere/eider.toml: No such file or directory]
@@ -1196,6 +1196,112 @@ mkdir -p "$EIDER_HOME/tmp/old-1" "$EIDER_HOME/tmp/new-1"; touch -t "$(date -d "2
 pkg bigapp fetch > /dev/null
 check "old staging is swept" "new-1" "$(ls "$EIDER_HOME/tmp" | grep -- '-1$')"
 rm -rf "$EIDER_HOME/tmp/new-1" "$T/many"
+
+# ---- the registry (index.ei): search, add by name, and a version's content against its published hash
+
+IX="$T/index.jsonl"
+# entry <name> <source> <version> <hash> <eider> <yanked> <description>
+entry() { printf '{"v":1,"name":"%s","source":"%s","version":"%s","commit":"%s","hash":"%s","eider":"%s","description":"%s","uses":["io","bogus"],"yanked":%s}\n' "$1" "$2" "$3" "$ZERO" "$4" "$5" "$7" "$6"; }
+ZERO=0000000000000000000000000000000000000000; NOHASH="sha256-$ZERO${ZERO%????????????????}"
+hash_at() { rm -rf "$T/at"; mkdir "$T/at"; git -C "$T/repos/$1" archive "$2" | tar -x -C "$T/at"; tree_hash "$T/at"; }
+{
+  entry util "$U/util" 1.0.0 "$(hash_at util v1.0.0)" "" null "levels"
+  entry util "$U/util" 1.1.0 "$(hash_at util v1.1.0)" ">=0.1" null "levels, better"
+  entry util "$U/util" 1.2.0 "$(hash_at util v1.2.0)" "" '{"at":"2026-01-01T00:00:00Z","reason":"wrong level"}' "levels"
+  entry util "$U/util" 2.0.0 $NOHASH "99.0" null "levels of the future"
+  entry alpha "$U/alpha" 1.0.0 "$(hash_at alpha v1.0.0)" "" null "values from Util\\u001b[31m"
+  entry future "$U/future" 1.0.0 $NOHASH ">=99.0" null "not yet"
+  entry twin "$U/twin1" 1.0.0 $NOHASH "" null "one"
+  entry twin "$U/twin2" 1.0.0 $NOHASH "" null "two"
+  echo '{"v":2,"what":"a later format"}'
+} > "$IX"
+EIDER_INDEX="$IX"; export EIDER_INDEX
+manifest_of() { mkdir -p "$T/$1"; manifest "$T/$1" "$1" 0.1.0; printf 'fn main() {}\n' > "$T/$1/main.ei"; }
+manifest_of reg
+check "search: the name first, the newest version for this Eider" "util 1.1.0
+  levels, better
+  file://<T>/repos/util, uses: io
+alpha 1.0.0
+  values from Util [31m
+  file://<T>/repos/alpha, uses: io
+exit 0" "$(pkg reg search UTIL)"
+check "search: every word counts" "alpha 1.0.0
+exit 0" "$(pkg reg search values util | grep -v '^ ')"
+check "search: a package for a later Eider" "future 1.0.0 (not for Eider $(cat VERSION))
+exit 0" "$(pkg reg search future | grep -v '^ ')"
+check "search: nothing" "eider-pkg: the registry has no package for \`no such\`
+exit 1" "$(pkg reg search no such)"
+check "add by name" "found alpha 1.0.0 at file://<T>/repos/alpha
+added alpha 1.0.0 — it uses nothing
+locked 3 package(s)
+exit 0" "$(pkg reg add alpha)"
+check "add by name and version" "found util 1.0.0 at file://<T>/repos/util
+added util 1.0.0 — it uses nothing
+locked 3 package(s)
+exit 0" "$(pkg reg add util --version 1.0.0)"
+check "eider.toml has the source, not the registry" "[deps.util]
+git = \"file://<T>/repos/util\"
+version = \"1.0.0\"" "$(tail -3 "$T/reg/eider.toml")"
+manifest_of reg2
+check "add by name: a package of the toolchain" "toolchain = true" "$(pkg reg2 add crypto > /dev/null; grep toolchain "$T/reg2/eider.toml")"
+check "add by name: none, two, none for this Eider, no such version" "eider-pkg: the registry has no package \`nosuch\`; look for one with \`eider search <words>\`, or give its source: \`eider add nosuch --git <URL> --version <V>\`
+exit 1
+eider-pkg: the registry has 2 packages named \`twin\`; choose one with --git and --version: file://<T>/repos/twin1, file://<T>/repos/twin2
+exit 1
+eider-pkg: no version of \`future\` in the registry accepts Eider $(cat VERSION); the newest, 1.0.0, needs \`eider = \">=99.0\"\`
+exit 1
+eider-pkg: the registry has no version 3.0.0 of \`util\`
+exit 1" "$(pkg reg2 add nosuch; pkg reg2 add twin; pkg reg2 add future; pkg reg2 add util --version 3.0.0)"
+check "a withdrawn version is used with a note" "eider-pkg: note: \`util\` 1.2.0 was withdrawn: wrong level
+added util 1.2.0 — it uses nothing
+exit 0" "$(pkg reg2 add util --git "$U/util" --version 1.2.0 | grep -v '^locked')"
+check "a locked one without" "locked 2 package(s)
+exit 0" "$(pkg reg2 fetch)"
+# the tag moves after publishing: a project that has the version keeps it, a new one is stopped, also when a
+# dependency's dependency asks for it, and nothing is written
+git -C "$T/repos/util" checkout -q v1.0.0 2> /dev/null
+printf 'pub fn level() -> i64 { 666 }\n' > "$T/repos/util/util.ei"
+commit util v1.0.0
+moved="eider-pkg: \`util\` 1.0.0 is not what was published: its content is $(hash_at util v1.0.0) (commit <commit>), and the registry recorded $(sed -n 's/.*"version":"1.0.0".*"hash":"\([^"]*\)".*/\1/p' "$IX" | head -1) (commit <commit>). The tag in file://<T>/repos/util was moved, or its content changed; ask the package's authors before you use it
+exit 1"
+commits() { sed 's/commit [0-9a-f]\{40\}/commit <commit>/g'; }
+check "a moved tag: a locked project goes on" "locked 3 package(s)
+exit 0" "$(pkg reg fetch)"
+check "a moved tag: update stops" "$moved" "$(pkg reg update | commits)"
+manifest_of reg3; before=$(cat "$T/reg3/eider.toml")
+check "a moved tag: a new project stops" "$moved" "$(pkg reg3 add alpha --git "$U/alpha" --version 1.0.0 | commits)"
+check "and nothing is written" "$before
+main.ei" "$(cat "$T/reg3/eider.toml"; ls "$T/reg3" | grep -v eider.toml)"
+check "without the registry the repository is trusted" "exit 0" "$(EIDER_INDEX=off pkg reg3 add alpha --git "$U/alpha" --version 1.0.0 | tail -1)"
+# over https: curl fetches the whole index, asks again with its tag, and the copy serves when that fails
+mkdir -p "$T/bin"; cat > "$T/bin/curl" <<'C'
+#!/bin/sh
+# a server with the index $IX: 304 for its tag; $CURL: `down`, or `page` for a network's sign-in page
+[ "$CURL" != down ] || { echo "curl: (6) no such host" >&2; exit 6; }
+while [ $# -gt 0 ]; do case $1 in -o) o=$2; shift ;; --etag-save) s=$2; shift ;; --etag-compare) c=$2; shift ;; esac; shift; done
+[ "$CURL" != page ] || { echo "<html>sign in</html>" > "$o"; printf 200; exit; }
+t=$(cksum < "$IX"); [ -z "$c" ] || [ "$(cat "$c")" != "$t" ] || { printf 304; exit; }
+cat "$IX" > "$o"; echo "$t" > "$s"; printf 200
+C
+chmod +x "$T/bin/curl"
+web() { (PATH="$T/bin:$PATH" IX="$IX" CURL=$1 EIDER_INDEX=https://registry.test/v1/index.jsonl; export PATH IX CURL EIDER_INDEX; shift; pkg "$@") | grep -v '^  '; }
+check "https: down, with no copy" "eider-pkg: cannot read the registry index https://registry.test/v1/index.jsonl: curl: (6) no such host
+exit 1" "$(web down reg3 search future)"
+check "https: --offline with no copy" "eider-pkg: there is no copy of the registry index yet; run this once without --offline
+exit 1" "$(web up reg3 --offline search twin)"
+check "https: fetched, and current" "future 1.0.0 (not for Eider $(cat VERSION))
+exit 0
+future 1.0.0 (not for Eider $(cat VERSION))
+exit 0" "$(web up reg3 search future; web up reg3 search future)"
+check "https: down, or a sign-in page, with a copy" "eider-pkg: note: cannot read the registry index https://registry.test/v1/index.jsonl (curl: (6) no such host); using the copy from the last time
+exit 0
+exit 0" "$(web down reg3 search alpha | grep -v '^alpha'; web page reg3 search alpha | grep '^exit')"
+entry later "$U/later" 1.0.0 $NOHASH "" null "new" >> "$IX"
+check "https: a new version is seen, then --offline too" "later 1.0.0
+exit 0
+later 1.0.0
+exit 0" "$(web up reg3 search later; web down reg3 --offline search later)"
+unset EIDER_INDEX
 
 # ---- the version (VERSION, docs/site/tooling/releases.md)
 

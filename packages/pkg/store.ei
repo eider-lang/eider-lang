@@ -113,7 +113,7 @@ pub fn put(tmp: List[u8], dir: List[u8], h: List[u8]) -> Result[bool, String] us
 }
 
 /// Write a file so that a reader sees all of it or none.
-fn write_whole(home: List[u8], path: List[u8], data: List[u8]) -> Result[bool, String] uses io, fs {
+pub fn write_whole(home: List[u8], path: List[u8], data: List[u8]) -> Result[bool, String] uses io, fs {
     let tmp = staging(home, sys.lit("file"))?
     let f = fs.join(tmp, sys.lit("f"))
     fs.write(f, data)?
@@ -125,7 +125,7 @@ fn write_whole(home: List[u8], path: List[u8], data: List[u8]) -> Result[bool, S
 fn mirror_dir(home: List[u8], url: List[u8]) -> List[u8] { fs.join(fs.join(home, sys.lit("git")), url_name(url)) }
 
 /// `url` as a file name.
-fn url_name(url: List[u8]) -> List[u8] {
+pub fn url_name(url: List[u8]) -> List[u8] {
     let mut name: List[u8] = List.new()
     for c in url {
         if bytes.is_ident(c) || c == 45 || c == 46 { name.push(c) } else { name.push(95) }

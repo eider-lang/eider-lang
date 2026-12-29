@@ -1,0 +1,424 @@
+//! index: the package registry's index (docs/design/registry.md): `search`, `add <name>` without a
+//! source, and the content hash a version had when it was published.
+//!
+//! The index is one file, a JSON object per line, one line per published version. It is always
+//! fetched whole, so the server never learns which package is wanted. The copy in
+//! $EIDER_HOME/registry is asked about with its ETag, and is what `--offline` uses.
+//!
+//!   EIDER_INDEX   another index: an https:// URL or a file (a path or file://); `off` for none
+//!
+//! What the index says is untrusted text: a line is used only when its name, source, version, commit and
+//! hash have the right form, and control characters are taken out of what is shown.
+
+import core.sys
+import core.version
+import std.bytes
+import std.env
+import std.fs
+import std.proc
+import pkg.lockfile
+import pkg.manifest
+import pkg.osv
+import pkg.semver
+import pkg.store
+
+/// One published version. `yanked` is the reason it was withdrawn ("" when it was not).
+pub type Entry = { name: List[u8], source: List[u8], version: List[u8], commit: List[u8], hash: List[u8], eider: List[u8], about: List[u8], caps: List[List[u8]], yanked: List[u8] }
+
+/// The index, and what the user should know about how it was read ("" when nothing).
+pub type Index = { entries: List[Entry], note: String }
+
+fn text(b: List[u8]) -> String { sys.to_string(b) }
+
+fn default_url() -> List[u8] { "https://eider-lang.github.io/registry/v1/index.jsonl".bytes() }
+
+/// Where the index is; None when EIDER_INDEX is `off`.
+pub fn place() -> Option[List[u8]] uses io {
+    match env.get("EIDER_INDEX".bytes()) {
+        Some(v) => {
+            let t = bytes.trim(v)
+            if bytes.eq(t, "off".bytes()) { return None }
+            if t.len() == 0 { Some(default_url()) } else { Some(t) }
+        }
+        None => Some(default_url())
+    }
+}
+
+/// True when EIDER_INDEX names an index.
+pub fn chosen() -> bool uses io {
+    match env.get("EIDER_INDEX".bytes()) {
+        Some(v) => bytes.trim(v).len() > 0
+        None => false
+    }
+}
+
+// ---- reading
+
+fn hex(s: List[u8], n: usize) -> bool {
+    if s.len() != n { return false }
+    for c in s {
+        if !(bytes.is_digit(c) || (c >= 97 && c <= 102)) { return false }
+    }
+    true
+}
+
+/// `s` on one line, without control characters.
+fn shown(s: List[u8]) -> List[u8] {
+    let mut out: List[u8] = List.new()
+    for c in s { out.push(if c < 32 || c == 127 { 32 } else { c }) }
+    out
+}
+
+/// One line; None for a line format this eider-pkg does not know (`v` other than 1).
+fn entry(line: List[u8]) -> Result[Option[Entry], String] {
+    let j = osv.parse_json(line)?
+    match osv.member(j, "v") {
+        osv.Num(n) => { if !bytes.eq(n, "1".bytes()) { return Ok(None) } }
+        _ => { return Err(String.from("a line has no `v`")) }
+    }
+    let name = osv.text_of(osv.member(j, "name"))
+    let source = osv.text_of(osv.member(j, "source"))
+    let ver = osv.text_of(osv.member(j, "version"))
+    let commit = osv.text_of(osv.member(j, "commit"))
+    let hash = osv.text_of(osv.member(j, "hash"))
+    let form = bytes.starts_with(hash, "sha256-".bytes()) && hex(bytes.slice(hash, 7, hash.len()), 64)
+    let from = bytes.starts_with(source, "https://".bytes()) || bytes.starts_with(source, "file://".bytes())
+    if !manifest.valid_name(name) || !from || semver.parse(ver).is_none() || !hex(commit, 40) || !form {
+        return Err(String.from("a line has a malformed name, source, version, commit or hash"))
+    }
+    let mut used: List[List[u8]] = List.new()
+    for u in osv.items_of(osv.member(j, "uses")) {
+        if manifest.known_cap(osv.text_of(u)) { used.push(osv.text_of(u)) }
+    }
+    let y = osv.member(j, "yanked")
+    let yanked = match y {
+        osv.Obj(_, _) => {
+            let why = shown(osv.text_of(osv.member(y, "reason")))
+            if why.len() == 0 { "no reason given".bytes() } else { why }
+        }
+        _ => List.new()
+    }
+    Ok(Some(Entry(name, shown(source), ver, commit, hash, osv.text_of(osv.member(j, "eider")), shown(osv.text_of(osv.member(j, "description"))), used, yanked)))
+}
+
+pub fn parse(src: List[u8]) -> Result[List[Entry], String] {
+    let mut out: List[Entry] = List.new()
+    for line in bytes.split(src, 10) {
+        if bytes.trim(line).len() == 0 { continue }
+        match entry(line)? {
+            Some(e) => out.push(e)
+            None => {}
+        }
+    }
+    Ok(out)
+}
+
+/// GET `url` into the store's copy, unless that is still current.
+fn refresh(home: List[u8], url: List[u8], copy: List[u8]) -> Result[bool, String] uses io, fs, net {
+    let tag = bytes.concat(copy, ".etag".bytes())
+    let tmp = store.staging(home, "index".bytes())?
+    fs.mkdir_all(tmp)?
+    let body = fs.join(tmp, "body".bytes())
+    let new_tag = fs.join(tmp, "etag".bytes())
+    let mut argv: List[List[u8]] = List.new()
+    for a in ["curl", "-sS", "-L", "--proto", "=https", "--retry", "2", "--connect-timeout", "10", "--max-time", "60", "-A"] { argv.push(a.bytes()) }
+    argv.push("eider-pkg/{version.VERSION}".bytes())
+    if fs.exists(copy) && fs.exists(tag) {
+        argv.push("--etag-compare".bytes())
+        argv.push(tag)
+    }
+    argv.push("--etag-save".bytes())
+    argv.push(new_tag)
+    argv.push("-o".bytes())
+    argv.push(body)
+    argv.push("-w".bytes())
+    argv.push(r"%{http_code}".bytes())
+    argv.push(url)
+    let r = got(home, proc.run_with(argv, proc.captured()), body, new_tag, copy, tag)
+    let _ = fs.remove_all(tmp)
+    r
+}
+
+fn got(home: List[u8], ran: Result[proc.Output, String], body: List[u8], new_tag: List[u8], copy: List[u8], tag: List[u8]) -> Result[bool, String] uses io, fs {
+    let o = match ran {
+        Ok(o) => o
+        Err(_) => { return Err(String.from("cannot run curl")) }
+    }
+    if o.code != 0 { return Err(text(shown(bytes.trim(o.err)))) }
+    let code = bytes.trim(o.out)
+    if bytes.eq(code, "304".bytes()) { return Ok(false) }
+    if !bytes.eq(code, "200".bytes()) { return Err("HTTP status {text(code)}") }
+    let src = fs.read(body)?
+    // (a network's sign-in page is not an index)
+    parse(src)?
+    // without its tag the copy is fetched again; with the tag of another copy it never would be
+    fs.remove_all(tag)?
+    store.write_whole(home, copy, src)?
+    if fs.exists(new_tag) { store.write_whole(home, tag, fs.read(new_tag)?)? }
+    Ok(true)
+}
+
+/// The index, brought up to date first unless `offline`. When that fails the copy in the store
+/// serves, with a note.
+pub fn load(home: List[u8], offline: bool) -> Result[Index, String] uses io, fs, net {
+    let url = match place() {
+        Some(u) => u
+        None => { return Err(String.from("the registry is turned off (EIDER_INDEX=off)")) }
+    }
+    if !bytes.starts_with(url, "https://".bytes()) {
+        let file = if bytes.starts_with(url, "file://".bytes()) { bytes.slice(url, 7, url.len()) } else { url }
+        return match parse(fs.read(file)?) {
+            Ok(es) => Ok(Index(es, String.from("")))
+            Err(e) => Err("the registry index {text(url)} is damaged: {e}")
+        }
+    }
+    let copy = fs.join(fs.join(home, "registry".bytes()), store.url_name(url))
+    let mut note = String.from("")
+    if !offline {
+        match refresh(home, url, copy) {
+            Ok(_) => {}
+            Err(e) => {
+                if !fs.exists(copy) { return Err("cannot read the registry index {text(url)}: {e}") }
+                note = "cannot read the registry index {text(url)} ({e}); using the copy from the last time"
+            }
+        }
+    } else if !fs.exists(copy) {
+        return Err(String.from("there is no copy of the registry index yet; run this once without --offline"))
+    }
+    match parse(fs.read(copy)?) {
+        Ok(es) => Ok(Index(es, note))
+        Err(e) => Err("the copy of the registry index is damaged ({e}); remove {text(copy)}")
+    }
+}
+
+// ---- which version
+
+fn at_least(v: semver.Version, major: u64, minor: u64) -> bool { v.major > major || (v.major == major && v.minor >= minor) }
+
+/// Whether `eider = "<need>"` accepts the toolchain `v`. A need that does not parse accepts nothing.
+pub fn accepts(need: List[u8], v: semver.Version) -> bool {
+    let s = bytes.trim(need)
+    if s.len() == 0 { return true }
+    if !manifest.valid_need(s) { return false }
+    if s[0] != 62 {
+        let (a, b) = manifest.series_parts(s)
+        return v.major == a && v.minor == b
+    }
+    let parts = bytes.split(bytes.slice(s, 2, s.len()), 44)
+    let low = bytes.trim(parts[0])
+    let (a, b) = manifest.series_parts(low)
+    let above = match semver.parse(low) {
+        Some(f) => semver.compare(v, f) >= 0
+        None => at_least(v, a, b)
+    }
+    if parts.len() == 1 { return above }
+    let top = bytes.trim(parts[1])
+    let (c, d) = manifest.series_parts(bytes.trim(bytes.slice(top, 1, top.len())))
+    above && !at_least(v, c, d)
+}
+
+fn running() -> semver.Version { semver.Version(version.MAJOR as u64, version.MINOR as u64, version.PATCH as u64) }
+
+fn newer(a: Entry, b: Entry) -> bool {
+    match (semver.parse(a.version), semver.parse(b.version)) {
+        (Some(x), Some(y)) => semver.compare(x, y) > 0
+        _ => false
+    }
+}
+
+/// The newest entry of a package that was not yanked and accepts this toolchain; else the newest
+/// one not yanked, with false.
+fn newest(es: List[Entry]) -> Option[(Entry, bool)] {
+    let me = running()
+    let mut best: Option[(Entry, bool)] = None
+    for e in es {
+        if e.yanked.len() > 0 { continue }
+        let ok = accepts(e.eider, me)
+        let better = match best {
+            None => true
+            Some(b) => {
+                let (have, fits) = b
+                if ok == fits { newer(e, have) } else { ok }
+            }
+        }
+        if better { best = Some((e, ok)) }
+    }
+    best
+}
+
+/// What identifies a source: no scheme, user or `.git`, the host in lower case (all of it on
+/// GitHub, where case makes no difference).
+pub fn canonical(url: List[u8]) -> List[u8] {
+    let mut s = url.copy()
+    match bytes.find(s, "://".bytes(), 0) {
+        Some(i) => { s = bytes.slice(s, i + 3, s.len()) }
+        None => {
+            // git@host:owner/repository
+            match bytes.find_byte(s, 58, 0) {
+                Some(i) => { s[i] = 47 }
+                None => {}
+            }
+        }
+    }
+    let slash = bytes.find_byte(s, 47, 0).unwrap_or(s.len())
+    match bytes.find_byte(s, 64, 0) {
+        Some(i) => { if i < slash { s = bytes.slice(s, i + 1, s.len()) } }
+        None => {}
+    }
+    while s.len() > 0 && s[s.len() - 1] == 47 { s = bytes.slice(s, 0, s.len() - 1) }
+    if bytes.ends_with(s, ".git".bytes()) { s = bytes.slice(s, 0, s.len() - 4) }
+    let host = bytes.find_byte(s, 47, 0).unwrap_or(s.len())
+    let all = bytes.eq(lower(bytes.slice(s, 0, host)), "github.com".bytes())
+    let mut out: List[u8] = List.new()
+    for i in 0..s.len() {
+        let c = s[i]
+        out.push(if (all || i < host) && c >= 65 && c <= 90 { c + 32 } else { c })
+    }
+    out
+}
+
+fn lower(s: List[u8]) -> List[u8] {
+    let mut out: List[u8] = List.new()
+    for c in s { out.push(if c >= 65 && c <= 90 { c + 32 } else { c }) }
+    out
+}
+
+/// The entries by package (source), in the index's order.
+fn packages(es: List[Entry]) -> List[List[Entry]] {
+    let mut keys: List[List[u8]] = List.new()
+    let mut out: List[List[Entry]] = List.new()
+    for e in es {
+        let k = canonical(e.source)
+        let mut at = keys.len()
+        for i in 0..keys.len() {
+            if bytes.eq(keys[i], k) { at = i }
+        }
+        if at == keys.len() {
+            keys.push(k)
+            out.push(List.new())
+        }
+        out[at].push(e)
+    }
+    out
+}
+
+/// The version `add <name>` takes: `want`, or the newest that this toolchain can build when
+/// `want` is "". Several packages of one name are an error that lists them.
+pub fn pick(es: List[Entry], name: List[u8], want: List[u8]) -> Result[Entry, String] {
+    let mut mine: List[Entry] = List.new()
+    for e in es {
+        if bytes.eq(e.name, name) { mine.push(e) }
+    }
+    let ps = packages(mine)
+    let n = text(name)
+    if ps.len() == 0 { return Err("the registry has no package `{n}`; look for one with `eider search <words>`, or give its source: `eider add {n} --git <URL> --version <V>`") }
+    if ps.len() > 1 {
+        let mut m = "the registry has {ps.len()} packages named `{n}`; choose one with --git and --version:"
+        for i in 0..ps.len() {
+            if i > 0 { m.push_str(",") }
+            m.append(" {text(ps[i][0].source)}")
+        }
+        return Err(m)
+    }
+    if want.len() > 0 {
+        for e in mine {
+            if bytes.eq(e.version, want) { return Ok(e) }
+        }
+        return Err("the registry has no version {text(want)} of `{n}`")
+    }
+    match newest(mine) {
+        Some(b) => {
+            let (e, fits) = b
+            if fits { return Ok(e) }
+            Err("no version of `{n}` in the registry accepts Eider {version.VERSION}; the newest, {text(e.version)}, needs `eider = \"{text(shown(e.eider))}\"`")
+        }
+        None => Err("every version of `{n}` in the registry was withdrawn")
+    }
+}
+
+// ---- search
+
+/// How well a package fits: 3 its name is a word, 2 its name has one in it, 1 every word is somewhere
+/// in its name, source or description, 0 not at all.
+fn rank(e: Entry, words: List[List[u8]]) -> u32 {
+    let mut hay = lower(e.name)
+    hay.push(10)
+    bytes.append(inout hay, canonical(e.source))
+    hay.push(10)
+    bytes.append(inout hay, lower(e.about))
+    let mut r: u32 = 1
+    for w in words {
+        let l = lower(w)
+        if bytes.find(hay, l, 0).is_none() { return 0 }
+        if bytes.eq(l, e.name) {
+            r = 3
+        } else if r < 2 && bytes.find(e.name, l, 0).is_some() {
+            r = 2
+        }
+    }
+    r
+}
+
+/// The newest version of every package that has all `words`, best match first, then by name.
+pub fn search(es: List[Entry], words: List[List[u8]]) -> List[(Entry, bool)] {
+    let mut out: List[(Entry, bool)] = List.new()
+    let mut ranks: List[u32] = List.new()
+    for p in packages(es) {
+        match newest(p) {
+            Some(b) => {
+                let (e, fits) = b
+                let r = rank(e, words)
+                if r == 0 { continue }
+                out.push((e, fits))
+                ranks.push(r)
+                let mut i = out.len() - 1
+                while i > 0 {
+                    let (x, _) = out[i - 1]
+                    if ranks[i - 1] > r || (ranks[i - 1] == r && bytes.compare(x.name, e.name) <= 0) { break }
+                    out[i] = out[i - 1]
+                    ranks[i] = ranks[i - 1]
+                    out[i - 1] = (e, fits)
+                    ranks[i - 1] = r
+                    i -= 1
+                }
+            }
+            None => {}
+        }
+    }
+    out
+}
+
+// ---- the published content
+
+/// Whether any of `ps` could be in the index: it comes from a server, or EIDER_INDEX names one.
+pub fn concerns(ps: List[lockfile.Pkg]) -> bool uses io {
+    if place().is_none() { return false }
+    if chosen() { return ps.len() > 0 }
+    for p in ps {
+        if !bytes.starts_with(p.loc, "file:".bytes()) && !bytes.starts_with(p.loc, "/".bytes()) { return true }
+    }
+    false
+}
+
+/// Compare each of `ps` with what was published under its source and version. A difference is an error;
+/// the result is notes for the user (a withdrawn version, a version that is not in the index).
+pub fn check(es: List[Entry], ps: List[lockfile.Pkg]) -> Result[List[String], String] {
+    let mut notes: List[String] = List.new()
+    for p in ps {
+        let k = canonical(p.loc)
+        let mut known = false
+        let mut found = false
+        for e in es {
+            if !bytes.eq(canonical(e.source), k) { continue }
+            known = true
+            if !bytes.eq(e.version, p.version) { continue }
+            found = true
+            if !bytes.eq(e.hash, p.hash) {
+                return Err("`{text(p.name)}` {text(p.version)} is not what was published: its content is {text(p.hash)} (commit {text(p.commit)}), and the registry recorded {text(e.hash)} (commit {text(e.commit)}). The tag in {text(p.loc)} was moved, or its content changed; ask the package's authors before you use it")
+            }
+            if e.yanked.len() > 0 { notes.push("`{text(p.name)}` {text(p.version)} was withdrawn: {text(e.yanked)}") }
+        }
+        if known && !found { notes.push("`{text(p.name)}` {text(p.version)} is not in the registry, so its content was not checked") }
+    }
+    Ok(notes)
+}

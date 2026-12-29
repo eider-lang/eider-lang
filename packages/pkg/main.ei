@@ -1,6 +1,8 @@
 //! eider-pkg: the Eider package manager.
 //!
 //!   eider-pkg [-C dir] init [name] [--template cli|lib|service|wasm]   (templates.ei)
+//!   eider-pkg search <words> [--offline]      packages in the registry (index.ei)
+//!   eider-pkg [-C dir] add <name> [--version V]   the package of that name in the registry
 //!   eider-pkg [-C dir] add <name> (--path P | --toolchain | --git URL (--version V | --rev R))
 //!                      [--uses a,b | --confirm | --no-grant]   grants what it uses (grants.ei)
 //!   eider-pkg [-C dir] remove <name>
@@ -23,9 +25,9 @@
 //!   eider-pkg --help                          this list
 //!   eider-pkg --version                       `eider-pkg <version>` (the toolchain's, VERSION)
 //!
-//! Only fetch/update/add/remove/vendor may touch the network: fetch and friends only when a
-//! commit isn't already in the local mirror, update always refreshes the mirrors (tags can
-//! move). Paths in arguments are relative to -C. Needs EIDER_ROOT (the toolchain checkout
+//! Only search/fetch/update/add/remove/vendor may touch the network: fetch and friends only when a
+//! commit isn't already in the local mirror, or a version eider.lock doesn't hold is compared with the
+//! registry; update always refreshes the mirrors (tags can move). Paths in arguments are relative to -C. Needs EIDER_ROOT (the toolchain checkout
 //! with core/ and std/), and asks the compiler (EIDERC, default $EIDER_ROOT/target/eiderc)
 //! what each package uses, to hold it to its grant (caps.ei).
 //!
@@ -42,6 +44,7 @@ import std.fs
 import std.io
 import std.env
 import pkg.manifest
+import pkg.index
 import pkg.lockfile
 import pkg.store
 import pkg.resolve
@@ -59,7 +62,7 @@ fn is(a: List[u8], s: str) -> bool { bytes.eq(a, sys.lit(s)) }
 fn say(s: str) uses io { io.outln(sys.lit(s)) }
 
 fn usage() -> String {
-    String.from("usage: eider-pkg [-C dir] (init [name] [--template cli|lib|service|wasm] | add <name> --path P | add <name> --toolchain | add <name> --git URL --version V|--rev R [--uses a,b | --confirm | --no-grant] | remove <name> | grant|revoke <name> <cap,...> | fetch|update [--offline] [--grant a,b | --grant-all] | vendor | tree | audit [--db <dir>] [--json] | vet | vet certify <package> --who <text> [--criteria <text>] [--notes <text>] | hash <dir> | --version | --help)")
+    String.from("usage: eider-pkg [-C dir] (init [name] [--template cli|lib|service|wasm] | search <words> | add <name> [--version V] | add <name> --path P | add <name> --toolchain | add <name> --git URL --version V|--rev R [--uses a,b | --confirm | --no-grant] | remove <name> | grant|revoke <name> <cap,...> | fetch|update [--offline] [--grant a,b | --grant-all] | vendor | tree | audit [--db <dir>] [--json] | vet | vet certify <package> --who <text> [--criteria <text>] [--notes <text>] | hash <dir> | --version | --help)")
 }
 
 /// `eider-pkg --help`: every command, one or two lines each.
@@ -70,6 +73,8 @@ fn help() -> List[u8] {
         "usage: eider-pkg [-C dir] <command>",
         "",
         "  init [name] [--template cli|lib|service|wasm]   start a package in the directory",
+        "  search <words> [--offline]                      packages in the registry that have all the words",
+        "  add <name> [--version V]                        add a package of the registry (default: its newest version)",
         "  add <name> --path P | --toolchain | --git URL (--version V | --rev R)",
         "      [--uses a,b | --confirm | --no-grant]       add a dependency and grant it what it uses",
         "  remove <name>                                   drop a dependency",
@@ -151,10 +156,10 @@ fn toolchain() -> Result[List[u8], String] uses io, fs {
 /// What a sync may do about a direct dependency that uses more than its grant: accept every
 /// one (`--grant-all`), the ones named (`--grant`, and `add` for the package it adds), or
 /// ask about one (`add --confirm`). `adding` is the package `add` is adding, `no_grant` when
-/// it was added with `--no-grant`.
-type Accept = { all: bool, names: List[List[u8]], confirm: List[u8], adding: List[u8], no_grant: bool }
+/// it was added with `--no-grant`. `index` is the registry's index when `add` has read it already.
+type Accept = { all: bool, names: List[List[u8]], confirm: List[u8], adding: List[u8], no_grant: bool, index: Option[index.Index] }
 
-fn accept_none() -> Accept { Accept(false, List.new(), List.new(), List.new(), false) }
+fn accept_none() -> Accept { Accept(false, List.new(), List.new(), List.new(), false, None) }
 
 type Synced = { pkgs: List[lockfile.Pkg], cs: List[resolve.PkgCaps] }
 
@@ -200,6 +205,32 @@ fn settled(root: manifest.Manifest, pkgs: List[lockfile.Pkg], cs: List[resolve.P
 ///
 /// A direct dependency that uses less than its grant has the grant narrowed (with a note);
 /// one that uses more stops the sync, unless `acc` accepts it, before anything is written.
+fn note(m: String) uses io { io.errln("eider-pkg: note: {m}".bytes()) }
+
+/// Compare what no lock vouches for yet with the registry's record of it. Without the index there is
+/// nothing to compare with: a note says so, and the repository is trusted, as for a package that
+/// was never published in the registry.
+fn verify(ps: List[lockfile.Pkg], had: Option[index.Index], home: List[u8], offline: bool) -> Result[bool, String] uses io, fs, net {
+    if had.is_none() && !index.concerns(ps) { return Ok(true) }
+    let ix = match had {
+        Some(x) => x
+        None => {
+            match index.load(home, offline) {
+                Ok(x) => {
+                    if x.note.len() > 0 { note(x.note) }
+                    x
+                }
+                Err(e) => {
+                    note("new packages were not compared with the registry: {e}")
+                    return Ok(true)
+                }
+            }
+        }
+    }
+    for n in index.check(ix.entries, ps)? { note(n) }
+    Ok(true)
+}
+
 fn sync_from(c: Cli, use_lock: bool, offline: bool, vendor: List[u8], acc: Accept) -> Result[Synced, String] uses io, fs, net {
     let file = manifest.file_in(c.dir)
     let src = fs.read(file)?
@@ -221,6 +252,7 @@ fn sync_from(c: Cli, use_lock: bool, offline: bool, vendor: List[u8], acc: Accep
     let home = store.home()?
     let o = resolve.Opts(home, offline, use_lock, locked, vendor, override.from_env()?, tc)
     let mut g = resolve.resolve(root, o)?
+    verify(resolve.unproven(g, o), acc.index, home, offline)?
     let mut direct: List[List[u8]] = List.new()
     for d in root.deps { direct.push(d.name) }
     // an answer kept from an earlier run (caps.ei) may only say "nothing changed": when a grant
@@ -386,6 +418,39 @@ fn vendor(c: Cli) -> Result[bool, String] uses io, fs, net {
 
 // ---- manifest editing
 
+/// `search <words>`: the registry's packages that have all the words, best match first.
+fn search(c: Cli) -> Result[bool, String] uses io, fs, net {
+    for a in c.args {
+        if bytes.starts_with(a, sys.lit("-")) { return Err(usage()) }
+    }
+    let ix = index.load(store.home()?, c.offline)?
+    if ix.note.len() > 0 { note(ix.note) }
+    let hits = index.search(ix.entries, c.args)
+    if hits.len() == 0 {
+        let words = sys.to_string(bytes.join(c.args, sys.lit(" ")))
+        return Err("the registry has no package for `{words}`")
+    }
+    for h in hits {
+        let (e, fits) = h
+        let mut l = "{sys.to_string(e.name)} {sys.to_string(e.version)}"
+        if !fits { l.append(" (not for Eider {version.VERSION})") }
+        io.outln(l.bytes())
+        if e.about.len() > 0 { io.outln("  {sys.to_string(e.about)}".bytes()) }
+        let used = if e.caps.len() == 0 { String.from("nothing") } else { grants.list(e.caps) }
+        io.outln("  {sys.to_string(e.source)}, uses: {used}".bytes())
+    }
+    Ok(true)
+}
+
+/// Whether `add`'s arguments say where the package is.
+fn has_source(args: List[List[u8]]) -> bool {
+    for a in args {
+        if is(a, "--path") || is(a, "--git") || is(a, "--rev") || is(a, "--toolchain") { return true }
+    }
+    false
+}
+
+/// `add <name> [--version V]` takes the source from the toolchain or the registry;
 /// `add <name> (--path P | --toolchain | --git URL (--version V | --rev R)) [--uses a,b | --confirm | --no-grant]`:
 /// append the `[deps.<name>]` table, then sync, granting the package what it uses (or what
 /// `--uses` says, which must cover it; or asking first; or nothing).
@@ -410,6 +475,26 @@ fn add(c: Cli) -> Result[bool, String] uses io, fs, net {
     acc.adding = name
     let mut explicit = false
     let mut confirm = false
+    let named = !has_source(c.args)
+    if named && manifest.shipped(name) {
+        bytes.append(inout table, sys.lit("toolchain = true\n"))
+    } else if named {
+        if !manifest.valid_name(name) { return Err(usage()) }
+        let mut want: List[u8] = List.new()
+        for j in 1..c.args.len() {
+            if is(c.args[j - 1], "--version") { want = c.args[j] }
+        }
+        let ix = index.load(store.home()?, c.offline)?
+        if ix.note.len() > 0 { note(ix.note) }
+        let e = index.pick(ix.entries, name, want)?
+        acc.index = Some(ix)
+        bytes.append(inout table, sys.lit("git = "))
+        bytes.append(inout table, manifest_quote(e.source))
+        bytes.append(inout table, sys.lit("\nversion = "))
+        bytes.append(inout table, manifest_quote(e.version))
+        table.push(10)
+        io.outln("found {sys.to_string(name)} {sys.to_string(e.version)} at {sys.to_string(e.source)}".bytes())
+    }
     let mut i: usize = 1
     while i < c.args.len() {
         let flag = c.args[i]
@@ -430,6 +515,10 @@ fn add(c: Cli) -> Result[bool, String] uses io, fs, net {
         }
         if i + 1 >= c.args.len() { return Err(usage()) }
         let v = c.args[i + 1]
+        if named && !manifest.shipped(name) && is(flag, "--version") {
+            i += 2
+            continue
+        }
         let k = if is(flag, "--path") {
             sys.lit("path")
         } else if is(flag, "--git") {
@@ -732,6 +821,7 @@ fn tree_line(pkgs: List[lockfile.Pkg], name: List[u8], depth: usize, inout seen:
 
 fn run(c: Cli) -> Result[bool, String] uses io, fs, net {
     if is(c.cmd, "init") { return init(c) }
+    if is(c.cmd, "search") { return search(c) }
     if is(c.cmd, "add") { return add(c) }
     if is(c.cmd, "remove") { return remove(c) }
     if is(c.cmd, "grant") { return edit_grant(c, true) }
