@@ -1,0 +1,32 @@
+name: The compiler
+description: >-
+  target/eiderc for this system: the one an earlier job or run built from the same sources, else built now from the seed (scripts/ei)
+  and kept for the next. After actions/checkout.
+runs:
+  using: composite
+  steps:
+    - name: LLVM-MinGW
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        sh scripts/fetch-llvm-mingw.sh "$RUNNER_TEMP/llvm-mingw"
+        cygpath -w "$RUNNER_TEMP/llvm-mingw/bin" >> "$GITHUB_PATH"
+    # the key is everything the compiler is made from: another source, seed or script is another compiler
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          target/eiderc
+          target/eiderc.exe
+          target/eiderc-stage0
+          target/eiderc-stage0.exe
+        key: eiderc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('seed/eiderc.wasm', 'seed/wasm2c.c', 'scripts/ei', 'scripts/fetch-llvm-mingw.sh', 'core/**', 'std/**', 'compiler/**', '!compiler/tests/**') }}
+    - name: Use it, or build it from the seed
+      shell: bash
+      run: |
+        # scripts/ei goes by the files' times, and a checkout is newer than a compiler that was kept
+        if [ -d target ]; then
+          find target -maxdepth 1 -name 'eiderc-stage0*' -exec touch {} +
+          sleep 1
+          find target -maxdepth 1 \( -name eiderc -o -name eiderc.exe \) -exec touch {} +
+        fi
+        scripts/ei --version
