@@ -368,9 +368,8 @@ if [ -n "$binaries" ]; then
     mkdir -p "$W/bin"
     echo "release: $t: eiderc, crypto, eider-pkg, eider-doc, eider with clang --target=$arch-linux-musl"
     # Every binary is a cross build of eiderc's own (`--target`, docs/site/tooling/cross.md), for this machine's architecture
-    # too: the same static musl for both. EIDER_SYSROOT names the other architecture's; this machine's musl is found without it,
-    # and with it the kernel's headers.
-    sysroot=; [ "$arch" = "$host_arch" ] || [ "$arch" != aarch64 ] || sysroot=${EIDER_SYSROOT_AARCH64:-}
+    # too: the same static musl for both, from scripts/release-env/sysroots.sh.
+    sysroot=${EIDER_SYSROOT:-}; [ "$arch" != aarch64 ] || sysroot=${EIDER_SYSROOT_AARCH64:-$([ "$host_arch" != aarch64 ] || echo "${EIDER_SYSROOT:-}")}
     zb() { env -u CC -u EIDER_SYSROOT ${sysroot:+EIDER_SYSROOT="$sysroot"} EIDER_LLVM_LTO=0 EIDER_CACHE=off EIDER_CFLAGS="-s $2" target/eiderc build "$1" --target "$arch-linux-musl" -o "$3" $4; }
     zb compiler/main.ei "" "$W/bin/eiderc" "" >"$W/eiderc.log" 2>&1 ||
       { tail -20 "$W/eiderc.log" >&2; die "$t: eiderc did not build"; }

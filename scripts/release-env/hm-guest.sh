@@ -19,16 +19,16 @@ limits() {
   ip link set lo up 2>/dev/null; ulimit -n 1048576; ulimit -u 1000000
 }
 fetch() { curl -fsSL --retry 3 -o "$2" "$1" && echo "$3  $2" | sha256sum -c -; }   # url file sha256
-base() { # what `seed` needs: the packages of the list given, the musl sysroots, the user
+base() { # what `seed` needs: the packages of the list given, the user
   set -e
   dnf -y -q --setopt=install_weak_deps=False install $(cat "$1") sudo
-  sh "$(dirname "$1")/sysroots.sh"
   id dev >/dev/null 2>&1 || useradd -m -u 10001 dev
   mkdir -p $R/h $R/src; chown -R dev:dev /home/dev
 }
 setup() {
   set -e
   base /root/packages.txt; dnf -y -q --setopt=install_weak_deps=False install podman
+  sh /root/sysroots.sh /opt/sysroots; ln -sf qemu-aarch64-static /usr/bin/qemu-aarch64
   [ -x /opt/lean/bin/lean ] || {
     fetch https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst /var/tmp/lean.tar.zst 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
     mkdir -p /opt/lean; tar --zstd -xf /var/tmp/lean.tar.zst -C /opt/lean --strip-components=1; }
@@ -38,7 +38,7 @@ setup() {
 # ---- the steps that run as dev
 env_() {
   export HOME=$R/h USER=dev EIDER_SIBLINGS=$R/src PATH=/usr/bin:/bin:/usr/sbin:/opt/lean/bin
-  export EIDER_SYSROOT=/opt/musl-sysroot EIDER_SYSROOT_AARCH64=/opt/musl-sysroot-aarch64 EIDER_GLIBC_SYSROOT_AARCH64=/opt/glibc-sysroot-aarch64
+  export EIDER_SYSROOT=/opt/sysroots/x86_64-linux-musl EIDER_SYSROOT_AARCH64=/opt/sysroots/aarch64-linux-musl EIDER_GLIBC_SYSROOT_AARCH64=/opt/sysroots/aarch64-linux-gnu
   export EIDER_CLANG_FETCH=1 VERIFY_JOBS=${VERIFY_JOBS:-4}
 }
 run() { # name command...: log/<name>.log, a line in STATUS; the command's status

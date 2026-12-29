@@ -13,7 +13,9 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   `add`, `fetch` and `update`. `EIDER_INDEX=off` turns this off.
 - Building Eider from a checkout starts from the previous release when `sh scripts/previous.sh fetch` has got it: seconds in place of
   minutes. The seed stays, for a machine with only a C compiler, and a check requires the same compiler from both.
-- The Linux programs of a release are built with clang, lld and musl; Zig is no longer used.
+- The Linux programs of a release are built with clang, lld and musl; Zig is no longer used. musl is 1.2.6 with its
+  security patches, built from source, so a release depends on no distribution's packages of it. `scripts/release-env/sysroots.sh` makes the
+  same C libraries for your own cross builds, on any Linux distribution.
 
 ## 0.11.3
 

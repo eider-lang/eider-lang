@@ -31,7 +31,7 @@ fi
 # setpriv, not runuser: runuser's PAM resets the descriptor limit raised above
 # EIDER_*SYSROOT*: the image's C libraries for cross builds (sysroots.sh); EIDER_CLANG_FETCH: download the other clang versions of the llvms leg
 # (17, 20, 23), which a release needs (a skipped leg stops release.sh)
-setpriv --reuid=tester --regid=tester --init-groups env HOME=/home/tester EIDER_SYSROOT=/opt/musl-sysroot EIDER_SYSROOT_AARCH64=/opt/musl-sysroot-aarch64 EIDER_GLIBC_SYSROOT_AARCH64=/opt/glibc-sysroot-aarch64 EIDER_CLANG_FETCH=1 $extra "$@"
+setpriv --reuid=tester --regid=tester --init-groups env HOME=/home/tester EIDER_SYSROOT=/opt/sysroots/x86_64-linux-musl EIDER_SYSROOT_AARCH64=/opt/sysroots/aarch64-linux-musl EIDER_GLIBC_SYSROOT_AARCH64=/opt/sysroots/aarch64-linux-gnu EIDER_CLANG_FETCH=1 $extra "$@"
 rc=$?
 # files the caller asked for go back to the host through the writable bind (root writes it)
 for f in $VM_COLLECT; do mkdir -p "/out/$(dirname "$f")" && cp -a "/work/eider-lang/$f" "/out/$f" || echo "vm-job: cannot collect $f"; done

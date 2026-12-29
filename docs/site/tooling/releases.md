@@ -429,7 +429,8 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
 4. **The toolchains.** For each target, static executables built with `eiderc build --target
    <arch>-linux-musl`, which uses clang, lld and musl: `eiderc`, `eider-pkg`, `eider-doc`, and `eider` (with
    the AWS-LC backend's portable build, for its signature checks). The C library for each
-   target is Fedora's musl package (`scripts/release-env/sysroots.sh`), and `scripts/cross-cc.sh` is the C compiler for AWS-LC. `eider-<version>-<target>.tar.gz` holds `eider-<version>-<target>/` with
+   target is musl, built from its source with its published security patches, with the kernel's headers and LLVM's compiler
+   runtime (`scripts/release-env/sysroots.sh`: every source is pinned, and any Linux distribution will do), and `scripts/cross-cc.sh` is the C compiler for AWS-LC. `eider-<version>-<target>.tar.gz` holds `eider-<version>-<target>/` with
    `bin/{eiderc,eider-pkg,eider-doc,eider}`, `core/`, `std/`, `compiler/`, `packages/crypto/`
    and `lib/crypto/awslc-noasm/` (AWS-LC built for the target with the same clang, the backend a
    program that imports crypto links: decision C898), `VERSION`, `LICENSE`, `toolchain.toml` and a README; `eider-<version>-<target>` is `eider` alone, for `install.sh` and `eider

@@ -6,7 +6,7 @@ What to do, in order, for a release of Eider on every platform. The rules behind
 | Platform | Built and tested on |
 |---|---|
 | Linux x86_64, and arm64 cross-built | a machine of its own: Fedora 44, made for each release with Harbormaster's `hm` |
-| the bootstrap, for all of them | GitHub, in a Fedora 44 container, by the workflow `seed.yml`: the first job of `release.yml` |
+| the bootstrap, for all of them | GitHub, in a container, by the workflow `seed.yml`: the first job of `release.yml` |
 | macOS arm64 and x86_64, Windows x86_64 | GitHub, by the workflow `release.yml`: the packages (`scripts/release-native.sh`) and their qualification (`scripts/check-platform.sh`) |
 
 **Why Fedora 44:** ThreadSanitizer does not work with Fedora 45's glibc ([README.md](README.md)). An ordinary
