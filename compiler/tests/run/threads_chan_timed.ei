@@ -1,6 +1,30 @@
 // `try_recv` and `recv_timeout` on the built-in channel: a value when there is one, None when
 // nothing came in time or the channel is closed and empty; from threads and from many tasks.
 
+/// `tasks` tasks wait at most `ms` for one of `values` values: how many got one, how many did not, and what is left.
+fn race(tasks: i64, ms: i64, values: i64) -> (i64, i64, i64) uses threads {
+    let n: Chan[i64] = Chan.new()
+    let got = Mutex.new(0 as i64)
+    let none = Mutex.new(0 as i64)
+    let mut ts: List[Task[()]] = List.new()
+    for i in 0..tasks {
+        let n2 = n
+        let g = got
+        let z = none
+        ts.push(spawn(|| -> () {
+            match n2.recv_timeout(ms) {
+                Some(v) => g.update(|x: i64| -> i64 x + v)
+                None => z.update(|x: i64| -> i64 x + 1)
+            }
+        }))
+    }
+    for i in 0..values { n.send(1) }
+    for t in ts { t.join() }
+    let mut left: i64 = 0
+    while n.try_recv().is_some() { left += 1 }
+    (got.get(), none.get(), left)
+}
+
 fn main() uses io, threads {
     let c: Chan[String] = Chan.new()
     print(c.try_recv())
@@ -16,25 +40,16 @@ fn main() uses io, threads {
     print(c.recv_timeout(60000))
     t.join()
 
-    // 200 tasks wait for 120 values: each value goes to exactly one, the rest time out
-    let n: Chan[i64] = Chan.new()
-    let got = Mutex.new(0 as i64)
-    let none = Mutex.new(0 as i64)
-    let mut ts: List[Task[()]] = List.new()
-    for i in 0..200 {
-        let n2 = n
-        let g = got
-        let z = none
-        ts.push(spawn(|| -> () {
-            match n2.recv_timeout(400) {
-                Some(v) => g.update(|x: i64| -> i64 x + v)
-                None => z.update(|x: i64| -> i64 x + 1)
-            }
-        }))
-    }
-    for i in 0..120 { n.send(1) }
-    for t in ts { t.join() }
-    print("got {got.get()} timed out {none.get()}")
+    // nothing here depends on how fast the machine is: making 200 threads can take seconds on a busy one.
+    // Every waiting task gets a value when there is one for each
+    let all = race(120, 60000, 120)
+    print("got {all.0} timed out {all.1} left {all.2}")
+    // every one times out when there is none
+    let no = race(80, 20, 0)
+    print("got {no.0} timed out {no.1} left {no.2}")
+    // values that arrive while tasks give up: each goes to exactly one task or stays in the channel
+    let some = race(200, 5, 120)
+    print("tasks {some.0 + some.1} values {some.0 + some.2}")
 
     c.close()
     print(c.try_recv())

@@ -28,7 +28,8 @@ fn main() uses io, threads, clock {
         for i in 0..20 { time.sleep_ms(1) }
         return 8
     })
-    print(u.join())
+    // t first: its line comes before it ends, but not always before u ends (a busy machine)
     print(t.join())
+    print(u.join())
     print(m.get())
 }

@@ -5,7 +5,9 @@ None
 None
 None
 Some("late")
-got 120 timed out 80
+got 120 timed out 0 left 0
+got 0 timed out 80 left 0
+tasks 200 values 120
 None
 None
 --- stderr
