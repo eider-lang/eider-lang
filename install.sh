@@ -116,7 +116,7 @@ look() {
     fi
     have git || need git "git, to fetch packages"
   fi
-  case $releases in github:*) have curl || need curl "curl, to download Eider" ;; esac
+  have curl || need curl "curl, to download Eider and its packages"
   if [ -z "$(find_openssl)" ] && ! have minisign && [ $os != macos ]; then need openssl "OpenSSL 3, to check signatures"; fi
 }
 # install_command: sets `cmd`, what installs `missing` here (empty when this system's package manager is not known), and `note`
@@ -157,13 +157,16 @@ install_command() {
       *) pkgs="$pkgs $m" ;;
     esac
   done
-  pkgs=$(printf '%s\n' $pkgs | awk '!seen[$0]++' | tr '\n' ' '); pkgs=${pkgs% }
+  all=$pkgs pkgs=
+  for p in $all; do case " $pkgs " in *" $p "*) ;; *) pkgs="${pkgs:+$pkgs }$p" ;; esac; done
   [ -n "$pkgs" ] || return 0
   case $pm in
     apt-get) cmd="${sudo}apt-get install -y --no-install-recommends $pkgs" ;;
     dnf) cmd="${sudo}dnf install -y --setopt=install_weak_deps=False $pkgs" ;;
     zypper) cmd="${sudo}zypper --non-interactive install --no-recommends $pkgs" ;;
-    pacman) cmd="${sudo}pacman -S --needed --noconfirm $pkgs" ;;
+    pacman) # the first time (a new container) there are no package lists; getting them goes with an upgrade on Arch
+      if [ -e /var/lib/pacman/sync/core.db ]; then s=-S; else s=-Syu; fi
+      cmd="${sudo}pacman $s --needed --noconfirm $pkgs" ;;
     apk) cmd="${sudo}apk add $pkgs" ;;
   esac
 }
@@ -200,8 +203,8 @@ if [ -n "$missing" ]; then
     [ -z "$missing" ] || install_command
   fi
 fi
-case $missing in
-  *curl*|*openssl*) { echo "install.sh: curl and OpenSSL 3 (or minisign) are needed to go on:"; advice; } >&2; exit 1 ;;
+case $missing:$releases in
+  *curl*:github:*|*openssl*) { echo "install.sh: curl and OpenSSL 3 (or minisign) are needed to go on:"; advice; } >&2; exit 1 ;;
 esac
 
 # ---- the release's files: fetch <asset name> <dest>
@@ -239,9 +242,11 @@ case $releases in
     # each asset's API URL and name: the "url" of an asset (…/releases/assets/<id>) comes
     # just before its "name"
     tr ',{}' '\n\n\n' < "$work/release.json" | sed -n -e 's/^ *"url": *"\([^"]*\)".*/url \1/p' -e 's/^ *"name": *"\([^"]*\)".*/name \1/p' |
-      awk '$1 == "url" { u = ($2 ~ /\/releases\/assets\/[0-9]+$/) ? $2 : "" } $1 == "name" && u != "" { print $2, u; u = "" }' > "$work/assets"
+      while read -r k s; do
+        case $k:$s in url:*/releases/assets/*[!0-9]*) u= ;; url:*/releases/assets/[0-9]*) u=$s ;; url:*) u= ;; name:*) [ -z "$u" ] || echo "$s $u"; u= ;; esac
+      done > "$work/assets"
     fetch() {
-      u=$(awk -v n="$1" '$1 == n { print $2 }' "$work/assets")
+      u=$(while read -r n s; do [ "$n" != "$1" ] || echo "$s"; done < "$work/assets")
       [ -n "$u" ] || die "release $tag has no $1"
       code=$(get "$u" application/octet-stream "$2") || die "curl failed for $1"
       case $code in 200) ;; 403|429) denied "$code" "$1" ;; *) die "GitHub answered $code for $1" ;; esac
@@ -326,7 +331,7 @@ case "	$trusted	" in
 esac
 
 # ---- 2. the checksum
-want=$(awk -v n="$name" '$2 == n || $2 == "*" n { print $1 }' "$work/SHA256SUMS")
+want=$(while read -r h n; do [ "${n#\*}" != "$name" ] || echo "$h"; done < "$work/SHA256SUMS")
 [ -n "$want" ] || die "SHA256SUMS does not list $name"
 fetch "$name" "$work/eider"
 got=$(sha256 "$work/eider" | cut -d' ' -f1)
