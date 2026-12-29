@@ -16,6 +16,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - The Linux programs of a release are built with clang, lld and musl; Zig is no longer used. musl is 1.2.6 with its
   security patches, built from source, so a release depends on no distribution's packages of it. `scripts/release-env/sysroots.sh` makes the
   same C libraries for your own cross builds, on any Linux distribution.
+- `eider lint` works in a new program (it looked for a module named like the package), and `eider check` needs no file either.
+- `AGENTS.md` tells coding agents how to install Eider and work with it.
 
 ## 0.11.3
 

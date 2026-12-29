@@ -319,7 +319,8 @@ fn known_cmd(c: List[u8]) -> bool {
 }
 
 /// The file of the package in the current directory that a command with no file takes: its entry
-/// module (`lint`), or with `program` its `main` (`run`, `build`). `what`: what the command does there.
+/// module (`check`, `lint`; its `main` when it has no such module, as a new program has not), or with
+/// `program` its `main` (`run`, `build`). `what`: what the command does there.
 fn package_file(cmd: List[u8], what: str, program: bool) -> List[u8] uses io, fs {
     let none: List[u8] = List.new()
     let text = match fs.read(sys.lit("eider.toml")) {
@@ -335,7 +336,10 @@ fn package_file(cmd: List[u8], what: str, program: bool) -> List[u8] uses io, fs
     }
     match lock.manifest(text) {
         Ok(m) => {
-            if !program { return m.entry }
+            if !program {
+                if m.main.len() > 0 && !fs.exists(m.entry) { return m.main }
+                return m.entry
+            }
             if m.main.len() == 0 {
                 let mut msg = quoted("eider.toml names no program for ", cmd)
                 bytes.append(inout msg, sys.lit(": add `main = \"main.ei\"` under [package], or name the file"))
@@ -600,9 +604,9 @@ fn parse_args() -> Args uses io, fs {
     }
     if is(cmd, "cache") && file.len() == 0 { usage_error(sys.lit("`cache` needs clean, size or trim")) }
     // (`test` with no file runs the tests of the package in the current directory: pkgtest.ei)
-    if file.len() == 0 && is(cmd, "lint") && !list {
-        // the package in this directory: its entry module
-        file = package_file(cmd, "lints", false)
+    if file.len() == 0 && (is(cmd, "check") || (is(cmd, "lint") && !list)) {
+        // the package in this directory: its entry module, or its program
+        file = package_file(cmd, if is(cmd, "check") { "checks" } else { "lints" }, false)
     }
     if file.len() == 0 && (is(cmd, "run") || is(cmd, "build")) && !(lib || wasm) {
         // the package's program (#313)
