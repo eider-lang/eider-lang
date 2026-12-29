@@ -16,3 +16,6 @@ unpack() { # directory package...
 unpack /opt/musl-sysroot-aarch64 musl-devel musl-libc-static kernel-headers compiler-rt
 unpack /opt/glibc-sysroot-aarch64 glibc glibc-devel kernel-headers libgcc gcc
 rm -rf /opt/glibc-sysroot-aarch64/usr/libexec /opt/glibc-sysroot-aarch64/usr/share /opt/glibc-sysroot-aarch64/usr/bin   # gcc's own programs
+# the links /lib and /lib64, which are another package's: libc.so and the loader's name go through them
+merge() { for l in lib lib64; do [ ! -d "$1/$l" ] || [ -L "$1/$l" ] || { cp -a "$1/$l/." "$1/usr/$l/"; rm -rf "${1:?}/$l"; }; ln -sfn usr/$l "$1/$l"; done; }
+merge /opt/glibc-sysroot-aarch64

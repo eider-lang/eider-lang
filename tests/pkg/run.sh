@@ -1283,8 +1283,23 @@ while [ $# -gt 0 ]; do case $1 in -o) o=$2; shift ;; --etag-save) s=$2; shift ;;
 t=$(cksum < "$IX"); [ -z "$c" ] || [ "$(cat "$c")" != "$t" ] || { printf 304; exit; }
 cat "$IX" > "$o"; echo "$t" > "$s"; printf 200
 C
-chmod +x "$T/bin/curl"
-web() { (PATH="$T/bin:$PATH" IX="$IX" CURL=$1 EIDER_INDEX=https://registry.test/v1/index.jsonl; export PATH IX CURL EIDER_INDEX; shift; pkg "$@") | grep -v '^  '; }
+chmod +x "$T/bin/curl"; bin=$T/bin
+case $(uname -s) in
+  MINGW* | MSYS*) # (a Windows program starts no script: a program that hands its arguments to it)
+    bin=$(cygpath -u "$bin"); mv "$T/bin/curl" "$T/bin/curl.sh"
+    cat > "$T/fakecurl.c" <<'EOF'
+#include <process.h>
+#include <stdlib.h>
+int main(int c, char **v) {
+  const char *a[64] = {"sh", getenv("CURL_SH")};
+  for (int i = 1; i < c && i < 62; i++) a[i + 1] = v[i];
+  return (int)_spawnvp(_P_WAIT, "sh", a);
+}
+EOF
+    CURL_SH="$T/bin/curl.sh"; export CURL_SH
+    ${CC:-cc} -o "$T/bin/curl.exe" "$T/fakecurl.c" || { echo "FAIL build the fake curl"; fail=1; } ;;
+esac
+web() { (PATH="$bin:$PATH" IX="$IX" CURL=$1 EIDER_INDEX=https://registry.test/v1/index.jsonl; export PATH IX CURL EIDER_INDEX; shift; pkg "$@") | grep -v '^  '; }
 check "https: down, with no copy" "eider-pkg: cannot read the registry index https://registry.test/v1/index.jsonl: curl: (6) no such host
 exit 1" "$(web down reg3 search future)"
 check "https: --offline with no copy" "eider-pkg: there is no copy of the registry index yet; run this once without --offline
