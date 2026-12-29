@@ -189,7 +189,7 @@ eider tree
 It fetches the package, grants it the capabilities it uses, prints them, and pins it in `eider.lock`. Then `import json`. Each library's README has
 examples; the [list](README.md#libraries) covers HTTP, TLS, PostgreSQL, JSON, AWS and more.
 
-From the release after 0.11.3, names are enough: `eider search postgres`, `eider add postgres`
+From 0.11.4 on, names are enough: `eider search postgres`, `eider add postgres`
 ([the registry](docs/site/tooling/eider-pkg.md#the-registry)).
 
 - `eider add <name> --confirm` asks before it grants; `--no-grant` adds the package without granting anything.

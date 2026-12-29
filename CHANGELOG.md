@@ -5,7 +5,7 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
-## Unreleased
+## 0.11.4
 
 - `eider search <words>` finds packages in the new [registry](https://github.com/eider-lang/registry), and `eider add <name>` adds
   one without its address. `eider.toml` still records the Git address. A package of the toolchain is added by name too.
