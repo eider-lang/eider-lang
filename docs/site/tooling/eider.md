@@ -27,17 +27,16 @@ This is the preferred way. [mise](https://mise.jdx.dev/getting-started.html) ins
 Windows, from Eider 0.11.5 on:
 
 ```sh
-mise use -g --minimum-release-age 0s github:eider-lang/eider-lang
+mise use -g github:eider-lang/eider-lang
 ```
 
 `mise upgrade github:eider-lang/eider-lang` updates it later.
 
-- **For one project**, run `mise use --minimum-release-age 0s github:eider-lang/eider-lang@0.11` in it. It writes `mise.toml`, which others
+- **For one project**, run `mise use github:eider-lang/eider-lang@0.11` in it. It writes `mise.toml`, which others
   use with `mise install`; the upgrade command then moves to the newest 0.11 patch and never to 0.12.
 - **clang and git** are still needed (the table below); mise does not look for them.
-- **New releases**: mise's `minimum_release_age` holds back new versions of every tool for a while, as a guard against a bad one.
-  `--minimum-release-age 0s` installs the newest release now; later updates keep the delay. For no delay with Eider at all:
-  `mise settings add minimum_release_age_excludes github:eider-lang/eider-lang`.
+- **New releases** appear in mise about a day after they are published: mise holds back new versions of every tool, as a guard against a
+  bad one (its setting `minimum_release_age`). To get one at once, add `--minimum-release-age 0s` to `mise use`.
 - **What is checked**: mise compares the download with the checksum that GitHub has for the file. It does not check Eider's own
   signature; the installers below and `eider toolchain install` do.
 - `eider self update` stops and names `mise upgrade`, because this `eider` belongs to mise.

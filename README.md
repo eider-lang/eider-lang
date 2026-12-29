@@ -37,7 +37,7 @@ and to WebAssembly.
 The preferred way, on Linux, macOS and Windows, is [mise](https://mise.jdx.dev/getting-started.html), which also keeps Eider up to date:
 
 ```sh
-mise use -g --minimum-release-age 0s github:eider-lang/eider-lang
+mise use -g github:eider-lang/eider-lang
 ```
 
 `mise upgrade github:eider-lang/eider-lang` updates it later. mise does not install the programs Eider needs: [see below](#requirements).

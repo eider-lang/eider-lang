@@ -29,7 +29,7 @@ eider --version
 [mise](https://mise.jdx.dev/getting-started.html) changes their shell profile, so ask first, and otherwise use Eider's installer below.
 
 ```sh
-mise use -g --minimum-release-age 0s github:eider-lang/eider-lang
+mise use -g github:eider-lang/eider-lang
 ```
 
 `mise upgrade github:eider-lang/eider-lang` updates it later. (A bare `mise upgrade` updates all of the user's tools.) In a shell where mise is not active, write `mise exec -- eider ...`. mise does not look for clang and git: check for
