@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Eider">
+<rect width="128" height="128" rx="29" fill="#15212B"/>
+<g transform="translate(16.64 16.64) scale(0.74)"><path d="M42 16H38C28 16 24 22 24 31V46C24 55 20 61 11 64C20 67 24 73 24 82V97C24 106 28 112 38 112H42" fill="none" stroke="#F3F1EA" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M86 16H90C100 16 104 22 104 31V46C104 55 108 61 117 64C108 67 104 73 104 82V97C104 106 100 112 90 112H86" fill="none" stroke="#86D1B3" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M64 36C75 36 84 53 84 68C84 81 75 90 64 90C53 90 44 81 44 68C44 53 53 36 64 36Z" fill="#F4B740"/></g>
+</svg>
