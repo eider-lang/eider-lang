@@ -48,12 +48,10 @@ The quickest way in is a published release, with `eider`, the Eider command ([ei
 install it, on Linux, macOS and Windows, is [mise](https://mise.jdx.dev/getting-started.html):
 
 ```sh
-mise tool-alias set eider github:eider-lang/eider-lang                        # once: a short name
-mise settings add minimum_release_age_excludes github:eider-lang/eider-lang   # once: new releases without a delay
-mise use -g eider@latest
+mise use -g --minimum-release-age 0s github:eider-lang/eider-lang
 ```
 
-`mise upgrade eider` updates it later. mise does not look for clang and git, which you need too
+`mise upgrade github:eider-lang/eider-lang` updates it later. mise does not look for clang and git, which you need too
 ([Installing with mise](../tooling/eider.md#installing-with-mise)).
 
 Without mise, use Eider's own installer. On Linux and macOS:

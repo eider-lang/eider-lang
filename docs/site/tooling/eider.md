@@ -27,27 +27,17 @@ This is the preferred way. [mise](https://mise.jdx.dev/getting-started.html) ins
 Windows, from Eider 0.11.5 on:
 
 ```sh
-mise tool-alias set eider github:eider-lang/eider-lang                        # once: a short name
-mise settings add minimum_release_age_excludes github:eider-lang/eider-lang   # once: new releases without a delay
-mise use -g eider@latest
+mise use -g --minimum-release-age 0s github:eider-lang/eider-lang
 ```
 
-`mise upgrade eider` updates it later.
+`mise upgrade github:eider-lang/eider-lang` updates it later.
 
-- **For one project**, run `mise use eider@0.11` in it. It writes `mise.toml`; `mise upgrade eider` then moves to the newest 0.11 patch and
-  never to 0.12. For others who use the project, put the alias in the same file:
-
-  ```toml
-  [tool_alias]
-  eider = "github:eider-lang/eider-lang"
-
-  [tools]
-  eider = "0.11"
-  ```
-
+- **For one project**, run `mise use --minimum-release-age 0s github:eider-lang/eider-lang@0.11` in it. It writes `mise.toml`, which others
+  use with `mise install`; the upgrade command then moves to the newest 0.11 patch and never to 0.12.
 - **clang and git** are still needed (the table below); mise does not look for them.
-- **New releases**: mise's `minimum_release_age` holds back new versions of every tool for a while, as a guard against a bad one. The
-  second command makes an exception for Eider. Leave it out to keep the delay, once 0.11.5 is old enough to be offered.
+- **New releases**: mise's `minimum_release_age` holds back new versions of every tool for a while, as a guard against a bad one.
+  `--minimum-release-age 0s` installs the newest release now; later updates keep the delay. For no delay with Eider at all:
+  `mise settings add minimum_release_age_excludes github:eider-lang/eider-lang`.
 - **What is checked**: mise compares the download with the checksum that GitHub has for the file. It does not check Eider's own
   signature; the installers below and `eider toolchain install` do.
 - `eider self update` stops and names `mise upgrade`, because this `eider` belongs to mise.
