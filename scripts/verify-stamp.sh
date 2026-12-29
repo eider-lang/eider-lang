@@ -16,7 +16,7 @@
 # The state: the eider-lang commit (the tree must be clean: a dirty tree has no state, so
 # nothing is recorded or accepted), the commit of each sibling (EIDER_SIBLINGS, default ..;
 # dirty or absent is part of the state), and the versions of the toolchain that matters (cc,
-# clang, gcc, wasm-ld, node, zig). A stamp that doesn't match, or a log that doesn't end in
+# clang, gcc, wasm-ld, node). A stamp that doesn't match, or a log that doesn't end in
 # `ALL GREEN`, means verify runs again.
 cd "$(dirname "$0")/.." || exit 1
 here=$(pwd -P)
@@ -57,7 +57,6 @@ key() {
   done
   echo "wasm-ld $(wasm-ld --version 2>/dev/null | head -1)"
   echo "node $(node --version 2>/dev/null)"
-  echo "zig $(zig version 2>/dev/null)"
 }
 # what changes a compiler test run beyond the state
 settings() { echo "sanitizers ${EIDER_SANITIZERS:-1}"; echo "llvm-cc ${EIDER_LLVM_CC:-clang}"; echo "cflags $EIDER_CFLAGS"; }

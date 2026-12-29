@@ -68,14 +68,19 @@ From the root of an eider-lang checkout:
 scripts/ei --help
 ```
 
-The first run translates the seed to C and compiles it with the C core into
-`target/eiderc-stage0` (about a minute), uses that to build the compiler natively with clang
-into `target/eiderc` (about half a minute; without clang `target/eiderc` is stage0, which
-checks programs but can't build them), and then prints the compiler's usage. Afterwards
-`scripts/ei` runs that binary directly, and rebuilds it only when the seed or `core/`
-changes. Every command on this site is written as `scripts/ei <command>`.
+The first run builds the compiler, which is written in Eider, into `target/eiderc`. It starts from the seed: the compiler as
+WebAssembly, translated to C and compiled with your C compiler (about a minute), which then builds the real one with clang
+(about half a minute). With the previous Eider release instead, the whole takes some seconds:
 
-If you prefer to see the bootstrap step itself, this is what `scripts/ei` does:
+```sh
+sh scripts/previous.sh fetch    # downloads it and checks its SHA-256
+```
+
+Without clang, `target/eiderc` is the seed's compiler, which checks programs but can't build them. Afterwards `scripts/ei`
+runs that binary directly, and rebuilds it only when its sources change. Every command on this site is written as
+`scripts/ei <command>`.
+
+If you prefer to see the bootstrap from the seed itself, this is what `scripts/ei` does:
 
 ```sh
 mkdir -p target

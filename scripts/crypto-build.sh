@@ -30,7 +30,7 @@
 #   --check    exit 0 if the backend can be built here, else print why and exit 2
 # EIDER_CRYPTO_OUT puts the build in another directory than target/crypto, and AR names the
 # archiver (default ar): scripts/release.sh cross-builds a backend per target with
-# CC="zig cc -target <arch>-linux-musl", AR="zig ar" and its own EIDER_CRYPTO_OUT.
+# CC="sh scripts/cross-cc.sh <arch>-linux-musl", AR=llvm-ar and its own EIDER_CRYPTO_OUT.
 # The backend is the argument, else $EIDER_CRYPTO, else `provider` in the [crypto] table of
 # ./eider.toml, else awslc. Exit 2 means "not available here" (missing tool or headers).
 set -eu

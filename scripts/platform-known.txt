@@ -10,8 +10,8 @@
 *|skip sandbox|the sandbox is Linux's: seccomp and Landlock
 *|skip the ucontext legs|another way to switch tasks, which only glibc has
 *|skip task (hooks)|the hooks are in the scheduler, and tasks are threads there, #179
-*|skip task, sandbox (cross|cross builds with zig: the Linux qualification has them
-*|skip tls across a park (aarch64)|a cross build with zig: the Linux qualification has it
+*|skip task, sandbox (cross|cross builds from Linux: the Linux qualification has them
+*|skip tls across a park (aarch64)|a cross build from Linux: the Linux qualification has it
 windows-*|skip rt (tsan)|LLVM has no ThreadSanitizer for Windows; macOS and Linux run it
 windows-*|skip safety: the thread crossing points under ThreadSanitizer|LLVM has no ThreadSanitizer for Windows; macOS and Linux run it
 windows-*|skip safety san: ThreadSanitizer|LLVM has no ThreadSanitizer for Windows; macOS and Linux run it

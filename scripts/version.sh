@@ -39,8 +39,7 @@
 # accepts the new MAJOR.MINOR, and `check` and `check-siblings` fail on a ceiling that no
 # longer does, naming the file); `patch` bumps one component's PATCH (default
 # eider-lang). A sibling's own copies of its VERSION are rewritten by its
-# `scripts/version.sh sync`. Nothing is committed; the command prints what to do next (an
-# eider-lang bump changes core/version.ei, which the seed embeds: regenerate it).
+# `scripts/version.sh sync`. Nothing is committed; the command prints what to do next.
 #
 # What a bump rewrites besides VERSION (#205), so that the release prep needs no hand edits:
 #   - in every sibling, each `[package]` `version = "<its old VERSION>"` in its eider.toml
@@ -58,7 +57,7 @@
 # VERSION, or whose own `version` line was not the old VERSION, text of the old series that is
 # left after the rewrite. `check` also fails while vendor.lock pins a release of another
 # series (scripts/vendor.sh needs the sibling's committed release, so the bump prints that
-# step). At the end it prints the steps that need commits: the seed, the oracle, the tag
+# step). At the end it prints the steps that need commits: the tag
 # commands for the siblings publish.sh and release.sh do not tag (the libraries and the
 # shopping example), vendor.sh for eider-toml, eider-json and eider-markdown, and the
 # directories whose eider.lock needs `eider-pkg update`.
@@ -425,9 +424,7 @@ bump() {
   echo
   echo "next:"
   if [ "$kind" != patch ] || [ "$comp" = eider-lang ]; then
-    echo "  sh scripts/selfhost.sh --seed           # the seed embeds core/version.ei (eiderc --version);"
-    echo "                                          # after major/minor, bootstrap first: seed/README.md"
-    echo "  BLESS=1 sh scripts/test-compiler.sh     # E0811 messages name the MAJOR.MINOR; review the diff"
+    echo "  sh scripts/selfhost.sh --from-seed      # the previous release and the seed still build the compiler (seed/README.md)"
   fi
   echo "  add the new version's section to CHANGELOG.md in each repository bumped, then commit each"
   echo "  (prose that names a RELEASED version, like a README's \"built with the published toolchain 0.7.0\", is not rewritten)"

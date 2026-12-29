@@ -40,17 +40,19 @@ compiler is the one program that has to live with the language's current limits.
 
 ## Bootstrap chain
 
-Since #127 (`scripts/selfhost.sh`, seed/README.md; decision U24, Zig's approach):
+Two ways lead to the compiler, and both must give the same one (`scripts/selfhost.sh --from-seed`; seed/README.md; decisions
+U24 and C1000):
 
 ```
+the previous release's eiderc (seed/previous.txt) builds compiler/ natively: the ordinary way, some seconds
+
 stage0  cc seed/wasm2c.c; wasm2c seed/eiderc.wasm -> C; cc that C with core/eider_core.c
         -> a working eiderc (only a C compiler): it checks programs and emits LLVM IR
 stage1  compiler/ built natively by stage0 (clang 17+ from here on)
 stage2  compiler/ built by stage1
-fixed points: stage1 and stage2 emit byte-identical LLVM IR for compiler/, and build
-              byte-identical seeds (`build --wasm-core compiler/main.ei`)
-new seed: stage2's module is written to seed/eiderc.wasm (`--seed`) with every compiler
-          change, the clang that built it to seed/eiderc.wasm.clang
+fixed point: stage1, stage2 and the compiler built by the previous release emit byte-identical LLVM IR for compiler/
+new seed:    only when the seed can't build compiler/ any more (`--seed`): stage2's module goes to
+             seed/eiderc.wasm, the clang that built it to seed/eiderc.wasm.clang
 ```
 
 `seed/eiderc.wasm` (1.7 MB, committed as it is: no decompressor is needed) is a core module
@@ -63,13 +65,10 @@ implementation-defined behaviour; it is tested under ASan+UBSan, fuzzed, and aga
 build of an instruction test (seed/tests/run.sh). stage0 is about ten times slower than a
 native compiler (emit-llvm of compiler/main.ei: 2.2 s against 0.3 s), which is fine for
 building stage1 once. `scripts/ei` (the compiler every script and test runner uses) builds
-stage0 into `target/eiderc-stage0` with `$CC`, and with clang 17+ builds compiler/ natively
+compiler/ with the previous release when that was fetched, else stage0 into `target/eiderc-stage0` with `$CC`, and with clang 17+ builds compiler/ natively
 with it into `target/eiderc`; without clang `target/eiderc` is stage0 itself, which checks
-programs and emits IR but can't build them. `--from-seed` checks that the seed is current:
-stage0 emits the same IR for compiler/ as the compiler it builds, and with the clang in
-seed/eiderc.wasm.clang the seed is rebuilt byte for byte (another clang makes another, equally
-valid, module). The rule: the compiler may only use language features that the previous seed
-supports (seed/README.md).
+programs and emits IR but can't build them. The rule: the compiler may
+only use language features that the previous release supports (seed/README.md).
 
 Until #127 the seed was `seed/eiderc.c`, the C that the C backend emitted for compiler/, built
 by `cc` with the C core; the chain was seed -> stage1 -> stage2 -> stage3 with a fixed point on
@@ -1055,7 +1054,7 @@ composite of up to 16 bytes as an integer of its size or `[2 x i64]`, a larger o
 to a copy the caller makes, a larger result through `sret`), or clang's WebAssembly ABI. The
 layouts are the same on x86-64 and AArch64 (LP64). compiler/tests/llvm/a64.sh compares the
 AArch64 signatures of abi.ei's exports with clang's for the same C prototypes, so a
-cross-built tool (zig cc -target aarch64-linux-musl as clang, scripts/release.sh) calls the C
+cross-built tool (`--target aarch64-linux-musl`, scripts/release.sh) calls the C
 core correctly; there is no AArch64 machine here to run one.
 
 **Calling conventions.** A call from Eider to Eider uses an internal convention (C340):

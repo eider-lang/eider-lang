@@ -5,6 +5,12 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## Unreleased
+
+- Building Eider from a checkout starts from the previous release when `sh scripts/previous.sh fetch` has got it: seconds in place of
+  minutes. The seed stays, for a machine with only a C compiler, and a check requires the same compiler from both.
+- The Linux programs of a release are built with clang, lld and musl; Zig is no longer used.
+
 ## 0.11.3
 
 - **`eider run` and `eider build` work in a package without a file name**: they take the program that `main` names in `eider.toml`, so

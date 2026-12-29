@@ -12,7 +12,7 @@
 #                127.0.0.1:55432 to them, so eider-postgres's tests run: the real scripts/pg-up.sh works unchanged
 #   VM_ID=name   the VM's id (default evm-<pid>)
 #   VM_COLLECT="seed/eiderc.wasm target/x"   files (paths relative to eider-lang/) copied back to <workspace>/.vm-out/ when the command ends
-#   VM_RELEASE=1   for publish.sh --dry-run: zig (read-only) and the release key go to the VM. The key is copied into the VM's RAM (/dev/shm,
+#   VM_RELEASE=1   for publish.sh --dry-run: the release key goes to the VM. The key is copied into the VM's RAM (/dev/shm,
 #                  readable by the job's user only) and removed when the job ends; it is never written to the VM's disk
 #   VM_IMAGE=name   another image than eider-release (to try a new recipe)
 # Examples:
@@ -31,10 +31,9 @@ if [ -n "$WITH_PG" ]; then
   trap 'sh "$here/pg-hatchd.sh" down' EXIT
 fi
 if [ -n "$VM_RELEASE" ]; then
-  zdir=$(mise where zig 2>/dev/null); [ -x "$zdir/zig" ] || { echo "vm-run: VM_RELEASE needs zig (mise where zig)" >&2; exit 3; }
   kdir=${EIDER_RELEASE_KEY:+$(dirname "$EIDER_RELEASE_KEY")}; kdir=${kdir:-${XDG_CONFIG_HOME:-$HOME/.config}/eider}
   [ -f "$kdir/release.key" ] || { echo "vm-run: no release key at $kdir/release.key" >&2; exit 3; }
-  rel="--bind $zdir:/zig:ro --bind $kdir:/k:ro"; pre="$pre env VM_RELEASE=1"
+  rel="--bind $kdir:/k:ro"; pre="$pre env VM_RELEASE=1"
 fi
 id=${VM_ID:-evm-$$}
 # shellcheck disable=SC2086

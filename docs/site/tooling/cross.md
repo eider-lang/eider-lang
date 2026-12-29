@@ -69,8 +69,8 @@ The same works with Alpine's `musl-dev`, `linux-headers` and `compiler-rt` packa
 (each `.apk` is a tar archive: `tar -xzf <file>.apk -C sysroot`) and with Debian's `musl-dev` and
 `libclang-rt-19-dev` for `arm64` and `linux-libc-dev` (`ar x <file>.deb`, then
 `tar -xf data.tar.xz -C sysroot`). A musl cross toolchain (musl.cc) or a sysroot made by any other
-tool works as well, as long as the files of the table are in it. zig is one way to get a
-toolchain (`scripts/release.sh` builds the release binaries with `zig cc`), not a requirement.
+tool works as well, as long as the files of the table are in it. The release's own
+binaries are built this way (`scripts/release.sh`, with the sysroots of `scripts/release-env/sysroots.sh`).
 
 ### Where the C library is looked for
 

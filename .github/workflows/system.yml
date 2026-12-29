@@ -79,6 +79,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: qualification-${{ inputs.os }}-${{ matrix.group }}
+          name: qualification-${{ inputs.target }}-${{ matrix.group }}
           path: ${{ runner.temp }}/records/
           if-no-files-found: error

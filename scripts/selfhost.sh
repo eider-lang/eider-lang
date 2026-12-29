@@ -10,7 +10,8 @@
 #                                    verify.sh passed it on a byte-identical compiler for this
 #                                    state: scripts/verify-stamp.sh check-compiler)
 #   scripts/selfhost.sh --seed       ...and write stage2's seed to seed/eiderc.wasm (and the
-#                                    clang that built it to seed/eiderc.wasm.clang)
+#                                    clang that built it to seed/eiderc.wasm.clang). It starts from the previous
+#                                    release's eiderc when that is fetched: the old seed may not build the sources
 #   scripts/selfhost.sh --from-seed  the seed still builds this compiler/, and nothing depends on which compiler
 #                                    was there first: stage0 from the seed with only a C compiler,
 #                                    then with clang 17+ stage1 and stage2, and the same from the
@@ -58,10 +59,17 @@ stage0() {
   ok
   step "stage0 checks compiler/"
   rm -rf "$out/tree"; sh scripts/previous.sh tree "$out/tree"
-  older "$out/stage0" check "$out/tree/$src" >"$out/check.log" 2>&1 || die "stage0 could not check compiler/" "$out/check.log"
+  older "$out/stage0" check "$out/tree/$src" >"$out/check.log" 2>&1 || too_old "stage0 could not check compiler/" "$out/check.log"
   ok
 }
 
+# too_old <message> <log>: stage0 failed on the sources. When the previous release builds them, the seed is what is behind
+# (scripts/release-env/hm-guest.sh reads this line); else the sources are wrong
+too_old() {
+  [ -z "$P" ] || { wait; [ "$(cat "$P/result" 2>/dev/null)" != built ] || echo "
+selfhost: the seed cannot build these sources and the previous release can: scripts/selfhost.sh --seed makes a new one"; }
+  die "$1" "$2"
+}
 # older <compiler> <arguments>: an older compiler, on the copy of the sources that it accepts ($out/tree)
 older() { EIDER_ROOT="$root/$out/tree" "$@"; }
 # compiler/ built natively by the older compiler $1, into $2
@@ -74,6 +82,7 @@ native() {
 # compiler/'s LLVM IR from the compiler $1, into $2
 ir() { "$1" emit-llvm "$src" >"$2" 2>"$out/err.log" || die "$1 emit-llvm failed" "$out/err.log"; }
 
+P=
 if [ "$1" = "--from-seed" ]; then
   # the previous release's half, beside the seed's: neither needs the other
   P=$out/previous; rm -rf "$P"; mkdir -p "$P"
@@ -86,7 +95,7 @@ if [ "$1" = "--from-seed" ]; then
   ) &
   stage0
   step "stage1: stage0 builds compiler/"
-  first "$out/stage0" "$out/stage1"
+  older "$out/stage0" build "$out/tree/$src" -o "$out/stage1" >"$out/err.log" 2>&1 || too_old "stage0 could not build compiler/" "$out/err.log"
   ok
   step "stage2: stage1 builds compiler/"
   native "$out/stage1" "$out/stage2"
@@ -105,10 +114,15 @@ if [ "$1" = "--from-seed" ]; then
   exit 0
 fi
 
-stage0
 has_clang || die "stage1 needs clang 17 or newer ($LCC; set EIDER_LLVM_CC)"
-step "stage1: stage0 builds compiler/"
-first "$out/stage0" "$out/stage1"
+from=$out/stage0 name=stage0; prev=
+[ "$1" != --seed ] || prev=$(sh scripts/previous.sh path)
+if [ -n "$prev" ]; then
+  from=$prev name="the previous release"
+  rm -rf "$out/tree"; sh scripts/previous.sh tree "$out/tree"
+else stage0; fi
+step "stage1: $name builds compiler/"
+first "$from" "$out/stage1"
 ok
 step "stage2: stage1 builds compiler/"
 native "$out/stage1" "$out/stage2"

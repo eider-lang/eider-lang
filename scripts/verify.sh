@@ -1,7 +1,7 @@
 #!/bin/sh
 # Full verification matrix: compile-fail suite, run tests plain and under UBSan/ASan/TSan, std, export, wasm, the vendored libraries, and the sibling repositories (the editor tooling, eider-analyzer and tree-sitter-eider, and the libraries and frameworks, eider-json, eider-http, ...) when they are next to this one.
-# The compiler is target/eiderc (scripts/ei: the WebAssembly seed translated to C and built with
-# only a C compiler, stage0, which with clang builds compiler/ natively; seed/README.md). The
+# The compiler is target/eiderc (scripts/ei: built by the previous release, or by the WebAssembly
+# seed translated to C, with only a C compiler to begin with; seed/README.md). The
 # toolchain's own tools (eider-pkg, eider-doc, tests/crypto) need the pinned libraries in
 # .vendor/, fetched on first use (scripts/vendor.sh: from the sibling checkouts, a mirror,
 # the network or a tarball, hash-checked); without them their legs are skipped, with the reason.

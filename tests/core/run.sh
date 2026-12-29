@@ -11,7 +11,7 @@
 # tests/core/uring_test.c (the file operations of tasks on io_uring, and their fallbacks) runs on
 # Linux against the runtime and the core, plain and under the sanitizers.
 # tests/core/sandbox_test.c (the runtime capability sandbox, #84: core/eider_sandbox.inc) runs on
-# Linux against the runtime and the core, and built for musl and for AArch64 with zig's cross
+# Linux against the runtime and the core, and built for musl and for AArch64 with clang (scripts/cross-cc.sh), a cross
 # compiler; the table of system call numbers there is checked against <sys/syscall.h> of each
 # target. Not under ASan and TSan, whose runtimes make system calls of their own.
 cd "$(dirname "$0")/../.." || exit 1
@@ -237,16 +237,16 @@ else note "skip task (hooks): they are in the scheduler, and tasks are threads h
 # the default switch: assembly on x86-64 and AArch64, whatever the C library (#179)
 task O2 -O2
 [ $ucontext = 1 ] && task ucontext -O2 -DEI_TASK_UCONTEXT
-# the same test for the other targets of the assembly switch, with zig's cross compiler when there is one:
+# the same test for the other targets of the assembly switch, with clang where the target's C library is there (scripts/cross-cc.sh):
 # x86-64 with musl runs here (a static binary); AArch64 (glibc and musl) runs under qemu-aarch64 if that is
 # installed and is only built otherwise. On an AArch64 or musl machine the legs above are the test.
 task_cross() {
   mine task_cross "$@" || return
   tgt=$1; shift
-  if ! "$zig" cc -target "$tgt" $STRICT -O2 -o "$T/task_$tgt" tests/core/task_test.c core/eider_rt.c core/eider_core.c -pthread 2>"$T/log"; then
+  if ! sh scripts/cross-cc.sh "$tgt" $STRICT -O2 -o "$T/task_$tgt" tests/core/task_test.c core/eider_rt.c core/eider_core.c -pthread 2>"$T/log"; then
     echo "FAIL task ($tgt): build"; cat "$T/log"; fail=1; return
   fi
-  if ! "$zig" cc -target "$tgt" -O2 -S -I core -o "$T/rt_$tgt.s" core/eider_rt.c 2>"$T/log" || ! grep -q 'ei_ctx_switch' "$T/rt_$tgt.s" || grep -q 'swapcontext' "$T/rt_$tgt.s"; then
+  if ! sh scripts/cross-cc.sh "$tgt" -O2 -S -I core -o "$T/rt_$tgt.s" core/eider_rt.c 2>"$T/log" || ! grep -q 'ei_ctx_switch' "$T/rt_$tgt.s" || grep -q 'swapcontext' "$T/rt_$tgt.s"; then
     echo "FAIL task ($tgt): the runtime does not use the assembly switch"; fail=1; return
   fi
   if [ $# = 0 ]; then echo "ok   task ($tgt): built with the assembly switch, not run (no emulator: ${QEMU_AARCH64:-qemu-aarch64})"; return; fi
@@ -257,19 +257,14 @@ task_cross() {
     echo "FAIL task ($tgt)"; cat "$T/out"; fail=1
   fi
 }
-zig=
-if [ -n "${ZIG:-}" ]; then zig=$ZIG
-elif command -v zig >/dev/null 2>&1 && zig version >/dev/null 2>&1; then zig=$(command -v zig)
-elif command -v mise >/dev/null 2>&1 && [ -x "$(mise where zig 2>/dev/null)/zig" ]; then zig=$(mise where zig)/zig
-fi
 # the sandbox test for the same targets: run where the binary runs (x86-64 with musl here; AArch64
 # on an AArch64 machine: under qemu-aarch64 there is no seccomp, so it would only show the skips),
 # built otherwise; and the numbers of every target's headers
 sandbox_cross() {
   tgt=$1; shift
-  sandbox_numbers "$tgt" "$zig" cc -target "$tgt"
+  sandbox_numbers "$tgt" sh scripts/cross-cc.sh "$tgt"
   mine sandbox_cross "$tgt" "$@" || return
-  if ! "$zig" cc -target "$tgt" $STRICT -O2 -o "$T/sandbox_$tgt" tests/core/sandbox_test.c core/eider_rt.c core/eider_core.c -pthread 2>"$T/log"; then
+  if ! sh scripts/cross-cc.sh "$tgt" $STRICT -O2 -o "$T/sandbox_$tgt" tests/core/sandbox_test.c core/eider_rt.c core/eider_core.c -pthread 2>"$T/log"; then
     echo "FAIL sandbox ($tgt): build"; cat "$T/log"; fail=1; return
   fi
   if [ $# = 0 ]; then echo "ok   sandbox ($tgt): built, not run (no machine of that kind here)"; return; fi
@@ -279,8 +274,12 @@ sandbox_cross() {
     echo "FAIL sandbox ($tgt)"; cat "$T/out"; fail=1
   fi
 }
-if [ -z "$zig" ]; then
-  note "skip task, sandbox (cross: x86_64-linux-musl, aarch64-linux-gnu, aarch64-linux-musl): needs zig (ZIG, PATH, or mise)"
+cross=
+for tgt in x86_64-linux-musl aarch64-linux-musl aarch64-linux-gnu; do
+  sh scripts/cross-cc.sh --check $tgt 2>"$T/log" || cross="$cross $(cat "$T/log")"
+done
+if [ -n "$cross" ]; then
+  note "skip task, sandbox (cross: x86_64-linux-musl, aarch64-linux-gnu, aarch64-linux-musl):$cross"
 else
   [ "$(uname -m)" = x86_64 ] && task_cross x86_64-linux-musl env
   if [ "$(uname -s)" = Linux ]; then
@@ -293,8 +292,10 @@ else
     task_cross aarch64-linux-musl env
   elif command -v "$qemu" >/dev/null 2>&1; then
     task_cross aarch64-linux-musl "$qemu"
-    # (the glibc build is dynamic: it runs where QEMU_LD_PREFIX names an AArch64 glibc)
-    if [ -n "${QEMU_LD_PREFIX:-}" ]; then task_cross aarch64-linux-gnu "$qemu"; else task_cross aarch64-linux-gnu; fi
+    # (the glibc build is dynamic: the emulator finds the sysroot's loader)
+    QEMU_LD_PREFIX=$EIDER_GLIBC_SYSROOT_AARCH64; export QEMU_LD_PREFIX
+    task_cross aarch64-linux-gnu "$qemu"
+    unset QEMU_LD_PREFIX
   else
     task_cross aarch64-linux-musl
     task_cross aarch64-linux-gnu

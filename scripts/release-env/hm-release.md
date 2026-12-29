@@ -6,12 +6,12 @@ What to do, in order, for a release of Eider on every platform. The rules behind
 | Platform | Built and tested on |
 |---|---|
 | Linux x86_64, and arm64 cross-built | a machine of its own: Fedora 44, made for each release with Harbormaster's `hm` |
-| the seed, for all of them | GitHub, in a Fedora 44 container, by the workflow `seed.yml`: the first job of `release.yml` |
+| the bootstrap, for all of them | GitHub, in a Fedora 44 container, by the workflow `seed.yml`: the first job of `release.yml` |
 | macOS arm64 and x86_64, Windows x86_64 | GitHub, by the workflow `release.yml`: the packages (`scripts/release-native.sh`) and their qualification (`scripts/check-platform.sh`) |
 
-**Why Fedora 44:** ThreadSanitizer does not work with Fedora 45's glibc ([README.md](README.md)), and the committed seed has to come
-from the clang it names (`seed/eiderc.wasm.clang`), which is Fedora 44's. An ordinary development machine is usually neither. No `hm`?
-Any Fedora 44 machine or VM will do: copy `hm-guest.sh`, `packages.txt` and a bundle of the branch (`eider-lang.bundle`) to `/root` and
+**Why Fedora 44:** ThreadSanitizer does not work with Fedora 45's glibc ([README.md](README.md)). An ordinary
+development machine is usually newer. No `hm`?
+Any Fedora 44 machine or VM will do: copy `hm-guest.sh`, `packages.txt`, `sysroots.sh` and a bundle of the branch (`eider-lang.bundle`) to `/root` and
 run `sh /root/hm-guest.sh start <step>` there; or use hatchd or podman ([README.md](README.md)).
 
 You need: `hm` signed in (`hm login`, with the server in `HM_URL`), `gh` signed in with write access, and the owner to approve the
@@ -36,23 +36,18 @@ Write the `## <version>` section of each `CHANGELOG.md`. Then, in this order, be
    only) and an empty `EIDER_HOME`. `eider-pkg` itself has to be built with the new version.
 4. Commit eider-lang.
 
-## 2. The seed and the compilers
+## 2. The bootstrap and the compilers
 
 Push the branch. That starts `release.yml`, and it begins with these:
 
-1. **Seed** checks that the seed is the one that these sources make. When it is not, the job makes it and the recorded outputs, by the
-   same script as `seed` below. **Commit the seed** puts that on the branch, as one commit on top of yours; it may write, and runs
-   nothing of the repository. It accepts only changes to the seed and the recorded outputs.
-2. **Compiler**, for each system by itself (`system.yml`): built once. That system's package and tests wait for it and take it from
-   GitHub's cache; a run with the same sources does not build it again.
+1. **Bootstrap: seed compiler** builds the compiler from the seed and from the previous release (`seed/previous.txt`), and requires the
+   same one from both. Usually there is nothing to commit. Only when the seed can't build these sources does the job make a new one, and
+   **Bootstrap: commit a new seed** puts it on the branch, as one commit on top of yours. That job may write, runs nothing of the
+   repository, and accepts only changes to the seed.
+2. **Compiler**, for each system by itself (`system.yml`): built once, by the previous release's eiderc for that system. That system's
+   package and tests wait for it and take it from GitHub's cache; a run with the same sources does not build it again.
 
-```sh
-git pull --ff-only    # when "Commit the seed" is done: the commit that everything after it is built from
-```
-
-**Read the recorded outputs' diff** (in the run's summary, or `git show --stat`, `git show -- tests compiler/tests`): in a version bump
-only version numbers may change. A minor bump needs one more bootstrap, because the old seed refuses the new sources (E0811,
-[seed/README.md](../../seed/README.md)); the script does it.
+If there was a new seed, `git pull --ff-only` before going on: everything after it is built from that commit.
 
 ## 3. The Linux machine
 
@@ -63,16 +58,19 @@ $H status $M       # wait for "END setup exit=0" (it has every step: when it beg
 $H send $M         # this commit, and the siblings' branches from GitHub
 ```
 
-Without GitHub the seed can be made here, before the push: `$H run $M seed`, then
-`$H get $M seed.bundle target/seed.bundle && git fetch target/seed.bundle HEAD && git merge --ff-only FETCH_HEAD`. It is the same, byte for byte.
+Then `$H run $M seed`: the crypto backends, and the bootstrap check of step 2 on this machine. Without GitHub, a new seed that it had to
+make is fetched with `$H get $M seed.bundle target/seed.bundle && git fetch target/seed.bundle HEAD && git merge --ff-only FETCH_HEAD`.
 
 ## 4. Tests
+
+Apple silicon runs on Blacksmith's machines, whose minutes are limited: push a `release-*` branch when the commit is meant to be
+released. `gh workflow run release.yml --ref <branch> -f mac=macos-26` takes GitHub's own instead.
 
 **macOS and Windows** are qualified by the run of `release.yml` that the push started, twelve jobs beside the three packages. All
 must be green: `ship` refuses packages whose system isn't qualified for this commit. In a red job, look for the lines that begin with
 `NEW` at the end of the step "Qualification". Fix the cause; a difference that is right there goes into `scripts/platform-known.txt`
 with its reason, and a failure only with an open issue ([releases.md](../../docs/site/tooling/releases.md), "Qualification on macOS
-and Windows"). Apple silicon machines are sometimes not to be had for a while: `gh run rerun <run> --failed`.
+and Windows"). After a failure that was the machine's: `gh run rerun <run> --failed`.
 
 **Linux** can run meanwhile:
 
@@ -113,4 +111,5 @@ have to be of the same commit, which `release.sh` and `ship.sh` check; `QUALIFIC
 
 - Install the published release on each platform with `install.sh` and run a program (`scripts/test-install.sh`).
 - eider-alloy tests against a released Eider, so its version is merged and released now (its own `scripts/release.sh`).
+- `sh scripts/previous.sh pin <version>` and commit `seed/previous.txt`: from now on this release builds the compiler.
 - Remove the machine: `hm rm -f <machine>`, only the one made in step 3. Delete the temporary branches.

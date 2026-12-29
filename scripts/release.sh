@@ -11,7 +11,7 @@
 #    EIDER_ANALYZER, TREE_SITTER_EIDER, EIDER_PROFILER, default $EIDER_SIBLINGS/<name> with
 #    EIDER_SIBLINGS defaulting to ..) is present and clean (no uncommitted or untracked
 #    files); the versions agree (scripts/version.sh check and check-siblings: one
-#    MAJOR.MINOR); each CHANGELOG.md has a section for its version; the seed's eiderc and
+#    MAJOR.MINOR); each CHANGELOG.md has a section for its version; eiderc and
 #    eider-pkg print `<tool> <VERSION>`; scripts/verify.sh ends with ALL GREEN (its tools leg
 #    builds and tests the siblings against this checkout) and scripts/selfhost.sh prints
 #    SELF-HOSTED. --skip-verify leaves out verify and selfhost, to try the script: the
@@ -24,10 +24,10 @@
 #    tests): the seed, core, std, the compiler, scripts, eider-pkg, eider-doc, the packages
 #    and the docs, and the siblings' sources.
 # 4. For each target (default linux-x86_64 linux-aarch64), builds static binaries with
-#    `zig cc -target <arch>-linux-musl` (zig from $ZIG, PATH, or `mise where zig`): eiderc
-#    from the seed, eider-pkg, eider-doc, and eider with AWS-LC (its portable build, for the
-#    signature checks; sh scripts/fetch-awslc.sh). Only this release tooling uses zig: the
-#    language and the toolchain need just a C compiler. The toolchain archive
+#    `eiderc build --target <arch>-linux-musl` (clang, lld, and the musl that $EIDER_SYSROOT and
+#    $EIDER_SYSROOT_AARCH64 name: scripts/release-env/sysroots.sh): eiderc, eider-pkg, eider-doc,
+#    and eider with AWS-LC (its portable build, for the signature checks; sh
+#    scripts/fetch-awslc.sh), whose C compiler is scripts/cross-cc.sh. The toolchain archive
 #    eider-<VERSION>-<target>.tar.gz holds eider-<VERSION>-<target>/: bin/{eiderc, eider-pkg,
 #    eider-doc, eider}, core/, std/, compiler/ (the compiler's sources without its tests: the
 #    eiderc package, which eider-analyzer imports from the toolchain it is built with),
@@ -120,9 +120,9 @@ for c in $COMPONENTS; do
   d=$(dir_of $c); cv=$(tr -d ' \n' < "$d/VERSION")
   grep -q "^## $cv\$" "$d/CHANGELOG.md" 2>/dev/null || die "$c: CHANGELOG.md has no \`## $cv\` section"
 done
-scripts/ei --help >/dev/null || die "cannot build target/eiderc from the seed"
+scripts/ei --help >/dev/null || die "cannot build target/eiderc"
 got=$(target/eiderc --version)
-[ "$got" = "eiderc $V" ] || die "the seed's eiderc prints \`$got\`, not \`eiderc $V\`: regenerate the seed (sh scripts/selfhost.sh --seed) and commit it"
+[ "$got" = "eiderc $V" ] || die "target/eiderc prints \`$got\`, not \`eiderc $V\`: rebuild it (rm target/eiderc)"
 got=$(scripts/eider-pkg --version)
 [ "$got" = "eider-pkg $V" ] || die "eider-pkg prints \`$got\`, not \`eider-pkg $V\`"
 key_id=$(sed -n 's/^pub const KEY_ID: str = "\(.*\)"$/\1/p' packages/eider/release_key.ei)
@@ -132,12 +132,11 @@ fi
 
 # ---- the build tools for the binaries (checked before the long verify run)
 if [ -n "$binaries" ]; then
-  if [ -n "${ZIG:-}" ]; then zig=$ZIG
-  elif command -v zig >/dev/null 2>&1 && zig version >/dev/null 2>&1; then zig=$(command -v zig)
-  elif command -v mise >/dev/null 2>&1 && [ -x "$(mise where zig 2>/dev/null)/zig" ]; then zig=$(mise where zig)/zig
-  else die "the release binaries are built with zig (zig cc -target <arch>-linux-musl): install it (mise use -g zig@0.13), or set ZIG, or pass --no-binaries"
-  fi
-  zig_version=$("$zig" version)
+  for t in $TARGETS; do
+    why=$(sh scripts/cross-cc.sh --check ${t#linux-}-linux-musl 2>&1) || die "the release binaries are static, built with clang and musl: $why (docs/site/tooling/releases.md; or pass --no-binaries)"
+  done
+  command -v llvm-ar >/dev/null || die "the release binaries need llvm-ar"
+  clang_version=$("${EIDER_LLVM_CC:-clang}" --version | sed -n '1s/.*version \([0-9.]*\).*/\1/p')
   sh scripts/crypto-build.sh --check awslc-noasm >/dev/null 2>&1 || die "eider needs the AWS-LC sources: sh scripts/fetch-awslc.sh"
   for t in file readelf; do command -v $t >/dev/null || die "the smoke tests need $t"; done
   sh scripts/vendor.sh fetch >/dev/null || die "eider-pkg, eider-doc and eider need the pinned libraries: sh scripts/vendor.sh fetch"
@@ -257,7 +256,7 @@ host_arch=$(uname -m); case $host_arch in amd64) host_arch=x86_64 ;; arm64) host
       echo "[target.$t]"
       echo "archive = \"$name-$t.tar.gz\""
       echo "eider = \"$name-$t\""
-      echo "built_with = \"zig $zig_version cc -target $arch-linux-musl (static)\""
+      echo "built_with = \"clang $clang_version --target=$arch-linux-musl (static)\""
       if [ "$arch" = "$host_arch" ]; then
         echo "tested = true    # smoke-tested on $(uname -sm): --version, a program built and run"
       else
@@ -315,7 +314,7 @@ node for regenerating or testing the grammar. The tools take the toolchain from
 
 \`\`\`sh
 cd eider-lang
-scripts/ei --version              # builds target/eiderc from seed/eiderc.wasm (cc, then clang): eiderc $V
+scripts/ei --version              # builds target/eiderc (from the seed: cc, then clang): eiderc $V
 scripts/eider-pkg --version       # builds target/eider-pkg (Eider, with that eiderc): eider-pkg $V
 $doc_line
 scripts/ei run examples/fib.ei    # a program
@@ -329,7 +328,9 @@ cc -shared -fPIC -O2 -I src -o eider.so src/parser.c src/scanner.c   # the parse
 npm install && npx tree-sitter test                                    # node: regenerate, test
 \`\`\`
 
-\`scripts/ei\` builds the compiler from the seed, the compiler as WebAssembly, translated to
+\`sh scripts/previous.sh fetch\` first makes that faster: the previous release's eiderc, checked
+against seed/previous.txt, then builds the compiler. Without it \`scripts/ei\` starts from the
+seed, the compiler as WebAssembly, translated to
 C by seed/wasm2c.c and compiled with only the C compiler (then, with clang, natively from
 compiler/): the bundle needs no earlier Eider. The compiler from its Eider sources:
 \`scripts/ei build compiler/main.ei -o target/eiderc-next\`, and \`sh scripts/selfhost.sh\`
@@ -365,16 +366,15 @@ if [ -n "$binaries" ]; then
     arch=${t#linux-}
     W=$out/build/$t
     mkdir -p "$W/bin"
-    printf '#!/bin/sh\nexec "%s" cc -target %s-linux-musl "$@"\n' "$zig" "$arch" > "$W/cc"
-    chmod +x "$W/cc"
-    echo "release: $t: eiderc, crypto, eider-pkg, eider-doc, eider with zig cc -target $arch-linux-musl"
-    # Every binary is built by the LLVM backend with the target's zig cc as clang too
-    # (EIDER_LLVM_CC): eiderc takes the target and its C convention (AAPCS64 for aarch64) from
-    # `clang -dumpmachine` (docs/compiler.md "Backends", "Targets"). No LTO across zig's lld.
-    zb() { CC=$here/$W/cc EIDER_LLVM_CC=$here/$W/cc EIDER_LLVM_LTO=0 EIDER_CACHE=off EIDER_CFLAGS="-s $2" target/eiderc build "$1" -o "$3" $4; }
+    echo "release: $t: eiderc, crypto, eider-pkg, eider-doc, eider with clang --target=$arch-linux-musl"
+    # Every binary is a cross build of eiderc's own (`--target`, docs/site/tooling/cross.md), for this machine's architecture
+    # too: the same static musl for both. EIDER_SYSROOT names the other architecture's; this machine's musl is found without it,
+    # and with it the kernel's headers.
+    sysroot=; [ "$arch" = "$host_arch" ] || [ "$arch" != aarch64 ] || sysroot=${EIDER_SYSROOT_AARCH64:-}
+    zb() { env -u CC -u EIDER_SYSROOT ${sysroot:+EIDER_SYSROOT="$sysroot"} EIDER_LLVM_LTO=0 EIDER_CACHE=off EIDER_CFLAGS="-s $2" target/eiderc build "$1" --target "$arch-linux-musl" -o "$3" $4; }
     zb compiler/main.ei "" "$W/bin/eiderc" "" >"$W/eiderc.log" 2>&1 ||
       { tail -20 "$W/eiderc.log" >&2; die "$t: eiderc did not build"; }
-    CC="$zig cc -target $arch-linux-musl" AR="$zig ar" EIDER_CRYPTO_OUT=$here/$W/crypto sh scripts/crypto-build.sh awslc-noasm >"$W/crypto.log" 2>&1 ||
+    CC="sh $here/scripts/cross-cc.sh $arch-linux-musl" AR=llvm-ar EIDER_CRYPTO_OUT=$here/$W/crypto sh scripts/crypto-build.sh awslc-noasm >"$W/crypto.log" 2>&1 ||
       { tail -20 "$W/crypto.log" >&2; die "$t: AWS-LC did not build"; }
     for p in pkg:packages/pkg/main.ei doc:packages/doc/main.ei eider:packages/eider/main.ei; do
       bin=${p%%:*}; [ $bin = eider ] || bin=eider-$bin
@@ -392,6 +392,14 @@ if [ -n "$binaries" ]; then
       readelf -l "$f" | grep -q INTERP && die "$t: $b asks for a dynamic loader (an INTERP header)"
     done
     echo "release: $t: file, readelf: 4 static $arch executables"
+    # those of the other architecture start, where there is an emulator
+    if [ "$arch" = aarch64 ] && [ "$host_arch" != aarch64 ] && command -v qemu-aarch64 >/dev/null; then
+      for b in eiderc eider-pkg eider-doc eider; do
+        got=$(qemu-aarch64 "$W/bin/$b" --version 2>&1) || die "$t: $b --version under qemu-aarch64: $got"
+        case $got in *"$V"*) ;; *) die "$t: $b --version prints $got" ;; esac
+      done
+      echo "release: $t: the 4 executables start under qemu-aarch64"
+    fi
     # the crypto backend the toolchain ships is for the target too
     got=$(readelf -h "$W/crypto/awslc-noasm/libeider_crypto.a" | sed -n 's/^ *Machine: *//p' | sort -u)
     [ "$got" = "$machine" ] || die "$t: lib/crypto/awslc-noasm/libeider_crypto.a: readelf says Machine: $got, not $machine"
@@ -416,7 +424,7 @@ if [ -n "$binaries" ]; then
       echo "commit = \"$(git rev-parse HEAD)\""
       echo "# llvm: building programs needs clang from LLVM 17+ (\$EIDER_LLVM_CC, default clang)"
       echo "backend = \"$backend\""
-      echo "built_with = \"zig $zig_version cc -target $arch-linux-musl (static)\""
+      echo "built_with = \"clang $clang_version --target=$arch-linux-musl (static)\""
       echo "tested = $tested"
       echo
       echo "# bin/eiderc (the compiler; it builds programs with clang 17+, \$EIDER_LLVM_CC, and \$CC), bin/eider-pkg,"

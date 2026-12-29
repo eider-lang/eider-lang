@@ -90,8 +90,9 @@ podman system service --time=0 unix://$W/podman.sock &
 podman run --rm --network=host --userns=keep-id --user $(id -u):$(id -g) \
   --security-opt label=disable --security-opt seccomp=unconfined --cap-add=SYS_PTRACE \
   -e HOME=$W/home -e VERIFY_JOBS=4 -e CONTAINER_HOST=unix://$W/podman.sock \
-  -e EIDER_RELEASE_KEY=/key/release.key -e ZIG=/zig/zig -e EIDER_CLANG_FETCH=1 -e EIDER_SYSROOT=/opt/musl-sysroot -e EIDER_SYSROOT_AARCH64=/opt/musl-sysroot-aarch64 \
-  -v $W:$W -v ~/.config/eider:/key:ro -v "$(mise where zig)":/zig:ro -w $W/eider-lang \
+  -e EIDER_RELEASE_KEY=/key/release.key -e EIDER_CLANG_FETCH=1 -e EIDER_SYSROOT=/opt/musl-sysroot -e EIDER_SYSROOT_AARCH64=/opt/musl-sysroot-aarch64 \
+  -e EIDER_GLIBC_SYSROOT_AARCH64=/opt/glibc-sysroot-aarch64 \
+  -v $W:$W -v ~/.config/eider:/key:ro -w $W/eider-lang \
   eider-release:44 sh scripts/publish.sh X.Y.Z --dry-run
 ```
 
