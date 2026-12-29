@@ -182,6 +182,9 @@ eider-markdown at their new commits, and `eider-pkg update` in each directory wi
 `eider.lock`, whose pins name the new tags. Prose that names a released version ("built with
 the published toolchain 0.7.0") is not rewritten.
 
+A library's new tag gets its record in the registry (`python3 registry.py add <address> <version>` in a checkout of
+[eider-lang/registry](https://github.com/eider-lang/registry)). Until then `eider add <name>` takes the version before it.
+
 ## Releasing
 
 The whole procedure in order, for every platform and with the machines it uses, is
