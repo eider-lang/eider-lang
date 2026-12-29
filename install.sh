@@ -1,9 +1,14 @@
 #!/bin/sh
-# install.sh: install `eider`, the Eider command, into ~/.eider/bin (docs/site/tooling/eider.md).
+# install.sh: install `eider`, the Eider command, on Linux and macOS, into ~/.eider/bin (docs/site/tooling/eider.md).
+# On Windows: install.ps1, in PowerShell.
 #
-#   sh install.sh [--version <version>] [--toolchain | --toolchain-version <version>] [--modify-path]
+#   sh install.sh [--version <version>] [--toolchain | --toolchain-version <version>] [--modify-path] [--deps]
 #
-# Downloads `eider-<version>-<target>` (Linux and macOS on x86_64 and aarch64, Windows on x86_64 in Git's shell) from the latest release of eider-lang/eider-lang (or
+# First it looks for what Eider needs: clang from LLVM 17 or newer and a C library to link with, to build programs; git, to
+# fetch packages; curl and something that checks signatures. What is missing it installs with the system's package manager
+# (--deps), or offers to when a person is there to answer, or else says what to install.
+#
+# Then it downloads `eider-<version>-<target>` (x86_64 and aarch64) from the latest release of eider-lang/eider-lang (or
 # --version's), with SHA256SUMS and SHA256SUMS.minisig, and checks before installing:
 #   1. SHA256SUMS.minisig is a minisign signature (legacy `Ed`: Ed25519 over the file) of
 #      SHA256SUMS by the release key below, including its global signature over the trusted
@@ -20,6 +25,7 @@
 #                    the latest: the one a project's eider.toml `eider = "MAJOR.MINOR"` asks for
 #   --modify-path    append the PATH line to ~/.profile (and ~/.bashrc, ~/.zshrc when they
 #                    exist); without it the script only prints the line
+#   --deps           install what is missing without asking; it is the only thing here that uses sudo
 #
 # No GitHub token is needed: the repository is public. One is used when there is one (GH_TOKEN,
 # else GITHUB_TOKEN, else `gh auth token`): GitHub allows a machine without a token 60 requests
@@ -36,14 +42,16 @@ version=latest
 toolchain=
 tc_version=
 modify_path=
+deps=
 while [ $# -gt 0 ]; do
   case $1 in
     --version) [ $# -ge 2 ] || die "--version needs a version"; version=${2#v}; shift 2 ;;
     --toolchain) toolchain=1; shift ;;
     --toolchain-version) [ $# -ge 2 ] || die "--toolchain-version needs a version"; toolchain=1; tc_version=${2#v}; shift 2 ;;
     --modify-path) modify_path=1; shift ;;
+    --deps) deps=1; shift ;;
     -h|--help) sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
-    *) die "unknown option $1 (--version V, --toolchain, --toolchain-version V, --modify-path)" ;;
+    *) die "unknown option $1 (--version V, --toolchain, --toolchain-version V, --modify-path, --deps)" ;;
   esac
 done
 
@@ -54,11 +62,12 @@ key=${EIDER_RELEASE_PUBKEY:-$EIDER_PUBKEY}
 [ -f "$key" ] && key=$(sed -n 2p "$key")
 
 known="Linux and macOS on x86_64 and aarch64, Windows on x86_64"
-exe=
 case $(uname -s) in
   Linux) os=linux ;;
   Darwin) os=macos ;;
-  MINGW*|MSYS*) os=windows exe=.exe ;;
+  MINGW*|MSYS*|CYGWIN*) die "on Windows, install with PowerShell:
+  irm https://github.com/eider-lang/eider-lang/releases/latest/download/install.ps1 -OutFile install.ps1
+  powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain" ;;
   *) die "there are no Eider releases for $(uname -s) yet ($known)" ;;
 esac
 case $(uname -m) in
@@ -66,7 +75,6 @@ case $(uname -m) in
   aarch64|arm64) target=$os-aarch64 ;;
   *) die "there are no Eider releases for $(uname -m) yet ($known)" ;;
 esac
-[ $target != windows-aarch64 ] || die "there are no Eider releases for $target yet ($known)"
 for t in base64 dd od; do command -v $t >/dev/null || die "needs $t"; done
 if command -v sha256sum >/dev/null; then sha256() { sha256sum "$1"; }
 elif command -v shasum >/dev/null; then sha256() { shasum -a 256 "$1"; }
@@ -76,11 +84,129 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 chmod 700 "$work"
 
+# ---- what Eider needs
+have() { command -v "$1" >/dev/null 2>&1; }
+major() { "$1" --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\).*/\1/p' | head -1; }
+modern() { m=$(major "$1"); [ -n "$m" ] && [ "$m" -ge 17 ]; }
+# macOS's own openssl is LibreSSL, without -rawin: Homebrew's is beside it, not on PATH
+find_openssl() {
+  for o in openssl /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl; do
+    if have $o && $o pkeyutl -help 2>&1 | grep -q -- -rawin; then echo $o; return; fi
+  done
+}
+# look: sets `missing` (names: clang libc git curl openssl), `why` (a line for each) and `cc`, the clang to use
+look() {
+  missing= why= cc=${EIDER_LLVM_CC:-clang}
+  need() { missing="$missing $1"; why="$why  $2
+"; }
+  # on a Mac without the command line tools clang and git are there, but only open a window that offers them
+  if [ $os = macos ] && ! xcode-select -p >/dev/null 2>&1; then
+    need clang "Apple's command line tools (clang and git), to build programs"
+  else
+    if [ -z "${EIDER_LLVM_CC:-}" ] && ! modern clang; then
+      # a distribution's newer clang has its version in its name
+      for n in 30 29 28 27 26 25 24 23 22 21 20 19 18 17; do if modern clang-$n; then cc=clang-$n; break; fi; done
+    fi
+    if ! modern "$cc"; then
+      m=$(major "$cc")
+      need clang "clang from LLVM 17 or newer, to build programs ($cc: ${m:+LLVM $m}${m:-not found})"
+    elif ! { have "${CC:-cc}" && printf '#include <pthread.h>\n#include <stdio.h>\nint main(void) { return 0; }\n' > "$work/t.c" &&
+             "${CC:-cc}" -pthread -o "$work/t" "$work/t.c" -lm && "$cc" -pthread -o "$work/t" "$work/t.c" -lm; } >/dev/null 2>&1; then
+      need libc "a C compiler called cc and the C library's headers, to link programs"
+    fi
+    have git || need git "git, to fetch packages"
+  fi
+  case $releases in github:*) have curl || need curl "curl, to download Eider" ;; esac
+  if [ -z "$(find_openssl)" ] && ! have minisign && [ $os != macos ]; then need openssl "OpenSSL 3, to check signatures"; fi
+}
+# install_command: sets `cmd`, what installs `missing` here (empty when this system's package manager is not known), and `note`
+install_command() {
+  cmd= note= pm=
+  if [ $os = macos ]; then
+    case $missing in
+      *clang*) if xcode-select -p >/dev/null 2>&1; then note="Update Apple's command line tools (Software Update), or install Homebrew's clang (brew install llvm) and set EIDER_LLVM_CC to it."
+               else cmd="xcode-select --install"; fi ;;
+    esac
+    return 0
+  fi
+  for p in apt-get dnf zypper pacman apk; do if have $p; then pm=$p; break; fi; done
+  [ -n "$pm" ] || return 0
+  sudo=
+  if [ "$(id -u)" != 0 ]; then if have sudo; then sudo="sudo "; elif have doas; then sudo="doas "; fi; fi
+  pkgs=
+  for m in $missing; do
+    case $m:$pm in
+      clang:apt-get)
+        # the plain package may be too old: take the newest with a version in its name, when the package lists are here
+        c=$(apt-cache policy clang 2>/dev/null | sed -n 's/^ *Candidate: *\([0-9]*:\)\{0,1\}\([0-9][0-9]*\).*/\2/p')
+        p=clang
+        if [ -n "$c" ] && [ "$c" -lt 17 ]; then
+          n=$(apt-cache search --names-only '^clang-[0-9]+$' | sed 's/^clang-\([0-9]*\) .*/\1/' | sort -n | tail -1)
+          if [ -n "$n" ] && [ "$n" -ge 17 ]; then p="clang-$n gcc libc6-dev"
+          else p=; note="This system's packages have only clang $c. Get a newer one from https://apt.llvm.org, then run this again."; fi
+        fi
+        pkgs="$pkgs $p" ;;
+      clang:apk) pkgs="$pkgs clang gcc musl-dev" ;;
+      clang:*) pkgs="$pkgs clang gcc" ;;
+      libc:apt-get) pkgs="$pkgs gcc libc6-dev" ;;
+      libc:apk) pkgs="$pkgs gcc musl-dev" ;;
+      libc:pacman) pkgs="$pkgs gcc glibc" ;;
+      libc:*) pkgs="$pkgs gcc glibc-devel" ;;
+      curl:*) pkgs="$pkgs curl ca-certificates" ;;
+      *) pkgs="$pkgs $m" ;;
+    esac
+  done
+  pkgs=$(echo $pkgs)
+  [ -n "$pkgs" ] || return 0
+  case $pm in
+    apt-get) cmd="${sudo}apt-get install -y --no-install-recommends $pkgs" ;;
+    dnf) cmd="${sudo}dnf install -y --setopt=install_weak_deps=False $pkgs" ;;
+    zypper) cmd="${sudo}zypper --non-interactive install --no-recommends $pkgs" ;;
+    pacman) cmd="${sudo}pacman -S --needed --noconfirm $pkgs" ;;
+    apk) cmd="${sudo}apk add $pkgs" ;;
+  esac
+}
+# without its package lists apt finds nothing (a new container), and with old ones it asks for files that are gone
+apt_lists() { if [ "$pm" = apt-get ]; then ${sudo}apt-get update -q; fi; }
+advice() { # advice: what to do about `missing`, for a person or a program that reads it
+  if [ -n "$cmd" ]; then
+    echo "  $([ "$pm" != apt-get ] || echo "${sudo}apt-get update && ")$cmd"
+    [ $os != macos ] || echo "  (it opens a window; when that is done, run install.sh again)"
+  elif [ -z "$note" ]; then echo "  (install these with your system's package manager)"; fi
+  [ -z "$note" ] || echo "  $note"
+}
+look
+if [ -n "$missing" ]; then
+  install_command
+  echo "install.sh: Eider needs programs that are not here:"
+  printf '%s' "$why"
+  go=$deps
+  # a person can answer when there is a terminal, also when the script itself comes in through a pipe
+  if [ -z "$go" ] && [ -n "$cmd" ] && [ -z "${CI:-}" ] && [ -t 1 ] && (: < /dev/tty) 2>/dev/null; then
+    advice
+    printf 'install.sh: run this now? [y/N] '
+    read -r answer < /dev/tty || answer=
+    case $answer in [yY]*) go=1 ;; esac
+  fi
+  if [ -n "$go" ]; then
+    apt_lists || echo "install.sh: apt-get update failed" >&2
+    install_command
+    if [ -n "$cmd" ]; then
+      echo "install.sh: $cmd"
+      $cmd || echo "install.sh: that did not work (exit $?)" >&2
+    fi
+    look
+    [ -z "$missing" ] || install_command
+  fi
+fi
+case $missing in
+  *curl*|*openssl*) { echo "install.sh: curl and OpenSSL 3 (or minisign) are needed to go on:"; advice; } >&2; exit 1 ;;
+esac
+
 # ---- the release's files: fetch <asset name> <dest>
 case $releases in
   github:*)
     repo=${releases#github:}
-    command -v curl >/dev/null || die "needs curl"
     token=${GH_TOKEN:-${GITHUB_TOKEN:-}}
     if [ -z "$token" ] && command -v gh >/dev/null; then token=$(gh auth token 2>/dev/null || true); fi
     # the token, when there is one, goes to curl in a header file only this user can read, not
@@ -136,7 +262,7 @@ case $releases in
   *) die "EIDER_RELEASES: github:<owner>/<repo> or file:///<dir>" ;;
 esac
 v=${tag#v}
-name=eider-$v-$target$exe
+name=eider-$v-$target
 echo "install.sh: eider $v for $target from $releases"
 fetch SHA256SUMS "$work/SHA256SUMS"
 fetch SHA256SUMS.minisig "$work/SHA256SUMS.minisig"
@@ -164,11 +290,7 @@ case $trusted in "trusted comment: "*) ;; *) die "the signature's third line is 
 trusted=${trusted#trusted comment: }
 { cat "$work/sig.bin"; printf '%s' "$trusted"; } > "$work/global.msg"
 verified=
-# macOS's own openssl is LibreSSL, without -rawin: Homebrew's is beside it, not on PATH
-openssl=
-for o in openssl /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl; do
-  if command -v $o >/dev/null && $o pkeyutl -help 2>&1 | grep -q -- -rawin; then openssl=$o; break; fi
-done
+openssl=$(find_openssl)
 if [ -n "$openssl" ]; then
   # the raw key in an Ed25519 SubjectPublicKeyInfo (RFC 8410): 302a300506032b6570032100 || key
   { printf '\060\052\060\005\006\003\053\145\160\003\041\000'; cat "$work/pk"; } > "$work/pk.der"
@@ -213,23 +335,20 @@ got=$(sha256 "$work/eider" | cut -d' ' -f1)
 mkdir -p "$home/bin"
 cp "$work/eider" "$home/bin/eider.new"
 chmod 755 "$home/bin/eider.new"
-mv -f "$home/bin/eider.new" "$home/bin/eider$exe"
+mv -f "$home/bin/eider.new" "$home/bin/eider"
 echo "install.sh: installed $home/bin/eider ($("$home/bin/eider" --version); signature checked with $verified, and its SHA-256)"
 line="export PATH=\"$home/bin:\$PATH\""
+# a clang that is not called clang has to be named
+[ "$cc" = "${EIDER_LLVM_CC:-clang}" ] || { line="$line
+export EIDER_LLVM_CC=$cc"; EIDER_LLVM_CC=$cc; export EIDER_LLVM_CC; }
 if [ -n "$modify_path" ]; then
   for rc in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
     [ "$rc" = "$HOME/.profile" ] || [ -f "$rc" ] || continue
-    grep -qF "$line" "$rc" 2>/dev/null || { printf '\n# eider (install.sh)\n%s\n' "$line" >> "$rc"; echo "install.sh: added the PATH line to $rc"; }
+    [ "$(grep -cxF "$line" "$rc" 2>/dev/null)" = "$(echo "$line" | wc -l | tr -d ' ')" ] || { printf '\n# eider (install.sh)\n%s\n' "$line" >> "$rc"; echo "install.sh: added eider to PATH in $rc"; }
   done
 else
   echo "install.sh: add eider to your PATH (install.sh --modify-path does it for you):"
-  echo "  $line"
-fi
-# building programs with the LLVM backend needs clang from LLVM 17 or newer: warn only
-cc=${EIDER_LLVM_CC:-clang}
-major=$("$cc" --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\).*/\1/p' | head -1)
-if [ -z "$major" ] || [ "$major" -lt 17 ]; then
-  echo "install.sh: warning: building Eider programs needs clang from LLVM 17 or newer ($cc: ${major:+LLVM $major}${major:-not found}); install it (Fedora: dnf install clang; Debian/Ubuntu: apt install clang-17 or newer; macOS: xcode-select --install; Windows: winget install MartinStorsjo.LLVM-MinGW.UCRT), or set EIDER_LLVM_CC" >&2
+  echo "$line" | sed 's/^/  /'
 fi
 if [ -n "$toolchain" ]; then
   # shellcheck disable=SC2086
@@ -237,4 +356,9 @@ if [ -n "$toolchain" ]; then
   echo "install.sh: start a project with: eider new hello --template cli   (cli, lib, service or wasm)"
 else
   echo "install.sh: then install a toolchain: eider toolchain install"
+fi
+if [ -n "$missing" ]; then
+  echo "install.sh: still to install:"
+  printf '%s' "$why"
+  advice
 fi
