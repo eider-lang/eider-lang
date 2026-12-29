@@ -89,6 +89,8 @@ for l in "FAIL std x" "skip std: no clang" "     skip thread sanitizer" "nothing
   { [ "$l" = nothing ] || echo "ok   std fine"; echo "$l"; } | g write "$(g key std)" std; runs std "after \`$l\`"
 done
 k=$(g key std); echo two >>std/a.ei; echo "ok   std fine" | g write "$k" std; runs std "changed while it ran"; echo one >std/a.ei; runs std "changed while it ran, and back"
+# a record that is empty or cut (the machine stopped while it was written)
+for c in ': >' 'sed -i \$d'; do pass std; f=target/green/$(g key std).ok; eval "$c \"\$f\""; runs std "a record after \`$c\`"; done
 # the reason
 pass std; echo two >>tests/std/a.ei
 case $(g why std) in *"changed since its last green run: tests/std/a.ei") ok ;; *) no "why std: $(g why std)" ;; esac

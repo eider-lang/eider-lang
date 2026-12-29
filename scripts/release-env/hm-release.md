@@ -6,7 +6,7 @@ What to do, in order, for a release of Eider on every platform. The rules behind
 | Platform | Built and tested on |
 |---|---|
 | Linux x86_64, and arm64 cross-built | a machine of its own: Fedora 44, made for each release with Harbormaster's `hm` |
-| the seed, for all of them | GitHub, in a Fedora 44 container, by the workflow `compiler.yml`: the first job of `release.yml` |
+| the seed, for all of them | GitHub, in a Fedora 44 container, by the workflow `seed.yml`: the first job of `release.yml` |
 | macOS arm64 and x86_64, Windows x86_64 | GitHub, by the workflow `release.yml`: the packages (`scripts/release-native.sh`) and their qualification (`scripts/check-platform.sh`) |
 
 **Why Fedora 44:** ThreadSanitizer does not work with Fedora 45's glibc ([README.md](README.md)), and the committed seed has to come
@@ -38,13 +38,13 @@ Write the `## <version>` section of each `CHANGELOG.md`. Then, in this order, be
 
 ## 2. The seed and the compilers
 
-Push the branch. That starts `release.yml`, and its first part is `compiler.yml`:
+Push the branch. That starts `release.yml`, and it begins with these:
 
 1. **Seed** checks that the seed is the one that these sources make. When it is not, the job makes it and the recorded outputs, by the
    same script as `seed` below. **Commit the seed** puts that on the branch, as one commit on top of yours; it may write, and runs
    nothing of the repository. It accepts only changes to the seed and the recorded outputs.
-2. **Build** makes the compiler once for each system. The packages and the tests wait for it and take it from GitHub's cache; a run
-   with the same sources does not build it again.
+2. **Compiler**, for each system by itself (`system.yml`): built once. That system's package and tests wait for it and take it from
+   GitHub's cache; a run with the same sources does not build it again.
 
 ```sh
 git pull --ff-only    # when "Commit the seed" is done: the commit that everything after it is built from
@@ -79,7 +79,7 @@ and Windows"). Apple silicon machines are sometimes not to be had for a while: `
 ```sh
 $H run $M checks   # crypto under the sanitizers, and check-tools.sh: every sibling's own tests
 $H run $M san      # safety suite, generated programs and fuzzing under the sanitizers
-$H run $M qualify  # proofs, CBMC, the full compiler matrix: the record that lets the release say "qualified"
+$H run $M qualify  # the crypto backends, proofs, CBMC, the full compiler matrix: the record that lets the release say "qualified"
 $H log $M tools    # the end of any log that status names
 ```
 

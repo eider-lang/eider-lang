@@ -446,7 +446,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    one where it runs, with the same layout; `--native=<directory>` (also of `publish.sh` and `ship.sh`) takes a directory of
    them into the release, if each is of this very commit and has the SHA-256 noted when it was built. The workflow "Release
    build" (`.github/workflows/release.yml`) first makes the seed if it is stale and the compiler for each system
-   (`compiler.yml`), then makes the packages for a `release-*` branch, installs each as a user does
+   (`seed.yml`, `system.yml`), then makes the packages for a `release-*` branch, installs each as a user does
    (`scripts/test-install.sh`), qualifies each system (above), and only reads the repository; `gh run download <run>` fetches the
    packages and the records.
 5. **The assets.** `target/release/assets/v<version>/` collects the toolchain archives,

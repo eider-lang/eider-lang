@@ -1,10 +1,10 @@
-# The compiler of a release, before everything else of it (release.yml waits for this):
+# The seed of a release's compiler, before everything else of it (release.yml waits for this):
 #   1. seed: seed/eiderc.wasm and the recorded outputs, made again when they are not those of this commit's sources (seed/README.md);
 #      on Fedora 44, whose clang the seed names, by the same script as on a release machine (scripts/release-env/hm-guest.sh)
 #   2. commit: what 1 made goes on the release branch. The only job that may write, and it runs nothing of the repository
-#   3. build: the compiler for each system, from the seed; the jobs that need it take it from the cache (.github/actions/compiler)
+# Then system.yml builds the compiler for each system.
 # The output `sha` is the commit that has the right seed: what waits for this checks out that one.
-name: Compiler
+name: Seed
 on:
   workflow_call:
     outputs:
@@ -82,20 +82,3 @@ jobs:
             git show --stat --format= "$sha"; git show --format= "$sha" -- tests compiler/tests | head -c 200000; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           git push -q origin "$sha:$GITHUB_REF"   # refused when the branch has moved on: its own run makes its seed
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, macos-15-intel, windows-2025]
-    name: Build (${{ matrix.os }})
-    needs: commit
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - run: git config --global core.autocrlf false
-        shell: bash
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ needs.commit.outputs.sha }}
-      - uses: ./.github/actions/compiler

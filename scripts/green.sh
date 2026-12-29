@@ -132,7 +132,9 @@ case $1 in
     for k in $2; do
       f=$G/$k.ok
       [ -f "$f" ] || continue
-      sed '1d' "$f"
+      # a machine that stopped while it wrote leaves an empty or cut file: that is no record of anything
+      [ "$(tail -n 1 "$f")" = "# end" ] && grep -q '^ok' "$f" || continue
+      sed '1d;$d' "$f"
       echo "reused ${k%-*}: these inputs passed before ($(sed -n '1s/^# //p' "$f"); VERIFY_ALL=1 runs it again)"
       exit 0
     done
@@ -148,7 +150,7 @@ case $1 in
     [ "$(key "$3" "$4")" = "$k" ] || exit 0
     mkdir -p "$G" || exit 0
     { echo "# at $(git rev-parse --short HEAD 2>/dev/null)$([ -n "$(git status --porcelain)" ] && echo ' with uncommitted changes'), $(date -u +%Y-%m-%dT%H:%MZ)"
-      grep -v '^reused ' "$T/log"; } >"$G/$k.ok.$$" && mv "$G/$k.ok.$$" "$G/$k.ok"
+      grep -v '^reused ' "$T/log"; echo "# end"; } >"$G/$k.ok.$$" && mv "$G/$k.ok.$$" "$G/$k.ok"
     cp "$T/inputs" "$G/$3.last" ;;
   why)
     key "$2" "$3" >/dev/null

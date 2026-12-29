@@ -3,7 +3,7 @@
 #   setup                    packages, Lean, zig, the musl sysroots (as in Containerfile), PostgreSQL's podman
 #   clone <branch> <commit>  eider-lang from the bundle that was sent, the siblings' <branch> from GitHub (main where there is none)
 #   seed                     seed, recorded outputs and fixed point of this version; ends with a commit in seed.bundle
-#   ci-seed <checkout> <directory>   setup and seed in one, in a fedora:44 container on GitHub (compiler.yml): only when the seed of that
+#   ci-seed <checkout> <directory>   setup and seed in one, in a fedora:44 container on GitHub (seed.yml): only when the seed of that
 #                            checkout is not the one its sources make; seed.bundle goes to the directory
 #   checks                   the crypto suite under the sanitizers, version.sh check, check-tools.sh (every sibling's tests)
 #   san                      the safety suite, generated programs and the fuzzer under the sanitizers
@@ -129,7 +129,11 @@ san() {
   (run fuzz env SAN=1 SEED=1 EIDERC=$E sh scripts/fuzz-check.sh 1000; echo "fuzz $?" > $T/r.fuzz) & wait
   cat $T/r.*; [ "$(cat $T/r.* | wc -l)" = 7 ] && ! grep -qv ' 0$' $T/r.*
 }
-qualify() { cd $R/eider-lang && sh scripts/qualify.sh; }
+qualify() { # with every crypto backend: one that isn't built is a skipped check
+  cd $R/eider-lang || return 1
+  for b in awslc boringssl awslc-fips libressl; do run crypto-$b sh scripts/crypto-build.sh $b || return 1; done
+  sh scripts/qualify.sh
+}
 ship() { v=$1; shift; cd $R/eider-lang && sh scripts/ship.sh "$v" --unsigned --dry-run "$@"; }
 case $1 in
 start) shift; mkdir -p $L; setsid nohup sh /root/hm-guest.sh root "$@" > /dev/null 2>&1 < /dev/null & sleep 1; echo "started: $*" ;;
@@ -138,8 +142,11 @@ root) # as root: the settings, then the step
   shift; limits; b=$(cat /proc/sys/kernel/random/boot_id); mkdir -p $R
   # The machine can stop in the middle of a step. What was being written then is empty or cut, and a build cache with such files
   # gives link errors that look like bugs: after a restart the steps begin with a new one.
-  if [ -f $R/boot ] && [ "$(cat $R/boot)" != "$b" ] && [ -d $R/h/.cache/eider ]; then
-    mv $R/h/.cache/eider "$R/cache-before-$b" && say "the machine was restarted: the build cache is set aside in cache-before-$b"
+  # (eiderc's, and Zig's: an empty object in that one was an undefined symbol in tests/core for aarch64)
+  if [ -f $R/boot ] && [ "$(cat $R/boot)" != "$b" ] && [ -d $R/h/.cache ]; then
+    mkdir -p "$R/cache-before-$b"
+    for c in eider zig; do [ ! -d $R/h/.cache/$c ] || mv $R/h/.cache/$c "$R/cache-before-$b/"; done
+    say "the machine was restarted: the build caches are set aside in cache-before-$b"
   fi
   echo "$b" > $R/boot; say "START $*"
   if [ "$1" = setup ]; then (setup) > $L/setup.log 2>&1; rc=$?; say "END setup exit=$rc"; exit $rc; fi
