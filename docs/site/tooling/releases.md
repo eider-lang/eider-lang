@@ -337,7 +337,7 @@ supports the memory-safety claim. `publish.sh` on its own does not wait for it: 
 ### Qualification on macOS and Windows
 
 `qualify.sh` runs on Linux. What it can't see is what differs elsewhere: another linker and ABI, another threads library, the
-system calls of `core/eider_win32.inc`. So each macOS and Windows target is qualified on its own system, by the workflow
+system calls of `core/platform/windows/`, `core/platform/macos/` and `core/platform/bsd/`. So each macOS and Windows target is qualified on its own system, by the workflow
 "Release build", in four groups that run at the same time (`scripts/check-platform.sh <group>`):
 
 | Group | What |

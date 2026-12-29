@@ -1,4 +1,4 @@
-// Tests for the runtime capability sandbox (core/eider_sandbox.inc; docs/design/runtime-sandbox.md,
+// Tests for the runtime capability sandbox (core/platform/linux/sandbox.inc; docs/design/runtime-sandbox.md,
 // #84). Built with eider_rt.c and eider_core.c; run by tests/core/run.sh on Linux.
 //
 // Each case runs in a process of its own (the program re-executes itself with the case's name):

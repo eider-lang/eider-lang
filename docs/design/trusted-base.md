@@ -35,6 +35,7 @@ on the files of this release (2026-12-09), comments and blank lines included; th
 | `core/eider_rt.c` | 3,607 | 2,974 | buffers, strings, traps, threads, the task scheduler, the context switch, task stacks, channels, the reactor |
 | `core/eider_core.c` | 3,888 | 2,897 | the operating-system layer: files, descriptors, sockets, DNS, readiness, parkers, io_uring, processes, namespaces, atomic cells |
 | `core/eider_prof.c` | 1,152 | | the profiler (linked only with `--profile`) |
+| `core/platform/` | in the rows above | | since 0.11.4 the parts of these three files that only one system compiles (`core/platform/README.md`): 5,424 lines, of which 3,129 are Windows' |
 | `core/eider_rt.h`, `eider_core_ext.h`, `eider_float.inc`, `eider_sip.inc` | 738, 26, 462, 81 | | the inline count operations and the ABI; float printing; SipHash |
 | `core/crypto/eider_crypto.c`, `.h` | 1,023, 152 | | the glue to the crypto backend (linked only by a program that imports `core/crypto`) |
 | `core/wasm/eider_rt.c`, `libc.c`, `marshal.c` | 705, 420, 77 | | the runtime of WebAssembly builds |

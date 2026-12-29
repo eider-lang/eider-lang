@@ -18,6 +18,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   same C libraries for your own cross builds, on any Linux distribution.
 - `eider lint` works in a new program (it looked for a module named like the package), and `eider check` needs no file either.
 - `AGENTS.md` tells coding agents how to install Eider and work with it.
+- The C code for one operating system is in a folder of its own: `core/platform/linux`, `macos`, `bsd`, `windows`, and `posix` for what all
+  but Windows share. What is compiled for each system is the same as before.
 
 ## 0.11.3
 

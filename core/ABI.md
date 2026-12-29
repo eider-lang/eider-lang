@@ -731,14 +731,14 @@ backend. Contract, backends, the API subset and tests: `core/crypto/README.md`.
 | macOS | written (`_NSGetArgv`, `EC_SYM` names, kqueue, `arc4random_buf`, `F_FULLFSYNC`, `SO_NOSIGPIPE`); tested on Apple silicon and Intel for every release (`scripts/check-platform.sh`) |
 | FreeBSD / OpenBSD / NetBSD / DragonFly | written (args via an init-array constructor, kqueue, `accept4`, `arc4random_buf`); not yet compiled or run |
 | other POSIX systems | compiles (checked on glibc with the Linux branches turned off): the poller is `-ENOSYS` and randomness `-ENOSYS` (no fallback); everything else is POSIX |
-| Windows, x86-64 | written (`eider_win32.inc`; "Windows" below); tested for every release (`scripts/check-platform.sh`) |
+| Windows, x86-64 | written (`platform/windows/win32.inc`; "Windows" below); tested for every release (`scripts/check-platform.sh`) |
 | WebAssembly (wasm32) | none: a module has no OS. The runtime has a wasm backend (`core/wasm/`); `ec_*` calls become host imports (`core/wasm/README.md`) |
 
 The compiler itself (`seed/eiderc.wasm` and its self-hosting chain) is also only exercised on x86-64 Linux.
 
 ## Windows
 
-On Windows (x86-64, LLVM-MinGW's clang with the UCRT) eider_core.c includes `eider_win32.inc`, which
+On Windows (x86-64, LLVM-MinGW's clang with the UCRT) eider_core.c includes `platform/windows/win32.inc`, which
 gives the POSIX calls the core makes over Win32; elsewhere that file is not compiled. The contract above
 holds, with these differences:
 

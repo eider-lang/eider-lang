@@ -7,7 +7,8 @@
 //
 // Portability: C11 + POSIX.1-2008, no compiler extensions except where marked. Exercised on
 // Linux (glibc, x86-64); written for macOS and the BSDs (argument access differs per OS, see
-// ec_args). On Windows eider_win32.inc gives this file the POSIX calls it makes (ABI.md "Windows");
+// ec_args). What only one system has is in platform/ (platform/README.md).
+// On Windows platform/windows/win32.inc gives this file the POSIX calls it makes (ABI.md "Windows");
 // what has no counterpart there (fork, signal masks) has a branch of its own here.
 
 /* Feature macros: each system's own "everything" switch. On the BSDs the default environment
@@ -29,35 +30,9 @@
 #endif
 
 #if defined(_WIN32)
-#include "eider_win32.inc"
+#include "platform/windows/win32.inc"
 #else
-#include <dirent.h>
-#include <errno.h>
-#include <pthread.h>
-#include <fcntl.h>
-#include <limits.h>
-#include <math.h>
-#include <netdb.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <poll.h>
-#include <sched.h>
-#include <signal.h>
-#include <stddef.h>
-#include <stdatomic.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <sys/statvfs.h>
-#include <sys/time.h>
-#include <sys/types.h>
-#include <sys/un.h>
-#include <sys/wait.h>
-#include <time.h>
-#include <unistd.h>
+#include "platform/posix/headers.inc"
 #endif
 #if defined(__APPLE__)
 #include <crt_externs.h>
@@ -272,56 +247,7 @@ static void put_signal(int n) {
 #if defined(_WIN32)
 static void ignore_sigpipe_once(void) {} /* there is no SIGPIPE: a write answers EPIPE */
 #else
-static void on_signal(int n) {
-#if defined(EC_HOLDS)
-  if (n > 0 && n < 64) {
-    /* first noted, then asked whether it is held: so ec_signal_mask misses none that comes meanwhile */
-    atomic_store(&sig_came[n], 1);
-    if (atomic_load(&sig_held[n]) || !atomic_exchange(&sig_came[n], 0)) return;
-  }
-#endif
-  put_signal(n);
-}
-
-/* SIGPIPE is ignored from the first socket, pipe or piped spawn on (ABI.md "SIGPIPE"). */
-static pthread_once_t sigpipe_once = PTHREAD_ONCE_INIT;
-static void ignore_sigpipe(void) {
-  struct sigaction sa;
-  memset(&sa, 0, sizeof sa);
-  sa.sa_handler = SIG_IGN;
-  sigemptyset(&sa.sa_mask);
-  sigaction(SIGPIPE, &sa, NULL);
-}
-static void ignore_sigpipe_once(void) { pthread_once(&sigpipe_once, ignore_sigpipe); }
-
-/* Around fork: every signal blocked in the forking thread, so no handler of ours runs in the
-   child before it has reset them. */
-static void block_signals(sigset_t *old) {
-  sigset_t all;
-  sigfillset(&all);
-  pthread_sigmask(SIG_SETMASK, &all, old);
-}
-
-static void restore_signals(const sigset_t *old) { pthread_sigmask(SIG_SETMASK, old, NULL); }
-
-/* In a forked child, before exec (async-signal-safe calls only): signals the core delivers
-   to the signal pipe, and SIGPIPE, go back to their defaults, and the mask is emptied, so the
-   new program starts as it would from a shell. */
-static void child_reset_signals(void) {
-  struct sigaction dfl, cur;
-  memset(&dfl, 0, sizeof dfl);
-  dfl.sa_handler = SIG_DFL;
-  sigemptyset(&dfl.sa_mask);
-  for (size_t i = 0; i < SIG_COUNT; i++) {
-    int n = sig_map[i][1];
-    if (n == SIGKILL || n == SIGSTOP) continue;
-    if (sigaction(n, NULL, &cur) == 0 && (cur.sa_handler == on_signal || n == SIGPIPE))
-      sigaction(n, &dfl, NULL);
-  }
-  sigset_t none;
-  sigemptyset(&none);
-  sigprocmask(SIG_SETMASK, &none, NULL);
-}
+#include "platform/posix/signal_handling.inc"
 #endif
 
 // ---- buffers
@@ -460,109 +386,17 @@ EC_FN(void, ec_exit, (int32_t code)) {
 
 // ---- process: arguments and environment
 
-#if !defined(__APPLE__) && !defined(__linux__) && !defined(_WIN32)
-/* The BSDs pass (argc, argv, envp) to init_array functions (GNU C extension). */
-static int saved_argc;
-static char **saved_argv;
-__attribute__((constructor)) static void save_args(int argc, char **argv) {
-  saved_argc = argc;
-  saved_argv = argv;
-}
-#endif
-
+/* ec_args: argv into out, each argument followed by NUL.
+   ec_self_path: a path to open this program's own file by, into out: of the file, not of what was typed. */
 #if defined(__linux__)
-/* The arguments as /proc/self/cmdline had them when the sandbox was applied (eider_sandbox.inc):
-   a sandboxed program without `fs` cannot open the file later. NULL in every other program. */
-static char *args_saved;
-static size_t args_saved_len;
-static void args_snapshot(void) {
-  if (args_saved) return;
-  FILE *f = fopen("/proc/self/cmdline", "rb");
-  if (!f) return;
-  size_t cap = 4096, len = 0, n;
-  char *b = malloc(cap);
-  while (b && (n = fread(b + len, 1, cap - len, f)) > 0) {
-    len += n;
-    if (len == cap) {
-      char *nb = realloc(b, cap * 2);
-      if (!nb) {
-        free(b);
-        b = NULL;
-      }
-      b = nb;
-      cap *= 2;
-    }
-  }
-  fclose(f);
-  args_saved = b;
-  args_saved_len = len;
-}
-#endif
-
-/* argv into out, each argument followed by NUL. */
-EC_FN(int64_t, ec_args, (void)) {
-  out_len = 0;
-#if defined(__linux__)
-  if (args_saved) {
-    out_put(args_saved, args_saved_len);
-    return 0;
-  }
-#endif
-#if defined(__APPLE__)
-  int n = *_NSGetArgc();
-  char **v = *_NSGetArgv();
-  for (int i = 0; i < n; i++) out_put(v[i], strlen(v[i]) + 1);
-  return 0;
+#include "platform/linux/args.inc"
+#elif defined(__APPLE__)
+#include "platform/macos/args.inc"
 #elif defined(_WIN32)
-  int n = 0;
-  wchar_t **v = CommandLineToArgvW(GetCommandLineW(), &n);
-  if (!v) return -ENOMEM;
-  /* the program's name as its full path: what was typed may be without `.exe`, or found on PATH */
-  static wchar_t self[32768];
-  DWORD sl = GetModuleFileNameW(NULL, self, 32768);
-  for (int i = 0; i < n; i++) {
-    char *a = i == 0 && sl > 0 && sl < 32768 ? w32_path_out(self) : w32_utf8(v[i]);
-    if (a) out_put(a, strlen(a) + 1);
-    free(a);
-  }
-  LocalFree(v);
-  return 0;
-#elif defined(__linux__)
-  FILE *f = fopen("/proc/self/cmdline", "rb");
-  if (!f) return fail();
-  char buf[4096];
-  size_t n;
-  while ((n = fread(buf, 1, sizeof buf, f)) > 0) out_put(buf, n);
-  fclose(f);
-  return 0;
+#include "platform/windows/args.inc"
 #else
-  if (!saved_argv) return -ENOSYS;
-  for (int i = 0; i < saved_argc; i++) out_put(saved_argv[i], strlen(saved_argv[i]) + 1);
-  return 0;
+#include "platform/bsd/args.inc"
 #endif
-}
-
-/* A path to open this program's own file by, into out: of the file, not of what was typed. */
-EC_FN(int64_t, ec_self_path, (void)) {
-  out_len = 0;
-#if defined(__APPLE__)
-  char p[4 * PATH_MAX];
-  uint32_t n = sizeof p;
-  if (_NSGetExecutablePath(p, &n) != 0) return -ENAMETOOLONG;
-#elif defined(_WIN32)
-  static wchar_t self[32768];
-  DWORD n = GetModuleFileNameW(NULL, self, 32768);
-  char *p = n > 0 && n < 32768 ? w32_path_out(self) : NULL;
-  if (!p) return -ENAMETOOLONG;
-#else
-  const char *p = "/proc/self/exe";
-#endif
-  out_put(p, strlen(p));
-#if defined(_WIN32)
-  free(p);
-#endif
-  return 0;
-}
 
 /* getenv(in[0]) into out; 1 if set, 0 if not. */
 EC_FN(int32_t, ec_getenv, (void)) {
@@ -1979,32 +1813,7 @@ static int poll_ms_up(struct pollfd *p, nfds_t n, int64_t ns) {
 #endif
 
 #if defined(__APPLE__)
-/* macOS has no ppoll, and it lets the time-outs of poll and nanosleep slip to save power: a sleep of
-   20 ms was seen to take 100 (#310). So a one-shot timer of a kqueue, marked critical, is polled next
-   to the descriptors (none for a sleep); poll's own time-out is only there in case the timer never
-   comes. Without a descriptor for the queue the milliseconds are rounded up. */
-static int poll_timer(struct pollfd *p, nfds_t n, int64_t ns) {
-  struct pollfd q[3];
-  struct kevent t;
-  int kq = n <= 2 ? kqueue() : -1;
-  if (kq < 0) return poll_ms_up(p, n, ns);
-  EV_SET(&t, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_NSECONDS | NOTE_CRITICAL, (intptr_t)ns, NULL);
-  if (kevent(kq, &t, 1, NULL, 0, NULL) != 0) {
-    close(kq);
-    return poll_ms_up(p, n, ns);
-  }
-  for (nfds_t i = 0; i < n; i++) q[i] = p[i];
-  q[n].fd = kq;
-  q[n].events = POLLIN;
-  q[n].revents = 0;
-  int r = poll_ms_up(q, n + 1, ns + 1000000), e = errno;
-  if (r > 0 && q[n].revents) r--;
-  for (nfds_t i = 0; i < n; i++) p[i].revents = q[i].revents;
-  close(kq);
-  errno = e;
-  return r;
-}
-#define EC_TIMER_NS 100000000
+#include "platform/macos/poll_timer.inc"
 #endif
 
 /* poll(2) with the timeout in nanoseconds (< 0 forever): ppoll where the system has it; on macOS
@@ -2039,91 +1848,6 @@ static void event_put(uint64_t token, uint32_t flags) {
 }
 #endif
 
-#if defined(EC_KQUEUE)
-#if defined(__NetBSD__) && defined(__NetBSD_Version__) && __NetBSD_Version__ < 1000000000
-#define EC_UDATA(t) ((intptr_t)(t))
-#else
-#define EC_UDATA(t) ((void *)(uintptr_t)(t))
-#endif
-#if defined(EV_DISPATCH)
-#define EC_EV_ONESHOT EV_DISPATCH /* like EPOLLONESHOT: disabled, not deleted, after one event */
-#else
-#define EC_EV_ONESHOT EV_ONESHOT
-#endif
-#endif
-
-/* A new poller (epoll or kqueue descriptor, close-on-exec). */
-EC_FN(int64_t, ec_poll_new, (void)) {
-#if defined(EC_EPOLL)
-  int fd = epoll_create1(EPOLL_CLOEXEC);
-  return fd < 0 ? fail() : fd;
-#elif defined(EC_KQUEUE)
-  int fd = kqueue();
-  if (fd < 0) return fail();
-  if (fcntl(fd, F_SETFD, FD_CLOEXEC) != 0) {
-    int64_t r = fail();
-    close(fd);
-    return r;
-  }
-  return fd;
-#elif defined(_WIN32)
-  int fd = w32_poll_new();
-  return fd < 0 ? fail() : fd;
-#else
-  return -ENOSYS;
-#endif
-}
-
-/* op 0 add, 1 modify, 2 remove fd. interest: 1 readable, 2 writable, 4 edge-triggered,
-   8 one-shot (disarmed after one event until modified). token comes back with its events. */
-EC_FN(int64_t, ec_poll_ctl, (int32_t pfd, int32_t op, int32_t fd, int32_t interest, int64_t token)) {
-  if (op < 0 || op > 2 || interest < 0 || interest > 15) return -EINVAL;
-#if defined(EC_EPOLL)
-  struct epoll_event ev;
-  memset(&ev, 0, sizeof ev);
-  if (interest & 1) ev.events |= EPOLLIN | EPOLLRDHUP;
-  if (interest & 2) ev.events |= EPOLLOUT;
-  if (interest & 4) ev.events |= EPOLLET;
-  if (interest & 8) ev.events |= EPOLLONESHOT;
-  ev.data.u64 = (uint64_t)token;
-  int o = op == 0 ? EPOLL_CTL_ADD : op == 1 ? EPOLL_CTL_MOD : EPOLL_CTL_DEL;
-  return epoll_ctl(pfd, o, fd, &ev) == 0 ? 0 : fail();
-#elif defined(EC_KQUEUE)
-  /* one filter per direction: added when wanted, deleted (if present) otherwise. Modifying deletes
-     first: EV_DISPATCH and EV_CLEAR are taken from the first EV_ADD only, on macOS at least. */
-  struct kevent ch[4], res[4];
-  int nc = 0;
-  unsigned short add = (unsigned short)(EV_ADD | EV_ENABLE | EV_RECEIPT | (interest & 4 ? EV_CLEAR : 0) |
-                                        (interest & 8 ? EC_EV_ONESHOT : 0));
-  const short filt[2] = {EVFILT_READ, EVFILT_WRITE};
-  for (int i = 0; i < 2; i++) {
-    int want = op != 2 && (interest & (1 << i));
-    if (!want || op == 1) {
-      EV_SET(&ch[nc], (uintptr_t)fd, filt[i], (unsigned short)(EV_DELETE | EV_RECEIPT), 0, 0, EC_UDATA(token));
-      nc++;
-    }
-    if (want) {
-      EV_SET(&ch[nc], (uintptr_t)fd, filt[i], add, 0, 0, EC_UDATA(token));
-      nc++;
-    }
-  }
-  int n = kevent(pfd, ch, nc, res, nc, NULL);
-  if (n < 0) return fail();
-  for (int i = 0; i < n; i++) {
-    if (!(res[i].flags & EV_ERROR) || res[i].data == 0) continue;
-    /* one receipt for each change, in order */
-    if ((ch[i].flags & EV_DELETE) && res[i].data == ENOENT) continue; /* a filter that wasn't there */
-    return -(int64_t)res[i].data;
-  }
-  return 0;
-#elif defined(_WIN32)
-  return w32_poll_ctl(pfd, op, fd, interest, (uint64_t)token) == 0 ? 0 : fail();
-#else
-  (void)pfd; (void)fd; (void)token;
-  return -ENOSYS;
-#endif
-}
-
 /* Wait up to timeout_ms (< 0 forever, 0 don't wait) for at most max events: their number;
    out = that many 16-byte records (event_put). flags: 1 readable, 2 writable, 4 error,
    8 hang-up, 16 the peer finished sending. A signal ends the wait early: what is ready then
@@ -2136,25 +1860,32 @@ EC_FN(int64_t, ec_poll_ctl, (int32_t pfd, int32_t op, int32_t fd, int32_t intere
 EC_NOINLINE static void out_reset(void) { out_len = 0; }
 __attribute__((noinline)) static int64_t poll_collect(int32_t pfd, int m, int64_t t);
 
+/* A new poller (epoll or kqueue descriptor, close-on-exec). */
+/* op 0 add, 1 modify, 2 remove fd. interest: 1 readable, 2 writable, 4 edge-triggered,
+   8 one-shot (disarmed after one event until modified). token comes back with its events. */
 #if defined(EC_EPOLL)
-/* epoll_wait with the timeout in nanoseconds (< 0 forever): epoll_pwait2 where the kernel has it
-   (Linux 5.11; called by number, so the C library need not know it), else, and where a seccomp
-   filter refuses it, epoll_wait with the milliseconds rounded up. */
-static int ep_wait_ns(int ep, struct epoll_event *ev, int m, int64_t ns) {
-  if (ns <= 0) return epoll_wait(ep, ev, m, ns < 0 ? -1 : 0);
-#if defined(SYS_epoll_pwait2)
-  static atomic_int no_pwait2;
-  if (!atomic_load_explicit(&no_pwait2, memory_order_relaxed)) {
-    struct {
-      int64_t sec, nsec; /* the kernel's timespec: two 64-bit fields on every architecture */
-    } ts = {ns / 1000000000, ns % 1000000000};
-    long n = syscall(SYS_epoll_pwait2, ep, ev, m, &ts, NULL, (size_t)8);
-    if (n >= 0 || (errno != ENOSYS && errno != EPERM)) return (int)n;
-    atomic_store_explicit(&no_pwait2, 1, memory_order_relaxed);
-  }
-#endif
-  int64_t ms = ns / 1000000 + (ns % 1000000 != 0);
-  return epoll_wait(ep, ev, m, ms > INT_MAX ? INT_MAX : (int)ms);
+#include "platform/linux/poller.inc"
+#elif defined(EC_KQUEUE)
+#include "platform/bsd/poller.inc"
+#elif defined(_WIN32)
+#include "platform/windows/poller.inc"
+#else
+EC_FN(int64_t, ec_poll_new, (void)) {
+  return -ENOSYS;
+}
+
+EC_FN(int64_t, ec_poll_ctl, (int32_t pfd, int32_t op, int32_t fd, int32_t interest, int64_t token)) {
+  if (op < 0 || op > 2 || interest < 0 || interest > 15) return -EINVAL;
+  (void)pfd; (void)fd; (void)token;
+  return -ENOSYS;
+}
+
+__attribute__((noinline)) static int64_t poll_collect(int32_t pfd, int m, int64_t t) {
+  out_len = 0; /* a task that parked is on another thread now: this is that thread's buffer */
+  (void)pfd;
+  (void)m;
+  (void)t;
+  return -ENOSYS;
 }
 #endif
 
@@ -2181,71 +1912,6 @@ EC_FN(int64_t, ec_poll_wait_ns, (int32_t pfd, int32_t max, int64_t timeout_ns)) 
 
 EC_FN(int64_t, ec_poll_wait, (int32_t pfd, int32_t max, int64_t timeout_ms)) {
   return ec_poll_wait_ns(pfd, max, ms_to_ns(timeout_ms));
-}
-
-__attribute__((noinline)) static int64_t poll_collect(int32_t pfd, int m, int64_t t) {
-  out_len = 0; /* a task that parked is on another thread now: this is that thread's buffer */
-#if defined(EC_EPOLL)
-  struct epoll_event *ev = malloc((size_t)m * sizeof *ev);
-  if (!ev) return -ENOMEM;
-  int n = ep_wait_ns(pfd, ev, m, t);
-  if (n < 0 && errno == EINTR) n = epoll_wait(pfd, ev, m, 0); /* collect, don't wait again */
-  if (n < 0) {
-    int64_t r = errno == EINTR ? 0 : fail();
-    free(ev);
-    return r;
-  }
-  for (int i = 0; i < n; i++) {
-    uint32_t e = ev[i].events, f = 0;
-    if (e & EPOLLIN) f |= 1;
-    if (e & EPOLLOUT) f |= 2;
-    if (e & EPOLLERR) f |= 4;
-    if (e & EPOLLHUP) f |= 8;
-    if (e & EPOLLRDHUP) f |= 16;
-    event_put(ev[i].data.u64, f);
-  }
-  free(ev);
-  return n;
-#elif defined(EC_KQUEUE)
-  struct kevent *ev = malloc((size_t)m * sizeof *ev);
-  if (!ev) return -ENOMEM;
-  if (t > EC_WAIT_CHUNK_NS) t = EC_WAIT_CHUNK_NS; /* a wait may end with no events */
-  struct timespec ts = {(time_t)(t < 0 ? 0 : t / 1000000000), (long)(t < 0 ? 0 : t % 1000000000)};
-  int n = kevent(pfd, NULL, 0, ev, m, t < 0 ? NULL : &ts);
-  if (n < 0 && errno == EINTR) {
-    struct timespec zero = {0, 0};
-    n = kevent(pfd, NULL, 0, ev, m, &zero); /* collect, don't wait again */
-  }
-  if (n < 0) {
-    int64_t r = errno == EINTR ? 0 : fail();
-    free(ev);
-    return r;
-  }
-  for (int i = 0; i < n; i++) {
-    uint32_t f = 0;
-    int eof = (ev[i].flags & EV_EOF) != 0;
-    if (ev[i].filter == EVFILT_READ) f |= eof ? 1u | 16u : 1u;
-    if (ev[i].filter == EVFILT_WRITE) f |= eof ? 2u | 8u : 2u;
-    if (eof && ev[i].fflags != 0) f |= 4u; /* fflags: the socket error */
-    if (ev[i].flags & EV_ERROR) f |= 4u;
-    event_put((uint64_t)(uintptr_t)ev[i].udata, f);
-  }
-  free(ev);
-  return n;
-#elif defined(_WIN32)
-  w32_event *ev = malloc((size_t)m * sizeof *ev);
-  if (!ev) return -ENOMEM;
-  int n = w32_poll_wait(pfd, ev, m, t);
-  int64_t r = n < 0 ? fail() : n;
-  for (int i = 0; i < n; i++) event_put(ev[i].token, ev[i].flags);
-  free(ev);
-  return r;
-#else
-  (void)pfd;
-  (void)m;
-  (void)t;
-  return -ENOSYS;
-#endif
 }
 
 /* A cross-thread wakeup: out = read end, write end (one eventfd on Linux, so both are the
@@ -2521,91 +2187,9 @@ static void pk_wake_fd(void *w) { ec_waker_wake((int32_t)(intptr_t)w); }
 static int64_t poll_flags(short revents);
 
 #if defined(_WIN32)
-/* A thread that waits for a parker alone waits on an event of its own, together with a timer of high
-   resolution (a condition variable's time-out has the 15 ms of the system's tick). The event outlives
-   every wait, so a late SetEvent only makes one more round of a loop that looks at `woken`. */
-#define PK_COND 1
-typedef struct {
-  HANDLE ev;
-  atomic_int woken;
-} pk_cond;
-
-static void pk_wake_cond(void *w) {
-  pk_cond *k = w;
-  HANDLE ev = k->ev;
-  atomic_store(&k->woken, 1);
-  SetEvent(ev);
-}
-
-static int64_t pk_wait_cond(int64_t h, int64_t timeout_ns) {
-  pk_cond k;
-  k.ev = w32_thread_event();
-  if (!k.ev) return fail();
-  atomic_init(&k.woken, 0);
-  int64_t got = ec_pk_attach(h, &k, pk_wake_cond);
-  if (got == 0) {
-    int64_t end = wait_end(timeout_ns);
-    while (!atomic_load(&k.woken))
-      if (!w32_wait_event(k.ev, timeout_ns < 0 ? -1 : end)) break;
-    got = ec_pk_detach(h, 1);
-  }
-  if (got < 0) return got;
-  return got ? PK_FLAG : 0;
-}
+#include "platform/windows/parker.inc"
 #elif !defined(__APPLE__)
-/* A thread that waits for a parker alone waits on a condition variable: it needs no descriptor, so a
-   process that has none left can still wait (#302). The record is on the waiter's stack: the wake
-   runs with the parker's stripe locked, and ec_pk_detach takes that lock, so none is running once
-   detach has returned. (macOS has no condition variable on the monotonic clock: the pipe below.) */
-#define PK_COND 1
-typedef struct {
-  pthread_mutex_t mu;
-  pthread_cond_t cv;
-  int woken;
-} pk_cond;
-
-static void pk_wake_cond(void *w) {
-  pk_cond *k = w;
-  pthread_mutex_lock(&k->mu);
-  k->woken = 1;
-  pthread_cond_signal(&k->cv);
-  pthread_mutex_unlock(&k->mu);
-}
-
-static int64_t pk_wait_cond(int64_t h, int64_t timeout_ns) {
-  pk_cond k;
-  pthread_condattr_t a;
-  int e = pthread_condattr_init(&a);
-  if (e) return -(int64_t)e;
-  e = pthread_condattr_setclock(&a, CLOCK_MONOTONIC);
-  if (!e) e = pthread_cond_init(&k.cv, &a);
-  pthread_condattr_destroy(&a);
-  if (e) return -(int64_t)e;
-  e = pthread_mutex_init(&k.mu, NULL);
-  if (e) {
-    pthread_cond_destroy(&k.cv);
-    return -(int64_t)e;
-  }
-  k.woken = 0;
-  int64_t got = ec_pk_attach(h, &k, pk_wake_cond);
-  if (got == 0) {
-    int64_t end = wait_end(timeout_ns);
-    struct timespec ts;
-    ts.tv_sec = (time_t)(end / 1000000000);
-    ts.tv_nsec = (long)(end % 1000000000);
-    pthread_mutex_lock(&k.mu);
-    while (!k.woken) {
-      if (timeout_ns < 0) pthread_cond_wait(&k.cv, &k.mu);
-      else if (pthread_cond_timedwait(&k.cv, &k.mu, &ts) == ETIMEDOUT) break;
-    }
-    pthread_mutex_unlock(&k.mu);
-    got = ec_pk_detach(h, 1);
-  }
-  pthread_mutex_destroy(&k.mu);
-  pthread_cond_destroy(&k.cv);
-  if (got < 0) return got;
-  return got ? PK_FLAG : 0;
-}
+#include "platform/posix/parker.inc"
 #endif
 
 /* Waits for the parker's permit, and for fd if it is >= 0: the fd's flags, plus PK_FLAG if the
@@ -2790,320 +2374,7 @@ EC_FN(int64_t, ec_fd_wait2, (int32_t fd, int32_t interest, int32_t fd2, int32_t 
 // ---- io_uring (ABI.md "Async file I/O")
 
 #if defined(__linux__)
-/* One ring for the process, made by the first file operation of a task. Raw system calls and
-   our own copies of the kernel's structures: no liburing, and no kernel header newer than the
-   C library's.
-
-   An operation is a heap record (ur_op) whose address is the request's user_data. Its task
-   submits it under UR.mu and, unless the kernel finished it during the submission, parks on a
-   Parker of its own; the reaper thread waits in io_uring_enter for completions and unparks.
-   The record, and every buffer the request names, is freed by the task after it has seen
-   `done`, which is only set from the request's completion: nothing the kernel was given goes
-   away before the kernel is done with it. A wait has no deadline and nothing cancels it, so
-   there is no other way out. */
-int64_t ec_sleep_ns(int64_t ns) EC_SYM(ec_sleep_ns);
-
-#if !defined(SYS_io_uring_setup) && !defined(__alpha__)
-#define SYS_io_uring_setup 425
-#define SYS_io_uring_enter 426
-#define SYS_io_uring_register 427
-#endif
-
-struct ur_sqe {
-  uint8_t opcode, flags;
-  uint16_t ioprio;
-  int32_t fd;
-  uint64_t off, addr;
-  uint32_t len, op_flags;
-  uint64_t user_data;
-  uint16_t buf_index, personality;
-  int32_t splice_fd_in;
-  uint64_t pad[2];
-};
-struct ur_cqe {
-  uint64_t user_data;
-  int32_t res;
-  uint32_t flags;
-};
-struct ur_params {
-  uint32_t sq_entries, cq_entries, flags, sq_thread_cpu, sq_thread_idle, features, wq_fd, resv[3];
-  struct {
-    uint32_t head, tail, ring_mask, ring_entries, flags, dropped, array, resv1;
-    uint64_t user_addr;
-  } sq;
-  struct {
-    uint32_t head, tail, ring_mask, ring_entries, overflow, cqes, flags, resv1;
-    uint64_t user_addr;
-  } cq;
-};
-struct ur_probe {
-  uint8_t last_op, ops_len;
-  uint16_t resv;
-  uint32_t resv2[3];
-  struct {
-    uint8_t op, resv;
-    uint16_t flags;
-    uint32_t resv2;
-  } ops[64];
-};
-_Static_assert(sizeof(struct ur_sqe) == 64 && sizeof(struct ur_cqe) == 16 && sizeof(struct ur_params) == 120, "io_uring layouts");
-
-typedef struct {
-  int64_t parker;  /* what the task parks on; 0 until it has to (under UR.mu) */
-  int32_t res;     /* the completion's result */
-  int waiting;     /* counted in UR.pending (under UR.mu) */
-  atomic_int done; /* set by whoever reads the completion; the task frees the record after */
-} ur_op;
-
-enum { UR_NEW = 0, UR_ON = 1, UR_UNAVAILABLE = 2, UR_OFF = 3 };
-#define UR_ENTRIES 256
-
-static struct {
-  pthread_mutex_t mu;  /* the submission queue, the completion queue's head, the counts */
-  pthread_cond_t cv;   /* the reaper sleeps here while nobody is parked */
-  atomic_int state;
-  int err;             /* why the ring is unavailable (errno) */
-  int fd;
-  void *sq_map, *cq_map;
-  size_t sq_len, cq_len;
-  uint32_t *sq_head, *sq_tail, *sq_array, sq_mask;
-  uint32_t *cq_head, *cq_tail, cq_mask;
-  struct ur_sqe *sqes;
-  struct ur_cqe *cqes;
-  uint32_t inflight, limit; /* requests the kernel has; never more than the completion queue holds */
-  uint32_t pending;         /* of those, the ones whose task is parked */
-  atomic_uint_fast64_t count;
-} UR = {.mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER, .fd = -1};
-
-/* The completions that are there, with UR.mu held: each one's record gets its result, and its
-   task is unparked if it parked. */
-static void ur_reap(void) {
-  uint32_t head = *UR.cq_head, tail = __atomic_load_n(UR.cq_tail, __ATOMIC_ACQUIRE);
-  while (head != tail) {
-    const struct ur_cqe *c = &UR.cqes[head & UR.cq_mask];
-    ur_op *op = (ur_op *)(uintptr_t)c->user_data;
-    head++;
-    op->res = c->res;
-    int64_t pk = op->parker;
-    if (op->waiting) UR.pending--;
-    UR.inflight--;
-    atomic_fetch_add_explicit(&UR.count, 1, memory_order_relaxed);
-    atomic_store(&op->done, 1); /* the record is its task's from here on: not touched again */
-    if (pk > 0) ec_parker_unpark(pk); /* a handle its task has closed meanwhile is refused */
-  }
-  __atomic_store_n(UR.cq_head, head, __ATOMIC_RELEASE);
-}
-
-/* The reaper: while some task is parked on an operation it waits in the kernel for a completion
-   and hands it out. It takes no signals. */
-static void *ur_reaper(void *arg) {
-  (void)arg;
-  for (;;) {
-    pthread_mutex_lock(&UR.mu);
-    while (UR.pending == 0) pthread_cond_wait(&UR.cv, &UR.mu);
-    int fd = UR.fd;
-    pthread_mutex_unlock(&UR.mu);
-    long n = syscall(SYS_io_uring_enter, fd, 0, 1, 1 /* IORING_ENTER_GETEVENTS */, NULL, (size_t)0);
-    if (n < 0 && errno != EINTR && errno != EAGAIN && errno != EBUSY) {
-      struct timespec ts = {0, 1000000}; /* the ring's descriptor is gone (the program closed it): look now and then */
-      nanosleep(&ts, NULL);
-    }
-    pthread_mutex_lock(&UR.mu);
-    ur_reap();
-    pthread_mutex_unlock(&UR.mu);
-  }
-  return NULL;
-}
-
-static void ur_unmap(void) {
-  if (UR.sqes) munmap(UR.sqes, (size_t)UR_ENTRIES * sizeof(struct ur_sqe));
-  if (UR.cq_map && UR.cq_map != UR.sq_map) munmap(UR.cq_map, UR.cq_len);
-  if (UR.sq_map) munmap(UR.sq_map, UR.sq_len);
-  if (UR.fd >= 0) close(UR.fd);
-  UR.sqes = NULL;
-  UR.sq_map = UR.cq_map = NULL;
-  UR.fd = -1;
-}
-
-/* After fork the ring is the parent's, and so are the reaper and the tasks: the child lets go
-   of it and would make its own. */
-static void ur_atfork_child(void) {
-  pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
-  pthread_cond_t c = PTHREAD_COND_INITIALIZER;
-  UR.mu = m;
-  UR.cv = c;
-  if (atomic_load(&UR.state) == UR_ON) {
-    ur_unmap();
-    UR.inflight = UR.pending = 0;
-    atomic_store(&UR.count, 0);
-    atomic_store(&UR.state, UR_NEW);
-  }
-}
-
-/* Makes the ring, with UR.mu held: UR_ON, or why not in UR.err. EIDER_IO_URING=off (or 0)
-   turns it off; a kernel without io_uring (ENOSYS), one that forbids it (EPERM: a seccomp
-   filter, a container, kernel.io_uring_disabled) or one too old for the operations used here
-   (before 5.6) leaves the system calls. */
-static int ur_start(void) {
-  static int atfork_set;
-  const char *e = getenv("EIDER_IO_URING");
-  if (e && (strcmp(e, "off") == 0 || strcmp(e, "0") == 0)) return UR_OFF;
-  struct ur_params p;
-  memset(&p, 0, sizeof p);
-  UR.fd = (int)syscall(SYS_io_uring_setup, UR_ENTRIES, &p); /* close-on-exec by itself */
-  if (UR.fd < 0) {
-    UR.err = errno;
-    return UR_UNAVAILABLE;
-  }
-  UR.err = ENOSYS;
-  /* the features and operations of Linux 5.6: completions are never dropped (2), and the probe
-     says that read, write and fsync are there */
-  struct ur_probe pr;
-  memset(&pr, 0, sizeof pr);
-  if (!(p.features & 2) || syscall(SYS_io_uring_register, UR.fd, 8 /* IORING_REGISTER_PROBE */, &pr, 64) != 0) goto no;
-  static const uint8_t need[] = {UR_FSYNC, UR_READ, UR_WRITE};
-  for (size_t i = 0; i < sizeof need; i++)
-    if (need[i] > pr.last_op || !(pr.ops[need[i]].flags & 1)) goto no;
-  UR.sq_len = p.sq.array + p.sq_entries * sizeof(uint32_t);
-  UR.cq_len = p.cq.cqes + p.cq_entries * sizeof(struct ur_cqe);
-  if (p.features & 1) { /* IORING_FEAT_SINGLE_MMAP: both rings in one mapping */
-    if (UR.cq_len > UR.sq_len) UR.sq_len = UR.cq_len;
-    UR.cq_len = UR.sq_len;
-  }
-  UR.sq_map = mmap(NULL, UR.sq_len, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, UR.fd, 0);
-  if (UR.sq_map == MAP_FAILED) {
-    UR.sq_map = NULL;
-    UR.err = errno;
-    goto no;
-  }
-  UR.cq_map = (p.features & 1) ? UR.sq_map : mmap(NULL, UR.cq_len, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, UR.fd, 0x8000000);
-  void *sq = mmap(NULL, (size_t)UR_ENTRIES * sizeof(struct ur_sqe), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, UR.fd, 0x10000000);
-  if (UR.cq_map == MAP_FAILED || sq == MAP_FAILED || p.sq_entries != UR_ENTRIES) {
-    UR.err = errno ? errno : ENOMEM;
-    if (UR.cq_map == MAP_FAILED) UR.cq_map = NULL;
-    if (sq != MAP_FAILED) munmap(sq, (size_t)UR_ENTRIES * sizeof(struct ur_sqe));
-    goto no;
-  }
-  UR.sqes = sq;
-  unsigned char *s = UR.sq_map, *c = UR.cq_map;
-  UR.sq_head = (uint32_t *)(void *)(s + p.sq.head);
-  UR.sq_tail = (uint32_t *)(void *)(s + p.sq.tail);
-  UR.sq_array = (uint32_t *)(void *)(s + p.sq.array);
-  UR.sq_mask = *(uint32_t *)(void *)(s + p.sq.ring_mask);
-  UR.cq_head = (uint32_t *)(void *)(c + p.cq.head);
-  UR.cq_tail = (uint32_t *)(void *)(c + p.cq.tail);
-  UR.cq_mask = *(uint32_t *)(void *)(c + p.cq.ring_mask);
-  UR.cqes = (struct ur_cqe *)(void *)(c + p.cq.cqes);
-  UR.limit = p.cq_entries; /* every request in flight has a place for its completion */
-  UR.inflight = UR.pending = 0;
-  {
-    pthread_t th;
-    pthread_attr_t at;
-    sigset_t old;
-    pthread_attr_init(&at);
-    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-    block_signals(&old);
-    int pe = pthread_create(&th, &at, ur_reaper, NULL);
-    restore_signals(&old);
-    pthread_attr_destroy(&at);
-    if (pe != 0) {
-      UR.err = pe;
-      goto no;
-    }
-  }
-  if (!atfork_set) {
-    atfork_set = 1;
-    pthread_atfork(NULL, NULL, ur_atfork_child);
-  }
-  return UR_ON;
-no:
-  ur_unmap();
-  return UR_UNAVAILABLE;
-}
-
-static int ur_state(void) {
-  int st = atomic_load(&UR.state);
-  if (st != UR_NEW) return st;
-  pthread_mutex_lock(&UR.mu);
-  st = atomic_load(&UR.state);
-  if (st == UR_NEW) {
-    st = ur_start();
-    atomic_store(&UR.state, st);
-  }
-  pthread_mutex_unlock(&UR.mu);
-  return st;
-}
-
-/* Whether the caller is a task whose file operations go through the ring. */
-static int ur_on(void) {
-  const ec_block_ops *blk = atomic_load(&ec_block_hook);
-  if (!blk || !blk->in_task || !blk->in_task()) return 0;
-  return ur_state() == UR_ON;
-}
-
-/* One operation through the ring (only after ur_on): the calling task parks until the kernel
-   has finished it. The system call's result, or UR_NONE: the ring did not take it (it has as
-   many requests as it has room for completions, or the kernel refused the submission), or the
-   kernel gave it back without doing it (-EAGAIN: a descriptor that does not wait; -ECANCELED). */
-EC_NOINLINE static int64_t ur_run(int opcode, int fd, uint64_t off, const void *addr, uint32_t len, uint32_t op_flags) {
-  for (;;) {
-    ur_op *op = calloc(1, sizeof *op);
-    if (!op) return UR_NONE;
-    pthread_mutex_lock(&UR.mu);
-    if (atomic_load(&UR.state) != UR_ON || UR.inflight >= UR.limit) {
-      pthread_mutex_unlock(&UR.mu);
-      free(op);
-      return UR_NONE;
-    }
-    uint32_t tail = *UR.sq_tail, at = tail & UR.sq_mask;
-    struct ur_sqe *q = &UR.sqes[at];
-    memset(q, 0, sizeof *q);
-    q->opcode = (uint8_t)opcode;
-    q->fd = fd;
-    q->off = off;
-    q->addr = (uint64_t)(uintptr_t)addr;
-    q->len = len;
-    q->op_flags = op_flags;
-    q->user_data = (uint64_t)(uintptr_t)op;
-    UR.sq_array[at] = at;
-    __atomic_store_n(UR.sq_tail, tail + 1, __ATOMIC_RELEASE);
-    long n = syscall(SYS_io_uring_enter, UR.fd, 1, 0, 0, NULL, (size_t)0);
-    /* whatever the call answered, the queue's head says whether the kernel took the request */
-    if (n != 1 && __atomic_load_n(UR.sq_head, __ATOMIC_ACQUIRE) != tail + 1) {
-      __atomic_store_n(UR.sq_tail, tail, __ATOMIC_RELEASE); /* it did not: take the entry back */
-      pthread_mutex_unlock(&UR.mu);
-      free(op);
-      return UR_NONE;
-    }
-    UR.inflight++;
-    ur_reap(); /* data that was in memory is there already: no park, and the reaper is not needed */
-    int64_t pk = 0;
-    if (!atomic_load(&op->done)) {
-      pk = ec_parker_new();
-      if (pk > 0) {
-        op->parker = pk;
-        op->waiting = 1;
-        UR.pending++;
-        pthread_cond_signal(&UR.cv);
-      }
-    }
-    pthread_mutex_unlock(&UR.mu);
-    while (!atomic_load(&op->done)) {
-      if (pk > 0 && pk_wait(-1, 0, pk, -1) >= 0) continue;
-      /* no parker to be had: look for the completion now and then */
-      ec_sleep_ns(200000);
-      pthread_mutex_lock(&UR.mu);
-      ur_reap();
-      pthread_mutex_unlock(&UR.mu);
-    }
-    if (pk > 0) ec_parker_close(pk);
-    int64_t res = op->res;
-    free(op);
-    if (res == -EINTR) continue; /* as the system call is retried */
-    if (res == -EAGAIN || res == -ECANCELED) return UR_NONE;
-    return res;
-  }
-}
+#include "platform/linux/io_uring.inc"
 #endif
 
 /* q 0: whether file operations of tasks go through io_uring: 1 (the ring is made now if it was
@@ -3192,81 +2463,9 @@ EC_FN(int64_t, ec_signal_fd, (void)) {
 }
 
 #if defined(_WIN32)
-/* how: 0 default action, 1 ignore, 2 deliver to the signal pipe (ABI.md "Windows"). */
-EC_FN(int64_t, ec_signal_set, (int32_t sig, int32_t how)) {
-  int n = sig_native(sig);
-  if (n <= 0 || how < 0 || how > 2) return -EINVAL;
-  if (how == 2) {
-    int64_t p = ec_signal_fd();
-    if (p < 0) return p;
-    w32_sig_put = put_signal;
-  }
-  return w32_signal(n, how) == 0 ? 0 : fail();
-}
-
-/* Hold sig back (block != 0) or let it come: for the whole process, there is no mask per thread. */
-EC_FN(int64_t, ec_signal_mask, (int32_t sig, int32_t block)) {
-  int n = sig_native(sig);
-  if (n <= 0) return -EINVAL;
-  w32_sigmask(n, block != 0);
-  return 0;
-}
+#include "platform/windows/signals.inc"
 #else
-/* how: 0 default action, 1 ignore, 2 deliver to the signal pipe (SA_RESTART). */
-EC_FN(int64_t, ec_signal_set, (int32_t sig, int32_t how)) {
-  int n = sig_native(sig);
-  if (n <= 0 || how < 0 || how > 2) return -EINVAL;
-  struct sigaction sa;
-  memset(&sa, 0, sizeof sa);
-  sigemptyset(&sa.sa_mask);
-  if (how == 2) {
-    int64_t p = ec_signal_fd();
-    if (p < 0) return p;
-    sa.sa_handler = on_signal;
-    sa.sa_flags = SA_RESTART | (n == SIGCHLD ? SA_NOCLDSTOP : 0);
-  } else {
-    sa.sa_handler = how == 0 ? SIG_DFL : SIG_IGN;
-  }
-#if defined(EC_HOLDS)
-  int again = 0;
-  if (n < 64) {
-    if (how != 2 && atomic_load(&sig_held[n])) {
-      /* still blocked, now by the thread's mask, as where nothing is held here */
-      sigset_t s;
-      sigemptyset(&s);
-      sigaddset(&s, n);
-      pthread_sigmask(SIG_BLOCK, &s, NULL);
-      atomic_store(&sig_held[n], 0);
-      if (atomic_exchange(&sig_came[n], 0) && how == 0) again = 1;
-    }
-    atomic_store(&sig_watched[n], how == 2);
-  }
-#endif
-  int r = sigaction(n, &sa, NULL);
-#if defined(EC_HOLDS)
-  if (r == 0 && again) pthread_kill(pthread_self(), n); /* one that came meanwhile: pending until unblocked */
-#endif
-  return r == 0 ? 0 : fail();
-}
-
-/* Block (block != 0) or unblock sig in the calling thread's mask. */
-EC_FN(int64_t, ec_signal_mask, (int32_t sig, int32_t block)) {
-  int n = sig_native(sig);
-  if (n <= 0) return -EINVAL;
-#if defined(EC_HOLDS)
-  if (n < 64 && atomic_load(&sig_watched[n])) {
-    atomic_store(&sig_held[n], block != 0);
-    if (block) return 0;
-    if (atomic_exchange(&sig_came[n], 0)) put_signal(n);
-  }
-#endif
-  sigset_t s;
-  sigemptyset(&s);
-  sigaddset(&s, n);
-  int e = pthread_sigmask(block ? SIG_BLOCK : SIG_UNBLOCK, &s, NULL);
-  return e ? -(int64_t)e : 0;
-}
-
+#include "platform/posix/signals.inc"
 #endif
 
 // ---- randomness (ABI.md "Randomness")
@@ -3346,84 +2545,7 @@ extern char **environ;
    32 IPC, 64 cgroup. */
 #define EC_NS_ALL 127
 #if defined(__linux__)
-#include <net/if.h>
-#include <sys/ioctl.h>
-/* The kernel's headers when the C library's directory has them; a musl sysroot often has not, so the
-   few numbers and the one record used here are also written out: they are kernel ABI and the same on
-   every architecture Eider builds for (EI_NO_LINUX_HEADERS forces this branch, for the test). */
-#if !defined(EI_NO_LINUX_HEADERS) && defined(__has_include) && __has_include(<linux/if_tun.h>) && __has_include(<linux/netlink.h>)
-#include <linux/if_tun.h>
-#include <linux/netlink.h>
-#else
-#if !defined(IFF_TUN)
-#define IFF_TUN 0x0001
-#define IFF_TAP 0x0002
-#endif
-#define IFF_MULTI_QUEUE 0x0100
-#define IFF_NO_PI 0x1000
-#define IFF_VNET_HDR 0x4000
-#define TUNSETIFF _IOW('T', 202, int)
-#define TUNSETPERSIST _IOW('T', 203, int)
-#define NETLINK_EXT_ACK 11
-struct sockaddr_nl {
-  sa_family_t nl_family;
-  unsigned short nl_pad;
-  uint32_t nl_pid;
-  uint32_t nl_groups;
-};
-#endif
-#if !defined(CLONE_NEWCGROUP)
-#define CLONE_NEWCGROUP 0x02000000 /* Linux 4.6; the number is the kernel's on every architecture */
-#endif
-#if !defined(SOL_NETLINK)
-#define SOL_NETLINK 270
-#endif
-#if !defined(NETLINK_EXT_ACK)
-#define NETLINK_EXT_ACK 11 /* Linux 4.12 */
-#endif
-#define EC_LINUX_SETUP 1
-
-static int ns_clone_flags(int32_t kinds) {
-  int f = 0;
-  if (kinds & 1) f |= CLONE_NEWUSER;
-  if (kinds & 2) f |= CLONE_NEWNET;
-  if (kinds & 4) f |= CLONE_NEWNS;
-  if (kinds & 8) f |= CLONE_NEWPID;
-  if (kinds & 16) f |= CLONE_NEWUTS;
-  if (kinds & 32) f |= CLONE_NEWIPC;
-  if (kinds & 64) f |= CLONE_NEWCGROUP;
-  return f;
-}
-
-/* One write(2) of `text` to the file at `path` (a /proc id-map file takes its whole content in one
-   write). Async-signal-safe: used between fork and exec. 0, or -1 with errno. */
-static int write_once(const char *path, const char *text, size_t n) {
-  int fd;
-  do fd = open(path, O_WRONLY | O_CLOEXEC); while (fd < 0 && errno == EINTR);
-  if (fd < 0) return -1;
-  ssize_t w;
-  do w = write(fd, text, n); while (w < 0 && errno == EINTR);
-  int e = errno;
-  close(fd);
-  if (w < 0) {
-    errno = e;
-    return -1;
-  }
-  if ((size_t)w != n) {
-    errno = EIO;
-    return -1;
-  }
-  return 0;
-}
-
-/* In a process that has just entered a new user namespace: map one user id and one group id
-   (`umap`, `gmap`: "<inside> <outside> 1"), after denying setgroups, which an unprivileged
-   process must do before it may write gid_map (a kernel before 3.19 has no such file). */
-static int ns_map_self(const char *umap, const char *gmap) {
-  if (write_once("/proc/self/setgroups", "deny", 4) < 0 && errno != ENOENT) return -1;
-  if (write_once("/proc/self/uid_map", umap, strlen(umap)) < 0) return -1;
-  return write_once("/proc/self/gid_map", gmap, strlen(gmap));
-}
+#include "platform/linux/namespaces.inc"
 #endif
 
 /* ec_spawn_ex flags, stream modes and failure stages (ABI.md "Processes"). */
@@ -3685,84 +2807,7 @@ EC_FN(int64_t, ec_setns, (int32_t fd, int32_t kind)) {
 }
 
 #if defined(EC_LINUX_SETUP)
-/* One descriptor made inside another network namespace. setns changes only the calling thread,
-   and a task can resume on another thread, so the namespace is never changed on a thread that runs
-   Eider code: a thread of its own enters the namespace, makes the descriptor and ends, and the
-   caller waits for it. The descriptor belongs to the process; the namespace it was made in stays
-   with it. The job is all the thread reads or writes (the buffers are per thread). */
-enum { NSJOB_NETLINK, NSJOB_SOCK, NSJOB_TUN };
-struct ns_job {
-  int op, nsfd;
-  int32_t a, b, c;
-  char name[IFNAMSIZ];
-  int64_t result;
-};
-
-static int64_t netlink_open(int32_t protocol) {
-  int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, protocol);
-  if (fd < 0) return fail();
-  struct sockaddr_nl a;
-  memset(&a, 0, sizeof a);
-  a.nl_family = AF_NETLINK;
-  if (bind(fd, (struct sockaddr *)&a, sizeof a) < 0) {
-    int64_t r = fail();
-    close(fd);
-    return r;
-  }
-  int one = 1; /* the kernel's reason for an error, as text, where it gives one; older kernels refuse the option */
-  (void)setsockopt(fd, SOL_NETLINK, NETLINK_EXT_ACK, &one, sizeof one);
-  return fd;
-}
-
-/* flags: 1 tap (else tun), 2 no packet information header, 4 multi-queue, 8 persistent,
-   16 non-blocking, 32 virtio-net header. `name` in (may be empty or a "tap%d" pattern), the
-   interface's name out. */
-static int64_t tun_open(int32_t flags, char name[IFNAMSIZ]) {
-  int fd;
-  do fd = open("/dev/net/tun", O_RDWR | O_CLOEXEC | ((flags & 16) ? O_NONBLOCK : 0)); while (fd < 0 && errno == EINTR);
-  if (fd < 0) return fail();
-  struct ifreq r;
-  memset(&r, 0, sizeof r);
-  memcpy(r.ifr_name, name, IFNAMSIZ - 1);
-  int f = (flags & 1) ? IFF_TAP : IFF_TUN;
-  if (flags & 2) f |= IFF_NO_PI;
-  if (flags & 4) f |= IFF_MULTI_QUEUE;
-  if (flags & 32) f |= IFF_VNET_HDR;
-  r.ifr_flags = (short)f;
-  if (ioctl(fd, TUNSETIFF, &r) < 0 || ((flags & 8) && ioctl(fd, TUNSETPERSIST, (unsigned long)1) < 0)) {
-    int64_t e = fail();
-    close(fd);
-    return e;
-  }
-  memcpy(name, r.ifr_name, IFNAMSIZ);
-  name[IFNAMSIZ - 1] = 0;
-  return fd;
-}
-
-static int64_t ns_job_do(struct ns_job *j) {
-  if (j->op == NSJOB_NETLINK) return netlink_open(j->a);
-  if (j->op == NSJOB_SOCK) return ec_sock_open(j->a, j->b, j->c);
-  return tun_open(j->a, j->name);
-}
-
-static void *ns_job_thread(void *p) {
-  struct ns_job *j = p;
-  j->result = setns(j->nsfd, CLONE_NEWNET) < 0 ? fail() : ns_job_do(j);
-  return NULL;
-}
-
-/* Run the job here (nsfd < 0), or in network namespace `nsfd` on a thread of its own. */
-static int64_t ns_job_run(struct ns_job *j) {
-  if (j->nsfd < 0) return ns_job_do(j);
-  pthread_t th;
-  sigset_t old;
-  block_signals(&old); /* the thread takes none of the process's signals */
-  int e = pthread_create(&th, NULL, ns_job_thread, j);
-  restore_signals(&old);
-  if (e != 0) return -(int64_t)e;
-  pthread_join(th, NULL);
-  return j->result;
-}
+#include "platform/linux/namespace_jobs.inc"
 #endif
 
 /* A netlink socket of `protocol` (0 is rtnetlink), bound, with the kernel as its peer; made in
@@ -4318,4 +3363,4 @@ EC_FN(float, ec_f32_from_bits, (uint32_t b)) {
   return x;
 }
 
-#include "eider_sandbox.inc"
+#include "platform/linux/sandbox.inc"

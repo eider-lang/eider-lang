@@ -3440,8 +3440,8 @@ bitwise operators (C8.2, which the seed has): 4.7 ms per MB instead of 52 ms (C3
 (fs.list sorts its listing). The unit key covers, in order: the format tag `eiderc unit 2`,
 the compiler's identity (`build.tool_id`: `<cc> --version` and `LIBRARY_PATH`, `CPATH`,
 `C_INCLUDE_PATH`), the whole compile command (compiler, every flag, `EIDER_CFLAGS`, `-I`
-path, target and `-O` level), the unit's extra parts (the bytes of the headers it includes:
-`eider_rt.h`, `eider_core_ext.h`, `eider_prof.c` when profiling), its extension and its text.
+path, target and `-O` level), the unit's extra parts (the bytes of every file it includes with
+`#include "..."`, found in the text: driver.ei `core_includes`), its extension and its text.
 The text already holds everything else the object depends on (the target triple and data
 layout in LLVM IR; file names for traps), so the eiderc version is not a part: two eiderc
 versions that emit the same text share the object. The link key covers `eiderc link 3`, the

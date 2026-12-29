@@ -46,13 +46,19 @@ n=$(printf '%s' "$body" | grep -c 'own_at(')
 # 3. the places a thread starts
 n=$(grep -c 'ei_h_start' compiler/llvm.ei)
 [ "$n" = 1 ] || { echo "FAIL crossing: ei_h_start appears $n times in compiler/llvm.ei (expected the one in spawn_)"; fail=1; }
-# core/eider_core.c: the resolver's thread, the io_uring reaper (takes no argument: it completes the ring's own
-# records, #41) and the namespace job (a C record of numbers and names, joined before the call returns, #245).
+# core/eider_rt.c and platform/posix/stack.inc: the runtime's threads (thread_start_sized).
+# core/eider_core.c: the resolver's thread, platform/linux/io_uring.inc: the reaper (takes no argument: it completes the ring's own
+# records, #41) platform/linux/namespace_jobs.inc: the job (a C record of numbers and names, joined before the call returns, #245).
 # core/eider_prof.c: the collector, in both branches of an #if. (Windows also starts the CPU sampler there, with
 # CreateThread, which this count does not see: it takes no argument and only reads the threads' stacks and times.)
 # None is handed an Eider value.
-for spec in core/eider_rt.c:2 core/eider_core.c:3 core/eider_prof.c:2; do
-  f=${spec%:*}; want=${spec#*:}; got=$(grep -c 'pthread_create(' "$f")
+for f in core/eider_*.c $(find core/platform -name '*.inc'); do
+  case $f in
+    core/eider_prof.c) want=2 ;;
+    core/eider_rt.c | core/eider_core.c | */posix/stack.inc | */linux/io_uring.inc | */linux/namespace_jobs.inc) want=1 ;;
+    *) want=0 ;;
+  esac
+  got=$(grep -c 'pthread_create(' "$f")
   [ "$got" = "$want" ] || { echo "FAIL crossing: $f has $got pthread_create calls (expected $want): a new thread start must be reviewed against S11"; fail=1; }
 done
 [ $fail = 0 ] && echo "ok   crossing: threads start only from the known sites"

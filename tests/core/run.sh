@@ -10,7 +10,7 @@
 # runtime built without the flag must contain none of the profiler.
 # tests/core/uring_test.c (the file operations of tasks on io_uring, and their fallbacks) runs on
 # Linux against the runtime and the core, plain and under the sanitizers.
-# tests/core/sandbox_test.c (the runtime capability sandbox, #84: core/eider_sandbox.inc) runs on
+# tests/core/sandbox_test.c (the runtime capability sandbox, #84: core/platform/linux/sandbox.inc) runs on
 # Linux against the runtime and the core, and built for musl and for AArch64 with clang (scripts/cross-cc.sh), a cross
 # compiler; the table of system call numbers there is checked against <sys/syscall.h> of each
 # target. Not under ASan and TSan, whose runtimes make system calls of their own.
@@ -133,7 +133,7 @@ sandbox() {
 }
 
 # sandbox_numbers NAME COMPILER...: every system call number of the sandbox's table
-# (core/eider_sandbox.inc: S(name, x86-64, AArch64, group)) equals SYS_<name> of the target's
+# (core/platform/linux/sandbox.inc: S(name, x86-64, AArch64, group)) equals SYS_<name> of the target's
 # <sys/syscall.h>, where the header has the name; a call the table says the target lacks has no
 # SYS_ name there. Compile-time only.
 sandbox_numbers() {
@@ -145,7 +145,7 @@ sandbox_numbers() {
       printf "#if defined(__x86_64__)\n#define NR %s\n#elif defined(__aarch64__)\n#define NR %s\n#endif\n", $4, $5
       printf "#ifdef SYS_%s\n_Static_assert(NR == SYS_%s, \"%s\");\n#endif\n#undef NR\n", $3, $3, $3
       n++ }
-      END { printf "_Static_assert(%d > 200, \"the table was not read\");\nint main(void) { return 0; }\n", n }' core/eider_sandbox.inc
+      END { printf "_Static_assert(%d > 200, \"the table was not read\");\nint main(void) { return 0; }\n", n }' core/platform/linux/sandbox.inc
   } > "$T/nr.c"
   if "$@" -c "$T/nr.c" -o "$T/nr.o" 2>"$T/log"; then echo "ok   sandbox ($name): the system call numbers are the target's"
   else echo "FAIL sandbox ($name): system call numbers"; grep error "$T/log" | head -10; fail=1; fi
