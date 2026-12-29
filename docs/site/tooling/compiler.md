@@ -25,6 +25,7 @@ and exit code 2. With no arguments at all, eiderc prints its usage to stderr and
 | Command | What it does |
 |---|---|
 | `check <file>` | Type-check the program (the file and everything it imports). Prints `ok`, or the errors and exits 1. With `--json`, prints nothing on success. |
+| `check`, `lint` without a file | In a package's directory: its module `<name>.ei`, or for a program that has none, the `main` in its `eider.toml` |
 | `build <file> [-o out] [-l lib] [-g]` | Compile to a native executable at `-O2`. The output is `-o`'s path, by default the file's stem in the working directory. Prints nothing on success. |
 | `build`, `run` without a file | In a package's directory: the program that `main` in its `eider.toml` names (`eiderc run -- --port 80` passes arguments to it) |
 | `build --lib <file> [-o name]` | Build `lib<name>.a`, `lib<name>.so` and `<name>.h` from the file's `export fn`s (in `-o`'s directory, else the working directory; `name` defaults to the file's stem) and print `built <a>, <so>, <h>`. The library contains the Eider runtime and the C core. See [FFI](../guide/ffi.md). |

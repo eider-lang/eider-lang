@@ -10,16 +10,19 @@
 #                                    verify.sh passed it on a byte-identical compiler for this
 #                                    state: scripts/verify-stamp.sh check-compiler)
 #   scripts/selfhost.sh --seed       ...and write stage2's seed to seed/eiderc.wasm (and the
-#                                    clang that built it to seed/eiderc.wasm.clang)
-#   scripts/selfhost.sh --from-seed  build stage0 from the seed with only a C compiler and check
-#                                    it (`check compiler/main.ei`); with clang 17+, check that
-#                                    the seed is current: stage0 and the compiler it builds
-#                                    emit the same LLVM IR for compiler/, which rebuilds the
-#                                    seed byte for byte when clang is the one that built it
+#                                    clang that built it to seed/eiderc.wasm.clang). It starts from the previous
+#                                    release's eiderc when that is fetched: the old seed may not build the sources
+#   scripts/selfhost.sh --from-seed  the seed still builds this compiler/, and nothing depends on which compiler
+#                                    was there first: stage0 from the seed with only a C compiler,
+#                                    then with clang 17+ stage1 and stage2, and the same from the
+#                                    previous release's eiderc (scripts/previous.sh); all of them
+#                                    emit the same LLVM IR for compiler/. The seed may be of an
+#                                    earlier source. When this passes it need not be made again
 #
 # stage0 is the seed: cc seed/wasm2c.c, wasm2c seed/eiderc.wasm -> C, cc that C with
 # core/eider_core.c (only a C compiler). stage1 is compiler/ built natively by stage0, stage2
-# compiler/ built by stage1 (they need clang 17+: the floor stays 17; clang 17, 20, 22 and 23
+# compiler/ built by stage1. An older compiler gets the sources without their `eider =` lines
+# (scripts/previous.sh tree), so a minor bump needs nothing special (they need clang 17+: the floor stays 17; clang 17, 20, 22 and 23
 # are tested, scripts/clang-matrix.sh). The seed is `build --wasm-core
 # compiler/main.ei`. Outputs go to target/selfhost/; each step prints its time.
 cd "$(dirname "$0")/.." || exit 1
@@ -55,48 +58,77 @@ stage0() {
   "$CC" -std=c11 -O1 -w -pthread -o "$out/stage0" "$out/stage0.c" core/eider_core.c 2>"$out/cc.log" || die "cc failed on the seed's C" "$out/cc.log"
   ok
   step "stage0 checks compiler/"
-  "$out/stage0" check "$src" >"$out/check.log" 2>&1 || die "stage0 could not check compiler/" "$out/check.log"
+  rm -rf "$out/tree"; sh scripts/previous.sh tree "$out/tree"
+  older "$out/stage0" check "$out/tree/$src" >"$out/check.log" 2>&1 || too_old "stage0 could not check compiler/" "$out/check.log"
   ok
 }
 
+# too_old <message> <log>: stage0 failed on the sources. When the previous release builds them, the seed is what is behind
+# (scripts/release-env/hm-guest.sh reads this line); else the sources are wrong
+too_old() {
+  [ -z "$P" ] || { wait; [ "$(cat "$P/result" 2>/dev/null)" != built ] || echo "
+selfhost: the seed cannot build these sources and the previous release can: scripts/selfhost.sh --seed makes a new one"; }
+  die "$1" "$2"
+}
+# older <compiler> <arguments>: an older compiler, on the copy of the sources that it accepts ($out/tree)
+older() { EIDER_ROOT="$root/$out/tree" "$@"; }
+# compiler/ built natively by the older compiler $1, into $2
+first() { older "$1" build "$out/tree/$src" -o "$2" >"$out/err.log" 2>&1 || die "$1 could not build compiler/" "$out/err.log"; }
 # a stage: compiler/ built natively by the compiler $1, into $2
 native() {
   "$1" build "$src" -o "$2" >"$out/err.log" 2>&1 || die "$1 could not build compiler/" "$out/err.log"
 }
 
+# compiler/'s LLVM IR from the compiler $1, into $2
+ir() { "$1" emit-llvm "$src" >"$2" 2>"$out/err.log" || die "$1 emit-llvm failed" "$out/err.log"; }
+
+P=
 if [ "$1" = "--from-seed" ]; then
+  # the previous release's half, beside the seed's: neither needs the other
+  P=$out/previous; rm -rf "$P"; mkdir -p "$P"
+  if ! has_clang; then echo "skip: no clang 17+ ($LCC): stage0 can't build compiler/, so what it builds is not checked"; stage0; exit 0; fi
+  (
+    sh scripts/previous.sh fetch 2>"$P/err.log" || { echo absent > "$P/result"; exit; }
+    sh scripts/previous.sh tree "$P/tree" &&
+      EIDER_ROOT="$root/$P/tree" "$(sh scripts/previous.sh path)" build "$P/tree/$src" -o "$P/eiderc" >"$P/err.log" 2>&1 &&
+      "$P/eiderc" emit-llvm "$src" >"$P/eiderc.ll" 2>"$P/err.log" && echo built > "$P/result"
+  ) &
   stage0
-  if ! has_clang; then echo "skip: no clang 17+ ($LCC): stage0 can't build compiler/, so the seed's currency is not checked"; exit 0; fi
   step "stage1: stage0 builds compiler/"
-  native "$out/stage0" "$out/stage1"
+  older "$out/stage0" build "$out/tree/$src" -o "$out/stage1" >"$out/err.log" 2>&1 || too_old "stage0 could not build compiler/" "$out/err.log"
   ok
-  step "the seed is current: stage0.ll == stage1.ll"
-  "$out/stage0" emit-llvm "$src" >"$out/stage0.ll" 2>"$out/err.log" || die "stage0 emit-llvm failed" "$out/err.log"
-  "$out/stage1" emit-llvm "$src" >"$out/stage1.ll" 2>"$out/err.log" || die "stage1 emit-llvm failed" "$out/err.log"
-  cmp -s "$out/stage0.ll" "$out/stage1.ll" || die "seed/eiderc.wasm is stale: it emits other IR than compiler/ (re-run scripts/selfhost.sh --seed)"
+  step "stage2: stage1 builds compiler/"
+  native "$out/stage1" "$out/stage2"
   ok
-  if [ "$(clang_id)" = "$(cat seed/eiderc.wasm.clang 2>/dev/null)" ]; then
-    step "stage1 rebuilds seed/eiderc.wasm byte for byte"
-    "$out/stage1" build --wasm-core "$src" -o "$out/seed.wasm" >"$out/err.log" 2>&1 || die "stage1 build --wasm-core failed" "$out/err.log"
-    cmp -s "$out/seed.wasm" seed/eiderc.wasm || die "stage1 builds another seed/eiderc.wasm with the same clang (re-run scripts/selfhost.sh --seed)"
-    ok
-  else
-    echo "skip: rebuilding seed/eiderc.wasm byte for byte needs $(cat seed/eiderc.wasm.clang 2>/dev/null || echo 'the clang in seed/eiderc.wasm.clang'), not $(clang_id)"
-  fi
+  step "fixed point: stage1.ll == stage2.ll"
+  ir "$out/stage1" "$out/stage1.ll"; ir "$out/stage2" "$out/stage2.ll"
+  cmp -s "$out/stage1.ll" "$out/stage2.ll" || die "the compiler built through the seed and the one it builds emit different LLVM IR"
+  ok
+  step "from release $(sed -n 's/^version //p' seed/previous.txt): the same compiler"
+  wait
+  case $(cat "$P/result" 2>/dev/null) in
+    built) cmp -s "$P/eiderc.ll" "$out/stage2.ll" || die "the compilers built from the previous release and through the seed emit different LLVM IR"; ok ;;
+    absent) echo "not checked"; echo "skip: the previous release's eiderc is not here, so its compiler is not compared with the seed's: $(tail -1 "$P/err.log")" ;;
+    *) die "the previous release could not build compiler/" "$P/err.log" ;;
+  esac
   exit 0
 fi
 
-stage0
 has_clang || die "stage1 needs clang 17 or newer ($LCC; set EIDER_LLVM_CC)"
-step "stage1: stage0 builds compiler/"
-native "$out/stage0" "$out/stage1"
+from=$out/stage0 name=stage0; prev=
+[ "$1" != --seed ] || prev=$(sh scripts/previous.sh path)
+if [ -n "$prev" ]; then
+  from=$prev name="the previous release"
+  rm -rf "$out/tree"; sh scripts/previous.sh tree "$out/tree"
+else stage0; fi
+step "stage1: $name builds compiler/"
+first "$from" "$out/stage1"
 ok
 step "stage2: stage1 builds compiler/"
 native "$out/stage1" "$out/stage2"
 ok
 step "fixed point: stage1.ll == stage2.ll"
-"$out/stage1" emit-llvm "$src" >"$out/stage1.ll" 2>"$out/err.log" || die "stage1 emit-llvm failed" "$out/err.log"
-"$out/stage2" emit-llvm "$src" >"$out/stage2.ll" 2>"$out/err.log" || die "stage2 emit-llvm failed" "$out/err.log"
+ir "$out/stage1" "$out/stage1.ll"; ir "$out/stage2" "$out/stage2.ll"
 cmp -s "$out/stage1.ll" "$out/stage2.ll" || { diff "$out/stage1.ll" "$out/stage2.ll" > "$out/fixed-point.diff"; die "stage1 and stage2 emit different LLVM IR" "$out/fixed-point.diff"; }
 ok
 step "the seed: stage1 and stage2 build the same"

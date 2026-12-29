@@ -273,7 +273,8 @@ fn select(nodes: List[lockfile.Pkg], name: List[u8]) -> Result[lockfile.Pkg, Str
 
 /// The resolved graph: the packages to install (root itself excluded), with their grants, and
 /// the requirement edges the grants come from (the root's have `from` "").
-pub type Graph = { pkgs: List[lockfile.Pkg], edges: List[Edge] }
+/// `visited` holds every package whose manifest was read, those not selected included.
+pub type Graph = { pkgs: List[lockfile.Pkg], edges: List[Edge], visited: List[lockfile.Pkg] }
 
 /// Resolve `root` into its graph.
 pub fn resolve(root: manifest.Manifest, o: Opts) -> Result[Graph, String] uses io, fs, net {
@@ -328,7 +329,22 @@ pub fn resolve(root: manifest.Manifest, o: Opts) -> Result[Graph, String] uses i
             }
         }
     }
-    Ok(Graph(with_grants(picked, edges), edges))
+    Ok(Graph(with_grants(picked, edges), edges, nodes))
+}
+
+/// The packages of `g` whose content only their repository vouches for so far: a tagged version that
+/// eider.lock does not hold with this content, and that no override stands in for.
+pub fn unproven(g: Graph, o: Opts) -> List[lockfile.Pkg] {
+    let mut out: List[lockfile.Pkg] = List.new()
+    for p in g.visited {
+        if !p.git || p.is_rev || override.find(o.overrides, p.name).is_some() { continue }
+        let mut held = false
+        for l in o.locked {
+            if l.git && bytes.eq(l.name, p.name) && bytes.eq(l.loc, p.loc) && bytes.eq(l.version, p.version) && bytes.eq(l.hash, p.hash) { held = true }
+        }
+        if !held { out.push(p) }
+    }
+    out
 }
 
 /// Each picked package's grant: the intersection over the edges to it that come from the
@@ -369,7 +385,7 @@ pub fn regrant(g: Graph, name: List[u8], grants: List[List[u8]]) -> Graph {
         if e.from.len() == 0 && bytes.eq(e.to, name) { x.grants = grants }
         edges.push(x)
     }
-    Graph(with_grants(g.pkgs, edges), edges)
+    Graph(with_grants(g.pkgs, edges), edges, g.visited)
 }
 
 /// One package's capability use (caps.ei), every use with its first place: `reach`, what its

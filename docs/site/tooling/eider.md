@@ -63,6 +63,7 @@ Releases exist for these systems. Elsewhere, build from source: [Getting started
 | `eider run --watch app.ei`, `eider test --watch` | rebuild and restart the program (or rerun the tests) whenever a file it loads changes ([Watching](compiler.md#watching)) |
 | `eider doc <args>` | the toolchain's `eider-doc` ([eider-doc](eider-doc.md)) |
 | `eider new <name> [--template cli\|lib\|service\|wasm]` | a new package in `<name>/` (`eider-pkg -C <name> init <name> [--template ...]`; [templates](eider-pkg.md#templates)) |
+| `eider search <word>...`, `eider add <name>` | find a package in the registry and add it ([The registry](eider-pkg.md#the-registry)) |
 | `eider init\|add\|remove\|grant\|revoke\|fetch\|update\|vendor\|tree <args>` | the toolchain's `eider-pkg` ([eider-pkg](eider-pkg.md)) |
 | `eider grant <pkg> <cap,...>`, `eider revoke <pkg> <cap,...>` | edit a dependency's capability grant in `eider.toml` (E0204's help names `eider grant`); `eider add` writes the grant and `eider fetch\|update --grant <pkg>` (or `--grant-all`) accepts one that grew ([Grants](eider-pkg.md#grants)) |
 | `eider eiderc\|eider-pkg\|eider-doc <args>` | that program, with any arguments (`eider eiderc doc --json lib.ei`) |

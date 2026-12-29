@@ -1,18 +1,15 @@
 # The Eider verify and release environment: Fedora 44 (Fedora 45's glibc 2.44 breaks ThreadSanitizer's longjmp, so the TSan
-# legs of verify.sh cannot run there), with the sanitizers, clang 22, Lean 4 and CBMC (the memory-safety legs), a musl
-# sysroot (the cross leg) and everything the verify legs call. The package list is packages.txt, shared with the hatchd
+# legs of verify.sh cannot run there), with the sanitizers, clang 22, Lean 4 and CBMC (the memory-safety legs), the C
+# libraries for cross builds (sysroots.sh) and everything the verify legs call. The package list is packages.txt, shared with the hatchd
 # recipe (eider-release.yaml), so the two cannot drift: scripts/release-env/check-sync.sh checks it.
 #   podman build -t eider-release:44 -f scripts/release-env/Containerfile scripts/release-env      (docker build works the same)
 # README.md says how to run a job in it, with hatchd (preferred) or podman.
 FROM docker.io/library/fedora:44
-COPY packages.txt /tmp/packages.txt
+COPY packages.txt sysroots.sh /tmp/
 RUN dnf -y --setopt=install_weak_deps=False install $(cat /tmp/packages.txt) && dnf clean all && rm /tmp/packages.txt \
     && ln -sf /usr/bin/podman-remote /usr/local/bin/podman
-# a musl sysroot for the `cross` verify leg (tests/cross): usr/include and usr/lib as clang --sysroot expects
-RUN mkdir -p /opt/musl-sysroot/usr && ln -s /usr/x86_64-linux-musl/include /opt/musl-sysroot/usr/include \
-    && ln -s /usr/x86_64-linux-musl/lib64 /opt/musl-sysroot/usr/lib
-# and one for AArch64 (the aarch64-linux-musl leg of tests/cross, run under qemu-aarch64): the target's packages, unpacked
-RUN mkdir -p /opt/musl-sysroot-aarch64/dl && cd /opt/musl-sysroot-aarch64/dl && dnf -y download --forcearch=aarch64 musl-devel musl-libc-static compiler-rt && for f in *.rpm; do rpm2archive -n < $f | tar -x -C ..; done && cd .. && rm -rf dl && ln -sf qemu-aarch64-static /usr/bin/qemu-aarch64
+# musl and glibc for the release's programs and the cross tests, from their upstream sources
+RUN sh /tmp/sysroots.sh /opt/sysroots && rm /tmp/sysroots.sh && ln -sf qemu-aarch64-static /usr/bin/qemu-aarch64
 # Lean 4 for the proofs (proofs/, scripts/proofs.sh): the pinned release, checked against its published SHA-256, in /opt/lean
 # (no elan: nothing is written at run time, so any user can run it)
 ARG LEAN_VERSION=4.36.0

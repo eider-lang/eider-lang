@@ -1241,7 +1241,10 @@ printf 'main = "app.ei"\n' >>$pk/eider.toml
 sed 's/^fn main/import pk.lib\n\nfn main/' $targs >$pk/app.ei
 (cd $pk && EIDER_CACHE=off $newabs run -- -b c && EIDER_CACHE=off $newabs build && ./app x) >$tmp/pk_got 2>&1
 printf '1: [-b]\n2: [c]\n2\n1: [x]\n1\n' | cmp -s - $tmp/pk_got || { echo "FAIL usage: run and build in a package give:"; head -5 $tmp/pk_got; uok=0; }
-rm -f $pk/app $pk/app.ei
+# `check` and `lint` with no file take the module named like the package, or without one the program
+(cd $pk && EIDER_CACHE=off $newabs check && EIDER_CACHE=off $newabs lint && cp lib.ei pk.ei && echo 'fn bad() -> i32 { "" }' >>pk.ei && EIDER_CACHE=off $newabs check) >$tmp/pk_got 2>&1
+[ $? = 1 ] && grep -q '^ok$' $tmp/pk_got && grep -q -- '--> pk.ei' $tmp/pk_got || { echo "FAIL usage: check and lint with no file give:"; head -5 $tmp/pk_got; uok=0; }
+rm -f $pk/app $pk/app.ei $pk/pk.ei
 (cd $pk/tests && EIDER_CACHE=off $newabs run) >$tmp/pk_got 2>&1
 [ $? = 2 ] && grep -q ".run. with no file runs the package in this directory: there is no eider.toml here" $tmp/pk_got || { echo "FAIL usage: run with no file and no package gives:"; head -3 $tmp/pk_got; uok=0; }
 (cd $pk && EIDER_CACHE=off $newabs run lib.ei) >$tmp/pk_got 2>&1

@@ -1,7 +1,22 @@
 # Package registry and checksum log (#10, #33)
 
-Status: design. Nothing in this note is built. #10 asks for the design, #33 for the
+Status: the first part of the index is built (C1001), the rest is design. #10 asks for the design, #33 for the
 services. Research behind it: `docs/research/dx-ecosystem.md`, section 6 (#97).
+
+## Built: the index (C1001)
+
+- **[eider-lang/registry](https://github.com/eider-lang/registry)** holds a file per package,
+  `packages/<host>/<owner>/<repository>.jsonl`, with the lines described under [Index](#index), plus `description` and
+  without `by`. GitHub Pages serves them joined into one file, `https://eider-lang.github.io/registry/v1/index.jsonl`.
+- **One file, not one per package:** `search` needs all of them, it is a few hundred bytes per version, and whoever fetches it whole
+  tells the server nothing about the packages it uses. When it gets too big, the per-package files are served beside it.
+- **Publishing is a pull request.** `registry.py add` writes the line; the check makes it again from the
+  repository's tag, builds a program that uses the package, and refuses a difference, a changed or removed line, links,
+  submodules, and paths that are not UTF-8 or differ only in case.
+- **eider-pkg** (`packages/pkg/index.ei`): `search`, `add <name>`, and the comparison of a version's content
+  hash with the index before `eider.lock` first holds it.
+- **What this does not give, and the log will:** whoever controls the index can change a hash in it without anyone being able to
+  prove it. The repository's history shows such a change; no client checks it.
 
 ## What exists
 
@@ -347,6 +362,8 @@ to `by` later without changing the format.
 | `--offline` | unchanged: no service is contacted, and a version the lock does not pin is an error |
 
 ## Order of work
+
+The index came first after all (C1001): it needs no key and no service, and its hashes already stop a moved tag.
 
 1. **Fix the tree hash rules** (links, case, encoding) in eider-pkg, before anything is
    logged.

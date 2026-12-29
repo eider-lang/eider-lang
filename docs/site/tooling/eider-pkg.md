@@ -18,6 +18,8 @@ lock and fetches git packages.
 
 ```text
 eider-pkg [-C dir] init [name]
+eider-pkg search <word>... [--offline]
+eider-pkg [-C dir] add <name> [--version <v>] [--uses a,b | --confirm | --no-grant]
 eider-pkg [-C dir] add <name> --path <dir> [--uses a,b | --confirm | --no-grant]
 eider-pkg [-C dir] add <name> --git <url> (--version <v> | --rev <r>) [--uses a,b | --confirm | --no-grant]
 eider-pkg [-C dir] remove <name>
@@ -41,6 +43,8 @@ arguments are relative to it.
 | Command | What it does |
 |---|---|
 | `init [name] [--template cli\|lib\|service\|wasm]` | Write `eider.toml` (name from the argument or the directory, version `0.1.0`, `main = "main.ei"` or the library's `entry`, `eider` the toolchain's MAJOR.MINOR) and the template's files that do not exist yet ([Templates](#templates); default `cli`: a `main.ei` that prints a line, with a test). Refuses if `eider.toml` exists. |
+| `search <word>...` | List the packages in the [registry](#the-registry) whose name, address or description has all the words: the newest version for this toolchain, the address and the capabilities it uses. |
+| `add <name> [--version V]` | Add a package of the toolchain, or the one of that name in the [registry](#the-registry): its newest version that this toolchain can build and that was not withdrawn. `eider.toml` gets its Git address, as below. |
 | `add <name> (--path P \| --git URL ... \| --toolchain)` | Append a `[deps.<name>]` table, resolve, grant the package what it uses (`uses = [...]`, sorted; see [Grants](#grants)), check grants and write `eider.lock`, printing `added <name> <version> — it uses: <caps> (granted)`. If resolution or a grant check fails, `eider.toml` is restored. `--confirm` asks first (y/N, on standard input); `--no-grant` writes no grant, and when the package uses something keeps the table but stops before writing `eider.lock`; `--uses io,fs` is an explicit grant, which must cover what the package uses. |
 | `remove <name>` | Delete the `[deps.<name>]` table (an inline `name = { ... }` entry must be removed by hand) and re-resolve. |
 | `grant <name> <cap,...>` | Add capabilities to the `uses` of `[deps.<name>]`, in place (E0204's help names this). No resolving: the next build sees it; `eider.lock`'s copy of the grants follows at the next `fetch`. |
@@ -252,6 +256,36 @@ lock entry or files are missing when the compiler needs it is E0810, with the fi
 know is ignored, a key of the wrong type is an error that names it
 (`eider.lock:1:1: package[0].deps: expected a list, found a string`).
 
+## The registry
+
+[eider-lang/registry](https://github.com/eider-lang/registry) lists packages: the versions, where each is, what it needs and
+uses, and the hash of its content. How to publish is in its README.
+
+```text
+$ eider search postgres
+postgres 0.11.1
+  A PostgreSQL client in Eider: ...
+  https://github.com/eider-lang/eider-postgres.git, uses: clock, fs, io, net
+$ eider add postgres
+found postgres 0.11.1 at https://github.com/eider-lang/eider-postgres.git
+added postgres 0.11.1 — it uses: clock, fs, io, net (granted)
+```
+
+- **A name is only a way to find a package.** `eider.toml` and `eider.lock` hold the Git address, so nobody can take over a
+  build by taking a name. When several packages have the name, `add` lists them and you choose one with `--git`.
+- **Content is compared with what was published.** Before `eider.lock` first holds a version, or when `update` finds another
+  content for it, its hash must be the one in the registry, for the packages your dependencies bring too. When it is
+  not, a tag was moved: the command stops, and `eider.toml` and `eider.lock` stay as they were. A locked version is held to
+  the lock and needs no registry.
+- **What is not compared:** a package the registry does not have, a `rev`, and an override. For a version missing
+  from a package the registry does have, and for a withdrawn one, there is a note.
+- **The registry learns nothing about you.** The index is one file, fetched whole and only when it changed. The names and addresses of
+  your packages are not sent.
+- When the index can't be reached, the copy from the last time serves, with a note. With no copy, `search` and `add <name>`
+  stop, and the other commands go on with a note that nothing was compared. `--offline` uses the copy.
+
+`EIDER_INDEX` names another index, by URL or file, in the same format; `off` turns the registry off.
+
 ## Resolution
 
 - **Minimal version selection**, as in Go: every requirement reachable from the root is
@@ -316,6 +350,7 @@ answers for old versions are not removed by themselves (each is under 1 KB).
 | `EIDERC` | the compiler eider-pkg asks about capabilities, and `audit` about reachable functions (default `$EIDER_ROOT/target/eiderc`) |
 | `EIDER_HOME` | the store (default `~/.eider`) |
 | `EIDER_ADVISORIES` | the advisory database `audit` reads when `--db` is not given (default `$EIDER_HOME/advisories`) |
+| `EIDER_INDEX` | another index than the registry's: an `https://` URL or a file; `off` for none ([The registry](#the-registry)) |
 | `EIDER_PKG_OVERRIDE` | local checkouts standing in for git dependencies (below) |
 | `EIDER_SIBLINGS`, `EIDER_TOML` | where `scripts/eider-pkg` finds eider-toml's checkout to fetch `.vendor/toml` from (default `..`) |
 | `EIDER_VENDOR_SOURCES`, `EIDER_VENDOR_OFFLINE` | a directory of mirrors and tarballs for that fetch, and `1` to keep it off the network |
@@ -540,8 +575,7 @@ import by URL is not provided yet, so share audit files through a checkout or a 
 
 ## Not yet
 
-A package registry with a public checksum log, fetching an advisory database or audit
+A public checksum log for the registry, publishing from CI, a mirror of the packages, fetching an advisory database or audit
 records over the network, and semver checks of a package's API (`api-diff`) are planned
-(repository `docs/design/roadmap.md`, P1.8). The registry is designed and not built:
-[Package registry and checksum log](../../design/registry.md) (the index, the checksum
-log, the proxy, yanking and publishing from CI).
+(repository `docs/design/roadmap.md`, P1.8). The design is in
+[Package registry and checksum log](../../design/registry.md).

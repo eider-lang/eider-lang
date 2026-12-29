@@ -304,7 +304,7 @@ run under qemu, so the race was not reproduced. What is established is the assem
 `core/eider_rt.c` with `zig cc -target aarch64-linux-gnu -O2 -S` before the change shows
 `TPIDR_EL0` read in `ei_thread_join`, `ei_chan_recv` and `task_wait` (each calls `swapcontext`)
 with the register used by the `held_n` read in the loop; after the change none of them reads it.
-`tests/core/tls_park.sh` (run by `tests/core/run.sh`, skipped without zig) compiles the runtime
+`tests/core/tls_park.sh` (run by `tests/core/run.sh`, skipped without an AArch64 glibc) compiles the runtime
 that way at `-O1`, `-O2` and `-O3` and fails if a function that calls `swapcontext` reads
 `TPIDR_EL0`, other than `worker_main`; it fails on the old source. Validated on x86-64: the
 change is a no-op there (the TSan, ASan, gcc and clang legs, the task tests also with

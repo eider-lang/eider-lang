@@ -75,7 +75,7 @@ in the program or a package, which is what `eiderc caps` reports as `ffi`; or a 
 linked with `-l`, an `[ffi] libs` entry or a crypto backend). A package's `ffi` is granted in
 `eider.toml` and never shows in `main`'s clause, so the clause alone would not say.
 
-`ec_sandbox` (core/eider_sandbox.inc, part of eider_core.c) runs on the C main thread before
+`ec_sandbox` (core/platform/linux/sandbox.inc, part of eider_core.c) runs on the C main thread before
 `ei_main` starts the Eider main thread, the workers, the monitor or anything else, so every
 thread the runtime starts inherits the filter and the Landlock domain. Without `--sandbox`
 the call is not emitted and nothing of this runs (`emit-llvm` shows it; tests/sandbox/run.sh
@@ -114,7 +114,7 @@ starts (`sudo`, `ping` with file capabilities) runs without its extra privileges
 
 ## The capabilities, one by one
 
-The table of system calls is `sb_calls` in core/eider_sandbox.inc: about 290 calls, each in a
+The table of system calls is `sb_calls` in core/platform/linux/sandbox.inc: about 290 calls, each in a
 group. A group is allowed when the capability set says so.
 
 | Group | Allowed with | System calls |

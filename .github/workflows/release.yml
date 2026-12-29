@@ -6,6 +6,8 @@ on:
   push:
     branches: ['release-*']
   workflow_dispatch:
+    inputs:
+      mac: { description: "The Apple silicon machine: macos-26 is GitHub's own", default: blacksmith-6vcpu-macos-26 }
 permissions:
   contents: read
 concurrency:
@@ -17,10 +19,11 @@ jobs:
     uses: ./.github/workflows/seed.yml
     permissions:
       contents: write # for its job `commit` alone
+  # Apple silicon is Blacksmith's: GitHub often has no such machine free. They have no Intel Macs
   macos-arm64:
     needs: seed
     uses: ./.github/workflows/system.yml
-    with: { os: macos-26, target: macos-aarch64, sha: "${{ needs.seed.outputs.sha }}" }
+    with: { os: "${{ inputs.mac || 'blacksmith-6vcpu-macos-26' }}", target: macos-aarch64, sha: "${{ needs.seed.outputs.sha }}" }
   macos-intel:
     needs: seed
     uses: ./.github/workflows/system.yml

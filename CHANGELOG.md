@@ -5,6 +5,22 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.11.4
+
+- `eider search <words>` finds packages in the new [registry](https://github.com/eider-lang/registry), and `eider add <name>` adds
+  one without its address. `eider.toml` still records the Git address. A package of the toolchain is added by name too.
+- A version that a project uses for the first time must have the content that was published in the registry: a moved tag stops
+  `add`, `fetch` and `update`. `EIDER_INDEX=off` turns this off.
+- Building Eider from a checkout starts from the previous release when `sh scripts/previous.sh fetch` has got it: seconds in place of
+  minutes. The seed stays, for a machine with only a C compiler, and a check requires the same compiler from both.
+- The Linux programs of a release are built with clang, lld and musl; Zig is no longer used. musl is 1.2.6 with its
+  security patches, built from source, so a release depends on no distribution's packages of it. `scripts/release-env/sysroots.sh` makes the
+  same C libraries for your own cross builds, on any Linux distribution.
+- `eider lint` works in a new program (it looked for a module named like the package), and `eider check` needs no file either.
+- `AGENTS.md` tells coding agents how to install Eider and work with it.
+- The C code for one operating system is in a folder of its own: `core/platform/linux`, `macos`, `bsd`, `windows`, and `posix` for what all
+  but Windows share. What is compiled for each system is the same as before.
+
 ## 0.11.3
 
 - **`eider run` and `eider build` work in a package without a file name**: they take the program that `main` names in `eider.toml`, so

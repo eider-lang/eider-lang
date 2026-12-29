@@ -25,7 +25,7 @@ put() {
   t=$(mktemp) || exit 1; tr -d '\r' < "$1" > "$t"
   (cd "$(dirname "$t")" && h cp "$(basename "$t")" "$vm:$2" >/dev/null) || { rm -f "$t"; die "cannot copy $1"; }; rm -f "$t"
 }
-scripts() { for f in hm-guest.sh packages.txt; do put "$here/$f" "/root/$f"; done; }
+scripts() { for f in hm-guest.sh packages.txt sysroots.sh; do put "$here/$f" "/root/$f"; done; }
 case $cmd in
 new)
   h run --name "$vm" --size large --disk 60G --restart no docker.io/library/fedora:44 -- sleep infinity || exit 1

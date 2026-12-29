@@ -20,7 +20,7 @@
 #   - the content of every file of the checkout (committed or not) except the ones listed for the
 #     unit in `ignored` below. The list says what a unit does NOT read, so a new file, or one nobody
 #     thought about, counts as an input of every unit;
-#   - the versions of the tools (C compilers, linkers, node, zig, Lean, CBMC, the emulator) and the C library;
+#   - the versions of the tools (C compilers, linkers, node, Lean, CBMC, the emulator) and the C library;
 #   - every EIDER_*, VERIFY_*, SAN* setting that changes what is tested, and CC, CXX, WASM_CC;
 #   - for `tool-*`: the content of the library's checkout and of the siblings it builds on;
 #   - for `oracle`: the compiler binary.
@@ -93,8 +93,8 @@ inputs() {
   env | grep -E '^(EIDER_[A-Z0-9_]*|VERIFY_[A-Z0-9_]*|SAN|SEED|CC|CXX|WASM_CC)=' |
     grep -vE '^(EIDER_(SANITIZERS|LLVM_CC|SIBLINGS|HOME|CACHE|CACHE_MAX|GREEN_DIR|TOOLCHAIN|ROOT|QUALIFICATION|CLANG_[A-Z0-9]*|MATRIX_BUILDER|JOBS|[A-Z]*_JOBS|SYSROOT[A-Z0-9_]*|ANALYZER|PROFILER|TOML|JSON|MARKDOWN|LOGGING|COMMAND|PROTO|HTTP|RPC|OPENAPI|COMPRESSION|TLS|POSTGRES|SQL|TRACING|KV|AUTH|TEMPLATE)|VERIFY_(SCOPE|ONLY|JOBS|ALL|NOVENDOR|CACHE))=' | sort
   echo "llvm-cc $(first "${EIDER_LLVM_CC:-clang}" --version)"
-  for c in "${CC:-cc}" "${CXX:-c++}" clang gcc "${WASM_CC:-clang}" wasm-ld node zig; do
-    case $c in zig) v=$(first zig version) ;; *) v=$(first $c --version) ;; esac
+  for c in "${CC:-cc}" "${CXX:-c++}" clang gcc "${WASM_CC:-clang}" wasm-ld node; do
+    v=$(first $c --version)
     echo "$c $v"
   done
   echo "libc $(first ldd --version)"
@@ -103,7 +103,8 @@ inputs() {
   # the programs the libraries' interoperability tests use when they are there
   case $1 in tool-*) for c in openssl curl python3 psql nghttp; do echo "$c $(command -v $c >/dev/null && first $c $([ $c = openssl ] && echo version || echo --version))"; done ;; esac
   # the C library the cross builds link
-  case $1 in driver) for d in "$EIDER_SYSROOT" "$EIDER_SYSROOT_AARCH64"; do echo "sysroot $(git hash-object "$d/usr/lib/libc.a" 2>/dev/null || echo none)"; done ;; esac
+  case $1 in driver|core*) for d in "$EIDER_SYSROOT" "$EIDER_SYSROOT_AARCH64" "$EIDER_GLIBC_SYSROOT_AARCH64"; do
+    for f in usr/lib/libc.a usr/lib64/libc.so.6; do [ ! -f "$d/$f" ] || echo "sysroot $(git hash-object "$d/$f")"; done; done ;; esac
   # the backends that are built (not what the tests build there: sanitizer builds, scratch files)
   case $1 in crypto|tool-*|eider|pkg) (cd target/crypto 2>/dev/null && ls -d */ 2>/dev/null | grep -vE '^(test|fetch)/|-(san|src)/$' | sed 's/^/crypto-backend /') ;; esac
   case $1 in oracle|compiler|selfhost|clang-*) echo "landlock $(grep -c '_sys_landlock_create_ruleset$' /proc/kallsyms 2>/dev/null)" ;; esac

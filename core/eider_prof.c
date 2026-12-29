@@ -596,96 +596,9 @@ static void tl_add(void) {
 // ---- sampling: the signal handler and the timers
 
 #if defined(_WIN32)
-/* Windows has no SIGPROF: a thread of the profiler's own stops each of the others for a moment at the
-   profiling rate and copies its shadow stack. A thread that used no CPU time since is not sampled
-   (unless the clock is the wall's): one sample stands for a period of its CPU cycles. Between
-   SuspendThread and ResumeThread nothing may be called that takes a lock the stopped thread could
-   hold: the capture only copies memory. */
-static HANDLE prof_sampler_th;
-static atomic_bool prof_sampler_stop;
-static long prof_period_ns(void);
-
-static void prof_sample_one(prof_thr *t) {
-  unsigned tail = atomic_load_explicit(&t->tail, memory_order_relaxed);
-  unsigned head = atomic_load_explicit(&t->head, memory_order_acquire);
-  if (tail - head >= PROF_RING) {
-    atomic_fetch_add_explicit(&t->dropped, 1, memory_order_relaxed);
-    return;
-  }
-  prof_sample *s = &t->ring[tail % PROF_RING];
-  uint32_t trunc = 0, n = 0, label = 0;
-  CONTEXT c;
-  c.ContextFlags = CONTEXT_CONTROL;
-  if (SuspendThread(t->th) == (DWORD)-1) return;
-  bool stopped = GetThreadContext(t->th, &c) != 0; /* SuspendThread alone does not wait until it is */
-  if (stopped) {
-    ei_prof_frame *st = *t->cur;
-    n = prof_capture_of(s->f, &trunc, *t->depth, st ? st : t->own);
-    label = *t->label;
-  }
-  ResumeThread(t->th);
-  if (!stopped) return;
-  s->n = n | (trunc ? 0x80000000u : 0);
-  s->label = label;
-  atomic_store_explicit(&t->tail, tail + 1, memory_order_release);
-}
-
-static DWORD WINAPI prof_sampler(void *u) {
-  (void)u;
-  HANDLE tm = CreateWaitableTimerExW(NULL, NULL, 2 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
-  uint64_t tsc0 = __builtin_ia32_rdtsc(), ns0 = prof_now();
-  while (!atomic_load(&prof_sampler_stop)) {
-    LARGE_INTEGER due;
-    due.QuadPart = -(prof_period_ns() / 100);
-    if (tm && SetWaitableTimer(tm, &due, 0, NULL, NULL, FALSE)) WaitForSingleObject(tm, INFINITE);
-    else Sleep((DWORD)(prof_period_ns() / 1000000 + 1));
-    uint64_t dn = prof_now() - ns0, dt = __builtin_ia32_rdtsc() - tsc0;
-    uint64_t period = dn ? (uint64_t)((double)dt / (double)dn * (double)prof_period_ns()) : 0;
-    pthread_mutex_lock(&prof_reg_mu);
-    for (prof_thr *t = prof_threads; t; t = t->next) {
-      if (atomic_load(&t->done) || !t->ring || !t->th) continue;
-      ULONG64 cy = 0;
-      QueryThreadCycleTime(t->th, &cy);
-      t->owed += cy - t->cycles;
-      t->cycles = cy;
-      if (!atomic_load(&prof_running)) t->owed = 0;
-      else if (prof_wall) prof_sample_one(t);
-      else if (period && t->owed >= period) {
-        t->owed -= period;
-        if (t->owed > 4 * period) t->owed = 4 * period; /* the sampler itself got no turn for long */
-        prof_sample_one(t);
-      }
-    }
-    pthread_mutex_unlock(&prof_reg_mu);
-  }
-  if (tm) CloseHandle(tm);
-  return 0;
-}
+#include "platform/windows/profiler.inc"
 #else
-static void prof_on_sigprof(int sig) {
-  (void)sig;
-  int e = errno;
-#ifdef PROF_KEY
-  prof_thr *t = pthread_getspecific(prof_key);
-#else
-  prof_thr *t = prof_me;
-#endif
-  if (t && t->ring && atomic_load_explicit(&prof_running, memory_order_relaxed)) {
-    unsigned tail = atomic_load_explicit(&t->tail, memory_order_relaxed);
-    unsigned head = atomic_load_explicit(&t->head, memory_order_acquire);
-    if (tail - head >= PROF_RING) {
-      atomic_fetch_add_explicit(&t->dropped, 1, memory_order_relaxed);
-    } else {
-      prof_sample *s = &t->ring[tail % PROF_RING];
-      uint32_t trunc;
-      uint32_t n = prof_capture(s->f, &trunc);
-      s->n = n | (trunc ? 0x80000000u : 0);
-      s->label = prof_label;
-      atomic_store_explicit(&t->tail, tail + 1, memory_order_release);
-    }
-  }
-  errno = e;
-}
+#include "platform/posix/profiler.inc"
 #endif
 
 static atomic_bool prof_usr2;
@@ -699,47 +612,9 @@ static void prof_on_sigusr2(int sig) {
 static long prof_period_ns(void) { return 1000000000L / prof_hz; }
 
 #if PROF_THREAD_TIMERS
-/* One timer_create: a timer for this thread on its CPU clock (or the monotonic clock for wall
-   time) that sends SIGPROF to this thread only. */
-static void prof_timer_create(prof_thr *t) {
-  struct sigevent ev;
-  memset(&ev, 0, sizeof ev);
-  ev.sigev_notify = SIGEV_THREAD_ID;
-  ev.sigev_signo = SIGPROF;
-#if defined(sigev_notify_thread_id)
-  ev.sigev_notify_thread_id = (pid_t)syscall(SYS_gettid);
-#else
-  ev._sigev_un._tid = (pid_t)syscall(SYS_gettid); /* glibc spells the member only this way */
-#endif
-  t->timed = timer_create(prof_wall ? CLOCK_MONOTONIC : CLOCK_THREAD_CPUTIME_ID, &ev, &t->timer) == 0;
-}
-/* One timer_settime: on at the profiling rate, or off. */
-static void prof_timer_set(prof_thr *t, bool on) {
-  if (!t->timed) return;
-  struct itimerspec it;
-  memset(&it, 0, sizeof it);
-  if (on) {
-    it.it_interval.tv_nsec = prof_period_ns();
-    it.it_value.tv_nsec = prof_period_ns();
-  }
-  timer_settime(t->timer, 0, &it, NULL);
-}
-static void prof_timer_delete(prof_thr *t) {
-  if (t->timed) timer_delete(t->timer);
-  t->timed = false;
-}
+#include "platform/linux/profiler_timers.inc"
 #elif !defined(_WIN32)
-/* Elsewhere one process-wide interval timer (ITIMER_PROF: CPU time), whose SIGPROF lands on a
-   running thread. */
-static void prof_itimer_set(bool on) {
-  struct itimerval it;
-  memset(&it, 0, sizeof it);
-  if (on) {
-    it.it_interval.tv_usec = (suseconds_t)(prof_period_ns() / 1000);
-    it.it_value.tv_usec = (suseconds_t)(prof_period_ns() / 1000);
-  }
-  setitimer(ITIMER_PROF, &it, NULL);
-}
+#include "platform/posix/profiler_timer.inc"
 #endif
 
 static void prof_set_running(bool on) {

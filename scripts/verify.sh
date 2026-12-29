@@ -1,7 +1,7 @@
 #!/bin/sh
 # Full verification matrix: compile-fail suite, run tests plain and under UBSan/ASan/TSan, std, export, wasm, the vendored libraries, and the sibling repositories (the editor tooling, eider-analyzer and tree-sitter-eider, and the libraries and frameworks, eider-json, eider-http, ...) when they are next to this one.
-# The compiler is target/eiderc (scripts/ei: the WebAssembly seed translated to C and built with
-# only a C compiler, stage0, which with clang builds compiler/ natively; seed/README.md). The
+# The compiler is target/eiderc (scripts/ei: built by the previous release, or by the WebAssembly
+# seed translated to C, with only a C compiler to begin with; seed/README.md). The
 # toolchain's own tools (eider-pkg, eider-doc, tests/crypto) need the pinned libraries in
 # .vendor/, fetched on first use (scripts/vendor.sh: from the sibling checkouts, a mirror,
 # the network or a tarball, hash-checked); without them their legs are skipped, with the reason.
@@ -222,14 +222,13 @@ if [ "$1" = "--leg" ]; then
       else echo "ok   pkg (eider-pkg end to end, local git repos)"; fi
     fi ;;
   seed)
-    # seed: stage0 from seed/eiderc.wasm with only a C compiler, the seed current (it emits compiler/'s
-    # LLVM IR) and, with the clang that built it, rebuilt byte for byte (scripts/selfhost.sh
-    # --from-seed); seed/wasm2c.c's own tests (strict warnings, ASan+UBSan, instructions, a core
+    # seed: stage0 from seed/eiderc.wasm with only a C compiler still builds compiler/, and the
+    # result is the compiler that the previous release builds (scripts/selfhost.sh --from-seed); seed/wasm2c.c's own tests (strict warnings, ASan+UBSan, instructions, a core
     # module, fuzzing: seed/tests/run.sh)
     sh scripts/selfhost.sh --from-seed > $S/seed 2>&1; src=$?
     while IFS= read -r l; do case $l in "skip: "*) skip "seed: ${l#skip: }" ;; esac; done < $S/seed
     if [ $src != 0 ]; then echo "FAIL seed: sh scripts/selfhost.sh --from-seed"; tail -5 $S/seed
-    else echo "ok   seed (stage0 from seed/eiderc.wasm with only a C compiler, $(wc -c < seed/eiderc.wasm) bytes; current, $(grep -q 'byte for byte.*ok' $S/seed && echo 'rebuilt byte for byte' || echo 'IR-identical'))"; fi
+    else echo "ok   seed (stage0 from seed/eiderc.wasm with only a C compiler, $(wc -c < seed/eiderc.wasm) bytes; it builds the same compiler as $(grep -q 'the same compiler.*ok' $S/seed && echo 'the previous release' || echo 'itself'))"; fi
     sh seed/tests/run.sh target/eiderc > $S/w2c 2>&1; wrc=$?
     while IFS= read -r l; do case $l in "skip "*) skip "${l#skip }" ;; esac; done < $S/w2c
     if [ $wrc != 0 ]; then echo "FAIL wasm2c: sh seed/tests/run.sh"; grep -A5 "^FAIL" $S/w2c | head -12
@@ -257,7 +256,7 @@ if [ "$1" = "--leg" ]; then
 fi
 
 # ---- the driver
-scripts/ei --help >/dev/null || { echo "FAIL build target/eiderc from seed/eiderc.wasm"; exit 3; }
+scripts/ei --help >/dev/null || { echo "FAIL build target/eiderc"; exit 3; }
 R=$(mktemp -d)
 trap 'rm -rf "$R"' EXIT
 fail=0
@@ -280,7 +279,7 @@ scripts/eider-pkg --version >/dev/null 2>&1
 # target/eider and target/eider-sign (the eider leg, and tools through it), rebuilt when std/ or core/
 # changed: not by two legs at once (a failure here is the eider leg's to report)
 [ -z "$VERIFY_NOVENDOR" ] && sh scripts/eider --build-only >/dev/null 2>&1
-# compiler/ built by the seed's compiler, target/eiderc-next: the compiler, llvm and pkg legs
+# compiler/ built by itself (target/eiderc is that compiler), target/eiderc-next: the compiler, llvm and pkg legs
 # use it (test-compiler.sh would otherwise rebuild it under the others)
 case " ${VERIFY_ONLY:-$LEGS} " in
   *" compiler "*|*" driver "*|*" safety "*|*" sanfuzz "*|*" misc "*|*" pkg "*)

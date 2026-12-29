@@ -305,6 +305,6 @@ refuses a dependency whose use exceeds its grant.
 `compiler/tests/pkgs` in the repository covers every rule above (three `util` modules in one program, a vendored and a stored git package, and every
 error).
 
-> **Note:** A package registry, `eider api-diff` for semantic versioning and per-module
+> **Note:** `eider api-diff` for semantic versioning and per-module
 > incremental compilation are planned; see the [roadmap](../../design/roadmap.md)
 > (P1.8, 8.12, 8.14).

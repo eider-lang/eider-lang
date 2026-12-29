@@ -116,7 +116,8 @@ pub fn valid_series(v: List[u8]) -> bool {
     dots == 1 && run > 0
 }
 
-fn series_parts(v: List[u8]) -> (u64, u64) {
+/// The MAJOR and MINOR of a series or a version.
+pub fn series_parts(v: List[u8]) -> (u64, u64) {
     let parts = bytes.split(v, 46)
     (bytes.parse_u64(parts[0]).unwrap_or(0), bytes.parse_u64(parts[1]).unwrap_or(0))
 }

@@ -1,10 +1,10 @@
-# The seed of a release's compiler, before everything else of it (release.yml waits for this):
-#   1. seed: seed/eiderc.wasm and the recorded outputs, made again when they are not those of this commit's sources (seed/README.md);
-#      on Fedora 44, whose clang the seed names, by the same script as on a release machine (scripts/release-env/hm-guest.sh)
-#   2. commit: what 1 made goes on the release branch. The only job that may write, and it runs nothing of the repository
+# The bootstrap of a release's compiler, before everything else of it (release.yml waits for this):
+#   1. seed: the seed and the previous release must give the same compiler for this commit's sources (seed/README.md). A new seed is
+#      made only when the old one can't build them; on Fedora 44, by the same script as on a release machine (hm-guest.sh)
+#   2. commit: a new seed goes on the release branch. The only job that may write, and it runs nothing of the repository
 # Then system.yml builds the compiler for each system.
 # The output `sha` is the commit that has the right seed: what waits for this checks out that one.
-name: Seed
+name: Bootstrap
 on:
   workflow_call:
     outputs:
@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   seed:
-    name: Seed
+    name: "Bootstrap: seed compiler"
     runs-on: ubuntu-latest
     container:
       image: docker.io/library/fedora:44
@@ -30,16 +30,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # nothing to do when a run found, or made, the seed of exactly these sources
+      # nothing to do when a run already passed on exactly these sources
       - id: known
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: seed-is-current
-          key: seed-${{ hashFiles('VERSION', 'seed/**', 'scripts/selfhost.sh', 'core/**', 'std/**', 'compiler/**') }}
+          key: seed-${{ hashFiles('VERSION', 'seed/**', 'scripts/selfhost.sh', 'scripts/previous.sh', 'core/**', 'std/**', 'compiler/**') }}
       - id: seed
         if: steps.known.outputs.cache-hit != 'true'
         run: sh scripts/release-env/hm-guest.sh ci-seed "$GITHUB_WORKSPACE" "$RUNNER_TEMP/seed"
-      # only for a seed that was right: these sources with a stale one must make it again in a second run
+      # only for a seed that was right: with one that is too old a second run must make it again
       - if: steps.seed.outputs.made == 'no'
         run: echo yes > seed-is-current
       - if: steps.seed.outputs.made == 'yes'
@@ -51,7 +51,7 @@ jobs:
       - if: ${{ failure() }}
         run: cat /home/dev/run/log/STATUS; for f in /home/dev/run/log/*.log; do echo "=== $f"; tail -n 40 "$f"; done
   commit:
-    name: Commit the seed
+    name: "Bootstrap: commit a new seed"
     needs: seed
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -71,14 +71,14 @@ jobs:
         env:
           MADE: ${{ needs.seed.outputs.made }}
         run: |
-          [ "$MADE" = yes ] || { echo "The seed was right: nothing to commit." | tee -a "$GITHUB_STEP_SUMMARY"; echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; exit 0; }
-          case $GITHUB_REF in refs/heads/release-*) ;; *) echo "::error::the seed is stale, and only a release-* branch gets one"; exit 1 ;; esac
+          [ "$MADE" = yes ] || { echo "The seed still builds these sources: nothing to commit." | tee -a "$GITHUB_STEP_SUMMARY"; echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; exit 0; }
+          case $GITHUB_REF in refs/heads/release-*) ;; *) echo "::error::the seed can't build these sources, and only a release-* branch gets a new one"; exit 1 ;; esac
           git fetch -q "$RUNNER_TEMP/seed/seed.bundle" HEAD
           sha=$(git rev-parse FETCH_HEAD)
           [ "$(git rev-parse "$sha^@")" = "$GITHUB_SHA" ] || { echo "::error::the commit is not one on top of $GITHUB_SHA"; exit 1; }
-          other=$(git diff --name-only "$GITHUB_SHA" "$sha" -- ':!seed/eiderc.wasm' ':!seed/eiderc.wasm.clang' ':!tests' ':!compiler/tests')
-          [ -z "$other" ] || { echo "::error::it changes more than the seed and recorded outputs: $other"; exit 1; }
-          { echo "### The new seed, $sha"; echo "Read this: in a version bump only version numbers change in the recorded outputs."; echo '```diff'
-            git show --stat --format= "$sha"; git show --format= "$sha" -- tests compiler/tests | head -c 200000; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          other=$(git diff --name-only "$GITHUB_SHA" "$sha" -- ':!seed/eiderc.wasm' ':!seed/eiderc.wasm.clang')
+          [ -z "$other" ] || { echo "::error::it changes more than the seed: $other"; exit 1; }
+          { echo "### The new seed, $sha"; echo '```'
+            git show --stat --format= "$sha"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           git push -q origin "$sha:$GITHUB_REF"   # refused when the branch has moved on: its own run makes its seed
           echo "sha=$sha" >> "$GITHUB_OUTPUT"

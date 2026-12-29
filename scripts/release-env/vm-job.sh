@@ -18,10 +18,10 @@ if [ -n "$EIDER_PG_FORWARD" ]; then # PostgreSQL servers started on the host by 
   cp "$(dirname "$0")/tcp-forward.py" /usr/local/libexec/podman-shim/
   extra="PATH=/usr/local/libexec/podman-shim:$PATH"
 fi
-if [ -n "$VM_RELEASE" ]; then # the release key goes to RAM, owned by the job's user, and is removed at the end; zig is mounted at /zig
+if [ -n "$VM_RELEASE" ]; then # the release key goes to RAM, owned by the job's user, and is removed at the end
   mkdir -p /dev/shm/rk && cp /k/release.key /dev/shm/rk/release.key && chown -R tester:tester /dev/shm/rk && chmod 700 /dev/shm/rk && chmod 600 /dev/shm/rk/release.key
   trap 'rm -rf /dev/shm/rk' EXIT
-  extra="$extra EIDER_RELEASE_KEY=/dev/shm/rk/release.key ZIG=/zig/zig"
+  extra="$extra EIDER_RELEASE_KEY=/dev/shm/rk/release.key"
 fi
 cd /work/eider-lang || exit 1
 # build the crypto backend once, before any leg: the first use prints a "compiled in N s" line that fails tests comparing output
@@ -29,9 +29,9 @@ if [ -d target/crypto/awslc-src ]; then
   setpriv --reuid=tester --regid=tester --init-groups env HOME=/home/tester sh scripts/crypto-build.sh awslc >/dev/null 2>&1 || true
 fi
 # setpriv, not runuser: runuser's PAM resets the descriptor limit raised above
-# EIDER_SYSROOT, EIDER_SYSROOT_AARCH64: the image's musl sysroots (the cross leg); EIDER_CLANG_FETCH: download the other clang versions of the llvms leg
+# EIDER_*SYSROOT*: the image's C libraries for cross builds (sysroots.sh); EIDER_CLANG_FETCH: download the other clang versions of the llvms leg
 # (17, 20, 23), which a release needs (a skipped leg stops release.sh)
-setpriv --reuid=tester --regid=tester --init-groups env HOME=/home/tester EIDER_SYSROOT=/opt/musl-sysroot EIDER_SYSROOT_AARCH64=/opt/musl-sysroot-aarch64 EIDER_CLANG_FETCH=1 $extra "$@"
+setpriv --reuid=tester --regid=tester --init-groups env HOME=/home/tester EIDER_SYSROOT=/opt/sysroots/x86_64-linux-musl EIDER_SYSROOT_AARCH64=/opt/sysroots/aarch64-linux-musl EIDER_GLIBC_SYSROOT_AARCH64=/opt/sysroots/aarch64-linux-gnu EIDER_CLANG_FETCH=1 $extra "$@"
 rc=$?
 # files the caller asked for go back to the host through the writable bind (root writes it)
 for f in $VM_COLLECT; do mkdir -p "/out/$(dirname "$f")" && cp -a "/work/eider-lang/$f" "/out/$f" || echo "vm-job: cannot collect $f"; done

@@ -1,6 +1,6 @@
 #!/bin/sh
 # The toolchain package of this machine's system, macOS or Windows, for a release (docs/site/tooling/releases.md, "macOS and
-# Windows"). scripts/release.sh builds the Linux ones anywhere with zig; these need their own system's headers and linker, so each is
+# Windows"). scripts/release.sh builds the Linux ones on Linux with clang and musl; these need their own system's headers and linker, so each is
 # built and tested where it runs, and release.sh --native=<directory> takes them into the release.
 #
 #   sh scripts/release-native.sh        (on Windows in Git's shell, with LLVM-MinGW on PATH)
@@ -27,8 +27,8 @@ rm -rf "$out" "$W"; mkdir -p "$out" "$W/bin" "$W/src"
 unset EIDER_ROOT EIDER_TOOLCHAIN EIDER_CRYPTO
 export EIDER_CACHE=off
 
-scripts/ei --version > /dev/null || die "the compiler does not build from the seed"
-[ "$("target/eiderc$x" --version | tr -d '\r')" = "eiderc $V" ] || die "the seed is not for $V (sh scripts/selfhost.sh --seed)"
+scripts/ei --version > /dev/null || die "the compiler does not build"
+[ "$("target/eiderc$x" --version | tr -d '\r')" = "eiderc $V" ] || die "target/eiderc is not $V (core/version.ei)"
 sh scripts/vendor.sh fetch > /dev/null || die "the pinned libraries (scripts/vendor.sh fetch)"
 sh scripts/crypto-build.sh --check awslc-noasm || die "AWS-LC (scripts/fetch-awslc.sh)"
 EIDER_CRYPTO_OUT=$W/crypto sh scripts/crypto-build.sh awslc-noasm > "$W/crypto.log" 2>&1 || { tail -20 "$W/crypto.log" >&2; die "AWS-LC did not build"; }

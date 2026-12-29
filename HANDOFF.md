@@ -7,10 +7,10 @@ Eider is a compiled, type-safe language that compiles through LLVM IR. Source fi
 Needs: a C11 compiler (`$CC`, default `cc`; gcc and clang both tested), a POSIX libc with threads, and clang 17+ to build programs. For the WebAssembly path also: clang with the wasm32 target, `wasm-ld`, and Node (tests only).
 
 ```
-scripts/ei run examples/warehouse.ei   # scripts/ei builds target/eiderc from seed/eiderc.wasm, then runs it
+scripts/ei run examples/warehouse.ei   # scripts/ei builds target/eiderc (sh scripts/previous.sh fetch first makes that fast), then runs it
 scripts/ei run tests/std/std.ei
 scripts/verify.sh          # full matrix; must end with ALL GREEN
-scripts/selfhost.sh        # seed -> stage1 -> stage2 -> stage3; must print SELF-HOSTED
+scripts/selfhost.sh        # seed -> stage1 -> stage2; must print SELF-HOSTED
 ```
 
 Commands: `check [--json]`, `emit-llvm`, `emit-header`, `build [--lib|--wasm] [-o name] [-l lib]`, `run [--release] [--] [args...]`, `test`, `test --compile-fail <dir>`, `lex`, `parse`, `ir`, `caps`, `lint`, `expand`, `ide`, `doc`, `audit-refs`, `cache size|clean|trim`, and `--profile` and `-j N` on build/run/test (`scripts/ei --help`).

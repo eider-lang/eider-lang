@@ -386,7 +386,7 @@ the other one and returns into it: on x86-64 `rbx`, `rbp`, `r12` to `r15`; on AA
 `x30` and `d8` to `d15` (160 bytes, #179). It makes no system call, where `swapcontext` sets the
 signal mask at every switch, and a task therefore runs with the signal mask of the worker it is
 on. `-DEI_TASK_UCONTEXT` selects `ucontext` on glibc (the tests build it that way too). The
-AArch64 switch is assembled and linked by `tests/core/run.sh` (zig's cross compiler) for glibc
+AArch64 switch is assembled and linked by `tests/core/run.sh` (clang and lld, `scripts/cross-cc.sh`) for glibc
 and musl, and run there under `qemu-aarch64` when that is installed; on an AArch64 machine the
 ordinary legs of that script run it. The
 `ei_thread` is the same handle (`task` is set for a task); `ei_h_start`, `ei_h_join`, the

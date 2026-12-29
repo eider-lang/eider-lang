@@ -1,0 +1,7 @@
+# The Eider release that builds this checkout's compiler, and the SHA-256 of its archives: scripts/previous.sh pin <version>
+version 0.11.3
+linux-aarch64 1bfed19f6ec412688686bdc2239cbd8dbefa942675c5de2bf5926d693df0926b
+linux-x86_64 03d7d01755d65c9314472094fff1534b2abd4a8cb829b31f58dc63535ca81aa7
+macos-aarch64 2ec5f02104e777c14048226bab059141bd5ce2e8fe0d71867307de0c3cff7fde
+macos-x86_64 46dbfa135817077053d5751075ffedb0b3a7a4fe752b41c24d04ad25fd1ef2e7
+windows-x86_64 bb3d43fb0b1eb99f4fa84abbfa2c6553900becdd7c30250fad9fea0878e76958

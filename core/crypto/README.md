@@ -254,7 +254,7 @@ An installed toolchain has no `scripts/`: it ships AWS-LC's portable build for i
 links that when there is no `scripts/crypto-build.sh` next to `core/`. There `awslc` and
 `awslc-noasm` name it; `openssl`, `libressl`, `boringssl`, `awslc-fips`, `awslc-aead` and the sanitizer build
 (`EIDER_CRYPTO_SAN`) need an eider-lang checkout. The archive is built for the release's target
-with zig against musl and links into programs built with the host's libc.
+with clang against musl and links into programs built with the host's libc.
 
 ```sh
 sh scripts/fetch-awslc.sh                  # once: the pinned AWS-LC sources (offline: EIDER_AWSLC_TARBALL=<file>)
@@ -482,9 +482,8 @@ has no `EVP_chacha20_poly1305` cipher, and no BLAKE2b-512.
 **Tests** (in that virtual machine): rfc 110, cavp 1781, wycheproof 10987 (+324 skipped, the
 same as every backend), pubkey 461, openssl-diff 29, rfc and pubkey under ASan+UBSan, and the
 cross checks against each of the other backends (identical deterministic outputs and
-signatures verified both ways). aarch64: the backend cross-built with zig (`CC="zig cc -target
-aarch64-linux-musl"`, `CXX="zig c++ -target aarch64-linux-musl"`, `AR="zig ar"`,
-`EIDER_CRYPTO_OUT`), rfc, cavp, wycheproof and pubkey built as static aarch64 programs and
+signatures verified both ways). aarch64: the backend cross-built (today: `CC="sh scripts/cross-cc.sh
+aarch64-linux-musl"`, `AR=llvm-ar`, `EIDER_CRYPTO_OUT`), rfc, cavp, wycheproof and pubkey built as static aarch64 programs and
 run under qemu-aarch64 user emulation: the same counts, no failure. That run was by hand; no
 script does it.
 

@@ -35,9 +35,8 @@ check-siblings` and `bump` treat them as siblings. A package you write needs onl
 ## The version in code
 
 The compiler reads no file to know its version: `core/version.ei` is the Eider copy of
-`VERSION`, compiled into eiderc, eider-pkg and eider-doc, and into the seed
-(`seed/eiderc.wasm`). A version bump is therefore an ordinary source change followed by a seed
-regeneration, and the seed stays reproducible.
+`VERSION`, compiled into eiderc, eider-pkg and eider-doc. A version bump is therefore an ordinary
+source change. The seed (`seed/eiderc.wasm`) keeps the version of the sources it was made from.
 
 Programs can use it too:
 
@@ -51,7 +50,7 @@ fn main() uses io {
 ```
 
 ```output
-0.11.3
+0.11.4
 0.11
 ```
 
@@ -150,8 +149,7 @@ moves one component. The script writes `VERSION` and its copies (in a sibling, t
 sibling's `scripts/version.sh sync`) and commits nothing; it prints what comes next:
 
 ```sh
-sh scripts/selfhost.sh --seed          # the seed embeds core/version.ei
-BLESS=1 sh scripts/test-compiler.sh    # E0811's message names the MAJOR.MINOR: review the diff
+sh scripts/selfhost.sh --from-seed     # the previous release and the seed still build the compiler, the same one
 ```
 
 then a section for the new version in each bumped repository's `CHANGELOG.md`, and a commit
@@ -177,12 +175,15 @@ found:
 It fails (exit 1, every place named) where it cannot finish: a sibling with no valid
 `VERSION`, one whose own `version` line was not that `VERSION`, or text of the old series that
 remains. `check` also fails while `vendor.lock` pins a release of another series. The commands
-that need a commit come last, in the order to run them: the seed and the oracle, a commit per
+that need a commit come last, in the order to run them: a commit per
 repository, `git tag` and `git push` for the libraries and the shopping example (the
 tools' tags are printed by `release.sh`), `scripts/vendor.sh` for eider-toml, eider-json and
 eider-markdown at their new commits, and `eider-pkg update` in each directory with an
 `eider.lock`, whose pins name the new tags. Prose that names a released version ("built with
 the published toolchain 0.7.0") is not rewritten.
+
+A library's new tag gets its record in the registry (`python3 registry.py add <address> <version>` in a checkout of
+[eider-lang/registry](https://github.com/eider-lang/registry)). Until then `eider add <name>` takes the version before it.
 
 ## Releasing
 
@@ -227,7 +228,7 @@ leg. `--skip-verify` is different: it builds nothing that may be released.
 
 A verify run that ended ALL GREEN is remembered (`scripts/verify-stamp.sh`, `target/verify-green.*`) for the exact state it
 ran on: the eider-lang commit, the commit of each library repository next to it (a dirty or absent one is part of the
-state) and the versions of cc, clang, gcc, wasm-ld, node and zig. `release.sh` reuses it instead of running verify again
+state) and the versions of cc, clang, gcc, wasm-ld and node. `release.sh` reuses it instead of running verify again
 when it matches, and the same goes for selfhost; a dirty eider-lang tree has no state, so nothing is recorded or reused.
 Within a selfhost, the compiler tests are not run again when verify passed them for the same state and
 settings on a compiler byte-identical to stage2.
@@ -249,7 +250,7 @@ own tests for a given compiler binary. The record's key is a hash of the unit's 
 
 - every file of the checkout, committed or not, except those the unit is known not to read (the list is
   `ignored` in `scripts/green.sh`; a file nobody listed counts as an input of every unit);
-- the versions of the compilers, linkers, node, zig, Lean, CBMC and the C library, and the settings that change what is tested;
+- the versions of the compilers, linkers, node, Lean, CBMC and the C library, and the settings that change what is tested;
 - for a library: its own checkout and those of the libraries it builds on.
 
 A unit with a record for the same key is not run: its `ok` lines are printed again with a line
@@ -324,7 +325,7 @@ A release tests that Eider works; qualification checks that it is safe. They run
 | compiler | compile-fail suite, oracle, determinism, LLVM, fmt, watch, cross, wasm, `tests/safety` | the oracle's sanitizer and leak passes, 1,000 sanitizer fuzz mutants, the `tests/safety` TSan run |
 | programs | the run tests (in the compiler leg with `$CC`, and with `clang`), std's, the packages' and the export tests | the run tests under UBSan, ASan and TSan (in the compiler leg) |
 | core, std | functional tests (and UBSan in trap mode) | ASan, UBSan, TSan |
-| seed, self-hosting | seed current, `wasm2c` tests, fixed point | `wasm2c` and stage0 under sanitizers, seed fuzzing, leak check |
+| seed, self-hosting | the seed and the previous release give the same compiler, `wasm2c` tests, fixed point | `wasm2c` and stage0 under sanitizers, seed fuzzing, leak check |
 | libraries, tools | siblings, packages, pkg, docs, eider, crypto vectors | crypto vectors under ASan+UBSan |
 | clang versions | the quick matrix (`llvms`) | the full matrix |
 | proofs | | Lean proofs, CBMC |
@@ -336,7 +337,7 @@ supports the memory-safety claim. `publish.sh` on its own does not wait for it: 
 ### Qualification on macOS and Windows
 
 `qualify.sh` runs on Linux. What it can't see is what differs elsewhere: another linker and ABI, another threads library, the
-system calls of `core/eider_win32.inc`. So each macOS and Windows target is qualified on its own system, by the workflow
+system calls of `core/platform/windows/`, `core/platform/macos/` and `core/platform/bsd/`. So each macOS and Windows target is qualified on its own system, by the workflow
 "Release build", in four groups that run at the same time (`scripts/check-platform.sh <group>`):
 
 | Group | What |
@@ -385,8 +386,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
 1. **Checks.** eider-lang and the three siblings are present and clean (no uncommitted or
    untracked files; `EIDER_SIBLINGS` or `EIDER_ANALYZER`, `TREE_SITTER_EIDER`,
    `EIDER_PROFILER` find them, default next to the checkout); `scripts/version.sh check`
-   and `check-siblings` pass; each `CHANGELOG.md` has a `## <version>` section; the seed's
-   `eiderc --version` and `eider-pkg --version` print the version; `scripts/verify.sh`
+   and `check-siblings` pass; each `CHANGELOG.md` has a `## <version>` section; `eiderc --version` and `eider-pkg --version` print the version; `scripts/verify.sh`
    ends with ALL GREEN, its tools leg having built and tested the siblings;
    `scripts/selfhost.sh` prints SELF-HOSTED.
 2. **The manifest.** `RELEASE.toml` lists each component's exact version, commit and tag,
@@ -416,7 +416,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    [target.linux-aarch64]
    archive = "eider-0.1.0-linux-aarch64.tar.gz"
    eider = "eider-0.1.0-linux-aarch64"
-   built_with = "zig 0.13.0 cc -target aarch64-linux-musl (static)"
+   built_with = "clang 22.1.8 --target=aarch64-linux-musl (static)"
    tested = false   # cross-built; untested until an aarch64 machine or CI exists
    ```
 
@@ -426,14 +426,13 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    the tests), `eider-analyzer/`, `tree-sitter-eider/` and `eider-profiler/`. The README
    says how to build all of it with only a C compiler, plus node for regenerating the
    grammar.
-4. **The toolchains.** For each target, static executables built with `zig cc -target
-   <arch>-linux-musl`: `eiderc` from the seed, `eider-pkg`, `eider-doc`, and `eider` (with
-   the AWS-LC backend's portable build, for its signature checks). zig is used by this
-   release tooling only, because it cross-compiles against musl out of the box (`mise use
-   -g zig@0.13`, or `ZIG=<path>`); the language and the toolchain still need only a C
-   compiler. `eider-<version>-<target>.tar.gz` holds `eider-<version>-<target>/` with
+4. **The toolchains.** For each target, static executables built with `eiderc build --target
+   <arch>-linux-musl`, which uses clang, lld and musl: `eiderc`, `eider-pkg`, `eider-doc`, and `eider` (with
+   the AWS-LC backend's portable build, for its signature checks). The C library for each
+   target is musl, built from its source with its published security patches, with the kernel's headers and LLVM's compiler
+   runtime (`scripts/release-env/sysroots.sh`: every source is pinned, and any Linux distribution will do), and `scripts/cross-cc.sh` is the C compiler for AWS-LC. `eider-<version>-<target>.tar.gz` holds `eider-<version>-<target>/` with
    `bin/{eiderc,eider-pkg,eider-doc,eider}`, `core/`, `std/`, `compiler/`, `packages/crypto/`
-   and `lib/crypto/awslc-noasm/` (AWS-LC built for the target with the same zig, the backend a
+   and `lib/crypto/awslc-noasm/` (AWS-LC built for the target with the same clang, the backend a
    program that imports crypto links: decision C898), `VERSION`, `LICENSE`, `toolchain.toml` and a README; `eider-<version>-<target>` is `eider` alone, for `install.sh` and `eider
    self update`. Smoke tests: `file` and `readelf` check that every binary is a static
    executable for the target's machine, and on a machine of the target's architecture
@@ -445,7 +444,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    **macOS and Windows** packages need their own system's headers and linker. `scripts/release-native.sh` builds and tests
    one where it runs, with the same layout; `--native=<directory>` (also of `publish.sh` and `ship.sh`) takes a directory of
    them into the release, if each is of this very commit and has the SHA-256 noted when it was built. The workflow "Release
-   build" (`.github/workflows/release.yml`) first makes the seed if it is stale and the compiler for each system
+   build" (`.github/workflows/release.yml`) first checks the bootstrap (a new seed is made if the old one can't build the sources) and builds the compiler for each system
    (`seed.yml`, `system.yml`), then makes the packages for a `release-*` branch, installs each as a user does
    (`scripts/test-install.sh`), qualifies each system (above), and only reads the repository; `gh run download <run>` fetches the
    packages and the records.

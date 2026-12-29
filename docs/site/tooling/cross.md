@@ -54,23 +54,19 @@ compiler runtime is clang's own, or the machine's libgcc): on an x86-64 Fedora,
 `dnf install clang lld musl-devel musl-libc-static`, then
 `eiderc build app.ei --target x86_64-linux-musl`.
 
-For another architecture, put the target's packages in a directory and name it with
-`EIDER_SYSROOT`. No root is needed, the packages are only unpacked:
+For another architecture, or to depend on no distribution's packages, `scripts/release-env/sysroots.sh` of eider-lang makes a
+directory with all of it from the upstream sources (musl with its published security patches, the kernel's headers, LLVM's compiler runtime),
+each pinned by its hash. It needs clang, llvm, make, cmake, git and curl, and no root. Name the directory with `EIDER_SYSROOT`:
 
 ```
-# Fedora, on x86-64, for AArch64
-mkdir sysroot && cd sysroot
-dnf download --forcearch=aarch64 musl-devel musl-libc-static kernel-headers compiler-rt
-for f in *.rpm; do rpm2archive -n < $f | tar -x; done
-cd .. && EIDER_SYSROOT=$PWD/sysroot eiderc build app.ei --target aarch64-linux-musl
+sh scripts/release-env/sysroots.sh ~/sysroots aarch64-linux-musl
+EIDER_SYSROOT=~/sysroots/aarch64-linux-musl eiderc build app.ei --target aarch64-linux-musl
 ```
 
-The same works with Alpine's `musl-dev`, `linux-headers` and `compiler-rt` packages for `aarch64`
-(each `.apk` is a tar archive: `tar -xzf <file>.apk -C sysroot`) and with Debian's `musl-dev` and
-`libclang-rt-19-dev` for `arm64` and `linux-libc-dev` (`ar x <file>.deb`, then
-`tar -xf data.tar.xz -C sysroot`). A musl cross toolchain (musl.cc) or a sysroot made by any other
-tool works as well, as long as the files of the table are in it. zig is one way to get a
-toolchain (`scripts/release.sh` builds the release binaries with `zig cc`), not a requirement.
+The release's own binaries are built this way (`scripts/release.sh`). The target's packages of a distribution, unpacked into a
+directory, work as well: the files of the table's packages for `aarch64` from Fedora (`rpm2archive -n < <file>.rpm | tar -x`),
+Alpine (each `.apk` is a tar archive) or Debian (`ar x <file>.deb`, then `tar -xf data.tar.xz`). So does a musl cross toolchain
+(musl.cc) or a sysroot made by any other tool, as long as the files of the table are in it.
 
 ### Where the C library is looked for
 

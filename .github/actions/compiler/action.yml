@@ -1,6 +1,7 @@
 name: The compiler
 description: >-
-  target/eiderc for this system: the one an earlier job or run built from the same sources, else built now from the seed (scripts/ei)
+  target/eiderc for this system: the one an earlier job or run built from the same sources, else built now by the previous release's eiderc, or
+  from the seed when that can't (scripts/ei)
   and kept for the next. After actions/checkout.
 runs:
   using: composite
@@ -19,8 +20,8 @@ runs:
           target/eiderc.exe
           target/eiderc-stage0
           target/eiderc-stage0.exe
-        key: eiderc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('seed/eiderc.wasm', 'seed/wasm2c.c', 'scripts/ei', 'scripts/fetch-llvm-mingw.sh', 'core/**', 'std/**', 'compiler/**', '!compiler/tests/**') }}
-    - name: Use it, or build it from the seed
+        key: eiderc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('seed/eiderc.wasm', 'seed/wasm2c.c', 'seed/previous.txt', 'scripts/ei', 'scripts/previous.sh', 'scripts/fetch-llvm-mingw.sh', 'core/**', 'std/**', 'compiler/**', '!compiler/tests/**') }}
+    - name: Use it, or build it
       shell: bash
       run: |
         # scripts/ei goes by the files' times, and a checkout is newer than a compiler that was kept
@@ -29,4 +30,6 @@ runs:
           sleep 1
           find target -maxdepth 1 \( -name eiderc -o -name eiderc.exe \) -exec touch {} +
         fi
+        # only when there is something to build; without the previous release the seed does it, more slowly
+        [ -f target/eiderc ] || [ -f target/eiderc.exe ] || sh scripts/previous.sh fetch || true
         scripts/ei --version
