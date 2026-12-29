@@ -19,8 +19,8 @@ eider +0.1.0 test lib.ei         # one command with another installed version
 ## Installing eider
 
 The releases are on the public repository eider-lang/eider-lang, and downloading them needs no
-account. Download `install.sh` from the latest release (or take it from an eider-lang
-checkout) and run it:
+account. Download the installer from the latest release (or take it from an eider-lang
+checkout) and run it. On Linux and macOS:
 
 ```sh
 curl -fsSLO https://github.com/eider-lang/eider-lang/releases/latest/download/install.sh
@@ -29,12 +29,28 @@ sh install.sh --toolchain        # ... and then `eider toolchain install`
 sh install.sh --toolchain-version 0.11  # ... and then `eider toolchain install 0.11`
 sh install.sh --modify-path      # ... and add ~/.eider/bin to PATH in ~/.profile (and
                                  #     ~/.bashrc, ~/.zshrc when they exist)
+sh install.sh --deps             # ... and install missing programs without asking
 ```
 
-On Windows, run it in Git's shell (Git Bash). `install.sh` downloads `eider-<version>-<target>` with `SHA256SUMS` and
+On Windows, in PowerShell (the 5.1 that Windows has, or newer):
+
+```powershell
+irm https://github.com/eider-lang/eider-lang/releases/latest/download/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
+```
+
+`install.ps1` has the same options as `-Version`, `-Toolchain`, `-ToolchainVersion`, `-ModifyPath` (your user `PATH`) and `-Deps`.
+
+**What Eider needs** is looked for first: a clang that can build programs, git to fetch packages, and on Linux curl and OpenSSL 3.
+When something is missing and a person is at the terminal, the installer shows the command that installs it and asks whether to run it;
+`--deps` runs it without asking; otherwise the command is printed and the installation goes on as far as it can. It uses `apt-get`,
+`dnf`, `zypper`, `pacman` or `apk` (with `sudo` or `doas`), Apple's `xcode-select --install`, or `winget`. This is the only step that can
+need an administrator; everything else stays in `~/.eider`.
+
+The installer downloads `eider-<version>-<target>` with `SHA256SUMS` and
 `SHA256SUMS.minisig`, checks the signature with the release key it carries (with OpenSSL 3,
-else minisign, else macOS's CryptoKit) and the checksum, and only then installs. Without `--modify-path` it prints
-the line to add to your shell's profile:
+else minisign, else macOS's CryptoKit; `install.ps1` has the check in itself) and the checksum, and only then installs. Without `--modify-path` it prints
+what to add to your shell's profile:
 
 ```sh
 export PATH="$HOME/.eider/bin:$PATH"
@@ -155,7 +171,7 @@ A toolchain's binaries are static executables; the compiler builds programs with
 compiler (`cc`, or `$CC`), and with the LLVM backend (`backend = "llvm"` in
 toolchain.toml) with clang from LLVM 17 or newer (`$EIDER_LLVM_CC`, default `clang`).
 Installing works without clang, but `eider toolchain install`, `eider version` and
-`install.sh` warn, naming what to install, when it is missing or too old. `toolchain.toml` records the version, the
+the installers warn, naming what to install, when it is missing or too old. `toolchain.toml` records the version, the
 target, the commit and how it was built.
 
 ## Verification

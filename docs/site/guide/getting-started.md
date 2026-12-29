@@ -45,16 +45,26 @@ There is no other dependency: no Python, no make, no third-party C libraries.
 ## Install with eider
 
 The quickest way in is a published release, installed with `eider`, the Eider command
-([eider](../tooling/eider.md)). They are for Linux, macOS and Windows (there in Git's shell):
+([eider](../tooling/eider.md)). On Linux and macOS:
 
 ```sh
 curl -fsSLO https://github.com/eider-lang/eider-lang/releases/latest/download/install.sh
 sh install.sh --toolchain        # eider into ~/.eider/bin, then the latest toolchain
 export PATH="$HOME/.eider/bin:$PATH"
-eider version                    # eider 0.8.1, then the toolchain's version and path
+eider version                    # eider's version, then the toolchain's version and path
 ```
 
-`install.sh` and `eider` check every download's SHA-256 against the release's
+On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/eider-lang/eider-lang/releases/latest/download/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
+```
+
+The installer looks for the programs that Eider needs (above; on Windows LLVM-MinGW and Git) and offers to install what is missing.
+With `--deps` (`-Deps`) it does that without asking, and where nobody can answer it prints what to install.
+
+The installers and `eider` check every download's SHA-256 against the release's
 `SHA256SUMS` and that file's signature against the release key before installing
 anything. Every command below works the same with `eider` in place of `scripts/ei`
 (`eider run hello.ei`, `eider test`, `eider new`, `eider add`, ...); the rest of this page

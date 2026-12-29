@@ -153,10 +153,11 @@ install_command() {
       libc:pacman) pkgs="$pkgs gcc glibc" ;;
       libc:*) pkgs="$pkgs gcc glibc-devel" ;;
       curl:*) pkgs="$pkgs curl ca-certificates" ;;
+      git:*) pkgs="$pkgs git ca-certificates" ;; # without the certificates git clones nothing over https
       *) pkgs="$pkgs $m" ;;
     esac
   done
-  pkgs=$(echo $pkgs)
+  pkgs=$(printf '%s\n' $pkgs | awk '!seen[$0]++' | tr '\n' ' '); pkgs=${pkgs% }
   [ -n "$pkgs" ] || return 0
   case $pm in
     apt-get) cmd="${sudo}apt-get install -y --no-install-recommends $pkgs" ;;
@@ -354,7 +355,7 @@ if [ -n "$toolchain" ]; then
   # shellcheck disable=SC2086
   EIDER_HOME=$home "$home/bin/eider" toolchain install $tc_version
   echo "install.sh: start a project with: eider new hello --template cli   (cli, lib, service or wasm)"
-else
+elif ! ls "$home"/toolchains/* >/dev/null 2>&1; then
   echo "install.sh: then install a toolchain: eider toolchain install"
 fi
 if [ -n "$missing" ]; then

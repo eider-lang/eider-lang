@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install a release's files on this machine as a user does, into a scratch EIDER_HOME: install.sh, `eider toolchain install`, a
+# Install a release's files on this machine as a user does, into a scratch EIDER_HOME: install.sh (on Windows install.ps1), `eider toolchain install`, a
 # program built and run, `eider self update`; and see changed files refused. The files are signed with a key made here.
 # All of it from a directory, and the downloads also from a stand-in for GitHub's API (tests/eider/fake_github.py; needs python3).
 #   sh scripts/test-install.sh <directory with eider-<version>-<target>.tar.gz and eider-<version>-<target>>
@@ -22,10 +22,16 @@ seal
 unset EIDER_TOOLCHAIN EIDER_ROOT EIDER_AUTO_INSTALL
 url=file://$T/releases   # (on Windows $T is C:/...)
 export EIDER_HOME="$T/home" EIDER_RELEASES="$url" EIDER_RELEASE_PUBKEY="$T/key.pub" EIDER_CACHE=off
+# installer [--toolchain] [--version V]: the one for this system, with nobody there to answer
+installer() {
+  if [ -z "$x" ]; then sh install.sh "$@" < /dev/null; return; fi
+  for a in "$@"; do shift; case $a in --toolchain) a=-Toolchain ;; --version) a=-Version ;; esac; set -- "$@" "$a"; done
+  powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File install.ps1 "$@" < /dev/null
+}
 has() { case $2 in *"$3"*) echo "ok   install: $1" ;; *) die "$1: no \`$3\` in: $2" ;; esac; }
 
-out=$(sh install.sh --toolchain 2>&1) || die "install.sh: $out"
-has "install.sh" "$out" "signature checked with"
+out=$(installer --toolchain 2>&1) || die "the installer: $out"
+has "the installer" "$out" "signature checked with"
 echo "     $(echo "$out" | grep 'signature checked with')"
 has "the toolchain" "$out" "installed eider $V in"
 E=$EIDER_HOME/bin/eider$x
@@ -42,11 +48,11 @@ if [ -n "$py" ]; then
   "$py" -I tests/eider/fake_github.py "$T/releases" eider-lang/eider-lang no-token "$T/port" public & srv=$!
   i=0; while [ ! -f "$T/port" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
   [ -f "$T/port" ] || die "the stand-in for GitHub did not start"
-  gh_env() { env -u GITHUB_TOKEN GH_TOKEN=no-token EIDER_HOME="$T/gh" EIDER_RELEASES=github:eider-lang/eider-lang EIDER_GITHUB_API="http://127.0.0.1:$(cat "$T/port")" "$@" 2>&1; }
-  out=$(gh_env sh install.sh --toolchain) || die "install.sh from GitHub: $out"
-  has "install.sh from GitHub" "$out" "signature checked with"
+  gh_env() { (unset GITHUB_TOKEN; export GH_TOKEN=no-token EIDER_HOME="$T/gh" EIDER_RELEASES=github:eider-lang/eider-lang EIDER_GITHUB_API="http://127.0.0.1:$(cat "$T/port")"; "$@") 2>&1; }
+  out=$(gh_env installer --toolchain) || die "the installer from GitHub: $out"
+  has "the installer from GitHub" "$out" "signature checked with"
   has "the toolchain from GitHub" "$out" "installed eider $V in"
-  has "install.sh from GitHub, a version by name" "$(gh_env sh install.sh --version "$V")" "signature checked with"
+  has "the installer from GitHub, a version by name" "$(gh_env installer --version "$V")" "signature checked with"
   has "self update from GitHub" "$(gh_env "$T/gh/bin/eider$x" self update --force)" "to $V (checksum and signature verified)"
   kill $srv 2> /dev/null; wait $srv 2> /dev/null; srv=
 elif [ -n "${CI:-}" ]; then die "no python3 for the stand-in for GitHub"
@@ -54,12 +60,12 @@ else echo "skip install: from GitHub (no python3)"; fi
 
 # changed files
 echo x >> "$R/SHA256SUMS"
-out=$(EIDER_HOME=$T/h2 sh install.sh 2>&1) && die "install.sh took a changed SHA256SUMS"
-has "install.sh refuses a changed SHA256SUMS" "$out" "refusing"
+out=$(EIDER_HOME=$T/h2 installer 2>&1) && die "the installer took a changed SHA256SUMS"
+has "the installer refuses a changed SHA256SUMS" "$out" "refusing"
 seal
 for f in "$R"/eider-*; do printf x >> "$f"; done
-out=$(EIDER_HOME=$T/h2 sh install.sh 2>&1) && die "install.sh took a changed eider"
-has "install.sh refuses a changed eider" "$out" "refusing"
+out=$(EIDER_HOME=$T/h2 installer 2>&1) && die "the installer took a changed eider"
+has "the installer refuses a changed eider" "$out" "refusing"
 out=$("$E" toolchain install "$V" --force 2>&1) && die "eider took a changed archive"
 has "eider refuses a changed archive" "$out" "SHA-256"
 [ ! -e "$T/h2/bin/eider$x" ] || die "a refused eider was installed"

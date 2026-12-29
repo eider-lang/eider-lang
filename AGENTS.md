@@ -10,7 +10,7 @@ To change Eider itself, see [the end](#working-on-this-repository).
 
 - Go ahead: everything under `~/.eider` (the installer writes nowhere else), new projects, builds, tests.
 - Ask first, unless you were already told to: installing system packages (the only step that needs `sudo`), and changing the user's
-  shell profile (`--modify-path`).
+  shell profile or `PATH` (`--modify-path`).
 - Show the user what a dependency may do. `eider add` prints the capabilities it grants, such as `net` or `fs`.
 - When the installer says `refusing`, stop and tell the user. A signature or checksum did not match. Do not work around it.
 
@@ -23,19 +23,9 @@ export PATH="$HOME/.eider/bin:$PATH"
 eider --version
 ```
 
-**2. Get what the installer and the compiler need.** Check first with `clang --version` (17 or newer), `git --version`,
-`curl --version` and `openssl version` (3 or newer).
+**2. Install `eider` and the newest toolchain.** No GitHub account is needed. Running it again updates.
 
-| System | Command |
-|---|---|
-| Debian, Ubuntu | `sudo apt-get update && sudo apt-get install -y --no-install-recommends clang curl git openssl ca-certificates` |
-| Fedora | `sudo dnf install -y clang curl git openssl` |
-| macOS 11 or newer | `xcode-select --install`. It opens a window that the user has to confirm. |
-| Windows 10 or newer, x86-64 | `winget install Git.Git MartinStorsjo.LLVM-MinGW.UCRT`, then use Git Bash for every command here |
-
-When the distribution's clang is older than 17, install a newer one beside it and name it: `export EIDER_LLVM_CC=clang-18`.
-
-**3. Install `eider` and the newest toolchain.** No root, no prompts, no GitHub account. Running it again updates.
+Linux and macOS:
 
 ```sh
 curl -fsSLO https://github.com/eider-lang/eider-lang/releases/latest/download/install.sh
@@ -43,8 +33,30 @@ sh install.sh --toolchain
 export PATH="$HOME/.eider/bin:$PATH"
 ```
 
-Each command of an agent often runs in a new shell. Then set `PATH` in each one, or call `~/.eider/bin/eider`. With the user's
-consent, `sh install.sh --toolchain --modify-path` adds the line to their shell profile.
+Windows, in PowerShell (Git Bash is not needed):
+
+```powershell
+irm https://github.com/eider-lang/eider-lang/releases/latest/download/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
+```
+
+The installer looks for what Eider needs: clang 17 or newer, git, and on Linux curl and OpenSSL 3. Without a terminal it does not
+ask; it prints what is missing with the command that installs it.
+
+**3. Install what is missing**, when it printed something. That changes the system, so ask your user first. Then either run
+the printed command, or run the installer again and let it do that:
+
+| System | Command | What it does |
+|---|---|---|
+| Linux | `sh install.sh --toolchain --deps` | uses the system's package manager (apt, dnf, zypper, pacman or apk), with `sudo` when you are not root |
+| macOS 11 or newer | `xcode-select --install` | opens a window that the user has to confirm; run the installer again after it |
+| Windows 10 or newer, x86-64 | `powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain -Deps` | uses winget; Git may ask for an administrator |
+
+With another package manager, install clang, git, curl and OpenSSL 3 yourself. When the distribution's clang is older than 17,
+install a newer one beside it; `export EIDER_LLVM_CC=clang-18` names it.
+
+Each command of an agent often runs in a new shell. Then set `PATH` in each one, or call `~/.eider/bin/eider` (on Windows
+`$env:USERPROFILE\.eider\bin\eider.exe`). With the user's consent, `--modify-path` (`-ModifyPath`) makes it permanent.
 
 **4. Check that it works.** The last line must be `5050`.
 
@@ -62,8 +74,8 @@ eider run sum.ei
 
 | Problem | What to do |
 |---|---|
-| `needs clang`, or a link error | Step 2. `eider check` works without clang; `run`, `test` and `build` don't. |
-| `cannot check the signature` | Install OpenSSL 3 or minisign (step 2). |
+| `needs clang`, or a link error | Step 3. `eider check` works without clang; `run`, `test` and `build` don't. |
+| `cannot check the signature` | Install OpenSSL 3 or minisign (step 3). |
 | GitHub's rate limit (403 or 429) | Set `GH_TOKEN`, or wait an hour. |
 | No release for this system | There are releases for Linux and macOS on x86-64 and arm64, and Windows on x86-64. |
 | A project needs another Eider version | `eider toolchain install 0.11`, or set `EIDER_AUTO_INSTALL=1`. `eider toolchain show` says which one is used and why. |

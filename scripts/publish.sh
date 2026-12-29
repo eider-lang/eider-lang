@@ -13,7 +13,7 @@
 # 1. Checks: <version> is VERSION; the eider-lang tree is clean (no uncommitted or untracked
 #    files); CHANGELOG.md has a `## <version>` section; the release key exists
 #    ($EIDER_RELEASE_KEY, default ~/.config/eider/release.key, mode 0600) and is the key
-#    embedded in eider (packages/eider/release_key.ei) and install.sh; the tag v<version>
+#    embedded in eider (packages/eider/release_key.ei), install.sh and install.ps1; the tag v<version>
 #    doesn't exist yet (or is at HEAD, from an interrupted run).
 # 2. Runs scripts/release.sh, which checks the versions, the siblings and the CHANGELOGs,
 #    runs scripts/verify.sh (it must be ALL GREEN) and selfhost, and builds the release's
@@ -78,7 +78,7 @@ fi
 line=$(sed -n 2p target/publish-key.pub)
 id=$(sed -n '1s/.*minisign public key //p' target/publish-key.pub)
 grep -q "PUBLIC_KEY: str = \"$line\"" packages/eider/release_key.ei || die "the key is not the one embedded in packages/eider/release_key.ei (sh scripts/release-key.sh --embed, then commit)"
-grep -q "^EIDER_PUBKEY=$line\$" install.sh || die "the key is not the one in install.sh (sh scripts/release-key.sh --embed, then commit)"
+grep -q "^EIDER_PUBKEY=$line\$" install.sh && grep -q "^\$EiderPubkey = '$line'\$" install.ps1 || die "the key is not the one in install.sh and install.ps1 (sh scripts/release-key.sh --embed, then commit)"
 echo "publish: release key $id${unsigned:+ (not on this machine: the Sign release workflow signs)}"
 sh scripts/release.sh $skip $allow ${native:+"$native"} || die "scripts/release.sh failed"
 A=target/release/assets/v$V
@@ -127,7 +127,7 @@ if [ -n "$EIDER_QUALIFICATION" ] && grep -q '^qualification = "qualified"' targe
 else
   { echo; echo "**Not yet qualified.** This release passed its unit and functional tests. Proofs and memory-safety testing run separately; no memory-safety claim is made for it until its qualification record is attached."; } >> "$notes"
 fi
-{ echo; echo "Install: \`sh install.sh\` (Linux, macOS; Windows in Git's shell), then \`eider toolchain install $V\`. SHA256SUMS is signed with the Eider release key $id (minisign; packages/eider/release.pub)."; } >> "$notes"
+{ echo; echo "Install: \`sh install.sh --toolchain\` on Linux and macOS, \`powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain\` on Windows. SHA256SUMS is signed with the Eider release key $id (minisign; packages/eider/release.pub)."; } >> "$notes"
 files=$(cd "$A" && ls | sort | sed "s|^|$A/|" | tr '\n' ' ')
 if [ -n "$dry" ]; then
   echo "publish: --dry-run: not tagging, pushing or creating the release. It would run:"

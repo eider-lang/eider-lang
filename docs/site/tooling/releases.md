@@ -449,7 +449,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    (`scripts/test-install.sh`), qualifies each system (above), and only reads the repository; `gh run download <run>` fetches the
    packages and the records.
 5. **The assets.** `target/release/assets/v<version>/` collects the toolchain archives,
-   the `eider` binaries, the source bundle, `RELEASE.toml`, `install.sh` and
+   the `eider` binaries, the source bundle, `RELEASE.toml`, `install.sh`, `install.ps1` and
    `SHA256SUMS` (the SHA-256 of each). It is also a release directory `eider` can install
    from: `EIDER_RELEASES=file://$PWD/target/release/assets eider toolchain install`.
 
@@ -463,7 +463,7 @@ then says `verified = false`, and publish.sh accepts it only with `--dry-run`), 
 
 Releases are signed with one Ed25519 key in [minisign](https://jedisct1.github.io/minisign/)'s
 format. Its public key is in eider-lang as `packages/eider/release.pub`, compiled into
-`eider` (`packages/eider/release_key.ei`) and written into `install.sh`:
+`eider` (`packages/eider/release_key.ei`) and written into `install.sh` and `install.ps1`:
 
 ```text
 untrusted comment: minisign public key 533A12EDFCBCE054

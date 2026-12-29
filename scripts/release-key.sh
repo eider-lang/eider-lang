@@ -13,7 +13,7 @@
 # with this key, and a new key means every installed `eider` must be updated by hand.
 # The public key goes next to it (release.pub), and is embedded in `eider` through the
 # generated packages/eider/release_key.ei, in packages/eider/release.pub (for minisign
-# users) and in install.sh: commit those three files.
+# users) and in install.sh and install.ps1: commit those four files.
 #
 # Refuses to overwrite an existing secret key. Needs what scripts/eider needs to build
 # target/eider-sign (a C compiler and the AWS-LC sources: sh scripts/fetch-awslc.sh).
@@ -63,8 +63,9 @@ pub const PUBLIC_KEY: str = "$line"
 pub const KEY_ID: str = "$id"
 EOF
 cp target/release-key.pub packages/eider/release.pub
-# install.sh carries the key too (it checks the signature before anything runs)
+# the installers carry the key too (they check the signature before anything runs)
 sed "s|^EIDER_PUBKEY=.*|EIDER_PUBKEY=$line|" install.sh > install.sh.new && mv install.sh.new install.sh && chmod 755 install.sh
-grep -q "^EIDER_PUBKEY=$line\$" install.sh || die "could not write the key into install.sh"
-echo "release-key: embedded key $id in packages/eider/release_key.ei, packages/eider/release.pub and install.sh:"
+sed "s|^\\\$EiderPubkey = .*|\\\$EiderPubkey = '$line'|" install.ps1 > install.ps1.new && mv install.ps1.new install.ps1
+grep -q "^EIDER_PUBKEY=$line\$" install.sh && grep -qF "\$EiderPubkey = '$line'" install.ps1 || die "could not write the key into install.sh and install.ps1"
+echo "release-key: embedded key $id in packages/eider/release_key.ei, packages/eider/release.pub, install.sh and install.ps1:"
 cat target/release-key.pub

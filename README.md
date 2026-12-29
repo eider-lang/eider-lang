@@ -34,23 +34,38 @@ and to WebAssembly.
 
 ## Get started
 
+On Linux and macOS:
+
 ```sh
 curl -fsSLO https://github.com/eider-lang/eider-lang/releases/latest/download/install.sh
 sh install.sh --toolchain
 export PATH="$HOME/.eider/bin:$PATH"
+```
 
-eider new hello && cd hello
+On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/eider-lang/eider-lang/releases/latest/download/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
+```
+
+Then, everywhere:
+
+```sh
+eider new hello
+cd hello
 eider run
 eider test
 ```
 
-The installer checks the signature and the checksum of what it downloads. To build programs you also need a C toolchain:
+The installer checks the signature and the checksum of what it downloads. It also looks for the programs Eider needs, and offers to
+install what is missing (`--deps`, on Windows `-Deps`, does it without asking):
 
 | Platform | Needs |
 |---|---|
-| Linux x86-64 and arm64 | clang 17 or newer |
+| Linux x86-64 and arm64 | clang 17 or newer, git, OpenSSL 3 |
 | macOS 11 or newer, Apple silicon and Intel | Apple's command line tools: `xcode-select --install` |
-| Windows 10 or newer, x86-64 | Git Bash, and LLVM-MinGW: `winget install MartinStorsjo.LLVM-MinGW.UCRT` |
+| Windows 10 or newer, x86-64 | LLVM-MinGW and Git: `winget install MartinStorsjo.LLVM-MinGW.UCRT Git.Git` |
 
 The Linux arm64 release is cross-compiled and less tested than the others. On macOS and Windows each task is an operating-system
 thread for now ([#179](https://github.com/eider-lang/eider-lang/issues/179)).

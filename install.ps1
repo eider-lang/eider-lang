@@ -288,7 +288,7 @@ function Install-Eider {
     if ($LASTEXITCODE -ne 0) { throw "install.ps1: eider toolchain install failed (exit $LASTEXITCODE)" }
     Say 'start a project with: eider new hello --template cli   (cli, lib, service or wasm)'
   }
-  else { Say 'then install a toolchain: eider toolchain install' }
+  elseif (-not (Test-Path (Join-Path $eiderHome 'toolchains\*'))) { Say 'then install a toolchain: eider toolchain install' }
 
   if ($missing.Count) {
     Say 'still to install:'
@@ -299,4 +299,10 @@ function Install-Eider {
     }
   }
 }
-Install-Eider
+try { Install-Eider }
+catch {
+  # as a file: the message and an exit code; as text in someone's own window: nothing that would close it
+  if (-not $PSCommandPath) { throw }
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+}

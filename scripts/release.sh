@@ -46,7 +46,7 @@
 #    the SHA-256 its .toml says; it was tested where it was built, and is taken as it is.
 # 5. Collects the release's files in target/release/assets/v<VERSION>/, what publish.sh
 #    uploads and a release directory `eider` installs from (EIDER_RELEASES=file://<assets>):
-#    the archives, the eider binaries, the source bundle, RELEASE.toml, install.sh, and
+#    the archives, the eider binaries, the source bundle, RELEASE.toml, install.sh, install.ps1, and
 #    SHA256SUMS over all of them. publish.sh adds SHA256SUMS.minisig.
 # Every archive is reproducible: sorted, owner 0, normalized modes, every mtime the
 # eider-lang commit's time, gzip -n (GNU tar). --no-binaries stops after step 3.
@@ -493,7 +493,7 @@ EOF
     echo "release: $t: built and tested on its own system, from this commit"
   done
   cp "$B.tar.gz" "$B/RELEASE.toml" "$A/"
-  cp install.sh "$A/install.sh"
+  cp install.sh install.ps1 "$A/"
   (cd "$A" && for f in $(ls | sort); do case $f in SHA256SUMS*) ;; *) sha256sum "$f" ;; esac; done) > "$out/SHA256SUMS" && mv "$out/SHA256SUMS" "$A/SHA256SUMS"
   echo "release: $A:"
   (cd "$A" && ls -l | sed -n '2,$p' | awk '{ printf "  %10s  %s\n", $5, $9 }')

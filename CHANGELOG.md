@@ -5,6 +5,15 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.11.5
+
+- **Windows has an installer of its own**, `install.ps1`, for the PowerShell that every Windows has. Git Bash is no longer needed.
+  `install.sh` is for Linux and macOS.
+- **Both installers look for the programs that Eider needs** and offer to install what is missing: clang, git, curl and OpenSSL with
+  the Linux system's own package manager, Apple's command line tools, or LLVM-MinGW and Git with winget. `--deps` (`-Deps`) does it without
+  asking. Where nobody can answer, they print the command.
+- `install.sh` finds a clang whose name has its version, such as `clang-19`, and says how to make Eider use it.
+
 ## 0.11.4
 
 - `eider search <words>` finds packages in the new [registry](https://github.com/eider-lang/registry), and `eider add <name>` adds
