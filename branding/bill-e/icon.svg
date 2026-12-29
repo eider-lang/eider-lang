@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Eider">
-<rect width="128" height="128" rx="29" fill="#FBDFD1"/>
-<g transform="translate(12.64 16.64) scale(0.74)"><path d="M22.700 59.400A41.500 41.500 0 0 0 92.800 92.850" fill="none" stroke="#86D1B3" stroke-width="17"/>
-<circle cx="92.800" cy="92.850" r="8.500" fill="#86D1B3"/>
-<path d="M22.500 63A41.500 41.500 0 0 1 100.300 42.900" fill="none" stroke="#15212B" stroke-width="17"/>
-<path d="M31 55H86C101 55 111 60 119 69C121.500 72 120 75 116.500 75H31Z" fill="#F4B740"/>
-<circle cx="68" cy="42" r="5.800" fill="#15212B"/></g>
-</svg>

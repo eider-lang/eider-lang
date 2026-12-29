@@ -1,4 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Eider">
-<mask id="m"><g><circle cx="60" cy="64" r="56" fill="#fff"/><path d="M34 113.600V66C34 44 47 30 65 30C76 30 84 34.500 91 42L112 66C116 71 113 78 106 78H90C86 78 84 80 84 84V114.600A56 56 0 0 1 34 113.600Z" fill="#000"/><path d="M34 66C34 44 47 30 65 30C76 30 84 34.500 91 42L97 48.800C90 59 78 64 64 62C52 60.300 45 58 34 66Z" fill="#fff" stroke="#fff" stroke-width="2"/><circle cx="80" cy="47" r="3.600" fill="#000"/><path d="M97 48.800L112 66C116 71 113 78 106 78H90C82 78 77 73 77 67C77 63 79 61 83 59C88.500 56.300 93.500 53.500 97 48.800Z" fill="#fff" stroke="#000" stroke-width="4"/></g></mask>
-<path d="M0 0H128V128H0Z" fill="currentColor" mask="url(#m)"/>
-</svg>

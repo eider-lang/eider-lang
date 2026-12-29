@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 128" role="img" aria-label="Eider">
-<path d="M22.700 59.400A41.500 41.500 0 0 0 92.800 92.850" fill="none" stroke="#86D1B3" stroke-width="17"/>
-<circle cx="92.800" cy="92.850" r="8.500" fill="#86D1B3"/>
-<path d="M22.500 63A41.500 41.500 0 0 1 100.300 42.900" fill="none" stroke="#15212B" stroke-width="17"/>
-<path d="M31 55H86C101 55 111 60 119 69C121.500 72 120 75 116.500 75H31Z" fill="#F4B740"/>
-<circle cx="68" cy="42" r="5.800" fill="#15212B"/><g transform="translate(150 34) scale(1.05)"><g fill="none" stroke="#15212B" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"><path d="M6 42H46A20 20 0 1 0 40.500 56"/><path d="M66 23V61"/><circle cx="106" cy="42" r="20"/><path d="M126 2V61"/><path d="M146 42H186A20 20 0 1 0 180.500 56"/><path d="M206 61V42C206 30 213 23 225 23"/></g><circle cx="66" cy="3.500" r="7" fill="#15212B"/></g>
-</svg>

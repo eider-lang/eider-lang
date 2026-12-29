@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Eider">
+<style>.a{stroke:#0E1620}@media (prefers-color-scheme:dark){.a{stroke:#F3F1EA}}</style>
+<path d="M20 78H30A20 20 0 0 0 50 58A38 38 0 0 1 88 20" fill="none" class="a" stroke-width="19" stroke-linecap="round"/>
+<path d="M14 105H34A46 46 0 0 0 78 58A11 11 0 0 1 86 48" fill="none" stroke="#22B8A6" stroke-width="19" stroke-linecap="round"/>
+<path d="M103 34H107L121 50Q125 59 116 59H103Z" fill="#FFB020" stroke="#FFB020" stroke-width="8" stroke-linejoin="round"/>
+</svg>
