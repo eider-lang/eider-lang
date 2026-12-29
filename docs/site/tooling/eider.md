@@ -36,7 +36,8 @@ mise use -g github:eider-lang/eider-lang
   use with `mise install`; the upgrade command then moves to the newest 0.11 patch and never to 0.12.
 - **clang and git** are still needed (the table below); mise does not look for them.
 - **New releases** appear in mise about a day after they are published: mise holds back new versions of every tool, as a guard against a
-  bad one (its setting `minimum_release_age`). To get one at once, add `--minimum-release-age 0s` to `mise use`.
+  bad one (its setting `minimum_release_age`). To get the latest version before that, you may need a flag:
+  `mise use -g --minimum-release-age 0s github:eider-lang/eider-lang`. Releases before 0.11.5 do not work through mise.
 - **What is checked**: mise compares the download with the checksum that GitHub has for the file. It does not check Eider's own
   signature; the installers below and `eider toolchain install` do.
 - `eider self update` stops and names `mise upgrade`, because this `eider` belongs to mise.

@@ -51,6 +51,9 @@ install it, on Linux, macOS and Windows, is [mise](https://mise.jdx.dev/getting-
 mise use -g github:eider-lang/eider-lang
 ```
 
+mise offers a new release about a day after it is published. To get the latest version before that, you may need a flag:
+`mise use -g --minimum-release-age 0s github:eider-lang/eider-lang`.
+
 `mise upgrade github:eider-lang/eider-lang` updates it later. mise does not look for clang and git, which you need too
 ([Installing with mise](../tooling/eider.md#installing-with-mise)).
 

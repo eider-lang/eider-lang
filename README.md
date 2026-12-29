@@ -40,6 +40,9 @@ The preferred way, on Linux, macOS and Windows, is [mise](https://mise.jdx.dev/g
 mise use -g github:eider-lang/eider-lang
 ```
 
+mise offers a new release about a day after it is published. To get the latest version before that, you may need a flag:
+`mise use -g --minimum-release-age 0s github:eider-lang/eider-lang`.
+
 `mise upgrade github:eider-lang/eider-lang` updates it later. mise does not install the programs Eider needs: [see below](#requirements).
 
 Without mise, use Eider's own installer. On Linux and macOS:
