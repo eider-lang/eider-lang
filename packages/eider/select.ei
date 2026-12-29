@@ -7,7 +7,13 @@
 //! 3. the nearest eider.toml at or above the working directory that says `eider = "..."`:
 //!    for `"MAJOR.MINOR"` the newest installed patch of that series, for a range
 //!    (`">=X.Y"`, `">=X.Y, <A.B"`) the newest installed toolchain in it;
-//! 4. the default (`default` in config.toml: `eider toolchain use`).
+//! 4. the toolchain that this `eider` lies in, when it lies in one (`own`);
+//! 5. the default (`default` in config.toml: `eider toolchain use`).
+//!
+//! `own` is a whole toolchain that another program unpacked, such as mise: <own>/bin/eider
+//! beside <own>/bin/eiderc. It counts as installed: 1 takes the newest of it and those in
+//! eider's home, 3 takes it whenever the project accepts it. The `eider` in eider's home has no
+//! compiler beside it and lies in none.
 //!
 //! A version that isn't installed is a `Missing`, which names the install command; the
 //! caller installs it instead when auto-install is on.
@@ -81,6 +87,51 @@ pub fn installed(h: List[u8], want: vers.Want) -> Option[Tool] uses fs {
     }
 }
 
+/// The toolchain that this program lies in, or empty when there is none.
+pub fn own() -> List[u8] uses io, fs {
+    if sys.self_path() < 0 { return List.new() }
+    match fs.canonical(sys.take()) {
+        Ok(p) => {
+            let root = fs.dirname(fs.dirname(p))
+            if home.is_installed(root) { root } else { List.new() }
+        }
+        Err(_) => List.new()
+    }
+}
+
+/// The toolchain at `own` when there is one and `want` accepts its version.
+fn own_for(own: List[u8], want: vers.Want) -> Option[Tool] uses fs {
+    if own.len() == 0 { return None }
+    let t = match at_path(own) {
+        Ok(x) => x
+        Err(_) => return None
+    }
+    let v = vers.parse(t.version)?
+    if vers.matches(want, v) { Some(t) } else { None }
+}
+
+/// The newest of `own` and the installed toolchains that `want` accepts.
+fn newest(h: List[u8], own: List[u8], want: vers.Want) -> Option[Tool] uses fs {
+    let a = installed(h, want)
+    let b = own_for(own, want)
+    match b {
+        Some(o) => match a {
+            Some(i) => {
+                let newer = match vers.parse(i.version) {
+                    Some(iv) => match vers.parse(o.version) {
+                        Some(ov) => vers.compare(iv, ov) > 0
+                        None => true
+                    }
+                    None => false
+                }
+                if newer { Some(i) } else { Some(o) }
+            }
+            None => Some(o)
+        }
+        None => a
+    }
+}
+
 // What `eider` reads of a project's eider.toml (#174): `eider` under [package], as a typed
 // record through eider-toml's document tree.
 @[derive(Deserialize), toml(unknown = "ignore")]
@@ -140,8 +191,9 @@ fn found(t: Tool, why: List[u8]) -> Result[Choice, Miss] { Ok(Choice(t, why)) }
 
 /// The toolchain for a command (see the top of this file). `plus` is the text after `+`
 /// (empty when there was none), `env_tc` EIDER_TOOLCHAIN (empty when unset), `cwd` the
-/// working directory, `h` eider's home and `default` config.toml's `default`.
-pub fn select(plus: List[u8], env_tc: List[u8], cwd: List[u8], h: List[u8], default: List[u8]) -> Result[Choice, Miss] uses fs {
+/// working directory, `h` eider's home, `own` the toolchain this program lies in (empty when
+/// none) and `default` config.toml's `default`.
+pub fn select(plus: List[u8], env_tc: List[u8], cwd: List[u8], h: List[u8], own: List[u8], default: List[u8]) -> Result[Choice, Miss] uses fs {
     if plus.len() > 0 {
         let mut why = "+".bytes()
         bytes.append(inout why, plus)
@@ -155,7 +207,7 @@ pub fn select(plus: List[u8], env_tc: List[u8], cwd: List[u8], h: List[u8], defa
             }
         }
         // +latest: the newest installed (installing checks for a newer release)
-        return match installed(h, want) {
+        return match newest(h, own, want) {
             Some(t) => found(t, why)
             None => Err(Missing(want, why))
         }
@@ -188,6 +240,10 @@ pub fn select(plus: List[u8], env_tc: List[u8], cwd: List[u8], h: List[u8], defa
                         return Err(Failed(m))
                     }
                 }
+                match own_for(own, want) {
+                    Some(t) => return found(t, why)
+                    None => {}
+                }
                 return match installed(h, want) {
                     Some(t) => found(t, why)
                     None => Err(Missing(want, why))
@@ -196,6 +252,12 @@ pub fn select(plus: List[u8], env_tc: List[u8], cwd: List[u8], h: List[u8], defa
         }
         Ok(None) => {}
         Err(e) => return Err(Failed(e))
+    }
+    if own.len() > 0 {
+        return match at_path(own) {
+            Ok(t) => found(t, "the toolchain that this eider came with".bytes())
+            Err(e) => Err(Failed(e))
+        }
     }
     if default.len() > 0 {
         let why = "the default (config.toml; eider toolchain use)".bytes()

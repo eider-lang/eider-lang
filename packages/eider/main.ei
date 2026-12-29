@@ -164,12 +164,13 @@ fn okj[T](as_json: bool, r: Result[T, String]) -> T uses io {
 
 // ------------------------------------------------------------------ settings
 
-type Ctx = { home: List[u8], cfg: home.Config }
+/// `own` is the toolchain that this eider lies in (select.own), empty when there is none.
+type Ctx = { home: List[u8], own: List[u8], cfg: home.Config }
 
 fn ctx() -> Ctx uses io, fs {
     let h = ok(home.home())
     let c = ok(home.load_config(h))
-    Ctx(h, c)
+    Ctx(h, select.own(), c)
 }
 
 fn src(c: Ctx) -> source.Source uses io, fs { ok(source.from_settings(c.cfg.releases)) }
@@ -212,7 +213,7 @@ fn missing_text(w: vers.Want, why: List[u8]) -> String {
 fn choose(c: Ctx, plus: List[u8]) -> select.Choice uses io, fs, net {
     let here = cwd()
     let tc = getenv("EIDER_TOOLCHAIN")
-    match select.select(plus, tc, here, c.home, c.cfg.default) {
+    match select.select(plus, tc, here, c.home, c.own, c.cfg.default) {
         Ok(ch) => ch
         Err(miss) => {
             match miss {
@@ -230,7 +231,7 @@ fn choose(c: Ctx, plus: List[u8]) -> select.Choice uses io, fs, net {
                     io.errln(l)
                     let d = ok(install.install(c.home, src(c), w, false))
                     report_install(c, d, false)
-                    match select.select(plus, tc, here, c.home, c.cfg.default) {
+                    match select.select(plus, tc, here, c.home, c.own, c.cfg.default) {
                         Ok(ch) => ch
                         Err(_) => {
                             die(String.from("the toolchain was installed but is still not selected"))
@@ -418,7 +419,17 @@ fn toolchain_list(c: Ctx, args: List[List[u8]]) uses io, fs, net {
         return
     }
     say("installed:".bytes())
-    if inst.len() == 0 { say("  (none: eider toolchain install)".bytes()) }
+    if c.own.len() > 0 {
+        let mut l = "  ".bytes()
+        match select.at_path(c.own) {
+            Ok(t) => bytes.append(inout l, t.version)
+            Err(_) => {}
+        }
+        bytes.append(inout l, " (this eider's own: ".bytes())
+        bytes.append(inout l, c.own)
+        l.push(41)
+        say(l)
+    } else if inst.len() == 0 { say("  (none: eider toolchain install)".bytes()) }
     for v in inst {
         let mut l = "  ".bytes()
         bytes.append(inout l, vers.text(v))
@@ -508,7 +519,7 @@ fn tool_json(t: select.Tool, why: List[u8]) -> List[u8] {
 fn toolchain_show(c: Ctx, plus: List[u8], args: List[List[u8]]) uses io, fs, net {
     check_flags(args, "--json")
     let as_json = has_flag(args, "--json")
-    match select.select(plus, getenv("EIDER_TOOLCHAIN"), cwd(), c.home, c.cfg.default) {
+    match select.select(plus, getenv("EIDER_TOOLCHAIN"), cwd(), c.home, c.own, c.cfg.default) {
         Ok(ch) => {
             if as_json {
                 say(tool_json(ch.tool, ch.why))
@@ -536,6 +547,12 @@ fn self_update(c: Ctx, args: List[List[u8]]) uses io, fs, net {
     let as_json = has_flag(args, "--json")
     let pos = positional(args)
     if pos.len() != 1 || !is(pos[0], "update") { usage_error("eider self update [--force]") }
+    if c.own.len() > 0 {
+        let mut m = String.from("this eider belongs to the toolchain in ")
+        m.append(text(c.own))
+        m.push_str(": update it with the program that installed it (for mise: `mise upgrade`)")
+        die_json(as_json, m)
+    }
     let s = okj(as_json, source.from_settings(c.cfg.releases))
     let u = okj(as_json, install.self_update(c.home, s, has_flag(args, "--force")))
     if as_json {
@@ -562,7 +579,7 @@ fn self_update(c: Ctx, args: List[List[u8]]) uses io, fs, net {
 
 fn show_version(c: Ctx, plus: List[u8], args: List[List[u8]]) uses io, fs, net {
     check_flags(args, "--json")
-    let sel = select.select(plus, getenv("EIDER_TOOLCHAIN"), cwd(), c.home, c.cfg.default)
+    let sel = select.select(plus, getenv("EIDER_TOOLCHAIN"), cwd(), c.home, c.own, c.cfg.default)
     if has_flag(args, "--json") {
         let mut o = r"{".bytes()
         jfield(inout o, "eider", jq(version.VERSION.bytes()))

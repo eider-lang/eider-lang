@@ -13,6 +13,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   the Linux system's own package manager, Apple's command line tools, or LLVM-MinGW and Git with winget. `--deps` (`-Deps`) does it without
   asking. Where nobody can answer, they print the command.
 - `install.sh` finds a clang whose name has its version, such as `clang-19`, and says how to make Eider use it.
+- **Eider can be installed and updated with [mise](https://mise.jdx.dev)**: `mise use -g github:eider-lang/eider-lang`. An `eider` that lies in a whole
+  toolchain, as mise unpacks it, now uses that toolchain; before, it said that none was installed.
 
 ## 0.11.4
 

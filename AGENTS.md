@@ -38,6 +38,16 @@ Windows, in PowerShell (Git Bash is not needed):
 ```powershell
 irm https://github.com/eider-lang/eider-lang/releases/latest/download/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
+$env:Path = "$env:USERPROFILE\.eider\bin;$env:Path"
+```
+
+When the user manages tools with [mise](https://mise.jdx.dev) (`mise --version` works), use it in place of the installer. Step 3 still
+applies: mise does not look for clang or git.
+
+```sh
+mise tool-alias set eider github:eider-lang/eider-lang   # once: a short name
+mise use -g eider@latest                                 # install, and use everywhere
+mise upgrade eider                                       # later: update
 ```
 
 The installer looks for what Eider needs: clang 17 or newer, git, and on Linux curl and OpenSSL 3. Without a terminal it does not

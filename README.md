@@ -47,6 +47,7 @@ On Windows, in PowerShell:
 ```powershell
 irm https://github.com/eider-lang/eider-lang/releases/latest/download/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
+$env:Path = "$env:USERPROFILE\.eider\bin;$env:Path"
 ```
 
 Then, everywhere:
@@ -56,6 +57,14 @@ eider new hello
 cd hello
 eider run
 eider test
+```
+
+With [mise](https://mise.jdx.dev), on any of these systems:
+
+```sh
+mise tool-alias set eider github:eider-lang/eider-lang   # once: a short name
+mise use -g eider@latest                                 # install, and use everywhere
+mise upgrade eider                                       # later: update
 ```
 
 The installer checks the signature and the checksum of what it downloads. It also looks for the programs Eider needs, and offers to

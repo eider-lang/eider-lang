@@ -37,6 +37,7 @@ On Windows, in PowerShell (the 5.1 that Windows has, or newer):
 ```powershell
 irm https://github.com/eider-lang/eider-lang/releases/latest/download/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
+$env:Path = "$env:USERPROFILE\.eider\bin;$env:Path"
 ```
 
 `install.ps1` has the same options as `-Version`, `-Toolchain`, `-ToolchainVersion`, `-ModifyPath` (your user `PATH`) and `-Deps`.
@@ -55,6 +56,36 @@ what to add to your shell's profile:
 ```sh
 export PATH="$HOME/.eider/bin:$PATH"
 ```
+
+### Installing with mise
+
+[mise](https://mise.jdx.dev) installs Eider's releases from GitHub, on Linux, macOS and Windows, from Eider 0.11.5 on:
+
+```sh
+mise tool-alias set eider github:eider-lang/eider-lang   # once: a short name
+mise use -g eider@latest                                 # install, and use everywhere
+mise upgrade eider                                       # later: update
+```
+
+- **For one project**, run `mise use eider@0.11` in it. It writes `mise.toml`; `mise upgrade eider` then moves to the newest 0.11 patch and
+  never to 0.12. For others who use the project, put the alias in the same file:
+
+  ```toml
+  [tool_alias]
+  eider = "github:eider-lang/eider-lang"
+
+  [tools]
+  eider = "0.11"
+  ```
+
+- **clang and git** are still needed (the table below); mise does not look for them.
+- **A new release** can be hidden for some days: mise's `minimum_release_age` holds back new versions of every tool. To get Eider's at once, set
+  `MISE_MINIMUM_RELEASE_AGE_EXCLUDES=github:eider-lang/eider-lang`.
+- **What is checked**: mise compares the download with the checksum that GitHub has for the file. It does not check Eider's own
+  signature; the installers above and `eider toolchain install` do.
+- `eider self update` stops and names `mise upgrade`, because this `eider` belongs to mise.
+
+An `eider` installed this way uses the toolchain it came with ([Which toolchain](#which-toolchain)), and needs nothing in `~/.eider`.
 
 Releases exist for these systems. Elsewhere, build from source: [Getting started](../guide/getting-started.md).
 
@@ -105,7 +136,10 @@ The first of these that applies:
    for a range (`">=X.Y"`, or `">=X.Y, <A.B"` with a ceiling that is excluded) the newest
    installed toolchain in the range. A floor may name a patch (`">=X.Y.Z"`): installed
    toolchains older than that version are not in the range.
-4. **The default**: `eider toolchain use <version>`, kept in `~/.eider/config.toml`.
+4. **The toolchain that `eider` came with**, when it lies in one: `<toolchain>/bin/eider` beside
+   `bin/eiderc`, as mise unpacks a release. It counts as installed: step 3 uses it whenever the project
+   accepts its version, and step 1 takes the newest of it and those in `~/.eider`. `~/.eider/bin/eider` lies in none.
+5. **The default**: `eider toolchain use <version>`, kept in `~/.eider/config.toml`.
 
 When the version asked for isn't installed, eider stops and names the command that
 installs it:

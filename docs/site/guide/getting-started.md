@@ -59,10 +59,14 @@ On Windows, in PowerShell:
 ```powershell
 irm https://github.com/eider-lang/eider-lang/releases/latest/download/install.ps1 -OutFile install.ps1
 powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
+$env:Path = "$env:USERPROFILE\.eider\bin;$env:Path"
 ```
 
 The installer looks for the programs that Eider needs (above; on Windows LLVM-MinGW and Git) and offers to install what is missing.
 With `--deps` (`-Deps`) it does that without asking, and where nobody can answer it prints what to install.
+
+With [mise](https://mise.jdx.dev), `mise use -g github:eider-lang/eider-lang` installs the same toolchain
+([Installing with mise](../tooling/eider.md#installing-with-mise)).
 
 The installers and `eider` check every download's SHA-256 against the release's
 `SHA256SUMS` and that file's signature against the release key before installing
