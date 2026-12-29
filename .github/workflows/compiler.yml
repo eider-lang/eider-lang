@@ -19,7 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: docker.io/library/fedora:44
-      options: --privileged # the limits that the suites need (hm-guest.sh, limits)
+      # --privileged: the limits that the suites need (hm-guest.sh, limits). --init: a first process that reaps orphans; without one
+      # a killed grandchild never goes away (tests/std/child_spawn.ei)
+      options: --privileged --init
     timeout-minutes: 90
     outputs:
       made: ${{ steps.seed.outputs.made }}
