@@ -19,7 +19,44 @@ eider +0.1.0 test lib.ei         # one command with another installed version
 ## Installing eider
 
 The releases are on the public repository eider-lang/eider-lang, and downloading them needs no
-account. Download the installer from the latest release (or take it from an eider-lang
+account.
+
+### Installing with mise
+
+This is the preferred way. [mise](https://mise.jdx.dev/getting-started.html) installs Eider's releases from GitHub, on Linux, macOS and
+Windows, from Eider 0.11.5 on:
+
+```sh
+mise tool-alias set eider github:eider-lang/eider-lang                        # once: a short name
+mise settings add minimum_release_age_excludes github:eider-lang/eider-lang   # once: new releases without a delay
+mise use -g eider@latest
+```
+
+`mise upgrade eider` updates it later.
+
+- **For one project**, run `mise use eider@0.11` in it. It writes `mise.toml`; `mise upgrade eider` then moves to the newest 0.11 patch and
+  never to 0.12. For others who use the project, put the alias in the same file:
+
+  ```toml
+  [tool_alias]
+  eider = "github:eider-lang/eider-lang"
+
+  [tools]
+  eider = "0.11"
+  ```
+
+- **clang and git** are still needed (the table below); mise does not look for them.
+- **New releases**: mise's `minimum_release_age` holds back new versions of every tool for a while, as a guard against a bad one. The
+  second command makes an exception for Eider. Leave it out to keep the delay, once 0.11.5 is old enough to be offered.
+- **What is checked**: mise compares the download with the checksum that GitHub has for the file. It does not check Eider's own
+  signature; the installers below and `eider toolchain install` do.
+- `eider self update` stops and names `mise upgrade`, because this `eider` belongs to mise.
+
+An `eider` installed this way uses the toolchain it came with ([Which toolchain](#which-toolchain)), and needs nothing in `~/.eider`.
+
+### Installing with Eider's installer
+
+Download the installer from the latest release (or take it from an eider-lang
 checkout) and run it. On Linux and macOS:
 
 ```sh
@@ -56,36 +93,6 @@ what to add to your shell's profile:
 ```sh
 export PATH="$HOME/.eider/bin:$PATH"
 ```
-
-### Installing with mise
-
-[mise](https://mise.jdx.dev) installs Eider's releases from GitHub, on Linux, macOS and Windows, from Eider 0.11.5 on:
-
-```sh
-mise tool-alias set eider github:eider-lang/eider-lang   # once: a short name
-mise use -g eider@latest                                 # install, and use everywhere
-mise upgrade eider                                       # later: update
-```
-
-- **For one project**, run `mise use eider@0.11` in it. It writes `mise.toml`; `mise upgrade eider` then moves to the newest 0.11 patch and
-  never to 0.12. For others who use the project, put the alias in the same file:
-
-  ```toml
-  [tool_alias]
-  eider = "github:eider-lang/eider-lang"
-
-  [tools]
-  eider = "0.11"
-  ```
-
-- **clang and git** are still needed (the table below); mise does not look for them.
-- **A new release** can be hidden for some days: mise's `minimum_release_age` holds back new versions of every tool. To get Eider's at once, set
-  `MISE_MINIMUM_RELEASE_AGE_EXCLUDES=github:eider-lang/eider-lang`.
-- **What is checked**: mise compares the download with the checksum that GitHub has for the file. It does not check Eider's own
-  signature; the installers above and `eider toolchain install` do.
-- `eider self update` stops and names `mise upgrade`, because this `eider` belongs to mise.
-
-An `eider` installed this way uses the toolchain it came with ([Which toolchain](#which-toolchain)), and needs nothing in `~/.eider`.
 
 Releases exist for these systems. Elsewhere, build from source: [Getting started](../guide/getting-started.md).
 

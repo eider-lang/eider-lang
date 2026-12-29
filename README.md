@@ -34,7 +34,17 @@ and to WebAssembly.
 
 ## Get started
 
-On Linux and macOS:
+The preferred way, on Linux, macOS and Windows, is [mise](https://mise.jdx.dev/getting-started.html), which also keeps Eider up to date:
+
+```sh
+mise tool-alias set eider github:eider-lang/eider-lang                        # once: a short name
+mise settings add minimum_release_age_excludes github:eider-lang/eider-lang   # once: new releases without a delay
+mise use -g eider@latest
+```
+
+`mise upgrade eider` updates it later. mise does not install the programs Eider needs: [see below](#requirements).
+
+Without mise, use Eider's own installer. On Linux and macOS:
 
 ```sh
 curl -fsSLO https://github.com/eider-lang/eider-lang/releases/latest/download/install.sh
@@ -50,7 +60,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
 $env:Path = "$env:USERPROFILE\.eider\bin;$env:Path"
 ```
 
-Then, everywhere:
+With either, start a project:
 
 ```sh
 eider new hello
@@ -59,16 +69,10 @@ eider run
 eider test
 ```
 
-With [mise](https://mise.jdx.dev), on any of these systems:
+### Requirements
 
-```sh
-mise tool-alias set eider github:eider-lang/eider-lang   # once: a short name
-mise use -g eider@latest                                 # install, and use everywhere
-mise upgrade eider                                       # later: update
-```
-
-The installer checks the signature and the checksum of what it downloads. It also looks for the programs Eider needs, and offers to
-install what is missing (`--deps`, on Windows `-Deps`, does it without asking):
+Eider's installer checks the signature and the checksum of what it downloads, looks for these programs, and offers to
+install what is missing (`--deps`, on Windows `-Deps`, does it without asking). With mise, install them yourself:
 
 | Platform | Needs |
 |---|---|

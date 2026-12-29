@@ -44,8 +44,19 @@ There is no other dependency: no Python, no make, no third-party C libraries.
 
 ## Install with eider
 
-The quickest way in is a published release, installed with `eider`, the Eider command
-([eider](../tooling/eider.md)). On Linux and macOS:
+The quickest way in is a published release, with `eider`, the Eider command ([eider](../tooling/eider.md)). The preferred way to
+install it, on Linux, macOS and Windows, is [mise](https://mise.jdx.dev/getting-started.html):
+
+```sh
+mise tool-alias set eider github:eider-lang/eider-lang                        # once: a short name
+mise settings add minimum_release_age_excludes github:eider-lang/eider-lang   # once: new releases without a delay
+mise use -g eider@latest
+```
+
+`mise upgrade eider` updates it later. mise does not look for clang and git, which you need too
+([Installing with mise](../tooling/eider.md#installing-with-mise)).
+
+Without mise, use Eider's own installer. On Linux and macOS:
 
 ```sh
 curl -fsSLO https://github.com/eider-lang/eider-lang/releases/latest/download/install.sh
@@ -64,9 +75,6 @@ $env:Path = "$env:USERPROFILE\.eider\bin;$env:Path"
 
 The installer looks for the programs that Eider needs (above; on Windows LLVM-MinGW and Git) and offers to install what is missing.
 With `--deps` (`-Deps`) it does that without asking, and where nobody can answer it prints what to install.
-
-With [mise](https://mise.jdx.dev), `mise use -g github:eider-lang/eider-lang` installs the same toolchain
-([Installing with mise](../tooling/eider.md#installing-with-mise)).
 
 The installers and `eider` check every download's SHA-256 against the release's
 `SHA256SUMS` and that file's signature against the release key before installing
