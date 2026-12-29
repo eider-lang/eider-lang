@@ -32,8 +32,7 @@ eider --version
 mise use -g github:eider-lang/eider-lang
 ```
 
-mise offers a new release about a day after it is published. To get the latest version before that, you may need a flag:
-`mise use -g --minimum-release-age 0s github:eider-lang/eider-lang`.
+You may need to use `--minimum-release-age 0s` because mise has a 24-hour delay on the latest versions.
 
 `mise upgrade github:eider-lang/eider-lang` updates it later. (A bare `mise upgrade` updates all of the user's tools.) In a shell where mise is not active, write `mise exec -- eider ...`. mise does not look for clang and git: check for
 them yourself (step 3).
