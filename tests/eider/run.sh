@@ -247,7 +247,7 @@ check "install.sh --toolchain points at eider new" "eider new hello --template c
 out=$(cd "$T" && env EIDER_HOME="$T/inst5" EIDER_RELEASES="file://$REL" EIDER_RELEASE_PUBKEY="$T/test.pub" sh "$root/install.sh" --version 1.2.3 --toolchain-version 1.2 2>&1)
 check "install.sh --toolchain-version installs that toolchain" "fake eider 1.2.3: toolchain install 1.2" "$out"
 out=$(cd "$T" && env EIDER_HOME="$T/inst5" sh "$root/install.sh" --toolchain-version 2>&1); check "install.sh --toolchain-version needs a version" "--toolchain-version needs a version" "$out"
-out=$(cd "$T" && env EIDER_HOME="$T/inst5" sh "$root/install.sh" --bogus 2>&1); check "install.sh lists its options" "(--version V, --toolchain, --toolchain-version V, --modify-path)" "$out"
+out=$(cd "$T" && env EIDER_HOME="$T/inst5" sh "$root/install.sh" --bogus 2>&1); check "install.sh lists its options" "(--version V, --toolchain, --toolchain-version V, --modify-path, --deps)" "$out"
 out=$(cd "$T" && env EIDER_HOME="$T/inst3" EIDER_RELEASES="file://$REL" EIDER_RELEASE_PUBKEY="$T/test.pub" sh "$root/install.sh" --version 2.0.1 2>&1)
 check "install.sh refuses changed SHA256SUMS" "refusing: SHA256SUMS.minisig does not verify" "$out"
 out=$(cd "$T" && env EIDER_HOME="$T/inst3" EIDER_RELEASES="file://$REL" EIDER_RELEASE_PUBKEY="$T/test.pub" sh "$root/install.sh" --version 2.0.3 2>&1)
