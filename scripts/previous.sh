@@ -46,6 +46,7 @@ fetch)
   echo "previous: eiderc $v for $t" >&2 ;;
 path) have || exit 1; echo "$(pwd)/$d/eiderc$exe" ;;
 pin)
+  command -v minisign >/dev/null 2>&1 || die "pin needs minisign, to check the release's signature"
   v=${2:?a version}; w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
   for f in SHA256SUMS SHA256SUMS.minisig; do curl -fsSL --retry 5 -o "$w/$f" "$releases/v$v/$f" || die "cannot download $f of $v"; done
   minisign -Vqm "$w/SHA256SUMS" -p packages/eider/release.pub || die "SHA256SUMS of $v is not signed with packages/eider/release.pub"
