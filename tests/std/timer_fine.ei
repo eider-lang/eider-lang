@@ -74,10 +74,13 @@ fn all(r: i32, r2: i32) uses io, clock {
 
 fn main() uses io, clock, threads {
     // the exact timeout of a deadline, next to the rounded one
-    let dl = time.after(time.micros(1500))
+    // (the rounded one is read between two exact ones, so a pause of the machine changes nothing)
+    let dl = time.after(time.micros(60000500))
     let ns = dl.timeout_ns()
-    print(ns > 0 && ns <= 1500000)
-    print(dl.timeout_ms() == 2 || dl.timeout_ms() == 1)
+    let ms = dl.timeout_ms()
+    let later = dl.timeout_ns()
+    print(ns > 0 && ns <= 60000500000)
+    print(ms * 1000000 >= later && (ms - 1) * 1000000 < ns)
     print(time.never().timeout_ns())
     print(time.now().timeout_ns())
 
