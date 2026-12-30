@@ -146,13 +146,13 @@ static _Noreturn void trap_impl(const char *msg, int32_t line, void *owned) {
     if (m) snprintf(m, (size_t)n + 1, "%s (%s%s)", msg, file, at.s);
     try_top->msg = m;
     if (owned) ei_buf_free(owned);
-    longjmp(try_top->jb, 1);
+    ei_longjmp(try_top->jb);
   }
   if (trap_jmp) {
     printf("FAILED\n    %s (%s%s)\n", msg, file, at.s);
     fflush(stdout);
     if (owned) ei_buf_free(owned);
-    longjmp(*trap_jmp, 1);
+    ei_longjmp(*trap_jmp);
   }
   pthread_mutex_lock(&dying);
   fprintf(stderr, "eider: runtime error: %s (%s%s)\n", msg, file, at.s);
@@ -749,7 +749,7 @@ int32_t ei_try(void (*fn)(void *, void *), void *a, void *b, ei_String *msg) {
   fr.depth = ei_prof_depth_get();
 #endif
   try_set(&fr);
-  if (setjmp(fr.jb) == 0) {
+  if (ei_setjmp(fr.jb) == 0) {
     fn(a, b);
     try_set(fr.prev);
     free(fr.guards);
@@ -3467,7 +3467,7 @@ _Noreturn void ei_test_skip_now(const char *reason) {
   if (!trap_jmp) ei_trap("skip() outside a test", 0);
   ei_test_skip(reason);
   ei_tests_unwound = 1;
-  longjmp(*trap_jmp, 1);
+  ei_longjmp(*trap_jmp);
 }
 
 /* The end of a skipped test: `skipped (reason)`, counted; in strict mode (EIDER_TEST_STRICT, `eiderc test
@@ -3521,7 +3521,7 @@ static int32_t test_run(const char *name, void (*fn)(void)) {
   fflush(stdout);
   ei_test_state = 0;
   ei_set_trap_jmp(&jb);
-  if (setjmp(jb) == 0) {
+  if (ei_setjmp(jb) == 0) {
     fn();
     ei_set_trap_jmp(NULL);
     if (ei_test_state == 1) return 1; /* failed by an assert in its body: already reported */

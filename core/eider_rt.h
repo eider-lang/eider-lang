@@ -43,6 +43,18 @@
 
 // ---- traps
 
+/* How a trap gets back to what catches it. On macOS and the BSDs, setjmp and longjmp also save and set the
+   thread's signal mask and the state of its alternate signal stack. A trap has nothing to do with signals, and
+   on macOS 15 a caught one could leave the thread marked as running on that stack, so that it could not be
+   taken away again. The forms with an underscore are only the jump, as setjmp itself is elsewhere. */
+#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__)
+#define ei_setjmp(jb) _setjmp(jb)
+#define ei_longjmp(jb) _longjmp((jb), 1)
+#else
+#define ei_setjmp(jb) setjmp(jb)
+#define ei_longjmp(jb) longjmp((jb), 1)
+#endif
+
 /* Report a runtime error and stop: with a test hook set on this thread, print
    "FAILED\n    <msg> (<file>:<line>)" to stdout and longjmp to the hook; otherwise print
    "eider: runtime error: <msg> (<file>:<line>)" to stderr and exit(101). */

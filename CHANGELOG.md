@@ -32,6 +32,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - **A failed test tells how to repeat it** (#317). A property or fuzz test gives a replay code: `eider test order.ei --replay CODE` runs just the value that
   failed, on any machine. `--seed N` and `--seeds FROM:COUNT` try other values, `--failed` runs only the tests that failed last time, and
   `--slowest N` names the slowest.
+- On macOS, catching a trap (`Task.catch`, a failed test) no longer touches the thread's signal settings. On macOS 15 it could leave them wrong,
+  and a program built with `--sanitize` then ended in an error of AddressSanitizer.
 
 ## 0.11.5
 

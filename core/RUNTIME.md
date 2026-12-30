@@ -128,7 +128,7 @@ It returns 0 when `fn` returns. If a trap ends `fn` on this thread (overflow, bo
 Frames nest (the innermost catches), and a trap inside a test block that is inside a `catch`
 is the catch's. The design (decision C803) and its limits:
 
-- **No unwinding.** The trap is a `longjmp` to the `setjmp` in `ei_try`, so the frames
+- **No unwinding.** The trap is a `longjmp` (on macOS and the BSDs `_longjmp`, which leaves the signal state alone) to the `setjmp` in `ei_try`, so the frames
   between are abandoned **without their drops**: memory they owned is not freed (a leak,
   reported by the counting allocator), a `Drop` impl does not run, counts of shared handles
   they held stay up (a `Task` never joins, a `Chan` is never freed). The leak is bounded by
