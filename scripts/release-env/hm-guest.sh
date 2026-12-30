@@ -2,12 +2,15 @@
 # The part of hm-release.sh that runs INSIDE the release machine, as root; the steps run as the user `dev` in /home/dev/run.
 #   setup                    packages, Lean, the C libraries for cross builds (sysroots.sh), clang, PostgreSQL's podman
 #   clone <branch> <commit>  eider-lang from the bundle that was sent, the siblings' <branch> from GitHub (main where there is none)
-#   seed                     the crypto backends, and the fixed point from the seed; only when the seed can't build these sources any more,
+#   seed                     the fixed point from the seed; only when the seed can't build these sources any more,
 #                            a new one, as a commit in seed.bundle
-#   ci-seed <checkout> <directory>   setup and seed in one, in a fedora:44 container on GitHub (seed.yml); a new seed.bundle goes to the directory
-#   checks                   the crypto suite under the sanitizers, version.sh check, check-tools.sh (every sibling's tests)
-#   san                      the safety suite, generated programs and the fuzzer under the sanitizers
-#   qualify                  scripts/qualify.sh: the record that a release needs
+#   ci-seed <checkout> <directory>   setup and seed in one, in a fedora:44 container on GitHub (seed.yml); a new seed.bundle and the
+#                            record of what passed go to the directory
+#   ci-part <checkout> <directory> <unit>...   setup and `qualify.sh part` in one, in such a container (linux.yml); the records go to
+#                            the directory, and those that are there already count
+#   tools                    the crypto backends, and check-tools.sh: every sibling's tests, the one share of the tests GitHub doesn't have
+#   qualify                  scripts/qualify.sh: the record that a release needs. What GitHub's jobs passed (`native`) is not run again
+#   records                  take the records in native/ (hm-release.sh native) into target/green
 #   ship <version> [--native=<directory>]   scripts/ship.sh --unsigned --dry-run: every leg and the assets, publishing nothing
 # Every step writes log/<step>.log and a line in log/STATUS; `start <step>` runs one detached, `status` reads them.
 R=/home/dev/run; L=$R/log
@@ -25,14 +28,17 @@ base() { # what `seed` needs: the packages of the list given, the user
   id dev >/dev/null 2>&1 || useradd -m -u 10001 dev
   mkdir -p $R/h $R/src; chown -R dev:dev /home/dev
 }
-setup() {
-  set -e
-  base /root/packages.txt; dnf -y -q --setopt=install_weak_deps=False install podman
-  sh /root/sysroots.sh /opt/sysroots; ln -sf qemu-aarch64-static /usr/bin/qemu-aarch64
+sysroots() { sh "$1" /opt/sysroots; ln -sf qemu-aarch64-static /usr/bin/qemu-aarch64; }
+lean() {
   [ -x /opt/lean/bin/lean ] || {
     fetch https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst /var/tmp/lean.tar.zst 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
     mkdir -p /opt/lean; tar --zstd -xf /var/tmp/lean.tar.zst -C /opt/lean --strip-components=1; }
   rm -rf /var/tmp/*.tar.*
+}
+setup() {
+  set -e
+  base /root/packages.txt; dnf -y -q --setopt=install_weak_deps=False install podman
+  sysroots /root/sysroots.sh; lean
   clang --version | head -1; /opt/lean/bin/lean --version; ld.lld --version; cbmc --version; podman --version
 }
 # ---- the steps that run as dev
@@ -47,6 +53,8 @@ run() { # name command...: log/<name>.log, a line in STATUS; the command's statu
 }
 clone() { # branch commit
   mkdir -p $R/src; cd $R || return 1
+  # what passed stays known: a record is for its inputs, not for a checkout (scripts/green.sh)
+  rm -rf green; [ ! -d eider-lang/target/green ] || mv eider-lang/target/green green
   rm -rf eider-lang src/*; git clone -q $R/eider-lang.bundle eider-lang || return 1
   (cd eider-lang && git remote set-url origin https://github.com/eider-lang/eider-lang.git && git -c advice.detachedHead=false checkout -q -B "$1" "$2" && git fetch -q origin main) || return 1
   sib=$(sed -n 's/^SIBLINGS="\(.*\)"/\1/p' eider-lang/scripts/version.sh); [ -n "$sib" ] || { echo "no SIBLINGS in version.sh"; return 1; }
@@ -55,6 +63,7 @@ clone() { # branch commit
     echo "$r $(cat src/$r/VERSION) $(git -C src/$r log -1 --format=%h) $(git -C src/$r branch --show-current)"
   done
   (cd src/tree-sitter-eider && npm install --no-audit --no-fund) || return 1
+  [ ! -d green ] || { mkdir -p eider-lang/target && mv green eider-lang/target/green; }
   cd eider-lang && git config user.name klxdev && git config user.email 7481925+klxdev@users.noreply.github.com
   sh scripts/fetch-awslc.sh && sh scripts/vendor.sh fetch && sh scripts/previous.sh fetch
 }
@@ -70,51 +79,31 @@ new_seed() { # for sources that the committed seed can't build (seed/README.md)
 seed_too_old() { grep -q '^selfhost: the seed cannot build these sources' $L/from-seed.log; }
 seed() {
   cd $R/eider-lang || return 1
-  for b in awslc boringssl awslc-fips libressl; do run crypto-$b sh scripts/crypto-build.sh $b || return 1; done
   run from-seed sh scripts/selfhost.sh --from-seed && return 0
   seed_too_old && new_seed
 }
-ci_seed() { # checkout: as dev, in $R/eider-lang
-  cd $R || return 1
-  git clone -q "$1" eider-lang && cd eider-lang || return 1
-  git remote set-url origin https://github.com/eider-lang/eider-lang.git && git fetch -q origin main || return 1
+ci_clone() { # checkout: as dev, to $R/eider-lang
+  cd $R && git clone -q "$1" eider-lang && cd eider-lang && git remote set-url origin https://github.com/eider-lang/eider-lang.git && git fetch -q origin main
+}
+ci_seed() { # checkout
+  ci_clone "$1" || return 1
   git config user.name klxdev && git config user.email 7481925+klxdev@users.noreply.github.com
   run previous sh scripts/previous.sh fetch || return 1
   if run from-seed sh scripts/selfhost.sh --from-seed; then echo no > $R/made; return 0; fi
   seed_too_old && new_seed && echo yes > $R/made
 }
-checks() {
-  cd $R/eider-lang || return 1; bad=0
-  run crypto-san sh tests/crypto/run.sh --san || bad=1
-  run version sh scripts/version.sh check || bad=1
-  run tools sh scripts/check-tools.sh || bad=1
-  return $bad
+backends() { for b in awslc boringssl awslc-fips libressl; do run crypto-$b sh scripts/crypto-build.sh $b || return 1; done; }
+ci_part() { # checkout unit...: which of the setup a unit needs is in ci-part below
+  ci_clone "$1" || return 1; shift
+  [ ! -d $R/green ] || { mkdir -p target && cp -r $R/green target/green; }
+  run previous sh scripts/previous.sh fetch || return 1
+  case " $* " in *" crypto "* | *" eider "* | *" pkg "*) run awslc sh scripts/fetch-awslc.sh && backends || return 1 ;; esac
+  run part sh scripts/qualify.sh part "$@"
 }
-san() {
-  cd $R/eider-lang || return 1; E=$PWD/target/selfhost/stage2; [ -x $E ] || run stages sh scripts/selfhost.sh || return 1; T=$(mktemp -d)
-  run safety sh tests/safety/run.sh $E > /dev/null; echo "safety $?" > $T/r.safety
-  s9() { # the copy-elision programs under one sanitizer
-    fl="-Werror -O2 -fsanitize=$1 -DEI_RT_CHECK_INVARIANTS"; [ $1 = undefined ] && fl="$fl -fsanitize-undefined-trap-on-error"; bad=0
-    for f in tests/safety/run/s9_*.ei compiler/tests/ir/lend.ei; do
-      ASAN_OPTIONS=detect_leaks=0 EIDER_CACHE=off EIDER_CFLAGS="$fl" $E run $f > $T/o.$1 2>&1
-      if [ -f ${f%.ei}.out ]; then cmp -s $T/o.$1 ${f%.ei}.out || { bad=1; echo "FAIL $1 $f"; head -5 $T/o.$1; }
-      elif grep -q "Sanitizer\|runtime error:" $T/o.$1; then bad=1; echo "FAIL $1 $f"; fi
-    done; echo "s9-$1 $bad" > $T/r.s9-$1
-  }
-  gen() { # 200 generated programs
-    bad=0; mkdir -p $T/d$1; $E build tests/safety/diff/$1.ei -o $T/$1 || bad=1
-    for i in $(seq 1 200); do $T/$1 $i 16 > $T/d$1/p.ei
-      EIDER_CACHE=off EIDER_CFLAGS="-O2 -fsanitize=address,undefined -fno-sanitize-recover=undefined -DEI_RT_CHECK_INVARIANTS" $E run $T/d$1/p.ei > $T/po$1 2>&1
-      grep -qx done $T/po$1 || { bad=1; echo "FAIL $1 seed $i"; tail -3 $T/po$1; }; done; echo "$1 $bad" > $T/r.$1
-  }
-  s9 address & s9 undefined & s9 thread & gen gen4 & gen gen5 &
-  (run fuzz env SAN=1 SEED=1 EIDERC=$E sh scripts/fuzz-check.sh 1000; echo "fuzz $?" > $T/r.fuzz) & wait
-  cat $T/r.*; [ "$(cat $T/r.* | wc -l)" = 7 ] && ! grep -qv ' 0$' $T/r.*
-}
+tools() { cd $R/eider-lang && backends && run check-tools sh scripts/check-tools.sh; }
+records() { [ -d $R/native ] || return 0; mkdir -p $R/eider-lang/target/green; find $R/native -name '*.ok' -exec cp {} $R/eider-lang/target/green/ \;; ls $R/eider-lang/target/green | grep -c 'ok$'; }
 qualify() { # with every crypto backend: one that isn't built is a skipped check
-  cd $R/eider-lang || return 1
-  for b in awslc boringssl awslc-fips libressl; do run crypto-$b sh scripts/crypto-build.sh $b || return 1; done
-  sh scripts/qualify.sh
+  cd $R/eider-lang && backends && sh scripts/qualify.sh
 }
 ship() { v=$1; shift; cd $R/eider-lang && sh scripts/ship.sh "$v" --unsigned --dry-run "$@"; }
 case $1 in
@@ -134,14 +123,22 @@ root) # as root: the settings, then the step
   cp /root/hm-guest.sh $R/hm-guest.sh; [ "$1" != clone ] || cp /root/eider-lang.bundle $R/; chown dev:dev $R $R/hm-guest.sh $R/*.bundle 2>/dev/null; chown -R dev:dev $L
   # setpriv, not runuser: runuser's PAM resets the limits
   setpriv --reuid=dev --regid=dev --init-groups sh $R/hm-guest.sh as_dev "$@"; rc=$?; say "END $* exit=$rc"; exit $rc ;;
-ci-seed) # as root in the container
-  mkdir -p $L "$3"; (base "$(dirname "$0")/packages.txt") > $L/base.log 2>&1 || { tail -n 40 $L/base.log; exit 1; }
+ci-seed | ci-part) # as root in the container
+  step=$1 from=$2 to=$3 here=$(cd "$(dirname "$0")" && pwd); shift 3; mkdir -p $L "$to"
+  ( base "$here/packages.txt"
+    case " $* " in *" driver "* | *" core "*) sysroots "$here/sysroots.sh" ;; esac
+    case " $* " in *" memsafe "*) lean ;; esac ) > $L/base.log 2>&1 || { tail -n 40 $L/base.log; exit 1; }
   git config --system --add safe.directory '*'   # the checkout is another user's
+  mkdir -p $R/green; find "$to" -name '*.ok' -exec cp {} $R/green/ \;
   limits; cp "$0" $R/hm-guest.sh; chown -R dev:dev $R
-  setpriv --reuid=dev --regid=dev --init-groups sh $R/hm-guest.sh as_dev ci_seed "$2"; rc=$?
-  cat $L/STATUS; [ $rc = 0 ] || exit $rc
-  [ "$(cat $R/made)" = no ] || cp $R/seed.bundle "$3/"
-  echo "made=$(cat $R/made)" | tee -a "${GITHUB_OUTPUT:-/dev/null}" ;;
+  setpriv --reuid=dev --regid=dev --init-groups sh $R/hm-guest.sh as_dev $(echo $step | tr - _) "$from" "$@"; rc=$?
+  cat $L/STATUS; [ ! -f $L/part.log ] || cat $L/part.log
+  cp $R/eider-lang/target/green/*.ok "$to/" 2>/dev/null   # of what passed, whatever else failed
+  [ $rc = 0 ] || exit $rc
+  if [ $step = ci-seed ]; then
+    [ "$(cat $R/made)" = no ] || cp $R/seed.bundle "$to/"
+    echo "made=$(cat $R/made)" | tee -a "${GITHUB_OUTPUT:-/dev/null}"
+  fi ;;
 as_dev) shift; env_; s=$1; shift; "$s" "$@" > $L/$s.log 2>&1 ;;
 *) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

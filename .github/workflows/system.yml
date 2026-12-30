@@ -7,6 +7,7 @@ on:
       os: { type: string, required: true }
       target: { type: string, required: true }
       sha: { type: string, required: true }
+      groups: { type: string, required: true }   # of scripts/check-platform.sh, which refuses a release that lacks one
 permissions:
   contents: read
 jobs:
@@ -56,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [safety, core, programs, compiler]
+        group: ${{ fromJSON(inputs.groups) }}
     name: ${{ matrix.group }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 90
@@ -72,7 +73,7 @@ jobs:
           ref: ${{ inputs.sha }}
       - uses: ./.github/actions/compiler
       - name: Sources
-        if: matrix.group == 'compiler'
+        if: startsWith(matrix.group, 'compiler')
         run: sh scripts/vendor.sh fetch
       - name: Qualification
         run: sh scripts/check-platform.sh ${{ matrix.group }} "$RUNNER_TEMP/records"

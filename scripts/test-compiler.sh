@@ -118,6 +118,7 @@
 # finished first. A part never writes another part's files.
 #   TEST_JOBS=N               at most N at once (default: the CPUs); TEST_JOBS=1 is the serial run
 #   --only "run cache"        only these parts (a part's name is the one in PARTS below)
+#   --except "run cache"      all parts but these
 #   --times                   each part's wall time, on stderr
 # Tests that already passed on this same compiler, with the same inputs, are not repeated
 # (scripts/green.sh); VERIFY_ALL=1 repeats them. BLESS=1 and --only always run.
@@ -130,8 +131,9 @@ while [ $# -gt 0 ]; do
   case $1 in
     --part) part=$2; shard=$3; shards=$4; shift 4 ;;   # the driver's own: one part, shard I of N
     --only) only=$2; shift 2 ;;
+    --except) for p in $PARTS; do case " $2 " in *" $p "*) ;; *) only="$only $p" ;; esac; done; shift 2 ;;
     --times) times=1; shift ;;
-    *) echo "usage: sh scripts/test-compiler.sh [--only \"PART ...\"] [--times]" >&2; exit 2 ;;
+    *) echo "usage: sh scripts/test-compiler.sh [--only \"PART ...\" | --except \"PART ...\"] [--times]" >&2; exit 2 ;;
   esac
 done
 for p in $only; do case " $PARTS " in *" $p "*) ;; *) echo "test-compiler.sh: no part \`$p\` ($PARTS)" >&2; exit 2 ;; esac; done

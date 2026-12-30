@@ -13,7 +13,7 @@
 #
 # A unit is a leg of scripts/verify.sh (compiler, driver, safety, sanfuzz, seed, std, ...), `tool-<library>` (one
 # library of scripts/check-tools.sh), `clang-<N>` and `clang-<N>-quick` (one version of
-# scripts/clang-matrix.sh), `selfhost`, or `oracle` with the compiler binary it tests
+# scripts/clang-matrix.sh), `selfhost`, `from-seed` (its --from-seed), or `oracle` with the compiler binary it tests
 # (scripts/test-compiler.sh).
 #
 # The inputs in a key:

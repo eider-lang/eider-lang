@@ -121,6 +121,9 @@ if [ "$1" = "--leg" ]; then
     # (a release runs 1000; SEED is fixed, so the run is reproducible)
     SAN=1 SEED=${VERIFY_SAN_SEED:-1} sh scripts/fuzz-check.sh ${VERIFY_SAN_FUZZ:-1000} > $S/sanfuzz 2>&1; frc=$?
     if [ $frc = 0 ] && grep -q "'failed': 0" $S/sanfuzz; then echo "ok   sanitizer fuzzing: $(grep -o "'ran': [0-9]*" $S/sanfuzz | head -1) accepted programs run under ASan+UBSan, no report"; else echo "FAIL sanitizer fuzzing (SAN=1 scripts/fuzz-check.sh; exit $frc)"; tail -8 $S/sanfuzz; fi
+    # the copy-elision programs and 400 generated ones under the sanitizers
+    sh tests/safety/san/generated.sh target/eiderc-next > $S/generated 2>&1 || grep -q "^FAIL" $S/generated || echo "FAIL generated programs: sh tests/safety/san/generated.sh"
+    cat $S/generated
     ;;
   memsafe)
     # the machine-checked parts of the memory-safety claim (docs/design/memory-safety.md): the Lean proofs of the model (no `sorry`)
@@ -228,7 +231,7 @@ if [ "$1" = "--leg" ]; then
     sh scripts/selfhost.sh --from-seed > $S/seed 2>&1; src=$?
     while IFS= read -r l; do case $l in "skip: "*) skip "seed: ${l#skip: }" ;; esac; done < $S/seed
     if [ $src != 0 ]; then echo "FAIL seed: sh scripts/selfhost.sh --from-seed"; tail -5 $S/seed
-    else echo "ok   seed (stage0 from seed/eiderc.wasm with only a C compiler, $(wc -c < seed/eiderc.wasm) bytes; it builds the same compiler as $(grep -q 'the same compiler.*ok' $S/seed && echo 'the previous release' || echo 'itself'))"; fi
+    else echo "ok   seed (stage0 from seed/eiderc.wasm with only a C compiler, $(wc -c < seed/eiderc.wasm) bytes; it builds the same compiler as $(grep -q '^ok   from-seed' $S/seed && echo 'the previous release' || echo 'itself'))"; fi
     sh seed/tests/run.sh target/eiderc > $S/w2c 2>&1; wrc=$?
     while IFS= read -r l; do case $l in "skip "*) skip "${l#skip }" ;; esac; done < $S/w2c
     if [ $wrc != 0 ]; then echo "FAIL wasm2c: sh seed/tests/run.sh"; grep -A5 "^FAIL" $S/w2c | head -12

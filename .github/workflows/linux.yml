@@ -1,0 +1,64 @@
+# The Linux share of a release's qualification (release.yml; docs/site/tooling/releases.md, "In parts"), side by side in the
+# distribution of the release machine. Each job runs some units of scripts/qualify.sh and keeps their records (scripts/green.sh): a
+# record is for exact inputs, so on the release machine `qualify` and `ship` take them, and run what has none. Reads the repository only.
+name: Linux
+on:
+  workflow_call:
+    inputs:
+      sha: { type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  part:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # (selfhost and clang 22 reuse what `compiler` tested on the same binary, so they are one job)
+          - { name: compiler, units: compiler selfhost clang-22 }
+          - { name: clang 17, units: clang-17 }
+          - { name: clang 20, units: clang-20 }
+          - { name: clang 23, units: clang-23 }
+          - { name: memory safety, units: safety sanfuzz }
+          - { name: proofs, units: memsafe }
+          - { name: core, units: core std crypto }
+          - { name: seed, units: seed }
+          - { name: tools, units: driver clang docs }
+          - { name: commands, units: eider pkg }
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container:
+      image: docker.io/library/fedora:44
+      options: --privileged --init   # why: seed.yml
+    timeout-minutes: 60
+    steps:
+      - run: dnf -y -q --setopt=install_weak_deps=False install git-core
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.sha }}
+      # what the bootstrap job of this run passed
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: records-bootstrap
+          merge-multiple: true
+          path: records
+      # an LLVM release is a download of minutes, of which this keeps the compiler
+      - if: startsWith(matrix.units, 'clang-')
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/dev/run/h/.cache/eider/clang/*.*.*
+          key: ${{ matrix.units }}-${{ hashFiles('scripts/clang-matrix.sh') }}
+      - name: Qualification
+        run: sh scripts/release-env/hm-guest.sh ci-part "$GITHUB_WORKSPACE" records ${{ matrix.units }}
+      - id: name
+        if: ${{ !cancelled() }}
+        run: echo "name=$(echo '${{ matrix.name }}' | tr ' ' -)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: records-linux-${{ steps.name.outputs.name }}
+          path: records/*.ok
+          if-no-files-found: warn
+      - if: ${{ failure() }}
+        run: cd /home/dev/run/eider-lang/target 2>/dev/null || exit 0; for f in /home/dev/run/log/*.log verify/*; do [ ! -f "$f" ] || { echo "=== $f"; tail -n 60 "$f" | cut -c1-400; }; done

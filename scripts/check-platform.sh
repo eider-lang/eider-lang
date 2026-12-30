@@ -2,7 +2,7 @@
 # Qualification on macOS and Windows (docs/site/tooling/releases.md, "Qualification on macOS and Windows"): the suites
 # of scripts/verify.sh and scripts/qualify.sh that make sense there, run by .github/workflows/release.yml.
 #
-#   scripts/check-platform.sh <group> [<directory>]   safety | core | programs | compiler: run it; the record goes into <directory>
+#   scripts/check-platform.sh <group> [<directory>]   safety | core | programs | compiler (on Windows compiler-1 to -4): run it; the record goes into <directory>
 #                                                     (default target/platform) as <target>.<group>.txt, all output as .log
 #   scripts/check-platform.sh part <part>             one part of a group, its output as it comes
 #   scripts/check-platform.sh accept <directory> <target>...   every group of each target has a record for this commit that
@@ -13,13 +13,18 @@
 # silently did not run (a sanitizer, say) is not a pass. A group goes on after a failure: one run shows all there is.
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
-GROUPS_="safety core programs compiler"
+# the groups a target must have records of. The compiler's tests take 24 minutes on GitHub's Windows machines, so there they are four
+# groups: three with the parts named here, and the last with every other part of scripts/test-compiler.sh, so none can be forgotten
+groups_of() { case $1 in windows-*) echo "safety core programs compiler-1 compiler-2 compiler-3 compiler-4" ;; *) echo "safety core programs compiler" ;; esac; }
+C1="run" C2="check export multi profile" C3="migration manifest cache usage"
 parts_of() {
   case $1 in
     safety) echo "compile-fail safety" ;;   # memory safety, with the sanitizers there are
     core) echo "core core-again" ;;        # the C code under it, the same way
     programs) echo "build std export objc" ;;
     compiler) echo "compiler pkg" ;;
+    compiler-[123]) echo "$1" ;;
+    compiler-4) echo "compiler-4 pkg" ;;
     *) return 1 ;;
   esac
 }
@@ -34,7 +39,7 @@ clean() { tr -d '\r' | sed "s|$root/||g"; }
 
 if [ "$1" = accept ]; then
   dir=$2; shift 2; bad=0; commit=$(git rev-parse HEAD)
-  for t in "$@"; do for g in $GROUPS_; do
+  for t in "$@"; do for g in $(groups_of "$t"); do
     f=$dir/$t.$g.txt
     if [ ! -f "$f" ]; then echo "no qualification record $t.$g.txt in $dir" >&2; bad=1; continue; fi
     [ "$(sed -n 1p "$f")" = "result: qualified" ] || { echo "$t.$g.txt says \`$(sed -n 1p "$f")\`:" >&2; grep '^NEW' "$f" >&2; bad=1; continue; }
@@ -116,7 +121,11 @@ int main(void) { @autoreleasepool { NSLog(@"sum %lld main %d", (long long)eider_
 I
       if scripts/ei build --lib "$T/app.ei" -o "$T/app" && clang -fobjc-arc -I"$T" -o "$T/prog" "$T/main.m" "$T/libapp.a" -framework Foundation -lm && timeout 30 "$T/prog"
       then echo "ok   objc"; else echo "FAIL objc"; cat "$T/app.h"; return 1; fi ;;
-    compiler) TC_NO_STD=1 sh scripts/test-compiler.sh ;;   # tests/run too; tests/std is the part std
+    compiler) TC_NO_STD=1 sh scripts/test-compiler.sh --times ;;   # tests/run too; tests/std is the part std
+    compiler-1) TC_NO_STD=1 sh scripts/test-compiler.sh --times --only "$C1" ;;
+    compiler-2) TC_NO_STD=1 sh scripts/test-compiler.sh --times --only "$C2" ;;
+    compiler-3) TC_NO_STD=1 sh scripts/test-compiler.sh --times --only "$C3" ;;
+    compiler-4) TC_NO_STD=1 sh scripts/test-compiler.sh --times --except "$C1 $C2 $C3" ;;
     pkg) sh tests/pkg/run.sh ;;
     *) echo "FAIL no part $1"; return 2 ;;
   esac

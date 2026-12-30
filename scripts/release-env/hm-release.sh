@@ -7,7 +7,7 @@
 #   sh scripts/release-env/hm-release.sh status <machine>              what ran, what failed, what runs now
 #   sh scripts/release-env/hm-release.sh log <machine> <name> [lines]  the end of one log
 #   sh scripts/release-env/hm-release.sh get <machine> <path> <file>   copy a file back (a path relative to the machine's /home/dev/run)
-#   sh scripts/release-env/hm-release.sh native <machine> <directory> the macOS and Windows packages (gh run download's directory), to /home/dev/run/native
+#   sh scripts/release-env/hm-release.sh native <machine> <directory> what a run of release.yml made (gh run download's directory), to /home/dev/run/native: the macOS and Windows packages, and the records of the Linux jobs
 #
 # Sign in first (`hm login`) and set HM_URL, or have the server in hm's configuration. The machine is the only one touched;
 # remove it when the release is out (`hm rm -f <machine>`). No signing key ever goes to it: a release is signed by the
@@ -44,6 +44,6 @@ native)
   [ -d "$1" ] || die "no directory $1"
   on "rm -rf $R/native; mkdir -p $R/native"
   find "$1" -type f | while IFS= read -r f; do (cd "$(dirname "$f")" && h cp "$(basename "$f")" "$vm:$R/native/$(basename "$f")") || exit 1; done || die "cannot copy the packages"
-  on "chown -R dev:dev $R/native; ls -l $R/native" ;;
+  on "chown -R dev:dev $R/native; ls -l $R/native; sh /root/hm-guest.sh root records; tail -n 1 $R/log/records.log" ;;
 *) die "unknown command $cmd" ;;
 esac

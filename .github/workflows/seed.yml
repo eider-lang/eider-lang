@@ -38,7 +38,7 @@ jobs:
           key: seed-${{ hashFiles('VERSION', 'seed/**', 'scripts/selfhost.sh', 'scripts/previous.sh', 'core/**', 'std/**', 'compiler/**') }}
       - id: seed
         if: steps.known.outputs.cache-hit != 'true'
-        run: sh scripts/release-env/hm-guest.sh ci-seed "$GITHUB_WORKSPACE" "$RUNNER_TEMP/seed"
+        run: sh scripts/release-env/hm-guest.sh ci-seed "$GITHUB_WORKSPACE" seed-out
       # only for a seed that was right: with one that is too old a second run must make it again
       - if: steps.seed.outputs.made == 'no'
         run: echo yes > seed-is-current
@@ -46,8 +46,15 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: seed
-          path: ${{ runner.temp }}/seed/seed.bundle
+          path: seed-out/seed.bundle
           if-no-files-found: error
+      # that it passed, for the leg `seed` of the qualification (linux.yml)
+      - if: steps.known.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: records-bootstrap
+          path: seed-out/*.ok
+          if-no-files-found: warn
       - if: ${{ failure() }}
         run: cat /home/dev/run/log/STATUS; for f in /home/dev/run/log/*.log; do echo "=== $f"; tail -n 40 "$f"; done
   commit:

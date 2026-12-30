@@ -84,6 +84,9 @@ ir() { "$1" emit-llvm "$src" >"$2" 2>"$out/err.log" || die "$1 emit-llvm failed"
 
 P=
 if [ "$1" = "--from-seed" ]; then
+  # the bootstrap job of a release and the leg `seed` of verify.sh both ask for this: once for the same inputs (scripts/green.sh)
+  key=$(sh scripts/green.sh key from-seed)
+  if sh scripts/green.sh show "$key"; then exit 0; fi
   # the previous release's half, beside the seed's: neither needs the other
   P=$out/previous; rm -rf "$P"; mkdir -p "$P"
   if ! has_clang; then echo "skip: no clang 17+ ($LCC): stage0 can't build compiler/, so what it builds is not checked"; stage0; exit 0; fi
@@ -111,6 +114,7 @@ if [ "$1" = "--from-seed" ]; then
     absent) echo "not checked"; echo "skip: the previous release's eiderc is not here, so its compiler is not compared with the seed's: $(tail -1 "$P/err.log")" ;;
     *) die "the previous release could not build compiler/" "$P/err.log" ;;
   esac
+  [ "$(cat "$P/result")" != built ] || echo "ok   from-seed: the seed and the previous release give the same compiler" | tee /dev/stderr | sh scripts/green.sh write "$key" from-seed
   exit 0
 fi
 
