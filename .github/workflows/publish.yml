@@ -79,3 +79,26 @@ jobs:
           trap 'rm -f "$key"' EXIT
           flag=; [ "$DRY_RUN" = true ] && flag=--dry-run
           cd src && EIDER_RELEASE_KEY="$key" sh scripts/publish.sh "$VERSION" "$RUNNER_TEMP/made" $flag
+      # The libraries and the registry are other repositories. This job's token can't write there, so an App of the organization gives one
+      # for an hour. In this job and not in one of its own, which would wait for a second approval
+      - name: Release the libraries
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          APP_ID: ${{ vars.EIDER_APP_ID }}
+          APP_KEY: ${{ secrets.EIDER_APP_KEY }}
+        run: |
+          umask 077
+          cd src; record="$RUNNER_TEMP/made/assets/QUALIFICATION.txt"
+          if [ -z "$APP_KEY" ]; then
+            echo "::warning::The environment release has no secret EIDER_APP_KEY: the libraries are not tagged, and the registry is unchanged"
+            sh scripts/publish-siblings.sh "$record" "$RUNNER_TEMP/siblings" --dry-run | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          key="$RUNNER_TEMP/app.pem"; trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$APP_KEY" > "$key"
+          SIBLINGS_TOKEN=$(sh scripts/app-token.sh "$APP_ID" "$key" "$GITHUB_REPOSITORY_OWNER"); rm -f "$key"
+          [ -n "$SIBLINGS_TOKEN" ] || exit 1
+          echo "::add-mask::$SIBLINGS_TOKEN"; export SIBLINGS_TOKEN
+          if [ "$DRY_RUN" = true ]; then flag=--dry-run; else
+            flag=; sh "$RUNNER_TEMP/made/assets/install.sh" --version "$VERSION" --toolchain-version "$VERSION"; PATH="$HOME/.eider/bin:$PATH"; fi
+          sh scripts/publish-siblings.sh "$record" "$RUNNER_TEMP/siblings" $flag > siblings.txt 2>&1 && rc=0 || rc=$?
+          tee -a "$GITHUB_STEP_SUMMARY" < siblings.txt; exit $rc

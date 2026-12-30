@@ -94,6 +94,7 @@ fi
 
 # ---- 5. tag, publish
 if [ -n "$dry" ]; then echo "publish: dry run: v$V is not tagged and not published"; exit 0; fi
+if [ "$(gh release view "v$V" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then echo "publish: v$V is out already"; exit 0; fi
 [ -n "$(git tag -l "v$V")" ] || git tag -a "v$V" "$head" -m "Eider $V" || die "git tag failed"
 git push -q origin "v$V" || die "git push origin v$V failed"
 # (gh uploads the files to a draft, and publishes that when all are there)
