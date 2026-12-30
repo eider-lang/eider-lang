@@ -14,6 +14,7 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
     `return error.fail("text {x}")`. `print(e)` and `.context(...)` work as before; the text is `e.message`.
   - `stream.Error`, `stream.Kind` and its kinds are in `std/ioerror`. `stream.error(kind, text)` and `stream.error_text` are `ioerror.new`,
     `stream.os_error` is `ioerror.from_status`, and `stream.timed_out` is `ioerror.timed_out`. `child.StartError` is gone.
+  - A text error gets its kind where it is passed on: `.map_err(ioerror.invalid_input)?` or `.map_err(ioerror.invalid_data)?`.
   - The functions of a `task.Group` return `Result[T, error.Failure]`.
   - `read` and `write` on a descriptor report the system's real error instead of "Input/output error".
 - **Intel Macs are no longer supported.** 0.11.5 is the last version for them; `install.sh` and `eider toolchain install` say so there. On macOS,

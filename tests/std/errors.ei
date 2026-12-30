@@ -79,6 +79,15 @@ fn kinds() -> Result[(), ioerror.Error] uses io, fs, net {
     let own_error = ioerror.new(ioerror.InvalidData, "line 3: no value")
     print("{own_error.kind} {own_error.code} {own_error}")
     print(ioerror.timed_out("reading the reply"))
+    // a text error gets its kind at the call
+    let asked: Result[(), String] = Err("no such level: loud".to_string())
+    let found: Result[(), String] = Err("line 9: no value".to_string())
+    for r in [asked.map_err(ioerror.invalid_input), found.map_err(ioerror.invalid_data)] {
+        match r {
+            Ok(_) => print("no error")
+            Err(e) => print("{e.kind} {e.code} {e}")
+        }
+    }
     Ok(())
 }
 

@@ -120,6 +120,12 @@ pub fn about(what: str, name: List[u8], status: i64) -> Error {
 /// An error that is not the system's: `ioerror.new(ioerror.InvalidData, "line {n}: no value")`.
 pub fn new[T: Show](kind: Kind, message: T) -> Error { Error(kind, message.to_string(), 0) }
 
+/// A text error about what the caller passed, with its kind: `parse(text).map_err(ioerror.invalid_input)?`.
+pub fn invalid_input(message: String) -> Error { Error(InvalidInput, message, 0) }
+
+/// A text error about what was read, with its kind: `parse(fs.read(path)?).map_err(ioerror.invalid_data)?`.
+pub fn invalid_data(message: String) -> Error { Error(InvalidData, message, 0) }
+
 /// "<what>: timed out", kind TimedOut.
 pub fn timed_out[T: Show](what: T) -> Error {
     let mut m = what.to_string()

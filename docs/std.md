@@ -82,7 +82,7 @@ pub type Error = { kind: Kind, message: String, code: i32 }
 - `code` is the system's own number (`errno`), for a program that has to pass it on; 0 when the error is not the system's. The
   numbers differ between systems.
 
-`ioerror.new(kind, message)` makes one, and `ioerror.of`, `from_status` and `about` make one from a negative status of the core.
+`ioerror.new(kind, message)` makes one, `.map_err(ioerror.invalid_input)` and `.map_err(ioerror.invalid_data)` make one from a text error, and `ioerror.of`, `from_status` and `about` make one from a negative status of the core.
 
 A function whose errors come from several places returns `error.Failure` (docs/compiler.md "C8.24"): `?` turns every
 `error.Error` into one, and `.context`, `.with_context` add what the program was doing. `return error.fail("no version {v}")`
