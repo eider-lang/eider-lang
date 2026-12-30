@@ -37,7 +37,7 @@ jobs:
           - { os: xcode-27, package: false }
     name: ${{ matrix.os }}
     uses: ./.github/workflows/system.yml
-    with: { os: "${{ matrix.os }}", package: "${{ matrix.package }}", target: macos-aarch64, sha: "${{ needs.seed.outputs.sha }}", groups: '["safety", "core", "programs", "compiler"]' }
+    with: { os: "${{ matrix.os }}", package: "${{ matrix.package }}", target: macos-aarch64, sha: "${{ needs.seed.outputs.sha }}", groups: '["safety+core+programs", "compiler"]' }
   windows:
     needs: seed
     if: contains(fromJSON('["", "windows"]'), inputs.only || '')

@@ -8,7 +8,9 @@ on:
       target: { type: string, required: true }
       package: { type: boolean, default: true }   # false: only qualify there
       sha: { type: string, required: true }
-      groups: { type: string, required: true }   # of scripts/check-platform.sh, which refuses a release that lacks one
+      # the groups of scripts/check-platform.sh, which refuses a release that lacks one. Each entry is a job; `a+b` is two groups in one
+      # job, one after the other: short ones share a machine on macOS, where a job can wait longer for a machine than it runs
+      groups: { type: string, required: true }
 permissions:
   contents: read
 jobs:
@@ -85,7 +87,12 @@ jobs:
           key: tests-${{ inputs.os }}-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: tests-${{ inputs.os }}-${{ matrix.group }}-
       - name: Qualification
-        run: EIDER_CACHE="$PWD/target/test-cache" EIDER_GREEN_DIR="$PWD/target/test-cache/green" sh scripts/check-platform.sh ${{ matrix.group }} "$RUNNER_TEMP/records"
+        env:
+          GROUPS_: ${{ matrix.group }}
+        run: |
+          export EIDER_CACHE="$PWD/target/test-cache" EIDER_GREEN_DIR="$PWD/target/test-cache/green"; rc=0
+          for g in $(echo "$GROUPS_" | tr + ' '); do sh scripts/check-platform.sh "$g" "$RUNNER_TEMP/records" || rc=1; done
+          exit $rc
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() }}
         with:
