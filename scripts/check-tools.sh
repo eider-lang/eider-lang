@@ -7,7 +7,7 @@
 # eider-http, eider-rpc, eider-openapi, eider-compression, eider-tls, eider-postgres, eider-sql, eider-tracing, eider-kv, eider-auth, eider-template), which must keep building and passing their tests
 # on it. This is the "tools" leg of scripts/verify.sh.
 #
-#   scripts/check-tools.sh
+#   scripts/check-tools.sh [<name>...]     all of them, or these (lsp, tree-sitter, http, ...)
 #
 # The repositories are checked at the same time, each by a process of its own (`--one <name>`) with its
 # own copy and store, at most $TOOLS_JOBS at once (default: half the CPUs, at least 2); the output is in
@@ -69,9 +69,9 @@ case $1 in
     eval "d=\${EIDER_$(echo "$2" | tr 'a-z' 'A-Z'):-$sib/eider-$2}"
     grep -q '^DEPS="' "$d/scripts/env.sh" 2>/dev/null && sed -n 's/^DEPS="\(.*\)".*/\1/p' "$d/scripts/env.sh" || echo "$LIBS"
     exit 0 ;;
-  "") ;;
-  *) echo "usage: sh scripts/check-tools.sh [--times]" >&2; exit 2 ;;
+  -*) echo "usage: sh scripts/check-tools.sh [--times | <name>...]" >&2; exit 2 ;;
 esac
+only=" $* "; [ -z "$one$times$*" ] && only=
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 series=$(sed -n '1s/^\([0-9]*\.[0-9]*\)\..*/\1/p' VERSION)
@@ -146,9 +146,11 @@ sh scripts/green.sh show "$k" > "$1/$2.out" 2>/dev/null || {
 echo "$(($(date +%s) - a))s $2" >> "$1/times"
 EOF
   # the longest first
-  for n in http kv lsp postgres rpc auth openapi tracing sql tls $LIBS tree-sitter; do echo "$n"; done | awk '!seen[$0]++' |
+  picked() { [ -z "$only" ] || [ -n "$times" ] || case $only in *" $1 "*) ;; *) return 1 ;; esac; }
+  for n in http kv lsp postgres rpc auth openapi tracing sql tls $LIBS tree-sitter; do ! picked "$n" || echo "$n"; done | awk '!seen[$0]++' |
     xargs -P "$J" -I{} sh "$T/run-one" "$T" {}
   for n in lsp tree-sitter $LIBS; do
+    picked "$n" || continue
     cat "$T/$n.out"
     rc=$(cat "$T/$n.rc" 2>/dev/null || echo 0)
     [ "$rc" = 0 ] || { fail=1; grep -q '^FAIL' "$T/$n.out" || echo "FAIL $n: its check stopped with exit $rc"; }
@@ -235,6 +237,8 @@ for n in $LIBS; do
   # without a sibling next to the copy, scripts/env.sh takes each dependency from EIDER_<NAME>
   if EIDER_TOOLCHAIN=$here sh "$w/scripts/test.sh" > "$T/$n.log" 2>&1; then
     echo "ok   eider-$n $v ($(grep -c '^ok' "$T/$n.log") tests against this checkout)"
+    # a test that did not run is not a pass: without this line nobody would know (the database tests were skipped for weeks)
+    sed -n "s/^skip /skip: eider-$n: /p" "$T/$n.log"
   else
     echo "FAIL eider-$n $v: scripts/test.sh ($d against $here)"
     grep -B2 -A10 '^FAIL\|: ' "$T/$n.log" | head -30 | sed 's/^/  /'

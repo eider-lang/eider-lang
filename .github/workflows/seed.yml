@@ -79,7 +79,7 @@ jobs:
           MADE: ${{ needs.seed.outputs.made }}
         run: |
           [ "$MADE" = yes ] || { echo "The seed still builds these sources: nothing to commit." | tee -a "$GITHUB_STEP_SUMMARY"; echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; exit 0; }
-          case $GITHUB_REF in refs/heads/release-*) ;; *) echo "::error::the seed can't build these sources, and only a release-* branch gets a new one"; exit 1 ;; esac
+          case ${GITHUB_REF#refs/heads/} in *[!0-9.]*) echo "::error::the seed can't build these sources, and only a release branch (0.12) gets a new one"; exit 1 ;; esac
           git fetch -q "$RUNNER_TEMP/seed/seed.bundle" HEAD
           sha=$(git rev-parse FETCH_HEAD)
           [ "$(git rev-parse "$sha^@")" = "$GITHUB_SHA" ] || { echo "::error::the commit is not one on top of $GITHUB_SHA"; exit 1; }

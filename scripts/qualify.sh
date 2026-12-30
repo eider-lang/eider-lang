@@ -4,7 +4,7 @@
 #
 #   scripts/qualify.sh                  all of it
 #   scripts/qualify.sh part <unit>...   only these, for a machine that does a share of the work (.github/workflows/linux.yml): legs of
-#                                       verify.sh, `clang-<N>`. What passes leaves its record in target/green; with the
+#                                       verify.sh, `clang-<N>`, `tool-<name>` (check-tools.sh). What passes leaves its record in target/green; with the
 #                                       records of every share there, scripts/qualify.sh has little left to run. Exit 1 when
 #                                       something failed or was skipped
 #
@@ -20,8 +20,8 @@
 cd "$(dirname "$0")/.." || exit 1
 export VERIFY_SCOPE=qualify EIDER_SANITIZERS=1
 if [ "$1" = part ]; then
-  shift; legs= versions= bad=0
-  for u in "$@"; do case $u in clang-*) versions="$versions ${u#clang-}" ;; *) legs="$legs $u" ;; esac; done
+  shift; legs= versions= tools= bad=0
+  for u in "$@"; do case $u in clang-*) versions="$versions ${u#clang-}" ;; tool-*) tools="$tools ${u#tool-}" ;; *) legs="$legs $u" ;; esac; done
   mkdir -p target/part; rm -f target/part/*
   if [ -n "$legs" ]; then
     VERIFY_ONLY=${legs# } sh scripts/verify.sh > target/part/verify.log 2>&1 || bad=1
@@ -33,6 +33,12 @@ if [ "$1" = part ]; then
     sh scripts/clang-matrix.sh $versions > target/part/matrix.log 2>&1 || bad=1
     ! grep -q '^skip' target/part/matrix.log || bad=1
     cat target/part/matrix.log
+  fi
+  # shellcheck disable=SC2086
+  if [ -n "$tools" ]; then
+    sh scripts/check-tools.sh $tools > target/part/tools.log 2>&1 || bad=1
+    ! grep -q '^skip' target/part/tools.log || bad=1
+    cat target/part/tools.log
   fi
   [ $bad = 0 ] && echo "qualify: passed: $*" || echo "qualify: NOT passed: $*"
   exit $bad

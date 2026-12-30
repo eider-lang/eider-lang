@@ -1,10 +1,10 @@
 # Builds and tests everything of a release (docs/site/tooling/releases.md, "Building in GitHub"), and publishes nothing: the token
 # can only read, but for one job that puts a new seed on the release branch (seed.yml).
-# The files are the run's artifact `release-assets`; "Sign release" signs and publishes the draft made of them.
+# The files are the run's artifact `release-assets`; "Publish release" (publish.yml) makes the release of them.
 name: Release build
 on:
   push:
-    branches: ['release-*']
+    branches: ['[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       only: { description: "One system, to test a change: linux, macos or windows. Empty: all", default: "" }
@@ -43,3 +43,31 @@ jobs:
     if: contains(fromJSON('["", "windows"]'), inputs.only || '')
     uses: ./.github/workflows/system.yml
     with: { os: windows-2025, target: windows-x86_64, sha: "${{ needs.seed.outputs.sha }}", groups: '["safety", "core", "programs", "compiler-1", "compiler-2", "compiler-3", "compiler-4"]' }
+  # the release's files, with the record of all that passed above: the Linux packages, which are built here, and those of the other
+  # systems (scripts/ship.sh)
+  files:
+    name: Release files
+    needs: [seed, linux, macos, windows]
+    runs-on: ubuntu-latest
+    container:
+      image: docker.io/library/fedora:44
+      options: --privileged --init   # why: seed.yml
+    timeout-minutes: 60
+    steps:
+      - run: dnf -y -q --setopt=install_weak_deps=False install git-core
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.seed.outputs.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+          path: made
+      - run: sh scripts/release-env/hm-guest.sh ci-ship "$GITHUB_WORKSPACE" made
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: made.release/
+          if-no-files-found: error
+      - if: ${{ failure() }}
+        run: cd /home/dev/run/eider-lang/target 2>/dev/null || exit 0; for f in /home/dev/run/log/*.log qualification/* release-verify.log verify/*; do [ ! -f "$f" ] || { echo "=== $f"; tail -n 60 "$f" | cut -c1-400; }; done
