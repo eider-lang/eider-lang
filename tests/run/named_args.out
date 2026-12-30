@@ -29,3 +29,8 @@ eval c
 2
 y
 z:1 retries=3 secure=false timeout=30
+eval min
+eval max
+0 10 300000 1 2 3
+1 in out
+12

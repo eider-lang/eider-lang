@@ -29,6 +29,23 @@ fn pair(a: i64, b: i64 = 10, c: i64 = 100) -> i64 { a + b + c }
 
 type Counter = { n: i64 }
 
+// records and enum variants, by field name (#327)
+type Pool = { min: i64, max: i64, idle_ms: i64 }
+type Duo[A, B] = { left: A, right: B }
+type Shape = | Circle(r: f64) | Rect(w: i64, h: i64)
+
+fn records() uses io {
+    let p = Pool(min = trace("min", 0), max = trace("max", 10), idle_ms = 300000)
+    let q = Pool(1, max = 2, idle_ms = 3)
+    print("{p.min} {p.max} {p.idle_ms} {q.min} {q.max} {q.idle_ms}")
+    let d: Duo[Duo[i64, str], str] = Duo(left = Duo(left = 1, right = "in"), right = "out")
+    print("{d.left.left} {d.left.right} {d.right}")
+    match Rect(w = 3, h = 4) {
+        Rect(w, h) => { print(w * h) }
+        Circle(r) => { print(r) }
+    }
+}
+
 impl Counter {
     fn add(self, by: i64 = 1, times: i64 = 1) -> Counter { Counter(self.n + by * times) }
     fn make(start: i64 = 7) -> Counter { Counter(start) }
@@ -74,4 +91,5 @@ fn main() uses io {
     // a default is not part of the function's type
     let f: fn(str, i64) -> String = |h, p| -> String { connect(h, p) }
     print(f("z", 1))
+    records()
 }

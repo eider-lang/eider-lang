@@ -145,10 +145,9 @@ b:2 retries=3 timeout=30
 ```
 
 Named arguments are for calls of functions and methods declared with `fn`, including the
-functions of other modules. A name that is not a parameter, a parameter given twice, a named argument
+functions of other modules, and for [records and enum variants](expressions.md#constructors). A name that is not a parameter, a parameter given twice, a named argument
 before a later positional one or out of the parameters' order is E0121, and so is a named argument in a
-call of a record or variant constructor, a builtin or a function value (they take their arguments by
-position). A parameter without a default that the call leaves out is E0405. A default on a parameter
+call of a builtin or a function value (they take their arguments by position). A parameter without a default that the call leaves out is E0405. A default on a parameter
 that is `inout`, whose type mentions a type parameter or `Self`, or on a method of a trait or of an impl of
 one, an `extern` or `export` function, and a default that is not a constant, is E0122; a default of
 another type than the parameter's is E0401. A default is not part of the function's type: the value

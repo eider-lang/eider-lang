@@ -11,6 +11,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   Eider needs Apple silicon.
 - **A C or C++ program can pass text and bytes to an Eider library, and keep state in it** (#349). An `export fn` takes and returns `String`, `List[u8]` and
   `Mutex[T]`, which C holds as an opaque pointer. The generated header has the types, `eider_free` and a release function for each kind of handle.
+- **A record can be built by field name** (#327): `Pool(min = 0, max = 10, idle_ms = 300000)`, and an enum variant whose fields have names too. The
+  names follow the order of the fields, as named arguments of a function do.
 
 ## 0.11.5
 

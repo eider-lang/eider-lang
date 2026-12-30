@@ -1,0 +1,79 @@
+error[E0405]: `P` is missing the value for `y`
+  --> compiler/tests/check/multi/named_fields.ei:6:13
+  |
+6 |     let a = P(x = 1)
+  |             ^
+error[E0405]: `P` is missing the value for `x`
+  --> compiler/tests/check/multi/named_fields.ei:7:13
+  |
+7 |     let b = P(y = 1)
+  |             ^
+error[E0121]: `P` has no field `z`
+  --> compiler/tests/check/multi/named_fields.ei:8:22
+  |
+8 |     let c = P(x = 1, z = 2)
+  |                      ^
+error[E0121]: the value for `x` is given twice
+  --> compiler/tests/check/multi/named_fields.ei:9:22
+  |
+9 |     let d = P(x = 1, x = 2)
+  |                      ^
+error[E0121]: the value for `y` is given twice
+  --> compiler/tests/check/multi/named_fields.ei:10:21
+   |
+10 |     let e = P(1, 2, y = 3)
+   |                     ^
+error[E0121]: a positional argument can't follow a named one
+  --> compiler/tests/check/multi/named_fields.ei:11:22
+   |
+11 |     let f = P(x = 1, 2)
+   |                      ^
+  help: write the named arguments last
+error[E0401]: expected i64, found bool
+  --> compiler/tests/check/multi/named_fields.ei:12:26
+   |
+12 |     let g = P(x = 1, y = true)
+   |                          ^
+error[E0405]: `P` takes 2 value(s), but 3 were given
+  --> compiler/tests/check/multi/named_fields.ei:13:13
+   |
+13 |     let h = P(1, 2, 3)
+   |             ^
+error[E0121]: named argument `a` is out of order
+  --> compiler/tests/check/multi/named_fields.ei:14:22
+   |
+14 |     let i = V(b = 1, a = 2)
+   |                      ^
+  help: named arguments follow the order of the fields
+error[E0405]: `V` is missing the value for `b`
+  --> compiler/tests/check/multi/named_fields.ei:15:13
+   |
+15 |     let j = V(a = 1)
+   |             ^
+error[E0121]: `W` has no field `a`
+  --> compiler/tests/check/multi/named_fields.ei:16:15
+   |
+16 |     let k = W(a = 1)
+   |               ^
+error[E0121]: `Some` has no field `x`
+  --> compiler/tests/check/multi/named_fields.ei:17:18
+   |
+17 |     let l = Some(x = 1)
+   |                  ^
+error[E0121]: named arguments are only for functions and methods declared with `fn`, records and enum variants
+  --> compiler/tests/check/multi/named_fields.ei:19:13
+   |
+19 |     print(m(n = 1))
+   |             ^
+  help: builtins and function values take their arguments by position
+error[E0121]: `P` has no field `z`
+  --> compiler/tests/check/multi/named_fields.ei:20:25
+   |
+20 |     let o = P(x = nope, z = 1)
+   |                         ^
+error[E0110]: unknown name `nope`
+  --> compiler/tests/check/multi/named_fields.ei:20:19
+   |
+20 |     let o = P(x = nope, z = 1)
+   |                   ^
+error: 15 errors

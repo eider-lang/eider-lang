@@ -1,0 +1,21 @@
+// Records and variants built by field name (#327): each mistake names the field.
+type P = { x: i64, y: i64 }
+type E = | V(a: i32, b: i32) | W(i32)
+
+fn main() uses io {
+    let a = P(x = 1)
+    let b = P(y = 1)
+    let c = P(x = 1, z = 2)
+    let d = P(x = 1, x = 2)
+    let e = P(1, 2, y = 3)
+    let f = P(x = 1, 2)
+    let g = P(x = 1, y = true)
+    let h = P(1, 2, 3)
+    let i = V(b = 1, a = 2)
+    let j = V(a = 1)
+    let k = W(a = 1)
+    let l = Some(x = 1)
+    let m = |n: i32| -> i32 { n }
+    print(m(n = 1))
+    let o = P(x = nope, z = 1)
+}

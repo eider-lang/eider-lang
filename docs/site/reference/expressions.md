@@ -247,8 +247,26 @@ Calling a function that `uses` a capability needs the caller to declare it too (
 A record type's name called with one argument per field, in declaration order, builds a
 record: `Point(1, 2)`. A payload variant is built the same way: `Circle(2)`, `Some(x)`,
 `Ok(())`. Unit variants are plain names (`Dot`, `None`) or qualified by the enum
-(`Shape.Dot`). The values are given by position: there is no `Point { x: 1, y: 2 }` syntax, and naming them
-(`Point(x = 1, y = 2)`) is E0121.
+(`Shape.Dot`). There is no `Point { x: 1, y: 2 }` syntax.
+
+The fields can be named, which keeps two fields of one type from being swapped. The names follow the order of the fields,
+and values without a name come first:
+
+```eider
+type Pool = { min: i32, max: i32, idle_ms: i64 }
+
+fn main() uses io {
+    let p = Pool(min = 0, max = 10, idle_ms = 300000)
+    let q = Pool(0, 10, idle_ms = 5000)
+    print("{p.max} {q.idle_ms}")
+}
+```
+
+```output
+10 5000
+```
+
+An unknown name, one out of order or one given twice is E0121, and a field left out is E0405.
 
 ### Built-in functions
 

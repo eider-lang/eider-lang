@@ -5278,7 +5278,7 @@ operand. Operands of constants are global to the IR, not to a function, so a def
 body. No expression is evaluated at a call, nothing is copied into the caller's tree, and a default costs
 what a literal at the call would.
 
-Not covered, on purpose. Named arguments of constructors, builtins and function values: `call` and
+Not covered, on purpose. Named arguments of builtins and function values (constructors: C8.135): `call` and
 `method_call` mark a call that has named arguments (`C.named_pos`), `call_decl` clears the mark, and a call
 that finishes with it set is E0121 (so a new callee path cannot silently ignore a name). A default in the
 signature of a trait method and of an impl of a trait is E0122: a call through a bound `T: Trait` would
@@ -6960,3 +6960,15 @@ to C.
 
 Tests: tests/export (mathlib.ei, driver.c, run.sh: also misuse and the sanitizers), tests/export/callback (a program),
 compiler/tests/export/clash.c (two libraries).
+
+## C8.135: records and variants by field name (#327)
+
+Decision C1007. Code: check.ei (`named_fields`, `field_names`, called by `construct`).
+
+`P(x = 1, y = 2)` follows the rules of C8.81 with the fields as the parameters: positional values first, named ones in the
+order of the fields, E0121 for an unknown or repeated name and one out of order. A field has no default, so every field is
+given, and when `named_fields` finds nothing wrong the i-th value is the i-th field: the rest of `construct` and the IR are
+those of the positional form. A missing field is E0405 and names it. A variant whose fields have names works the same way; one
+whose fields have none has "no field" of any name.
+
+Tests: tests/run/named_args.ei, compiler/tests/check/multi/named_fields.ei.

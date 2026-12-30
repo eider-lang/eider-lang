@@ -846,8 +846,8 @@ fn main() uses io {
 ```
 
 **Also E0121:** the function has no parameter of that name; the parameter is already given, by position or by name; a
-positional argument follows a named one; or the call is not of a function or method declared with `fn` (a constructor, a
-built-in, a function value). See [Default and named arguments](items.md#default-and-named-arguments).
+positional argument follows a named one; or the call is not of a function or method declared with `fn` (a
+built-in, a function value). A record or enum variant that is built by field name follows the same rules, with its fields as the parameters. See [Default and named arguments](items.md#default-and-named-arguments).
 
 ## E0122
 

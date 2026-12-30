@@ -10133,7 +10133,7 @@ fn note_unnamed(inout c: C, n: ast.Node) {
     for i in 0..n.d {
         let a = nd(c, at(c, n.c, i))
         if a.d != 0 {
-            record(inout c, errh("E0121", a.line, a.col, s("named arguments are only for calls of functions and methods declared with `fn`"), "constructors, builtins and function values take their arguments by position"))
+            record(inout c, errh("E0121", a.line, a.col, s("named arguments are only for functions and methods declared with `fn`, records and enum variants"), "builtins and function values take their arguments by position"))
             return
         }
     }
@@ -10351,6 +10351,66 @@ fn field_nodes(c: C, di: u32, vkey: u64) -> List[u32] {
     out
 }
 
+/// The fields' names (a symbol; NONE: it has none) of record di or of variant `vkey` of enum di.
+fn field_names(c: C, di: u32, vkey: u64) -> List[u32] {
+    let d = c.t.defs[di as usize]
+    let tn = ndm(c, d.md, d.node)
+    let mut out: List[u32] = List.new()
+    for i in 0..tn.f {
+        let f = ndm(c, d.md, atm(c, d.md, tn.e, i))
+        if vkey == NONE as u64 {
+            out.push(f.a)
+        } else if resolve.item_key(c.p, d.md, f.a) == vkey {
+            for j in 0..f.d {
+                let vf = ndm(c, d.md, atm(c, d.md, f.c, j))
+                out.push(if vf.c != 0 { vf.a } else { NONE })
+            }
+        }
+    }
+    out
+}
+
+/// The named arguments of a construction ("C8.135"), by the rules of `arrange`: they follow the fields' order and a
+/// positional one can't come after them. No field has a default, so when nothing is wrong argument i is field i.
+fn named_fields(inout c: C, line: u32, col: u32, di: u32, vkey: u64, label: List[u8], start: u32, len: u32) -> Option[diag.Diag] {
+    let mut first = NONE
+    for i in 0..len {
+        if first == NONE && nd(c, at(c, start, i)).d != 0 { first = i }
+    }
+    if first == NONE { return None }
+    c.named_pos = 0
+    let names = field_names(c, di, vkey)
+    let mut given: List[bool] = List.new()
+    for _ in names { given.push(false) }
+    let mut pos: usize = 0
+    for i in 0..len {
+        let a = nd(c, at(c, start, i))
+        if a.d == 0 {
+            if i > first { return Some(errh("E0121", a.line, a.col, s("a positional argument can't follow a named one"), "write the named arguments last")) }
+            // (too many: E0405, from the count)
+            if pos >= names.len() { return None }
+            given[pos] = true
+            pos += 1
+            continue
+        }
+        let mut j = names.len()
+        for k in 0..names.len() {
+            if names[k] == a.d - 1 { j = k }
+        }
+        if j == names.len() { return Some(err("E0121", a.line, a.col, q2("`", label, "` has no field `", nm(c, a.d - 1), "`"))) }
+        if given[j] { return Some(err("E0121", a.line, a.col, q("the value for `", nm(c, a.d - 1), "` is given twice"))) }
+        if j < pos { return Some(errh("E0121", a.line, a.col, q("named argument `", nm(c, a.d - 1), "` is out of order"), "named arguments follow the order of the fields")) }
+        given[j] = true
+        pos = j + 1
+    }
+    for k in 0..names.len() {
+        if given[k] { continue }
+        if names[k] == NONE { return None }
+        return Some(err("E0405", line, col, q2("`", label, "` is missing the value for `", nm(c, names[k]), "`")))
+    }
+    None
+}
+
 /// Construct record template `di` (vkey = NONE) or variant `vkey` of enum template `di`
 /// from the arguments [start/len), inferring type arguments from the expected type and
 /// the arguments.
@@ -10362,6 +10422,10 @@ fn construct(inout c: C, line: u32, col: u32, di: u32, vkey: u64, start: u32, le
     let d = c.t.defs[di as usize].copy()
     let fas = field_nodes(c, di, vkey)
     let label = if vkey != NONE as u64 { kt(c, vkey) } else { kt(c, d.key) }
+    match named_fields(inout c, line, col, di, vkey, label, start, len) {
+        Some(fd) => { return fail_call(inout c, fd, start, len) }
+        None => {}
+    }
     if len != fas.len() as u32 {
         let fd = err("E0405", line, col, q3("`", label, "` takes ", num(fas.len() as u64), " value(s), but ", num(len as u64), " were given"))
         return fail_call(inout c, fd, start, len)
