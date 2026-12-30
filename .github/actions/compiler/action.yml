@@ -12,6 +12,11 @@ runs:
       run: |
         sh scripts/fetch-llvm-mingw.sh "$RUNNER_TEMP/llvm-mingw"
         cygpath -w "$RUNNER_TEMP/llvm-mingw/bin" >> "$GITHUB_PATH"
+    # a compiler linked on a newer macOS need not start on an older one
+    - name: The system's version
+      id: system
+      shell: bash
+      run: if [ "$(uname -s)" = Darwin ]; then echo "version=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"; fi
     # the key is everything the compiler is made from: another source, seed or script is another compiler
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -20,7 +25,7 @@ runs:
           target/eiderc.exe
           target/eiderc-stage0
           target/eiderc-stage0.exe
-        key: eiderc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('seed/eiderc.wasm', 'seed/wasm2c.c', 'seed/previous.txt', 'scripts/ei', 'scripts/previous.sh', 'scripts/fetch-llvm-mingw.sh', 'core/**', 'std/**', 'compiler/**', '!compiler/tests/**') }}
+        key: eiderc-${{ runner.os }}${{ steps.system.outputs.version }}-${{ runner.arch }}-${{ hashFiles('seed/eiderc.wasm', 'seed/wasm2c.c', 'seed/previous.txt', 'scripts/ei', 'scripts/previous.sh', 'scripts/fetch-llvm-mingw.sh', 'core/**', 'std/**', 'compiler/**', '!compiler/tests/**') }}
     - name: Use it, or build it
       shell: bash
       run: |

@@ -63,12 +63,12 @@ Without GitHub, `$H run $M seed` is the bootstrap check of step 2 on this machin
 
 ## 4. Tests
 
-Push a `release-*` branch when the commit is meant to be released. Every system runs on GitHub's own machines; one for Apple
-silicon can take a while to become free.
+Push a `release-*` branch when the commit is meant to be released. Every system runs on GitHub's own machines, macOS on both
+versions 15 and 27 (`macos-15` and `xcode-27`); one for Apple silicon can take a while to become free.
 
 To try a change on one system only: `-f only=linux`, `macos` or `windows`.
 
-**macOS and Windows** are qualified by the run of `release.yml` that the push started, eleven jobs beside the two packages. All
+**macOS and Windows** are qualified by the run of `release.yml` that the push started, fifteen jobs beside the two packages. All
 must be green: `ship` refuses packages whose system isn't qualified for this commit. In a red job, look for the lines that begin with
 `NEW` at the end of the step "Qualification". Fix the cause; a difference that is right there goes into `scripts/platform-known.txt`
 with its reason, and a failure only with an open issue ([releases.md](../../docs/site/tooling/releases.md), "Qualification on macOS
@@ -94,7 +94,7 @@ unless the owner accepts it (`--allow-skipped-legs`, `--pending`), and then the 
 ## 5. Assemble it without publishing
 
 ```sh
-gh run download <run of release.yml> -R eider-lang/eider-lang -D target/native   # the packages; qualification-<system>-<group> and records-linux-<job>
+gh run download <run of release.yml> -R eider-lang/eider-lang -D target/native   # the packages; qualification-<machine>-<group> and records-linux-<job>
 $H native $M target/native   # also puts the Linux records where the machine looks for them
 $H run $M qualify            # the record that lets the release say "qualified": minutes, for what is recorded is not run again
 $H run $M ship <version> --native=/home/dev/run/native

@@ -364,7 +364,9 @@ system calls of `core/platform/windows/`, `core/platform/macos/` and `core/platf
 | `programs` | an optimized build, the run tests, std's tests, libraries for C, C++ and Objective-C |
 | `compiler` | `scripts/test-compiler.sh` and eider-pkg's tests. On Windows, where they take 24 minutes, four groups, `compiler-1` to `compiler-4`: the last has every part that the others don't name |
 
-A group writes a record, `<target>.<group>.txt`, for its commit: `result: qualified` or `result: failed`, and every ok, FAIL and
+macOS is qualified on two versions, 15 and 27, and a release needs both. The package is built on 15.
+
+A group writes a record, `<target>.<group>.txt` (on macOS with the version: `macos-aarch64.15-safety.txt`), for its commit: `result: qualified` or `result: failed`, and every ok, FAIL and
 skip line. **Every FAIL and every skip must be in `scripts/platform-known.txt`**, with its reason, and a FAIL with the number of an
 open issue. Whatever is not in the list is marked `NEW` and fails the group: a new bug, and also a check that silently didn't run
 (a sanitizer that is not there is not a pass). A FAIL of the memory-safety suites can't be waived; it is fixed first.

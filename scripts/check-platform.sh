@@ -3,7 +3,8 @@
 # of scripts/verify.sh and scripts/qualify.sh that make sense there, run by .github/workflows/release.yml.
 #
 #   scripts/check-platform.sh <group> [<directory>]   safety | core | programs | compiler (on Windows compiler-1 to -4): run it; the record goes into <directory>
-#                                                     (default target/platform) as <target>.<group>.txt, all output as .log
+#                                                     (default target/platform) as <target>.<group>.txt, all output as .log;
+#                                                     on macOS the group is named with the system's version: macos-aarch64.15-safety.txt
 #   scripts/check-platform.sh part <part>             one part of a group, its output as it comes
 #   scripts/check-platform.sh accept <directory> <target>...   every group of each target has a record for this commit that
 #                                                     says qualified; prints the records (scripts/ship.sh)
@@ -15,7 +16,15 @@ cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
 # the groups a target must have records of. The compiler's tests take 24 minutes on GitHub's Windows machines, so there they are four
 # groups: three with the parts named here, and the last with every other part of scripts/test-compiler.sh, so none can be forgotten
-groups_of() { case $1 in windows-*) echo "safety core programs compiler-1 compiler-2 compiler-3 compiler-4" ;; *) echo "safety core programs compiler" ;; esac; }
+# macOS is qualified on two versions, and both must have every group
+macos_versions="15 27"
+groups_of() {
+  case $1 in
+    windows-*) echo "safety core programs compiler-1 compiler-2 compiler-3 compiler-4" ;;
+    macos-*) for v in $macos_versions; do for g in safety core programs compiler; do echo "$v-$g"; done; done ;;
+    *) echo "safety core programs compiler" ;;
+  esac
+}
 C1="run" C2="check export multi profile" C3="migration manifest cache usage"
 parts_of() {
   case $1 in
@@ -134,6 +143,7 @@ I
 if [ "$1" = part ]; then part "$2"; exit; fi
 parts=$(parts_of "$1") || { sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 2; }
 group=$1 dir=${2:-target/platform}
+[ $os = macos ] && group=$(sw_vers -productVersion | cut -d. -f1)-$group
 mkdir -p "$dir"
 rec=$dir/$target.$group.txt; rm -f "$rec" "$dir/$target.$group.log"
 [ -z "$(git status --porcelain)" ] || { echo "the tree is not clean: a record is for a commit" >&2; exit 1; }
