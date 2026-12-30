@@ -912,7 +912,7 @@ fn libs_of(a: Args, p: resolve.Program) -> List[List[u8]] uses io, fs, net {
     out
 }
 
-fn before(a: Args, p: resolve.Program, key: List[u8]) -> Before uses io, fs, net, clock {
+fn before(a: Args, p: resolve.Program, key: List[u8], inout said: driver.Said) -> Before uses io, fs, net, clock {
     let t = tree.of(p)
     let mut paths: List[List[u8]] = List.new()
     for m in p.mods { paths.push(m.path) }
@@ -922,7 +922,8 @@ fn before(a: Args, p: resolve.Program, key: List[u8]) -> Before uses io, fs, net
     match old {
         Some(l) => {
             if a.filter.len() == 0 && !a.strict && l.names.len() > 0 && links.holds(l) {
-                let run = driver.test_key(a.release, libs_of(a, p), a.debug, a.jobs, a.prog)
+                driver.ask(inout said)
+                let run = driver.test_key(a.release, libs_of(a, p), a.debug, a.jobs, a.prog, said)
                 let ts = links.tests(l, t, links.base(paths[0], p.rec, l.asked))
                 same = ts.keys.len() == l.names.len() && passes.all_known(cache, run, ts)
             }
@@ -1320,7 +1321,7 @@ fn manifest_key(a: Args) -> List[u8] uses io, fs {
 /// and libraries as they are now, is a cache entry. `build` copies it out and this returns true;
 /// `run` and `test` run it and exit with its code. False: nothing was done that a full build would
 /// not do, and the full build follows.
-fn serve_cached(a: Args, key: List[u8], cross: driver.Cross) -> bool uses io, fs, net, clock {
+fn serve_cached(a: Args, key: List[u8], cross: driver.Cross, inout said: driver.Said) -> bool uses io, fs, net, clock {
     let st = match manifest.load(driver.cache_dir(), key) {
         Some(x) => x
         None => { return false }
@@ -1329,8 +1330,8 @@ fn serve_cached(a: Args, key: List[u8], cross: driver.Cross) -> bool uses io, fs
     // what main asks the tools between loading and emission
     let (t_arch, t_os) = driver.target_names(a.target, false)
     if !bytes.eq(t_arch, st.t_arch) || !bytes.eq(t_os, st.t_os) { return false }
-    if driver.target_arch(a.target) != st.arch { return false }
-    let said = driver.clang_said()
+    driver.ask(inout said)
+    if driver.target_arch(a.target, said) != st.arch { return false }
     if driver.llvm_f0x_of(said) != st.f0x { return false }
     // the libraries, as main lists them: -l, the packages' `[ffi] libs`, the crypto backend
     let mut libs = a.libs.copy()
@@ -1418,10 +1419,11 @@ fn main() uses io, fs, net, clock {
     // an unchanged program is its cache entry (manifest.ei, "C8.118"); else this build records
     // what it reads (`mf.rec`) and leaves a manifest with the program it makes
     let mut mf = manifest.none()
+    let mut said = driver.not_asked()
     if manifest_cmd(a) && driver.manifest_on() {
         let mkey = manifest_key(a)
         if mkey.len() > 0 {
-            if serve_cached(a, mkey, cross) { return }
+            if serve_cached(a, mkey, cross, inout said) { return }
             mf.on = true
             mf.key = mkey
             mf.rec = track.new()
@@ -1508,7 +1510,7 @@ fn main() uses io, fs, net, clock {
     // a test program whose tests all passed as they are isn't compiled, and isn't even checked when nothing in it changed (links.ei)
     let mut bef: Option[Before] = None
     if lkey.len() > 0 && only_changed(a) && diags.len() == 0 {
-        let b = before(a, ld.p, lkey)
+        let b = before(a, ld.p, lkey, inout said)
         if b.same {
             let l = b.links.unwrap()
             if bytes.eq(l.sum, driver.key(List[b.text])) {
@@ -1608,7 +1610,8 @@ fn main() uses io, fs, net, clock {
             for x in driver.crypto_libs(paths, a.file, a.crypto) { libs.push(x) }
         }
         // the target: wasm32, else the one clang builds for (x86-64 or AArch64)
-        let arch = if wt { abi.WASM32 } else { driver.target_arch(a.target) }
+        if !wt { driver.ask(inout said) }
+        let arch = if wt { abi.WASM32 } else { driver.target_arch(a.target, said) }
         // the runtime sandbox (docs/design/runtime-sandbox.md): asked for by --sandbox, or by the entry
         // package's eider.toml for the programs `build` and `run` make (never a test driver, a library,
         // a WebAssembly module or a profiling build); 2 when C code other than the core's is linked
@@ -1618,7 +1621,7 @@ fn main() uses io, fs, net, clock {
             sandbox = if libs.len() > 0 || resolve.unmanaged_outside_core(c.p) { 2 } else { 1 }
         }
         let ver = driver.version()
-        let f0x = !wt && driver.llvm_f0x()
+        let f0x = !wt && driver.llvm_f0x_of(said)
         if mf.on {
             // what the front end asked and was told, for the manifest
             mf.rec = c.p.rec
@@ -1689,9 +1692,9 @@ fn main() uses io, fs, net, clock {
             if is(a.cmd, "build") && a.object {
                 driver.build_object(llvm.whole(out), a.file, a.out, a.debug, !a.no_opt, a.target)
             } else if is(a.cmd, "build") {
-                driver.build_llvm(lnames, lls, a.file, a.out, libs, a.debug, a.profile > 0, a.jobs, !a.no_opt, a.target, cross, mf)
+                driver.build_llvm(lnames, lls, a.file, a.out, libs, a.debug, a.profile > 0, a.jobs, !a.no_opt, a.target, cross, mf, said)
             } else if a.coverage {
-                let r = driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, true, None, a.prog, manifest.none())
+                let r = driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, true, None, a.prog, manifest.none(), said)
                 let enough = finish_coverage(a, plan, r.cov)
                 // below `--coverage-min`: a failure of its own when the tests passed
                 ran(a, driver.Ran(if r.code == 0 && !enough { 1 } else { r.code }, List.new(), r.log))
@@ -1714,7 +1717,7 @@ fn main() uses io, fs, net, clock {
                     }
                     None => {}
                 }
-                ran(a, driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, false, ts, a.prog, mf))
+                ran(a, driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, false, ts, a.prog, mf, said))
             }
         }
     } else if is(a.cmd, "ir") {

@@ -39,6 +39,7 @@ import eiderc.ast
 import eiderc.diag
 import eiderc.resolve
 import eiderc.track
+import eiderc.tree
 import eiderc.check
 import eiderc.lower
 import eiderc.interp
@@ -101,6 +102,7 @@ pub fn eval_all(p: resolve.Program) -> Evaluated uses fs {
         prog.mods[x.m as usize] = md
     }
     let mut ment = mentions(prog)
+    let mut sees = tree.seen_from(prog)
     let mut fails: List[Pend] = List.new()
     let mut fdiags: List[diag.Diag] = List.new()
     while pend.len() > 0 {
@@ -116,10 +118,11 @@ pub fn eval_all(p: resolve.Program) -> Evaluated uses fs {
             let others = drop.len() > 0
             drop_pend(inout drop, prog, x)
             let had = prog.mods.len()
-            let t = eval_one(inout prog, ment, x.m, x.id, drop, others)
+            let t = eval_one(inout prog, ment, sees[x.m as usize], x.m, x.id, drop, others)
             if prog.mods.len() > had {
                 // a module was generated: what names what is counted again, and its own comptime constants wait
                 ment = mentions(prog)
+                sees = tree.seen_from(prog)
                 let g = (prog.mods.len() - 1) as u32
                 let ga = prog.mods[g as usize].ast
                 for k in 0..ga.items_len {
@@ -137,8 +140,11 @@ pub fn eval_all(p: resolve.Program) -> Evaluated uses fs {
                 let mut d = t.d.copy()
                 if !others {
                     let none: Map[u64, bool] = Map.new()
-                    let t2 = eval_one(inout prog, ment, x.m, x.id, none, false)
-                    if prog.mods.len() > had { ment = mentions(prog) }
+                    let t2 = eval_one(inout prog, ment, sees[x.m as usize], x.m, x.id, none, false)
+                    if prog.mods.len() > had {
+                        ment = mentions(prog)
+                        sees = tree.seen_from(prog)
+                    }
                     if t2.ok {
                         progress = true
                         continue
@@ -158,8 +164,11 @@ pub fn eval_all(p: resolve.Program) -> Evaluated uses fs {
             for x in rest {
                 let none: Map[u64, bool] = Map.new()
                 let had = prog.mods.len()
-                let t = eval_one(inout prog, ment, x.m, x.id, none, false)
-                if prog.mods.len() > had { ment = mentions(prog) }
+                let t = eval_one(inout prog, ment, sees[x.m as usize], x.m, x.id, none, false)
+                if prog.mods.len() > had {
+                    ment = mentions(prog)
+                    sees = tree.seen_from(prog)
+                }
                 if !t.ok {
                     failed(inout prog, x)
                     if !is_quiet(t.d) {
@@ -349,7 +358,7 @@ fn embed_all(inout p: resolve.Program, m: u32, id: u32, binary: bool) -> Option[
             let mut lit = false
             if n.d == 1 {
                 arg = p.mods[m as usize].ast.nodes[ast.at(p.mods[m as usize].ast, n.c, 0) as usize].a
-                lit =  p.mods[m as usize].ast.nodes[arg as usize].kind == ast.EStr
+                lit = p.mods[m as usize].ast.nodes[arg as usize].kind == ast.EStr
             }
             if !lit { return Some(e0807(p, m, n, s(if dir { "`embed_dir` takes one string literal, the path of a directory" } else { "`embed` takes one string literal, the path of a file" }))) }
             if dir && !binary { return Some(e0807(p, m, n, s("`embed_dir` is the value of a `List[u8]` constant (read it with std/embed)"))) }
@@ -541,7 +550,7 @@ fn reads_held(c: check.C) -> bool {
 /// Evaluate the comptime constant `id` of module m and splice its value into `p`, with the
 /// items that name a constant in `drop` left out of the evaluator (`others`: constants
 /// besides this one are pending, so a check error may be theirs).
-fn eval_one(inout p: resolve.Program, ment: Ment, m: u32, id: u32, drop: Map[u64, bool], others: bool) -> Try uses fs {
+fn eval_one(inout p: resolve.Program, ment: Ment, sees: List[bool], m: u32, id: u32, drop: Map[u64, bool], others: bool) -> Try uses fs {
     let n = p.mods[m as usize].ast.nodes[id as usize].copy()
     let mut kind = if n.f == 1 { T_STRUCT } else { const_kind(inout p, m, n.c) }
     if kind == T_NONE { return fail(e0807(p, m, n, s("`comptime` constants can't be floats: comptime evaluates integers, bool and text, and values made of them"))) }
@@ -563,7 +572,7 @@ fn eval_one(inout p: resolve.Program, ment: Ment, m: u32, id: u32, drop: Map[u64
         p.mods[m as usize] = md
         return done()
     }
-    let ev = evaluator(inout p, ment, m, id, drop, kind != T_STRUCT, false)
+    let ev = evaluator(inout p, ment, sees, m, id, drop, kind != T_STRUCT, false)
     // a `str` constant may be computed as a String ("C8.110"): the text becomes the constant's literal
     let mut from_string = false
     let c = match checked(ev) {
@@ -572,7 +581,7 @@ fn eval_one(inout p: resolve.Program, ment: Ment, m: u32, id: u32, drop: Map[u64
             let vn1 = p.mods[m as usize].ast.nodes[n.d as usize]
             let is_text = kind == T_STR && bytes.eq(s(d.code), s("E0401")) && bytes.eq(d.msg, s("expected str, found String")) && d.line == vn1.line && d.col == vn1.col
             if !is_text { return Try(false, others, d) }
-            let ev2 = evaluator(inout p, ment, m, id, drop, true, true)
+            let ev2 = evaluator(inout p, ment, sees, m, id, drop, true, true)
             from_string = true
             match checked(ev2) {
                 Ok(x) => x
@@ -839,7 +848,7 @@ fn mentions(p: resolve.Program) -> Ment {
 
 /// Which items to leave out of an evaluator: those that name a key of `drop`, then those that
 /// name what they define, and so on.
-fn gone(p: resolve.Program, ment: Ment, drop: Map[u64, bool]) -> List[List[bool]] {
+fn gone(p: resolve.Program, ment: Ment, sees: List[bool], drop: Map[u64, bool]) -> List[List[bool]] {
     let mut ks = drop.copy()
     let mut own: Map[u64, u32] = Map.new()
     let mut out: List[List[bool]] = List.new()
@@ -853,6 +862,7 @@ fn gone(p: resolve.Program, ment: Ment, drop: Map[u64, bool]) -> List[List[bool]
     while changed {
         changed = false
         for m in 0..p.mods.len() {
+            if !sees[m] { continue }
             for k in 0..ment.used[m].len() {
                 if out[m][k] { continue }
                 let mut hit = false
@@ -905,23 +915,29 @@ fn hold_attrs(p: resolve.Program, m: u32, inout a: ast.Ast, drop: Map[u64, bool]
     }
 }
 
-/// The evaluator program for comptime constant `id` of module m: `p` without `main`, test
-/// blocks, comptime constants and the items that need a constant in `drop` (`gone`), plus
+/// The evaluator program for comptime constant `id` of module m: the modules of `p` that m can see (`sees`), as a value can
+/// come from nothing else, without `main`, test blocks, comptime constants and the items that need a constant in `drop` (`gone`), plus
 /// `__ct` and a `main` printing it at the end of m's items (see the top of this file). The recorded oracle has the two after every item of the
 /// program, which is the same place when m is the entry file; for a constant of an imported
 /// module only the order in which two independent errors are found can differ. The nodes
 /// take the positions they have in the stub text above (`__ct` at 1:4 for E0107), the
 /// return statement the expression's.
-fn evaluator(inout p: resolve.Program, ment: Ment, m: u32, id: u32, drop: Map[u64, bool], show: bool, ret_string: bool) -> resolve.Program {
+fn evaluator(inout p: resolve.Program, ment: Ment, sees: List[bool], m: u32, id: u32, drop: Map[u64, bool], show: bool, ret_string: bool) -> resolve.Program {
     let s_ct = sym(inout p, "__ct")
     let s_string = sym(inout p, "String")
     let s_main = sym(inout p, "main")
     let s_print = sym(inout p, "print")
     let s_io = sym(inout p, "io")
-    let out = gone(p, ment, drop)
+    let out = gone(p, ment, sees, drop)
     let mut ev = p.copy()
     for i in 0..ev.mods.len() {
         let mut md = ev.mods[i].copy()
+        if !sees[i] {
+            md.ast.items_len = 0
+            md.ast.attrs = Map.new()
+            ev.mods[i] = md
+            continue
+        }
         hold_attrs(p, i as u32, inout md.ast, drop)
         let mut keep: List[u32] = List.new()
         for k in 0..md.ast.items_len {

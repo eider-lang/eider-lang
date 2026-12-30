@@ -127,6 +127,8 @@ pub fn repeatable(name: List[u8]) -> bool {
         "ei_set_file", "ei_set_files", "ei_main", "ei_main_body", "ei_main_error", "ei_main_error_i", "ei_tests_done", "ei_check_leaks",
         "ei_trap", "ei_trap_owned", "ei_grow_cap", "ei_alloc", "ei_alloc_n", "ei_free", "ei_map_seed", "ei_test", "ei_test_fail", "ei_test_skip",
         "ei_test_skip_now", "ei_bytes_eq", "ei_utf8_check", "ei_try", "ei_h_new", "ei_h_free", "ei_h_dec", "ei_h_inc", "ei_h_data",
+        // (a lock or channel without a thread to share it with; starting one is not here)
+        "ei_h_lock", "ei_h_unlock", "ei_h_chan", "ei_chan_send", "ei_chan_recv", "ei_chan_len", "ei_chan_at", "ei_guard_enter", "ei_guard_leave",
         "ec_str_len", "ec_f32_bits", "ec_f64_bits", "ec_f32_from_bits", "ec_f64_from_bits",
         // (a descriptor that is not an output of the program comes from a function that is not here)
         "ec_write_fd", "strcmp", "strlen", "memcmp", "memcpy", "memmove", "memset", "abs",

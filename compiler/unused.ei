@@ -39,7 +39,7 @@ pub fn tok_at(toks: List[lex.Tok], line: u32, col: u32) -> usize {
 
 /// Whether token `i` is the word `sym` where it can name an item, a variable or a module: not
 /// after a `.` (a field, method or variant).
-fn names(toks: List[lex.Tok], i: usize, sym: u32) -> bool {
+pub fn names(toks: List[lex.Tok], i: usize, sym: u32) -> bool {
     toks[i].kind == lex.Ident && toks[i].val == sym as u64 && (i == 0 || toks[i - 1].kind != lex.Dot)
 }
 

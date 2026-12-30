@@ -7946,7 +7946,7 @@ fn is_closure_name(s: List[u8]) -> bool {
 // everything and unordered. Constants are written from their bits (a hex double, or an `i32`
 // bitcast to float), so NaN payloads and signed zeros survive. From LLVM 23 (F0X_LLVM) they
 // are written `f0x` and the bits in hex, 16 digits for a double and 8 for a float: LLVM 23
-// deprecates the old spellings (the choice is made once, by driver.llvm_f0x, from the clang
+// deprecates the old spellings (the choice is made once, by driver.llvm_f0x_of, from the clang
 // that builds the IR, and reaches here as E.fx).
 
 /// The first LLVM that reads `f0x<bits>` float constants (23.1, 2026-08-25; 22 and older

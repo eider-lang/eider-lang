@@ -3,7 +3,8 @@
 // A definition is an item, or a member of an impl or a trait, with its attributes. Its hash is over the tokens the
 // parser made it from, each with whether it begins a line: any edit of the code is another hash, whatever the edit
 // means, and a comment or an empty line is none. A module's node is over what others can see of it without looking
-// inside a function: its tokens but for the bodies of its functions and tests.
+// inside a function: its tokens but for the bodies of its functions and tests, and the nodes of the modules that implement
+// something for its types or traits.
 
 import core.sys
 import std.bytes
@@ -18,7 +19,7 @@ import eiderc.unused
 pub type Def = { m: u32, line: u32, own: u32, ty: List[u8], hash: List[u8], name: List[u8] }
 
 /// `mods`: the node of each module, by its place in Program.mods; `start`: where its definitions begin in `defs`; `sees`: the
-/// modules it can see (itself, the prelude, what it imports, directly or not); `computes`: whether it has a `comptime`
+/// modules it can see (`seen_from`); `computes`: whether it has a `comptime`
 /// constant, whose value can come from the body of any function it can see.
 pub type Tree = { defs: List[Def], mods: List[List[u8]], start: List[u32], sees: List[List[bool]], computes: List[bool] }
 
@@ -69,6 +70,15 @@ pub fn of(p: resolve.Program) -> Tree {
         put(inout face, x, at, x.toks.len())
         out.mods.push(build.key(List[face]))
     }
+    // a new impl for a type changes the module of the type, for all who see it
+    let own = out.mods.copy()
+    let more = extended(p, by_prefix(p))
+    for m in 0..more.len() {
+        if more[m].len() == 0 { continue }
+        let mut parts = List[own[m]]
+        for j in more[m] { parts.push(own[j as usize]) }
+        out.mods[m] = build.key(parts)
+    }
     out
 }
 
@@ -100,9 +110,43 @@ pub fn text(p: resolve.Program, t: Tree) -> List[u8] {
 /// it can catch a trap, which names a line.
 pub type Needs = { defs: List[u32], mods: List[u32], all: bool, lines: bool }
 
-fn seen_from(p: resolve.Program) -> List[List[bool]] {
-    let mut by_pre: Map[u32, u32] = Map.new()
-    for m in 0..p.mods.len() { by_pre.insert(p.mods[m].pre, m as u32) }
+/// For each module the others with an impl for a type or a trait of it. The package that defines a type can implement for it
+/// in any of its modules, so such an impl holds wherever the type is seen, also where nothing imports the module it is in.
+fn extended(p: resolve.Program, by_pre: Map[u32, u32]) -> List[List[u32]] {
+    let mut out: List[List[u32]] = List.new()
+    for _ in 0..p.mods.len() { out.push(List.new()) }
+    for m in 0..p.mods.len() {
+        let x = p.mods[m]
+        for k in 0..x.ast.items_len {
+            let n = x.ast.nodes[ast.at(x.ast, x.ast.items_start, k) as usize]
+            if n.kind != ast.IImpl { continue }
+            let mut i = unused.tok_at(x.toks, n.line, n.col)
+            while i < x.toks.len() && x.toks[i].kind != lex.LBrace {
+                for a in x.aliases {
+                    if !unused.names(x.toks, i, a.sym) { continue }
+                    match by_pre.get(a.pre) {
+                        Some(j) => { if !out[j as usize].contains(m as u32) { out[j as usize].push(m as u32) } }
+                        None => {}
+                    }
+                }
+                i += 1
+            }
+        }
+    }
+    out
+}
+
+fn by_prefix(p: resolve.Program) -> Map[u32, u32] {
+    let mut out: Map[u32, u32] = Map.new()
+    for m in 0..p.mods.len() { out.insert(p.mods[m].pre, m as u32) }
+    out
+}
+
+/// For each module those it can see: itself, the prelude, what it imports, directly or not, and what implements something for
+/// a type or a trait of those.
+pub fn seen_from(p: resolve.Program) -> List[List[bool]] {
+    let by_pre = by_prefix(p)
+    let more = extended(p, by_pre)
     let mut out: List[List[bool]] = List.new()
     for m in 0..p.mods.len() {
         let mut on: List[bool] = List.new()
@@ -118,6 +162,7 @@ fn seen_from(p: resolve.Program) -> List[List[bool]] {
                     None => {}
                 }
             }
+            for j in more[k as usize] { work.push(j) }
         }
         out.push(on)
     }

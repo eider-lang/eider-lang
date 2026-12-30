@@ -1287,8 +1287,9 @@ printf 'test "fails" {\n    assert 1 == 2\n}\n' >$pk/tests/bad_test.ei
 # a run leaves out the tests that passed before and that no change reaches (C8.139): in a module, and a program of tests/ with
 # its expected output beside it; what reads a file always runs, other expected output is another test, a failure is never kept
 rm -f $pk/tests/bad_test.ei
-printf 'pub fn half(n: i32) -> i32 { n / 2 }\n\ntest "half" { assert half(4) == 2 }\n' >$pk/half.ei
-printf 'import pk.lib\n\nfn main() uses io { print(lib.double(4)) }\n' >$pk/tests/whole_test.ei
+# half.ei: a lock without a thread is no reason to run again
+printf 'pub fn half(n: i32) -> i32 { n / 2 }\n\ntest "half" {\n    let m = Mutex.new(half(4))\n    assert m.get() == 2\n}\n' >$pk/half.ei
+printf 'import pk.half\nimport pk.lib\n\nfn shown() -> i32 { lib.double(half.half(8)) }\n\nfn main() uses io { print(shown()) }\n' >$pk/tests/whole_test.ei
 echo 8 >$pk/tests/whole_test.out
 printf 'import std.fs\n\nfn main() uses io, fs { print(fs.exists("eider.toml".bytes())) }\n' >$pk/tests/reads_test.ei
 echo true >$pk/tests/reads_test.out
@@ -1313,7 +1314,7 @@ rm -f $pk/tests/caught_test.ei
 # the hash tree (C8.140): code that no test uses is checked and runs none; a new function runs the tests that use its module
 cp $pk/half.ei $tmp/pk_half
 printf '\nfn spare() -> i32 { 1 }\n' >>$pk/half.ei
-pk_test "a new function" 0 "5 files, 6 tests, 0 failed, 4 unchanged"
+pk_test "a new function" 0 "5 files, 6 tests, 0 failed, 3 unchanged"
 sed -i.old 's/{ 1 }/{ 2 }/' $pk/half.ei
 pk_test "code that no test uses" 0 "5 files, 6 tests, 0 failed, 5 unchanged"
 sed -i.old 's/{ 2 }$/{ true }/' $pk/half.ei
@@ -1326,6 +1327,14 @@ echo 9 >$pk/tests/whole_test.out
 pk_test "other output expected" 1 "5 files, 6 tests, 1 failed, 4 unchanged"
 grep -q "line 1 is not what tests/whole_test.out has" $tmp/pk_got || { echo "FAIL usage: a program's wrong output is reported as:"; cat $tmp/pk_got; uok=0; }
 pk_test "still wrong" 1 "5 files, 6 tests, 1 failed, 4 unchanged"
+# a constant is computed without what its module can't see (an attribute, here); but it sees an impl in another module than its type, and adding one runs the tests that use the type
+printf 'pub type P = { x: i32 }\n\npub trait Size { fn size(self) -> i32 }\n\nfn of[T: Size](v: T) -> i32 { v.size() }\n\npub const FOUR: i32 = comptime of(P(2))\n\ntest "same" { assert P(1) == P(1) }\n' >$pk/sized.ei
+printf 'import pk.sized\n\nimpl sized.Size for sized.P { fn size(self) -> i32 { self.x * 2 } }\n' >$pk/impls.ei
+printf 'import pk.impls\nimport pk.sized\n\nattr mark { on: bool = false }\n\n@[mark(on)]\nfn four() -> i32 { 4 }\n\ntest "four" { assert sized.FOUR == four() }\n' >$pk/tests/sized_test.ei
+pk_test "an impl elsewhere" 0 "2 tests, 0 failed" tests/sized_test.ei
+pk_test "an impl elsewhere, again" 0 "2 tests, 0 failed, 2 unchanged" tests/sized_test.ei
+printf '\nimpl Eq for sized.P { fn eq(self, o: sized.P) -> bool { false } }\n' >>$pk/impls.ei
+pk_test "a new impl elsewhere" 1 "2 tests, 1 failed" tests/sized_test.ei
 (cd $pk && $newabs test --jobs 0) >/dev/null 2>&1
 [ $? = 2 ] || { echo "FAIL usage: test --jobs 0 is not a usage error"; uok=0; }
 (cd $pk && $newabs check --jobs 2 lib.ei) >/dev/null 2>&1

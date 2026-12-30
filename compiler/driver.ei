@@ -1123,27 +1123,8 @@ fn version_major(out: List[u8]) -> u64 {
     major
 }
 
-/// The major version of the clang that builds the IR ($EIDER_LLVM_CC, default clang), 0 when
-/// it can't run (emit-llvm without clang).
-pub fn llvm_major() -> u64 uses io, fs, net {
-    let mut cc = s("clang")
-    match env.get(s("EIDER_LLVM_CC")) {
-        Some(x) => { if x.len() > 0 { cc = x } }
-        None => {}
-    }
-    let mut v: List[List[u8]] = List.new()
-    v.push(cc)
-    v.push(s("--version"))
-    match proc.run_with(v, proc.captured()) {
-        Ok(o) => { return version_major(o.out) }
-        Err(_) => {}
-    }
-    0
-}
-
-/// What `<clang> --version` said (`ran`: it could be started), asked once for a build that is
-/// served from the cache (`serve_cached` in main.ei), where `llvm_f0x`, `llvm_cc` and the unit
-/// keys' tool identity would each ask.
+/// What `<clang> --version` said (`ran`: it could be started), asked once for a build: it answers which
+/// machine clang builds for, how it wants floats written, whether it is new enough, and what identifies it in the keys.
 pub type Said = { asked: bool, ran: bool, out: List[u8] }
 
 pub fn not_asked() -> Said { Said(false, false, List.new()) }
@@ -1163,7 +1144,12 @@ pub fn clang_said() -> Said uses io, fs, net {
     }
 }
 
-/// `llvm_f0x` from what clang said.
+/// Asks clang, if it was not asked yet.
+pub fn ask(inout said: Said) uses io, fs, net { if !said.asked { said = clang_said() } }
+
+/// Whether the IR writes float constants in LLVM 23's `f0x` form (llvm.F0X_LLVM): the clang
+/// that builds it is that new. EIDER_LLVM_FLOAT=f0x or =hex forces either spelling (the hex
+/// double and bitcast form is read by every LLVM since 17). This is the one place that decides.
 pub fn llvm_f0x_of(said: Said) -> bool uses io {
     match env.get(s("EIDER_LLVM_FLOAT")) {
         Some(x) => {
@@ -1173,20 +1159,6 @@ pub fn llvm_f0x_of(said: Said) -> bool uses io {
         None => {}
     }
     said.ran && version_major(said.out) >= llvm.F0X_LLVM
-}
-
-/// Whether the IR writes float constants in LLVM 23's `f0x` form (llvm.F0X_LLVM): the clang
-/// that builds it is that new. EIDER_LLVM_FLOAT=f0x or =hex forces either spelling (the hex
-/// double and bitcast form is read by every LLVM since 17). This is the one place that decides.
-pub fn llvm_f0x() -> bool uses io, fs, net {
-    match env.get(s("EIDER_LLVM_FLOAT")) {
-        Some(x) => {
-            if bytes.eq(x, s("f0x")) { return true }
-            if bytes.eq(x, s("hex")) { return false }
-        }
-        None => {}
-    }
-    llvm_major() >= llvm.F0X_LLVM
 }
 
 /// clang for the IR; exits 3 when it can't run or is older than LLVM `min`.
@@ -1221,11 +1193,11 @@ fn llvm_cc_of(said: Said, min: u64) -> List[u8] uses io {
     cc
 }
 
-/// The target clang builds for (`<clang> -dumpmachine`): llvm_abi's AARCH64 for aarch64 or
+/// The target clang builds for, from what it said: llvm_abi's AARCH64 for aarch64 or
 /// arm64, X86_64_WIN for Windows, else X86_64 (also without clang: emit-llvm then emits x86-64 IR).
-pub fn target_arch(tgt: List[u8]) -> u32 uses io, fs, net {
+pub fn target_arch(tgt: List[u8], said: Said) -> u32 uses io, fs, net {
     if tgt.len() > 0 { return if bytes.starts_with(tgt, s("aarch64")) { 1 } else { 0 } }
-    let m = clang_machine()
+    let m = machine_of(said)
     if bytes.starts_with(m, s("aarch64")) || bytes.starts_with(m, s("arm64")) { return 1 }
     if windows_triple(m) { return 3 }
     0
@@ -1233,6 +1205,14 @@ pub fn target_arch(tgt: List[u8]) -> u32 uses io, fs, net {
 
 /// Whether triple `m` is a Windows one (`x86_64-w64-windows-gnu`, `x86_64-w64-mingw32`).
 fn windows_triple(m: List[u8]) -> bool { bytes.find(m, s("windows"), 0).is_some() || bytes.find(m, s("mingw"), 0).is_some() }
+
+/// The triple in clang's `--version` (its line `Target: `), else what `-dumpmachine` says.
+fn machine_of(said: Said) -> List[u8] uses io, fs, net {
+    for l in bytes.lines(said.out) {
+        if bytes.starts_with(l, s("Target: ")) { return bytes.slice(l, 8, l.len()) }
+    }
+    if said.asked && !said.ran { List.new() } else { clang_machine() }
+}
 
 /// The triple clang builds for (`<clang> -dumpmachine`), or empty without clang.
 fn clang_machine() -> List[u8] uses io, fs, net {
@@ -1445,8 +1425,8 @@ fn thin_lto(cc: List[u8], dir: List[u8]) -> bool uses io, fs, net {
 /// clang links everything with lld, `--thinlto-jobs` the job count and lld's own cache in
 /// <cache>/lto (pruned by lld: a quarter of EIDER_CACHE_MAX, a week). Otherwise, and at -O0
 /// (also when EIDER_CFLAGS ends with -O0), native objects linked by $CC.
-fn compile_llvm(lnames: List[List[u8]], lls: List[List[u8]], dir: List[u8], exe: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, quiet: bool, tgt: List[u8], x: Cross, mf: manifest.Pending) -> List[u8] uses io, fs, net, clock {
-    compile_plan(plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, not_asked()), lnames, lls, dir, exe, jobs, quiet, mf)
+fn compile_llvm(lnames: List[List[u8]], lls: List[List[u8]], dir: List[u8], exe: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, quiet: bool, tgt: List[u8], x: Cross, mf: manifest.Pending, said: Said) -> List[u8] uses io, fs, net, clock {
+    compile_plan(plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, said), lnames, lls, dir, exe, jobs, quiet, mf)
 }
 
 /// `compile_llvm` with what it decides decided.
@@ -1503,9 +1483,9 @@ fn run_key(pl: Plan) -> List[u8] {
 }
 
 /// `run_key` for the test program that these options build; `prog`: a program that is a test as a whole.
-pub fn test_key(release: bool, libs: List[List[u8]], debug: bool, jobs: u64, prog: Option[Program]) -> List[u8] uses io, fs, net, clock {
+pub fn test_key(release: bool, libs: List[List[u8]], debug: bool, jobs: u64, prog: Option[Program], said: Said) -> List[u8] uses io, fs, net, clock {
     let dir = work_dir()
-    let k = run_key(plan_llvm(dir, release, libs, debug, false, jobs, List.new(), no_cross(), not_asked()))
+    let k = run_key(plan_llvm(dir, release, libs, debug, false, jobs, List.new(), no_cross(), said))
     fs.remove_all(dir)
     result_key(k, prog)
 }
@@ -1675,7 +1655,7 @@ pub fn try_executable(ll: List[u8], file: List[u8]) -> Option[Exe] uses io, fs, 
     names.push(s("prog"))
     let mut lls: List[List[u8]] = List.new()
     lls.push(ll)
-    let path = compile_llvm(names, lls, dir, fs.join(dir, exe_name(stem(file))), false, List.new(), false, false, 0, true, List.new(), no_cross(), manifest.none())
+    let path = compile_llvm(names, lls, dir, fs.join(dir, exe_name(stem(file))), false, List.new(), false, false, 0, true, List.new(), no_cross(), manifest.none(), not_asked())
     if path.len() == 0 {
         fs.remove_all(dir)
         return None
@@ -1693,7 +1673,7 @@ fn lcc_argv(lcc: List[u8]) -> List[List[u8]] {
 
 /// `eiderc build`: an -O2 executable at `out` (default: the source file's stem). `mf`: the
 /// manifest to record with the program (manifest.none(): none).
-pub fn build_llvm(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, release: bool, tgt: List[u8], x: Cross, mf: manifest.Pending) uses io, fs, net, clock {
+pub fn build_llvm(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, release: bool, tgt: List[u8], x: Cross, mf: manifest.Pending, said: Said) uses io, fs, net, clock {
     let mut dest = out.copy()
     if dest.len() == 0 { dest = stem(file) }
     if tgt.len() == 0 { dest = exe_name(dest) }
@@ -1701,9 +1681,9 @@ pub fn build_llvm(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], o
     let _ = fs.mkdir_all(fs.dirname(dest))
     let dir = work_dir()
     if cache_dir().len() == 0 {
-        compile_llvm(lnames, lls, dir, dest, release, libs, debug, prof, jobs, false, tgt, x, manifest.none())
+        compile_llvm(lnames, lls, dir, dest, release, libs, debug, prof, jobs, false, tgt, x, manifest.none(), said)
     } else {
-        let path = compile_llvm(lnames, lls, dir, fs.join(dir, exe_name(stem(file))), release, libs, debug, prof, jobs, false, tgt, x, mf)
+        let path = compile_llvm(lnames, lls, dir, fs.join(dir, exe_name(stem(file))), release, libs, debug, prof, jobs, false, tgt, x, mf, said)
         copy_out(path, dest)
     }
     fs.remove_all(dir)
@@ -1760,9 +1740,9 @@ pub type Ran = { code: i32, cov: List[u8], log: List[u8] }
 /// settings the program starts with. With `cov`, the program is started with
 /// EIDER_COVERAGE naming a file in the work directory (the runtime's ei_cov_hit writes its
 /// counters there at exit) and `Ran.cov` is that file's text. `tests`: a test program of which only what changed is run.
-pub fn run_llvm_ran(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, cov: bool, tests: Option[passes.Tests], prog: Option[Program], mf: manifest.Pending) -> Ran uses io, fs, net, clock {
+pub fn run_llvm_ran(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, cov: bool, tests: Option[passes.Tests], prog: Option[Program], mf: manifest.Pending, said: Said) -> Ran uses io, fs, net, clock {
     let dir = work_dir()
-    let pl = plan_llvm(dir, release, libs, debug, prof, jobs, List.new(), no_cross(), not_asked())
+    let pl = plan_llvm(dir, release, libs, debug, prof, jobs, List.new(), no_cross(), said)
     let exe = compile_plan(pl, lnames, lls, dir, fs.join(dir, exe_name(stem(file))), jobs, false, mf)
     match tests {
         Some(ts) => {

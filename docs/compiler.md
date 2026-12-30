@@ -3757,8 +3757,9 @@ compiler/consteval.ei (`eval_all`, `eval_one`, `mentions`/`gone`, `run_evaluator
 compiler/tests/run/comptime_interp.ei, the `*comptime*` cases of compiler/tests/check and
 tests/checks, compiler/tests/run/comptime.ei and tests/run/comptime.ei.
 
-**What runs.** Each comptime constant's evaluator program is checked as in "C7: comptime";
-then, instead of lowering it to LLVM IR, building it with clang and running it,
+**What runs.** Each comptime constant's evaluator program is checked as in "C7: comptime", but holds only the modules the
+constant's module can see (`tree.seen_from`, "C8.140"): a value can come from nothing else, and checking the whole program
+for each constant was three quarters of the time of a program with 40 tables. Then, instead of lowering it to LLVM IR, building it with clang and running it,
 `run_evaluator` hands the checked IR (`check.C`'s `ir`, `t`, `names`, as a `lower.P`) and the
 IR function of `__ct` to `interp.run`, which returns the value (`interp.Val`) or the line
 the built program would have written to stderr. The value is spliced in as before (an
@@ -6193,7 +6194,7 @@ texts are a function of five things:
 | this compiler | | key: `version.VERSION` and the SHA-256 of its own binary (`/proc/self/exe`; where that can't be read there is no manifest) |
 | the options | main.ei `parse_args` | key: the file as spelled, `test` or not, `--test`, the optimization level (`build`: unless `--no-opt`; `run`, `test`: `--release`), `-g`, `--profile` and what it records, `--sandbox`/`--no-sandbox`, the target (`--target`, else eider.toml's `[build] target`, which `parse_args` reads on every run), `--crypto`, each `-l`. Not `-o`, `-j`, the program's arguments, `--filter`, `--bench`, `--fuzz`, `--strict`: they don't change the program |
 | the environment | `toolchain.find` (`EIDER_ROOT`, else the binary's place, else the working directory), `driver.version` (the root's VERSION file, which the IR records), `fs.cwd` (relative paths, debug info), `resolve.eider_home` (`EIDER_HOME`, `HOME`), `driver.llvm_units_on` (`EIDER_LLVM_UNITS`) | key: each one's value as this run finds it |
-| the tools' answers | `driver.target_names` and `target_arch` (`clang -dumpmachine`, `EIDER_LLVM_CC`), `driver.llvm_f0x` (`clang --version`, `EIDER_LLVM_FLOAT`) | the `t` line: asked again on a hit, compared |
+| the tools' answers | `driver.target_names` (`clang -dumpmachine`, only with `EIDER_LLVM_CC`), `target_arch` (the `Target:` line of `clang --version`), `driver.llvm_f0x_of` (`clang --version`, `EIDER_LLVM_FLOAT`) | the `t` line: asked again on a hit, compared |
 | the file system | main.ei (the entry file), resolve.ei (`canon_in`, `read_in`, `package_of`, `package_in`, `add_pkg`, `lock_at`, `locate`, `locate_dotted`), consteval.ei (`embed_read`, `embed_dir_pack`, `dir_files`) | the `q` lines: every question with its answer |
 
 The file system is recorded as questions and answers (track.ei), not as a list of files, so
@@ -6260,8 +6261,7 @@ it). Each step that fails falls through to the full build, which starts from the
 nothing has been printed or written but the output's directory, which the full build makes too.
 The steps that can stop a build with a message (no clang, a clang older than LLVM 17, the crypto
 backend, the C core unreadable) are the driver's own and come in the order a full build has
-them. clang's `--version` is asked once on this path (`driver.clang_said`) where a full build
-asks three times (`llvm_f0x`, `llvm_cc`, `tool_of`).
+them. clang's `--version` is asked once for all of a build, on this path or the full one (`driver.Said`, which main.ei hands on).
 
 **What a build prints.** Nothing is replayed, because there is nothing to replay: main.ei exits
 with the diagnostics when there is one (then no manifest is written), and a build with none
@@ -7056,7 +7056,8 @@ tree"), and from their hashes the test's key:
   `<cache>/pass`. When the file is there, the test passed as it is: it is reported as `ok (unchanged)` and doesn't run (EIDER_TEST_SAME when
   others of the program do).
 - Only the passes of a run that ended with 0 are kept: the leak check comes last, and only after a run without a failure. Never a skip.
-- A test that can call something outside `graph.repeatable` always runs: files, the clock, the network, threads, the environment (so also
+- A test that can call something outside `graph.repeatable` always runs: files, the clock, the network, starting a thread (a lock or a channel
+  alone is repeatable), waiting with a time limit, the environment (so also
   `testing.property` and `testing.fuzz`), every C function. A new runtime function is not repeatable until it is listed.
 - Where the code stands counts only for a test that can reach `ei_try`: it can catch a trap and read its line. In what `eiderc graph` prints
   lines always count, because a program can end in a trap.
@@ -7086,6 +7087,8 @@ A test depends on
 - the definitions it can run, generics, closures and what traits come to included, because they are read from the compiled program;
 - the node of every module that these can see: their own, the prelude, and all they import, directly or not. A changed type, signature or
   constant, or a new function, runs every test that uses the module;
+- an `impl` can stand in another module of the package than its type or trait, and holds wherever the type is seen. So the node of a module
+  also covers the nodes of the modules that implement something for it, and who sees the module sees those;
 - for a module with a `comptime` constant, also every body it can see, and what comptime code read;
 - eider.toml and eider.lock, as loading read them;
 - the whole program, when it runs something that is no definition in a file.
