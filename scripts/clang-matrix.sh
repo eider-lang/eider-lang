@@ -132,10 +132,10 @@ if [ $list = 1 ]; then
   exit 0
 fi
 
-sh scripts/ei --help >/dev/null || { echo "FAIL clang-matrix: build target/eiderc from seed/eiderc.wasm"; exit 1; }
 # the compiler that builds compiler/ for each clang: the seed's (target/eiderc, which is what a clone has);
 # EIDER_MATRIX_BUILDER=<eiderc> uses another, e.g. a compiler/ built since the seed was regenerated
 BUILDER=${EIDER_MATRIX_BUILDER:-target/eiderc}
+usual=$EIDER_LLVM_CC
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 fail=0; ran=0; skipped=0
@@ -148,6 +148,7 @@ for n in $versions; do
   unit=clang-$n; [ $quick = 0 ] || unit=$unit-quick
   key=$(sh scripts/green.sh key $unit "$c")
   if sh scripts/green.sh show "$key"; then ran=$((ran + 1)); continue; fi
+  EIDER_LLVM_CC=$usual sh scripts/ei --help >/dev/null || { echo "FAIL clang-matrix: build target/eiderc from seed/eiderc.wasm"; exit 1; }
   # 1. the compiler, built by this clang
   if ! $BUILDER build compiler/main.ei -o "$d/eiderc" > "$d/build.log" 2>&1; then
     echo "FAIL clang $n ($v): building compiler/ with $c"; grep -v "libtinfo" "$d/build.log" | head -12; fail=1; continue

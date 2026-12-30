@@ -12,6 +12,8 @@
 # A record is `result: qualified` or `result: failed`, the commit, the system and its tools, and every ok, FAIL and skip line.
 # Every FAIL and every skip must be in scripts/platform-known.txt, with its reason, so what is new stands out and a check that
 # silently did not run (a sanitizer, say) is not a pass. A group goes on after a failure: one run shows all there is.
+# A part that passed on this system with the same inputs is not run again (scripts/green.sh; VERIFY_ALL=1 runs it): its lines are in the
+# record with a `reused` line. The known failures and skips count as passed there too, and their list is an input like any other file.
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
 # the groups a target must have records of. The compiler's tests take 24 minutes on GitHub's Windows machines, so there they are four
@@ -152,14 +154,18 @@ commit=$(git rev-parse HEAD)
 for p in $parts; do
   echo "== $p"
   s=$(date +%s)
-  { part "$p" 2>&1; echo $? > "$T/rc"; } | clean | tee "$T/out"
+  k=$(sh scripts/green.sh key "platform-$p")
+  if sh scripts/green.sh show "$k" > "$T/out"; then echo 0 > "$T/rc"; cat "$T/out"; rm -f "$T/key.$p"
+  else echo "$k" > "$T/key.$p"; { part "$p" 2>&1; echo $? > "$T/rc"; } | clean | tee "$T/out"; fi
   { echo "== $p"; cat "$T/out"; } >> "$dir/$target.$group.log"
   rc=$(cat "$T/rc"); n=$(grep -c '^ok ' "$T/out"); f=$(grep -c '^FAIL' "$T/out")
-  grep -E '^(ok|FAIL|skip) ' "$T/out" >> "$T/lines"
+  grep -E '^(ok|FAIL|skip) ' "$T/out" > "$T/lines.$p"
   echo "part $p: $n ok, $f failed, $(grep -c '^skip ' "$T/out") skipped, exit $rc, $(($(date +%s) - s)) s" | tee -a "$T/parts"
   # a suite that ends early or says nothing has not passed
-  [ "$rc" != 0 ] && [ "$f" = 0 ] && echo "FAIL $p: exit $rc without a failing check" >> "$T/lines"
-  [ "$n" = 0 ] && [ "$p" != objc ] && echo "FAIL $p: no check passed" >> "$T/lines"
+  [ "$rc" != 0 ] && [ "$f" = 0 ] && echo "FAIL $p: exit $rc without a failing check" >> "$T/lines.$p"
+  [ "$n" = 0 ] && [ "$p" != objc ] && echo "FAIL $p: no check passed" >> "$T/lines.$p"
+  cat "$T/lines.$p" >> "$T/lines"
+  grep '^reused ' "$T/out" >> "$T/reused"
 done
 # what is not in the list of known differences
 grep -E '^(FAIL|skip) ' "$T/lines" > "$T/differ"
@@ -179,6 +185,10 @@ while IFS= read -r line; do
   if [ -n "$known" ]; then echo "known: $line   ($known)"; else echo "NEW   $line" | tee -a "$T/new"; fi
 done < "$T/differ" > "$T/judged"
 result=qualified; [ -s "$T/new" ] && result=failed
+for p in $parts; do
+  [ -f "$T/key.$p" ] || continue
+  sed 's/^NEW   //' "$T/new" | grep -qxFf - "$T/lines.$p" || GREEN_JUDGED=1 sh scripts/green.sh write "$(cat "$T/key.$p")" "platform-$p" < "$T/lines.$p"
+done
 [ "$(git rev-parse HEAD)" = "$commit" ] || result=failed
 {
   echo "result: $result"; echo
@@ -188,7 +198,7 @@ result=qualified; [ -s "$T/new" ] && result=failed
   echo "cc $(${CC:-cc} --version 2>/dev/null | head -1 | tr -d '\r')"
   echo "clang $(${EIDER_LLVM_CC:-clang} --version 2>/dev/null | head -1 | tr -d '\r')"
   cat "$T/parts"; echo
-  cat "$T/judged"; grep '^ok ' "$T/lines"
+  cat "$T/judged"; grep '^ok ' "$T/lines"; cat "$T/reused" 2>/dev/null
 } > "$rec"
 echo; echo "== $target $group: $result"; cat "$T/parts" "$T/judged"
 [ $result = qualified ]

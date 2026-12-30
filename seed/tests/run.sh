@@ -11,6 +11,8 @@
 #             prog.ei as a core module (`build --wasm-core`) through wasm2c gives prog.out:
 #             arguments, environment, files, a child process, stdout and stderr, a trap's 101
 #   fuzz      seed/tests/fuzz.sh with N=${FUZZ_N:-300} mutants of the seed
+# $WASM2C_PART: `module` is only the check of the core module, the one that this checkout's compiler can break; `translator` is the
+# others, whose subject is seed/ and core/ (the compiler's sources are only what stage0 is given to work on). Default: all.
 # Each line is ok/FAIL/skip; exit 1 on a FAIL.
 cd "$(dirname "$0")/../.." || exit 1
 root=$(pwd)
@@ -36,6 +38,7 @@ sancs="$CC clang gcc"
 for c in $sancs; do
   if command -v $c >/dev/null 2>&1 && $c -fsanitize=address,undefined -o $T/p $T/p.c 2>/dev/null && $T/p; then san=$c; break; fi
 done
+if [ "$WASM2C_PART" != module ]; then
 "$T/wasm2c" seed/eiderc.wasm -o $T/stage0.c 2>$T/e || f "wasm2c seed/eiderc.wasm" $T/e
 "$CC" $strict -fsyntax-only $T/stage0.c 2>$T/e || f "the seed's C is not warning-free ($strict)" $T/e
 "$CC" -std=c11 -O1 -w -pthread -o $T/stage0 $T/stage0.c core/eider_core.c 2>$T/e || f "cc the seed's C" $T/e
@@ -56,10 +59,12 @@ if [ -n "$san" ]; then
 elif [ "${EIDER_SANITIZERS:-1}" != 0 ]; then
   echo "skip wasm2c seed under sanitizers: no C compiler here links ASan+UBSan"
 fi
+fi
 # modules built here: clang with the wasm32 target and wasm-ld
 WCC=${WASM_CC:-clang}
 printf 'int x;\n' >$T/w.c
 if $WCC --target=wasm32 -c -o $T/w.o $T/w.c 2>/dev/null && command -v wasm-ld >/dev/null 2>&1; then
+  if [ "$WASM2C_PART" != module ]; then
   feats="--target=wasm32-unknown-unknown -mcpu=mvp -msign-ext -mbulk-memory -mmutable-globals"
   $WCC $feats -O2 -nostdlib -Wl,--no-entry -Wl,--allow-undefined -Wl,-z,stack-size=1048576 -o $T/ops.wasm seed/tests/ops.c 2>$T/e || f "clang ops.c for wasm32" $T/e
   $T/wasm2c $T/ops.wasm -o $T/ops.c 2>$T/e || f "wasm2c ops.wasm" $T/e
@@ -75,7 +80,9 @@ if $WCC --target=wasm32 -c -o $T/w.o $T/w.c 2>/dev/null && command -v wasm-ld >/
     if [ $code = 134 ] && grep -qx "wasm trap: ${t#*:}" $T/o; then nt=$((nt + 1)); else f "ops ${t%%:*}: exit $code, $(head -1 $T/o)"; fi
   done
   [ $fail = 0 ] && echo "ok   wasm2c ops: i32/i64 arithmetic, comparisons, shifts, rotations, bit counts, sign extension, br_table, call_indirect, memory.copy/fill/grow, unaligned access agree with the native build; $nt traps reported"
-  if [ -x "$E" ]; then
+  fi
+  if [ "$WASM2C_PART" = translator ]; then :
+  elif [ -x "$E" ]; then
     mkdir -p $T/d
     "$E" build --wasm-core compiler/tests/wasm/core/prog.ei -o $T/prog.wasm >$T/e 2>&1 || f "build --wasm-core prog.ei" $T/e
     $T/wasm2c $T/prog.wasm -o $T/prog.c 2>$T/e || f "wasm2c prog.wasm" $T/e
@@ -93,7 +100,8 @@ if $WCC --target=wasm32 -c -o $T/w.o $T/w.c 2>/dev/null && command -v wasm-ld >/
 else
   echo "skip wasm2c ops and core module: needs $WCC with the wasm32 target and wasm-ld"
 fi
-if [ -n "$san" ] && command -v python3 >/dev/null 2>&1; then
+if [ "$WASM2C_PART" = module ]; then :
+elif [ -n "$san" ] && command -v python3 >/dev/null 2>&1; then
   N=${FUZZ_N:-300} M=${FUZZ_M:-3} CC=$san sh seed/tests/fuzz.sh >$T/fuzz 2>&1 || f "fuzz" $T/fuzz
   grep "^ok" $T/fuzz
 elif [ "${EIDER_SANITIZERS:-1}" != 0 ]; then

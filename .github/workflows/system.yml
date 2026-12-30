@@ -77,7 +77,7 @@ jobs:
       - name: Sources
         if: startsWith(matrix.group, 'compiler')
         run: sh scripts/vendor.sh fetch
-      # the compile cache, with the graphs and passes in it (docs/compiler.md, "C8.138"), as the last run of this group left it. Its entries
+      # the compile cache, with the graphs, the passes and the records of the parts (scripts/green.sh) in it (docs/compiler.md, "C8.138"), as the last run of this group left it. Its entries
       # are found by content, so an old one is only one that is not used. Kept whatever failed: only what passed is in it as passed
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -85,7 +85,7 @@ jobs:
           key: tests-${{ inputs.os }}-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: tests-${{ inputs.os }}-${{ matrix.group }}-
       - name: Qualification
-        run: EIDER_CACHE="$PWD/target/test-cache" sh scripts/check-platform.sh ${{ matrix.group }} "$RUNNER_TEMP/records"
+        run: EIDER_CACHE="$PWD/target/test-cache" EIDER_GREEN_DIR="$PWD/target/test-cache/green" sh scripts/check-platform.sh ${{ matrix.group }} "$RUNNER_TEMP/records"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() }}
         with:

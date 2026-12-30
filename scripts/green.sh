@@ -14,7 +14,8 @@
 # A unit is a leg of scripts/verify.sh (compiler, driver, safety, sanfuzz, seed, std, ...), `tool-<library>` (one
 # library of scripts/check-tools.sh), `clang-<N>` and `clang-<N>-quick` (one version of
 # scripts/clang-matrix.sh), `selfhost`, `from-seed` (its --from-seed), or `oracle` with the compiler binary it tests
-# (scripts/test-compiler.sh).
+# (scripts/test-compiler.sh). `seed-translator` is the share of `seed` that tests seed/wasm2c.c, `platform-<part>` a part of
+# scripts/check-platform.sh.
 #
 # The inputs in a key:
 #   - the content of every file of the checkout (committed or not) except the ones listed for the
@@ -49,6 +50,8 @@ ignored() {
     compiler|driver|safety|sanfuzz|oracle) echo "$prose|$ctests|^proofs/"; return ;;
     # the proofs and CBMC read the model and the C core, not the compiler
     memsafe) echo "$prose|^(compiler|std|packages|examples|debug|seed)/|^(compiler/)?tests/|^install[.]sh\$ own tests/cbmc/"; return ;;
+    # the C translator, the seed and the C core that it runs on: nothing else is tested there
+    seed-translator) echo ". own (seed|core)/"; return ;;
     core) own='tests/core/' ;; # (tls_park.sh there builds a program with the Eider compiler)
     std) own='tests/std/' ;;
     crypto) own='tests/crypto/' ;;
@@ -99,6 +102,7 @@ inputs() {
   done
   echo "libc $(first ldd --version)"
   echo "machine $(uname -m)"
+  case $(uname -s) in Linux) ;; *) echo "system $(uname -sr)" ;; esac
   case $1 in memsafe) echo "lean $(first lean --version)"; echo "cbmc $(first cbmc --version)" ;; driver) echo "qemu $(first qemu-aarch64 --version)" ;; esac
   # the programs the libraries' interoperability tests use when they are there
   case $1 in tool-*) for c in openssl curl python3 psql nghttp; do echo "$c $(command -v $c >/dev/null && first $c $([ $c = openssl ] && echo version || echo --version))"; done ;; esac
@@ -106,7 +110,8 @@ inputs() {
   case $1 in driver|core*) for d in "$EIDER_SYSROOT" "$EIDER_SYSROOT_AARCH64" "$EIDER_GLIBC_SYSROOT_AARCH64"; do
     for f in usr/lib/libc.a usr/lib64/libc.so.6; do [ ! -f "$d/$f" ] || echo "sysroot $(git hash-object "$d/$f")"; done; done ;; esac
   # the backends that are built (not what the tests build there: sanitizer builds, scratch files)
-  case $1 in crypto|tool-*|eider|pkg) (cd target/crypto 2>/dev/null && ls -d */ 2>/dev/null | grep -vE '^(test|fetch)/|-(san|src)/$' | sed 's/^/crypto-backend /') ;; esac
+  # GREEN_BACKENDS names them where they are built only when a unit must run (hm-guest.sh ci-part)
+  case $1 in crypto|tool-*|eider|pkg) if [ -n "$GREEN_BACKENDS" ]; then printf 'crypto-backend %s/\n' $GREEN_BACKENDS; else (cd target/crypto 2>/dev/null && ls -d */ 2>/dev/null | grep -vE '^(test|fetch)/|-(san|src)/$' | sed 's/^/crypto-backend /'); fi ;; esac
   # the sandbox's tests differ with Landlock and without. A kernel built without it has the name too, as a weak symbol (W)
   case $1 in oracle|compiler) echo "landlock $(grep -q ' [Tt] .*_sys_landlock_create_ruleset$' /proc/kallsyms 2>/dev/null && echo yes || echo no)" ;; esac
   # clang-<N>: which clang that is (its path is not an input: its version is)
@@ -136,6 +141,7 @@ case $1 in
       [ -f "$f" ] || continue
       # a machine that stopped while it wrote leaves an empty or cut file: that is no record of anything
       [ "$(tail -n 1 "$f")" = "# end" ] && grep -q '^ok' "$f" || continue
+      touch "$f"   # in use: who keeps the directory from run to run drops the records that nobody asked for in a month
       sed '1d;$d' "$f"
       echo "reused ${k%-*}: these inputs passed before ($(sed -n '1s/^# //p' "$f"); VERIFY_ALL=1 runs it again)"
       exit 0
@@ -146,10 +152,11 @@ case $1 in
     cat >"$T/log"
     # (without Landlock in the kernel some sandbox rules can't be tested, which the compiler leg accepts: the
     # kernel's list is in that key)
-    grep -v '^skip sandbox: the kernel has no Landlock' "$T/log" | grep -qi '^ *\(FAIL\|skip\)' && exit 0
+    # GREEN_JUDGED=1: the caller knows every FAIL and skip in it, and took them (scripts/check-platform.sh)
+    if [ "${GREEN_JUDGED:-0}" != 1 ] && grep -v '^skip sandbox: the kernel has no Landlock' "$T/log" | grep -qi '^ *\(FAIL\|skip\)'; then exit 0; fi
     grep -q '^ok' "$T/log" || exit 0
     # the files may have changed while the tests ran: then nobody knows what was tested
-    [ "$(key "$3" "$4")" = "$k" ] || exit 0
+    [ "$(key "$3" "$4")" = "$k" ] || { echo "green: $3 passed, but what it reads changed while it ran: no record" >&2; exit 0; }
     mkdir -p "$G" || exit 0
     { echo "# at $(git rev-parse --short HEAD 2>/dev/null)$([ -n "$(git status --porcelain)" ] && echo ' with uncommitted changes'), $(date -u +%Y-%m-%dT%H:%MZ)"
       grep -v '^reused ' "$T/log"; echo "# end"; } >"$G/$k.ok.$$" && mv "$G/$k.ok.$$" "$G/$k.ok"

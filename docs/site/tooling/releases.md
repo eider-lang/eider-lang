@@ -270,7 +270,7 @@ So:
 | one library | that library, the libraries that build on it, and `misc` when `vendor.lock` changes |
 | a test of std | the legs `std` (the variants), `compiler` (the plain run), `driver`, `safety`, `sanfuzz` and `misc` (they read every `.ei` file), seed and selfhost, the full clang matrix |
 | a C or shell file of `tests/core` or `tests/cbmc` | the legs `core` or `memsafe`, `docs` and `misc` |
-| the compiler or std | everything but `memsafe` (proofs, CBMC) |
+| the compiler or std | everything but `memsafe` (proofs, CBMC) and the tests of the seed's translator (`seed/wasm2c.c`) |
 | the C core | everything |
 
 Nothing is recorded for a unit that failed, skipped something, or whose files changed while it ran. What a run with
@@ -285,7 +285,8 @@ sh scripts/test-compiler.sh --only "run cache" --times     # some parts of the c
 ```
 
 The records are files in `target/green` (`$EIDER_GREEN_DIR` names another directory): copy it to a new
-machine to keep them.
+machine to keep them. GitHub's jobs keep them with the compile cache, one for each system and job, so a run there repeats only what
+changed since the last run of the same branch or of `main`. When everything asked for passed before, nothing is built either.
 
 What does run, runs in parallel: the legs (`$VERIFY_JOBS`), and inside them the parts of `test-compiler.sh`
 (`$TEST_JOBS`), the libraries of `check-tools.sh` (`$TOOLS_JOBS`), the run tests (`$RUN_JOBS`), and the C core's and CBMC's checks
@@ -353,7 +354,7 @@ sh scripts/qualify.sh part safety sanfuzz        # legs of verify.sh, `selfhost`
 What a part passes leaves its records in `target/green` ([What a test run repeats](#what-a-test-run-repeats)), and each job uploads
 them. With all of them in `target/green` on the release machine, `scripts/qualify.sh` finds every unit passed on the same inputs and
 the same tools, and writes the qualification record in about a minute. A record that is missing or was made with another version of a tool
-only means that its unit runs there. So nothing is taken on trust from a job's green mark, and no check runs twice.
+only means that its unit runs there. The jobs start with the records of the last run, too. So nothing is taken on trust from a job's green mark, and no check runs twice.
 
 ### Qualification on macOS and Windows
 

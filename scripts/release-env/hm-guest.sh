@@ -96,10 +96,18 @@ ci_seed() { # checkout
 backends() { for b in awslc boringssl awslc-fips libressl; do run crypto-$b sh scripts/crypto-build.sh $b || return 1; done; }
 ci_part() { # checkout unit...: which of the setup a unit needs is in ci-part below
   ci_clone "$1" || return 1; shift
-  [ ! -d $R/green ] || { mkdir -p target && cp -r $R/green target/green; }
+  # the records of the runs before, kept with the compile cache: what passed with the same inputs is not run again (scripts/green.sh)
+  export EIDER_GREEN_DIR=$EIDER_TEST_CACHE/green; mkdir -p $EIDER_GREEN_DIR
+  cp $R/green/*.ok $EIDER_GREEN_DIR/ 2>/dev/null; touch $R/began
+  # the crypto backends take minutes to build: only when a unit that links them must run
+  export GREEN_BACKENDS="awslc awslc-fips boringssl libressl" VERIFY_SCOPE=qualify EIDER_SANITIZERS=1; b=   # (as qualify.sh sets them)
+  for u in "$@"; do case $u in crypto | eider | pkg) sh scripts/green.sh show "$(sh scripts/green.sh key $u)" > /dev/null || b=1 ;; esac; done
   run previous sh scripts/previous.sh fetch || return 1
-  case " $* " in *" crypto "* | *" eider "* | *" pkg "*) run awslc sh scripts/fetch-awslc.sh && backends || return 1 ;; esac
-  run part sh scripts/qualify.sh part "$@"
+  [ -z "$b" ] || { run awslc sh scripts/fetch-awslc.sh && backends; } || return 1
+  run part sh scripts/qualify.sh part "$@"; rc=$?
+  mkdir -p target/green; find $EIDER_GREEN_DIR -name '*.ok' -newer $R/began -exec cp {} target/green/ \;   # those this run made or used
+  find $EIDER_GREEN_DIR -type f -mtime +30 -exec rm {} \;
+  return $rc
 }
 tools() { cd $R/eider-lang && backends && run check-tools sh scripts/check-tools.sh; }
 records() { [ -d $R/native ] || return 0; mkdir -p $R/eider-lang/target/green; find $R/native -name '*.ok' -exec cp {} $R/eider-lang/target/green/ \;; ls $R/eider-lang/target/green | grep -c 'ok$'; }

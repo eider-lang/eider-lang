@@ -7,9 +7,9 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 for v in $(env | sed -n 's/^\(EIDER_[A-Z0-9_]*\|VERIFY_[A-Z0-9_]*\|SAN\|SEED\|CC\|CXX\|WASM_CC\)=.*/\1/p'); do unset "$v"; done
 r=$T/eider-lang
-mkdir -p "$r/scripts" "$r/std" "$r/core" "$r/compiler" "$r/docs" "$r/tests/std" "$r/tests/core" "$r/tests/cbmc" "$r/tests/run" "$r/tests/pkg" "$T/eider-http/scripts" "$T/eider-logging" "$T/eider-toml"
+mkdir -p "$r/scripts" "$r/std" "$r/core" "$r/compiler" "$r/docs" "$r/seed" "$r/tests/std" "$r/tests/core" "$r/tests/cbmc" "$r/tests/run" "$r/tests/pkg" "$T/eider-http/scripts" "$T/eider-logging" "$T/eider-toml"
 cp "$root/scripts/green.sh" "$root/scripts/check-tools.sh" "$r/scripts/"
-for f in VERSION README.md docs/a.md install.sh std/a.ei core/a.c compiler/main.ei tests/std/a.ei tests/core/a.c tests/core/a.ei tests/cbmc/a.c scripts/side-by-side.sh tests/run/a.ei tests/pkg/a.sh scripts/verify.sh scripts/ship.sh; do echo one >"$r/$f"; done
+for f in VERSION README.md seed/a.c docs/a.md install.sh std/a.ei core/a.c compiler/main.ei tests/std/a.ei tests/core/a.c tests/core/a.ei tests/cbmc/a.c scripts/side-by-side.sh tests/run/a.ei tests/pkg/a.sh scripts/verify.sh scripts/ship.sh; do echo one >"$r/$f"; done
 echo target/ >"$r/.gitignore"
 for d in eider-http eider-logging eider-toml; do echo one >"$T/$d/a.ei"; (cd "$T/$d" && git init -q); done
 mkdir -p "$T/eider-toml/scripts"
@@ -22,7 +22,7 @@ g() { sh scripts/green.sh "$@"; }
 pass() { echo "ok   $1 fine" | g write "$(g key "$1")" "$1"; }
 runs() { if g show "$(g key "$1")" >"$T/out"; then no "$2: $1 was reused"; else ok; fi; }
 kept() { if g show "$(g key "$1")" >"$T/out" && grep -q "^ok   $1 fine" "$T/out" && grep -q "^reused $1: " "$T/out"; then ok; else no "$2: $1 was not reused"; fi; }
-all="compiler driver safety sanfuzz seed docs misc std core clang pkg eider crypto memsafe tool-http tool-toml clang-20-quick selfhost"
+all="compiler driver safety sanfuzz seed docs misc std core clang pkg eider crypto memsafe tool-http tool-toml clang-20-quick selfhost seed-translator"
 
 # each <what> <units that must run | all | none>: checks every unit, four at a time
 cat >"$T/one" <<'EOF'
@@ -49,11 +49,13 @@ change docs/a.md "docs misc"
 change README.md "docs misc"
 change scripts/ship.sh "docs misc"
 noncore=$(echo $all | sed "s/ memsafe / /")
+noncore=$(echo $noncore | sed "s/ seed-translator//")
 change std/a.ei "$noncore"
 change core/a.c all
 change compiler/main.ei "$noncore"
-change VERSION all
-change scripts/verify.sh all
+change VERSION "$noncore memsafe"
+change scripts/verify.sh "$noncore memsafe"
+change seed/a.c "$noncore seed-translator"
 readers="compiler driver safety sanfuzz seed docs misc selfhost"
 change tests/std/a.ei "$readers std"
 change tests/core/a.ei "$readers core"
@@ -67,7 +69,7 @@ change ../eider-http/a.ei "tool-http"
 change ../eider-logging/a.ei "tool-http"
 change ../eider-toml/a.ei "tool-toml"
 # a file nobody listed, not committed: an input of every unit
-echo x >new.txt; each "a new file" all; rm new.txt
+echo x >new.txt; each "a new file" "$noncore memsafe"; rm new.txt
 each "as at the start" none
 # a file that goes
 mv std/a.ei "$T/a.ei"; runs std "a file removed"; mv "$T/a.ei" std/a.ei
@@ -88,7 +90,14 @@ rm -rf target/green; pass clang-20-quick; runs clang-20 "the quick matrix for th
 for l in "FAIL std x" "skip std: no clang" "     skip thread sanitizer" "nothing"; do
   { [ "$l" = nothing ] || echo "ok   std fine"; echo "$l"; } | g write "$(g key std)" std; runs std "after \`$l\`"
 done
-k=$(g key std); echo two >>std/a.ei; echo "ok   std fine" | g write "$k" std; runs std "changed while it ran"; echo one >std/a.ei; runs std "changed while it ran, and back"
+k=$(g key std); echo two >>std/a.ei; echo "ok   std fine" | g write "$k" std 2>/dev/null; runs std "changed while it ran"; echo one >std/a.ei; runs std "changed while it ran, and back"
+# a caller that took the known failures and skips itself (scripts/check-platform.sh)
+printf 'ok   std fine\nskip std: known\n' | GREEN_JUDGED=1 g write "$(g key std)" std; kept std "a skip that the caller knows"; rm -rf target/green
+# the crypto backends by name count like the built ones, so that a machine asks before it builds them
+mkdir -p target/crypto/awslc target/crypto/libressl target/crypto/fetch; pass crypto
+rm -r target/crypto; runs crypto "without the backends"; GREEN_BACKENDS="awslc libressl" kept crypto "the backends named"; GREEN_BACKENDS=awslc runs crypto "one backend fewer"
+# a record that is used is new again: hm-guest.sh drops the ones that nobody asked for in a month
+f=target/green/$(g key std).ok; pass std; touch -t 202001010000 "$f"; kept std "an old record"; if [ -n "$(find "$f" -mtime -1)" ]; then ok; else no "a used record keeps its old time"; fi
 # a record that is empty or cut (the machine stopped while it was written)
 for c in ': >' 'sed -i \$d'; do pass std; f=target/green/$(g key std).ok; eval "$c \"\$f\""; runs std "a record after \`$c\`"; done
 # the reason

@@ -232,7 +232,14 @@ if [ "$1" = "--leg" ]; then
     while IFS= read -r l; do case $l in "skip: "*) skip "seed: ${l#skip: }" ;; esac; done < $S/seed
     if [ $src != 0 ]; then echo "FAIL seed: sh scripts/selfhost.sh --from-seed"; tail -5 $S/seed
     else echo "ok   seed (stage0 from seed/eiderc.wasm with only a C compiler, $(wc -c < seed/eiderc.wasm) bytes; it builds the same compiler as $(grep -q '^ok   from-seed' $S/seed && echo 'the previous release' || echo 'itself'))"; fi
-    sh seed/tests/run.sh target/eiderc > $S/w2c 2>&1; wrc=$?
+    # (the translator's checks take minutes and are about seed/ and core/ only, so they have a record of their own)
+    k=$(sh scripts/green.sh key seed-translator)
+    if sh scripts/green.sh show "$k" > $S/w2c; then wrc=0; else
+      WASM2C_PART=translator sh seed/tests/run.sh > $S/w2c 2>&1; wrc=$?
+      [ $wrc != 0 ] || sh scripts/green.sh write "$k" seed-translator < $S/w2c
+    fi
+    grep '^reused' $S/w2c
+    WASM2C_PART=module sh seed/tests/run.sh target/eiderc >> $S/w2c 2>&1 || wrc=1
     while IFS= read -r l; do case $l in "skip "*) skip "${l#skip }" ;; esac; done < $S/w2c
     if [ $wrc != 0 ]; then echo "FAIL wasm2c: sh seed/tests/run.sh"; grep -A5 "^FAIL" $S/w2c | head -12
     else echo "ok   wasm2c ($(grep -c '^ok' $S/w2c) checks: $(grep '^ok' $S/w2c | sed 's/^ok   wasm2c \([a-z ]*\):.*/\1/' | paste -sd, - | sed 's/,/, /g'))"; fi ;;
@@ -259,6 +266,16 @@ if [ "$1" = "--leg" ]; then
 fi
 
 # ---- the driver
+# When every leg asked for passed with these inputs before, there is nothing to build first
+if [ "${VERIFY_ALL:-0}" != 1 ] && [ -n "$VERIFY_ONLY" ]; then
+  K=$(mktemp -d); a=$(date +%s); all=1
+  for l in $VERIFY_ONLY; do
+    case $l in tools|llvms) all=0; break ;; esac
+    sh scripts/green.sh show "$(sh scripts/green.sh key "$l")" >> $K/out || { all=0; break; }
+  done
+  [ $all = 0 ] || { cat $K/out; echo "legs: every one passed before, looked up in $(($(date +%s) - a))s"; echo "ALL GREEN"; rm -r "$K"; exit 0; }
+  rm -r "$K"
+fi
 scripts/ei --help >/dev/null || { echo "FAIL build target/eiderc"; exit 3; }
 R=$(mktemp -d)
 trap 'rm -rf "$R"' EXIT
