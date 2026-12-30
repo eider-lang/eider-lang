@@ -334,25 +334,39 @@ A release tests that Eider works; qualification checks that it is safe. They run
 supports the memory-safety claim. `publish.sh` on its own does not wait for it: `RELEASE.toml` says
 `qualification = "pending"` and the release notes make no claim.
 
+#### In parts
+
+Qualification is split over ten jobs that run at the same time on GitHub (`.github/workflows/linux.yml`), because one machine
+would take half an hour, and two loads at once on it make timing-sensitive tests fail:
+
+```sh
+sh scripts/qualify.sh part safety sanfuzz        # legs of verify.sh, `selfhost`, `clang-<N>`
+```
+
+What a part passes leaves its records in `target/green` ([What a test run repeats](#what-a-test-run-repeats)), and each job uploads
+them. With all of them in `target/green` on the release machine, `scripts/qualify.sh` finds every unit passed on the same inputs and
+the same tools, and writes the qualification record in about a minute. A record that is missing or was made with another version of a tool
+only means that its unit runs there. So nothing is taken on trust from a job's green mark, and no check runs twice.
+
 ### Qualification on macOS and Windows
 
 `qualify.sh` runs on Linux. What it can't see is what differs elsewhere: another linker and ABI, another threads library, the
 system calls of `core/platform/windows/`, `core/platform/macos/` and `core/platform/bsd/`. So each macOS and Windows target is qualified on its own system, by the workflow
-"Release build", in four groups that run at the same time (`scripts/check-platform.sh <group>`):
+"Release build", in groups that run at the same time (`scripts/check-platform.sh <group>`):
 
 | Group | What |
 |---|---|
 | `safety` | the compile-fail suite, and all of `tests/safety`: the rules of the memory-safety specification, C overruns through FFI, the compile-time interpreter against compiled code, and AddressSanitizer and ThreadSanitizer on generated code |
 | `core` | the C runtime and core: strict warnings, hardened builds, UBSan, ASan, TSan, and the system-call test 30 times |
 | `programs` | an optimized build, the run tests, std's tests, libraries for C, C++ and Objective-C |
-| `compiler` | `scripts/test-compiler.sh` and eider-pkg's tests |
+| `compiler` | `scripts/test-compiler.sh` and eider-pkg's tests. On Windows, where they take 24 minutes, four groups, `compiler-1` to `compiler-4`: the last has every part that the others don't name |
 
 A group writes a record, `<target>.<group>.txt`, for its commit: `result: qualified` or `result: failed`, and every ok, FAIL and
 skip line. **Every FAIL and every skip must be in `scripts/platform-known.txt`**, with its reason, and a FAIL with the number of an
 open issue. Whatever is not in the list is marked `NEW` and fails the group: a new bug, and also a check that silently didn't run
 (a sanitizer that is not there is not a pass). A FAIL of the memory-safety suites can't be waived; it is fixed first.
 
-`ship.sh --native=<directory>` takes the packages only with the four records of each target, all qualified and of this commit, and
+`ship.sh --native=<directory>` takes the packages only with the record of every group of each target, all qualified and of this commit, and
 adds them to `QUALIFICATION.txt`. So `qualified` in a release means every target it has packages for, except linux-aarch64, which is
 tested under an emulator only as far as the core's tests go. Not covered there: the Lean proofs and CBMC (they are about the
 source, not a system), the other clang versions, and the siblings' own tests.

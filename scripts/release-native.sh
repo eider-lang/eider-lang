@@ -20,6 +20,7 @@ case $(uname -s) in
   *) die "Linux packages are scripts/release.sh's" ;;
 esac
 case $(uname -m) in x86_64|amd64) arch=x86_64 ;; aarch64|arm64) arch=aarch64 ;; *) die "no releases for $(uname -m)" ;; esac
+[ $os-$arch != macos-x86_64 ] || die "0.11.5 was the last release for Intel Macs"
 t=$os-$arch V=$(tr -d ' \r\n' < VERSION) S=$(sed 's/\.[^.]*$//' VERSION | tr -d ' \r\n')
 name=eider-$V-$t out=$here/target/release/native W=$here/target/release/build-$t
 sum() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }

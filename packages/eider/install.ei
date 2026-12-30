@@ -1,7 +1,7 @@
 //! install: downloading, checking and unpacking a release's files.
 //!
-//! A release has, for each target (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`, `macos-x86_64`,
-//! `windows-x86_64`), the toolchain archive `eider-<version>-<target>.tar.gz` and the standalone
+//! A release has, for each target (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`,
+//! `windows-x86_64`; up to 0.11.5 also `macos-x86_64`), the toolchain archive `eider-<version>-<target>.tar.gz` and the standalone
 //! command `eider-<version>-<target>` (with `.exe` for Windows),
 //! plus `SHA256SUMS` (every file's SHA-256) and `SHA256SUMS.minisig`, its minisign signature
 //! (docs/site/tooling/releases.md). Before anything is unpacked or installed:
@@ -20,10 +20,12 @@
 
 import core.sys
 import core.version
+import std.strings
 import std.bytes
 import std.fs
 import std.env
 import std.proc
+import std.strings
 import eider.vers
 import eider.home
 import eider.sums
@@ -113,6 +115,9 @@ fn need(r: source.Release, name: List[u8], src: source.Source) -> Result[source.
             m.append(text(source.describe(src)))
             m.push_str(" has no ")
             m.append(text(name))
+            if strings.contains(text(name), "macos-x86_64") {
+                m.push_str(": 0.11.5 is the last version for Intel Macs (eider toolchain install 0.11.5)")
+            }
             Err(m)
         }
     }

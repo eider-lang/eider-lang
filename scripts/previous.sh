@@ -55,7 +55,7 @@ pin)
     echo "version $v"
     sed -n "s/^\([0-9a-f]\{64\}\)  eider-$v-\([a-z0-9_-]*\)\.tar\.gz\$/\2 \1/p" "$w/SHA256SUMS"
   } > "$w/pin"
-  [ "$(grep -c '^[a-z]*-[a-z0-9_]* [0-9a-f]*$' "$w/pin")" = 5 ] || die "SHA256SUMS of $v does not name an archive for each of the 5 systems"
+  for s in linux-x86_64 linux-aarch64 macos-aarch64 windows-x86_64; do grep -q "^$s [0-9a-f]*\$" "$w/pin" || die "SHA256SUMS of $v names no archive for $s"; done
   cp "$w/pin" $pin; cat $pin ;;
 tree)
   o=${2:?a directory}; mkdir -p "$o"

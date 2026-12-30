@@ -254,6 +254,12 @@ out=$(cd "$T" && env EIDER_HOME="$T/inst3" EIDER_RELEASES="file://$REL" EIDER_RE
 check "install.sh refuses another release's sums" "refusing: the signed SHA256SUMS is not for eider 2.0.3" "$out"
 out=$(cd "$T" && env EIDER_HOME="$T/inst3" EIDER_RELEASES="file://$REL" EIDER_RELEASE_PUBKEY="$T/other.pub" sh "$root/install.sh" --version 1.2.3 2>&1)
 check "install.sh refuses another key" "signed by another key than the release key" "$out"
+# an Intel Mac: 0.11.5 is the last version for it, which install.sh and eider say in place of a missing file
+mkdir -p "$T/mac"; printf '#!/bin/sh\ncase $1 in -m) echo x86_64 ;; *) echo Darwin ;; esac\n' > "$T/mac/uname"; printf '#!/bin/sh\necho "$ROSETTA"\n' > "$T/mac/sysctl"; chmod 755 "$T/mac/uname" "$T/mac/sysctl"
+mac() { (cd "$T" && env PATH="$T/mac:$PATH" EIDER_HOME="$T/inst-mac" EIDER_RELEASES="file://$REL" EIDER_RELEASE_PUBKEY="$T/test.pub" "$@" 2>&1); }
+out=$(mac sh "$root/install.sh" < /dev/null); check "install.sh on an Intel Mac" "0.11.5 is the last version of Eider for Intel Macs" "$out"
+out=$(mac env ROSETTA=1 sh "$root/install.sh" --version 1.2.3 < /dev/null); check "install.sh under Rosetta takes the Apple silicon file" "eider-1.2.3-macos-aarch64" "$out"
+out=$(EIDER_TARGET=macos-x86_64 e toolchain install 1.2.3); check "eider on an Intel Mac" "0.11.5 is the last version for Intel Macs (eider toolchain install 0.11.5)" "$out"
 mkrel 2.1.0; printf 'x' >> "$REL/v2.1.0/eider-2.1.0-$TGT"
 out=$(cd "$T" && env EIDER_HOME="$T/inst3" EIDER_RELEASES="file://$REL" EIDER_RELEASE_PUBKEY="$T/test.pub" sh "$root/install.sh" --version 2.1.0 2>&1)
 check "install.sh refuses a changed binary" "refusing eider-2.1.0-$TGT: its SHA-256 is" "$out"

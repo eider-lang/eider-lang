@@ -7,7 +7,8 @@ What to do, in order, for a release of Eider on every platform. The rules behind
 |---|---|
 | Linux x86_64, and arm64 cross-built | a machine of its own: Fedora 44, made for each release with Harbormaster's `hm` |
 | the bootstrap, for all of them | GitHub, in a container, by the workflow `seed.yml`: the first job of `release.yml` |
-| macOS arm64 and x86_64, Windows x86_64 | GitHub, by the workflow `release.yml`: the packages (`scripts/release-native.sh`) and their qualification (`scripts/check-platform.sh`) |
+| Linux's qualification | GitHub, in containers of the same Fedora, by `linux.yml`: ten jobs of `release.yml` |
+| macOS arm64, Windows x86_64 | GitHub, by the workflow `release.yml`: the packages (`scripts/release-native.sh`) and their qualification (`scripts/check-platform.sh`) |
 
 **Why Fedora 44:** ThreadSanitizer does not work with Fedora 45's glibc ([README.md](README.md)). An ordinary
 development machine is usually newer. No `hm`?
@@ -58,41 +59,44 @@ $H status $M       # wait for "END setup exit=0" (it has every step: when it beg
 $H send $M         # this commit, and the siblings' branches from GitHub
 ```
 
-Then `$H run $M seed`: the crypto backends, and the bootstrap check of step 2 on this machine. Without GitHub, a new seed that it had to
-make is fetched with `$H get $M seed.bundle target/seed.bundle && git fetch target/seed.bundle HEAD && git merge --ff-only FETCH_HEAD`.
+Without GitHub, `$H run $M seed` is the bootstrap check of step 2 on this machine, and a new seed that it had to make is fetched with `$H get $M seed.bundle target/seed.bundle && git fetch target/seed.bundle HEAD && git merge --ff-only FETCH_HEAD`.
 
 ## 4. Tests
 
 Apple silicon runs on Blacksmith's machines, whose minutes are limited: push a `release-*` branch when the commit is meant to be
 released. `gh workflow run release.yml --ref <branch> -f mac=macos-26` takes GitHub's own instead.
 
-**macOS and Windows** are qualified by the run of `release.yml` that the push started, twelve jobs beside the three packages. All
+To try a change on one system only: `-f only=linux`, `macos` or `windows`.
+
+**macOS and Windows** are qualified by the run of `release.yml` that the push started, eleven jobs beside the two packages. All
 must be green: `ship` refuses packages whose system isn't qualified for this commit. In a red job, look for the lines that begin with
 `NEW` at the end of the step "Qualification". Fix the cause; a difference that is right there goes into `scripts/platform-known.txt`
 with its reason, and a failure only with an open issue ([releases.md](../../docs/site/tooling/releases.md), "Qualification on macOS
 and Windows"). After a failure that was the machine's: `gh run rerun <run> --failed`.
 
-**Linux** can run meanwhile:
+**Linux** is qualified by ten more jobs of that run. Each leaves a record of what it passed, for exact inputs and tool versions, and the
+machine takes them in step 5. Only the siblings' own tests are the machine's, and they can run meanwhile:
 
 ```sh
-$H run $M checks   # crypto under the sanitizers, and check-tools.sh: every sibling's own tests
-$H run $M san      # safety suite, generated programs and fuzzing under the sanitizers
-$H run $M qualify  # the crypto backends, proofs, CBMC, the full compiler matrix: the record that lets the release say "qualified"
-$H log $M tools    # the end of any log that status names
+$H run $M tools         # the crypto backends, and check-tools.sh: every sibling's own tests
+$H log $M check-tools   # the end of any log that status names
 ```
 
-If the machine stops by itself (`status` cannot reach it, `hm ls` says `exited`), `hm start $M` and run the step again; the build
-cache, which such a stop damages, is set aside first. It has happened during `checks`, for a reason not known yet.
+Without GitHub, `$H run $M qualify` runs all of it here, in about half an hour.
 
-One at a time: two together make timing-sensitive tests fail. A fix means a new commit, so `send` it again and repeat: the record and
-the packages are for one exact commit. When a step fails, find out why before running it again; a skipped check counts as a failure
+If the machine stops by itself (`status` cannot reach it, `hm ls` says `exited`), `hm start $M` and run the step again; the build
+cache, which such a stop damages, is set aside first. It has happened during the siblings' tests and `qualify`, for a reason not known yet.
+
+One at a time: two together make timing-sensitive tests fail. A fix means a new commit, so `send` it again and repeat: the
+packages are for one exact commit; what passed on unchanged inputs stays recorded. When a step fails, find out why before running it again; a skipped check counts as a failure
 unless the owner accepts it (`--allow-skipped-legs`, `--pending`), and then the release says so.
 
 ## 5. Assemble it without publishing
 
 ```sh
-gh run download <run of release.yml> -R eider-lang/eider-lang -D target/native   # native-<target>: the packages; qualification-<system>-<group>: the records
-$H native $M target/native
+gh run download <run of release.yml> -R eider-lang/eider-lang -D target/native   # the packages; qualification-<system>-<group> and records-linux-<job>
+$H native $M target/native   # also puts the Linux records where the machine looks for them
+$H run $M qualify            # the record that lets the release say "qualified": minutes, for what is recorded is not run again
 $H run $M ship <version> --native=/home/dev/run/native
 ```
 

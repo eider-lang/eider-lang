@@ -8,7 +8,7 @@
 # fetch packages; curl and something that checks signatures. What is missing it installs with the system's package manager
 # (--deps), or offers to when a person is there to answer, or else says what to install.
 #
-# Then it downloads `eider-<version>-<target>` (x86_64 and aarch64) from the latest release of eider-lang/eider-lang (or
+# Then it downloads `eider-<version>-<target>` (x86_64 and aarch64; a Mac needs Apple silicon, 0.11.5 is the last version for Intel) from the latest release of eider-lang/eider-lang (or
 # --version's), with SHA256SUMS and SHA256SUMS.minisig, and checks before installing:
 #   1. SHA256SUMS.minisig is a minisign signature (legacy `Ed`: Ed25519 over the file) of
 #      SHA256SUMS by the release key below, including its global signature over the trusted
@@ -61,7 +61,7 @@ api=${EIDER_GITHUB_API:-https://api.github.com}
 key=${EIDER_RELEASE_PUBKEY:-$EIDER_PUBKEY}
 [ -f "$key" ] && key=$(sed -n 2p "$key")
 
-known="Linux and macOS on x86_64 and aarch64, Windows on x86_64"
+known="Linux on x86_64 and aarch64, macOS on Apple silicon, Windows on x86_64"
 case $(uname -s) in
   Linux) os=linux ;;
   Darwin) os=macos ;;
@@ -75,6 +75,12 @@ case $(uname -m) in
   aarch64|arm64) target=$os-aarch64 ;;
   *) die "there are no Eider releases for $(uname -m) yet ($known)" ;;
 esac
+if [ $target = macos-x86_64 ]; then
+  # a shell under Rosetta says x86_64 on Apple silicon too
+  if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then target=macos-aarch64
+  elif [ "$version" = latest ]; then die "0.11.5 is the last version of Eider for Intel Macs. To install it:
+  sh install.sh --version 0.11.5 --toolchain-version 0.11.5"; fi
+fi
 for t in base64 dd od; do command -v $t >/dev/null || die "needs $t"; done
 if command -v sha256sum >/dev/null; then sha256() { sha256sum "$1"; }
 elif command -v shasum >/dev/null; then sha256() { shasum -a 256 "$1"; }

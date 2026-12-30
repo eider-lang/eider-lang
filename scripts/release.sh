@@ -83,7 +83,7 @@ if [ -n "$native" ]; then
   for f in "$native"/*.toml; do
     [ -f "$f" ] || die "$native has no packages (scripts/release-native.sh)"
     t=$(basename "$f" .toml)
-    case $t in macos-aarch64|macos-x86_64) x= ;; windows-x86_64) x=.exe ;; *) die "$f: unknown target $t" ;; esac
+    case $t in macos-aarch64) x= ;; windows-x86_64) x=.exe ;; *) die "$f: unknown target $t" ;; esac
     [ "$(nfield $t commit)" = "$(git rev-parse HEAD)" ] || die "$t was built from $(nfield $t commit), not from this commit"
     for p in "archive:sha256:eider-$V-$t.tar.gz" "eider:sha256_eider:eider-$V-$t$x"; do
       file=${p##*:}; k=${p#*:}; k=${k%%:*}

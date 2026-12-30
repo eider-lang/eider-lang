@@ -5,6 +5,11 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## Unreleased
+
+- **Intel Macs are no longer supported.** 0.11.5 is the last version for them; `install.sh` and `eider toolchain install` say so there. On macOS,
+  Eider needs Apple silicon.
+
 ## 0.11.5
 
 - **Windows has an installer of its own**, `install.ps1`, for the PowerShell that every Windows has. Git Bash is no longer needed.

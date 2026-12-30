@@ -728,7 +728,7 @@ backend. Contract, backends, the API subset and tests: `core/crypto/README.md`.
 |---|---|
 | Linux (glibc), x86-64 | exercised by `tests/core` (`core_test.c`: `ec_run`, `ec_read_fd`; `os_test.c`: every OS primitive, with epoll, and the atomic cells; `uring_test.c`: file I/O of tasks with io_uring, without it, and with it refused), `tests/std` and the package tests, with gcc and clang, under ASan+UBSan and TSan |
 | Linux, other architectures (aarch64, riscv64, 32-bit) | expected to work (C11 + POSIX only, fixed-width ABI); not yet run |
-| macOS | written (`_NSGetArgv`, `EC_SYM` names, kqueue, `arc4random_buf`, `F_FULLFSYNC`, `SO_NOSIGPIPE`); tested on Apple silicon and Intel for every release (`scripts/check-platform.sh`) |
+| macOS | written (`_NSGetArgv`, `EC_SYM` names, kqueue, `arc4random_buf`, `F_FULLFSYNC`, `SO_NOSIGPIPE`); tested on Apple silicon for every release (on Intel up to 0.11.5) (`scripts/check-platform.sh`) |
 | FreeBSD / OpenBSD / NetBSD / DragonFly | written (args via an init-array constructor, kqueue, `accept4`, `arc4random_buf`); not yet compiled or run |
 | other POSIX systems | compiles (checked on glibc with the Linux branches turned off): the poller is `-ENOSYS` and randomness `-ENOSYS` (no fallback); everything else is POSIX |
 | Windows, x86-64 | written (`platform/windows/win32.inc`; "Windows" below); tested for every release (`scripts/check-platform.sh`) |
