@@ -268,29 +268,10 @@ pub fn text(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
     out
 }
 
-/// `text` without the source lines in it: the last argument of the calls that report where a trap or an error was. A test that
-/// passes can see one only through `ei_try`, which catches a trap.
-fn without_lines(text: List[u8]) -> List[u8] {
-    let mut out: List[u8] = List.new()
-    for l in bytes.lines(text) {
-        let mut end = l.len()
-        for f in ["@ei_trap(", "@ei_trap_owned(", "@ei_test_fail(", "@ei_trace_add(", "@ei_caller_set(", "@ei_str_byte(", "@ei_str_slice(", "@ei_str_push_byte("] {
-            if l.len() == 0 || l[l.len() - 1] != 41 || bytes.find(l, s(f), 0).is_none() { continue }
-            end = l.len() - 1
-            while end > 0 && bytes.is_digit(l[end - 1]) { end -= 1 }
-            break
-        }
-        put(inout out, l, 0, end)
-        out.push(10)
-    }
-    out
-}
+/// What some functions reach: each function once, however many of them reach it: its name and the functions it names, by number.
+type Reach = { fns: llvm_units.Names, read: List[bool], named: List[List[u32]], seen: List[usize] }
 
-/// What some functions reach: each function once, however many of them reach it: its name, its hash, its hash without
-/// lines, and the functions it names, by number.
-type Reach = { fns: llvm_units.Names, exact: List[List[u8]], loose: List[List[u8]], named: List[List[u32]], seen: List[usize] }
-
-fn no_reach() -> Reach { Reach(llvm_units.names_new(), List.new(), List.new(), List.new(), List.new()) }
+fn no_reach() -> Reach { Reach(llvm_units.names_new(), List.new(), List.new(), List.new()) }
 
 /// The functions that those of `from` reach, themselves first, as numbers in `w.fns`. `round`: another number for each call.
 fn reached(inout m: Module, inout w: Reach, from: List[List[u8]], round: usize) -> List[usize] {
@@ -301,21 +282,19 @@ fn reached(inout m: Module, inout w: Reach, from: List[List[u8]], round: usize) 
     while i < work.len() {
         let k = work[i] as usize
         i += 1
-        while w.exact.len() < w.fns.texts.len() {
-            w.exact.push(List.new())
-            w.loose.push(List.new())
+        while w.read.len() < w.fns.texts.len() {
+            w.read.push(false)
             w.named.push(List.new())
             w.seen.push(0)
         }
         if w.seen[k] == round { continue }
         w.seen[k] = round
         out.push(k)
-        if w.exact[k].len() == 0 {
+        if !w.read[k] {
+            w.read[k] = true
             let own = own_text(m, w.fns.texts[k])
             let mut named = llvm_units.names_new()
-            let x = plain(inout m, own, inout named)
-            w.exact[k] = build.key(List[x])
-            w.loose[k] = build.key(List[without_lines(x)])
+            plain(inout m, own, inout named)
             let mut us: List[u32] = List.new()
             for u in named.texts { us.push(llvm_units.add(inout w.fns, u)) }
             w.named[k] = us
@@ -325,23 +304,23 @@ fn reached(inout m: Module, inout w: Reach, from: List[List[u8]], round: usize) 
     out
 }
 
-/// One hash for everything that `from` can run; "" when that can call what is not `repeatable`.
-fn key_of(inout m: Module, inout w: Reach, from: List[List[u8]], round: usize, base: List[u8]) -> List[u8] {
-    let ks = reached(inout m, inout w, from, round)
-    let mut lines = false
-    for k in ks {
+/// What a test can run: the functions, by their place in the program's (ir.Ir.fns). `kept`: nothing that is not `repeatable`,
+/// so its result can be kept; `lines`: it can catch a trap (`ei_try`), and so see a line of the source.
+pub type Runs = { fns: List[u32], kept: bool, lines: bool }
+
+fn runs_of(inout m: Module, inout w: Reach, at: Map[List[u8], u32], from: List[List[u8]], round: usize) -> Runs {
+    let mut out = Runs(List.new(), true, false)
+    for k in reached(inout m, inout w, from, round) {
         let nm = w.fns.texts[k]
+        match at.get(nm) {
+            Some(i) => out.fns.push(i)
+            None => {}
+        }
         if llvm_units.find(m.defs, nm) >= 0 { continue }
-        if !repeatable(nm) { return List.new() }
-        if bytes.eq(nm, s("ei_try")) { lines = true }
+        if !repeatable(nm) { out.kept = false }
+        if bytes.eq(nm, s("ei_try")) { out.lines = true }
     }
-    let mut parts: List[List[u8]] = List.new()
-    parts.push(base)
-    for k in ks {
-        parts.push(w.fns.texts[k].copy())
-        parts.push(if lines { w.exact[k].copy() } else { w.loose[k].copy() })
-    }
-    build.key(parts)
+    out
 }
 
 /// Where a program begins.
@@ -353,23 +332,16 @@ fn with_always(from: List[List[u8]], r: Read) -> List[List[u8]] {
     out
 }
 
-/// One hash for everything the program can run, for a program that is a test as a whole (it has to end with 0); "" as in `tests`.
-pub fn program(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
-    let r = read(o, with)
+/// What each test of the module (`o.tests`) can run; `whole`: the program is one test as a whole.
+pub fn runs(o: llvm.Out, whole: bool) -> List[Runs] {
+    let r = read(o, List.new())
     let mut m = r.m.copy()
     let mut w = no_reach()
-    key_of(inout m, inout w, starts(r), 1, build.key(r.parts))
-}
-
-/// For each test of the module (`o.tests`) one hash for everything it can run; "" for a test that can call what is not
-/// `repeatable`. Unlike `text`, without the lines of the source where the test can't see them.
-pub fn tests(o: llvm.Out, with: List[List[u8]]) -> List[List[u8]] {
-    let r = read(o, with)
-    let mut m = r.m.copy()
-    let base = build.key(r.parts)
-    let mut w = no_reach()
-    let mut out: List[List[u8]] = List.new()
-    for t in 0..o.tests.len() { out.push(key_of(inout m, inout w, with_always(List[o.tests[t].f], r), t + 1, base)) }
+    let mut at: Map[List[u8], u32] = Map.new()
+    for f in o.fns { at.insert(f.f, f.at) }
+    if whole { return List[runs_of(inout m, inout w, at, starts(r), 1)] }
+    let mut out: List[Runs] = List.new()
+    for t in 0..o.tests.len() { out.push(runs_of(inout m, inout w, at, with_always(List[o.tests[t].f], r), t + 1)) }
     out
 }
 

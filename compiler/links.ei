@@ -1,0 +1,225 @@
+// links: what each test of a program depends on in its hash tree, kept beside the build (docs/compiler.md, "C8.140: the
+// hash tree"), so that the next `eiderc test` can tell from the sources alone which tests a change reaches.
+//
+//   <cache>/tree/<k2>/<key>   the links and the tree of the program that the manifest key names (manifest.ei)
+//
+// A definition is kept as its module and its place in it: while a module's node is the same, so are the places.
+
+import core.sys
+import std.bytes
+import std.fd
+import std.fs
+import eiderc.build
+import eiderc.graph
+import eiderc.ir
+import eiderc.passes
+import eiderc.track
+import eiderc.tree
+
+fn s(x: str) -> List[u8] { sys.lit(x) }
+
+/// `needs[i]`: what test `names[i]` depends on, None when its result can't be kept. `asked`: what comptime code read, with the
+/// answers. `sum`: the tree that was last compiled or checked without an error (tree.text), as a hash.
+pub type Links = { mods: List[u8], names: List[List[u8]], needs: List[Option[tree.Needs]], asked: track.Rec, sum: List[u8] }
+
+/// The modules of a tree, as one hash of their paths.
+fn mods_of(paths: List[List[u8]]) -> List[u8] { build.key(paths) }
+
+/// The links of a program just compiled. `runs`: what each test can run (graph.runs); `f`: the program's functions; `t`: the tree
+/// as loaded, before comptime code made modules of its own; `asked`: the questions comptime code asked.
+pub fn of(t: tree.Tree, paths: List[List[u8]], names: List[List[u8]], runs: List[graph.Runs], f: ir.Ir, whole: bool, asked: track.Rec, sum: List[u8]) -> Links {
+    let mut at: Map[u64, List[u32]] = Map.new()
+    for i in 0..t.defs.len() {
+        let k = (t.defs[i].m as u64) * 4294967296 + t.defs[i].own as u64
+        let mut l = at.get(k).unwrap_or(List.new())
+        l.push(i as u32)
+        at.insert(k, l)
+    }
+    let mut out = Links(mods_of(paths), names, List.new(), asked, sum)
+    for i in 0..runs.len() {
+        if !runs[i].kept {
+            out.needs.push(None)
+            continue
+        }
+        let mut from: List[u32] = List.new()
+        let mut all = false
+        if !whole {
+            let mut found = false
+            for d in 0..t.defs.len() {
+                if t.defs[d].name.len() > 0 && bytes.eq(t.defs[d].name, names[i]) {
+                    from.push(d as u32)
+                    found = true
+                }
+            }
+            if !found { all = true }
+        }
+        for x in runs[i].fns {
+            let mut o = x
+            let mut steps: usize = 0
+            while f.fns[o as usize].parent != ir.NONE && steps < f.fns.len() {
+                o = f.fns[o as usize].parent
+                steps += 1
+            }
+            let g = f.fns[o as usize]
+            if g.is_test { continue }
+            match at.get((g.file as u64) * 4294967296 + g.line as u64) {
+                Some(ds) => { for d in ds { from.push(d) } }
+                None => { all = true }
+            }
+        }
+        out.needs.push(Some(tree.needs(t, from, all, runs[i].lines)))
+    }
+    out
+}
+
+/// The tests whose results can be kept, with their keys for the tree `t`; `base`: what else decides a result.
+pub fn tests(l: Links, t: tree.Tree, base: List[u8]) -> passes.Tests {
+    let mut keys: List[List[u8]] = List.new()
+    for n in l.needs {
+        keys.push(match n {
+                Some(x) => tree.key(t, x, base)
+                None => List.new()
+            })
+    }
+    passes.of_names(l.names, keys)
+}
+
+fn path(cache: List[u8], key: List[u8]) -> List[u8] { build.entry(cache, "tree", key, "") }
+
+fn word(inout out: List[u8], n: u32) {
+    out.push(32)
+    bytes.append(inout out, bytes.from_u64(n as u64))
+}
+
+/// Keeps the links and the tree (`text`: tree.text) for the program with manifest key `key`.
+pub fn store(cache: List[u8], key: List[u8], l: Links, t: tree.Tree, text: List[u8]) uses fs {
+    if cache.len() == 0 || key.len() == 0 || l.asked.bad { return }
+    let mut out = s("eiderc links 1\n")
+    bytes.append(inout out, l.mods)
+    out.push(10)
+    bytes.append(inout out, l.sum)
+    out.push(10)
+    for i in 0..l.asked.kinds.len() {
+        out.push(113)
+        out.push(9)
+        out.push(l.asked.kinds[i])
+        for x in [l.asked.paths[i], l.asked.vals[i]] {
+            out.push(9)
+            bytes.append(inout out, x)
+        }
+        out.push(10)
+    }
+    for i in 0..l.names.len() {
+        // (a name that is no line: its test always runs)
+        if bytes.find(l.names[i], s("\n"), 0).is_some() { return }
+        out.push(116)
+        bytes.append(inout out, l.names[i])
+        out.push(10)
+        match l.needs[i] {
+            Some(n) => {
+                bytes.append(inout out, if n.all { s("a") } else { s("n") })
+                bytes.append(inout out, if n.lines { s("l") } else { s("-") })
+                for m in n.mods { word(inout out, m) }
+                bytes.append(inout out, s(" /"))
+                for d in n.defs {
+                    let m = t.defs[d as usize].m
+                    word(inout out, m)
+                    word(inout out, d - t.start[m as usize])
+                }
+            }
+            None => out.push(120)
+        }
+        out.push(10)
+    }
+    bytes.append(inout out, s("tree\n"))
+    bytes.append(inout out, text)
+    out.push(46)
+    let p = path(cache, key)
+    // (what can't be kept is made again)
+    if fs.mkdir_all(fs.dirname(p)).is_ok() { fs.write(p, out).is_ok() }
+}
+
+/// The links kept under `key`, for the tree `t` of the sources as they are now. None: there are none, or the program has other
+/// modules, or a definition is gone.
+pub fn load(cache: List[u8], key: List[u8], t: tree.Tree, paths: List[List[u8]]) -> Option[Links] uses fs {
+    if cache.len() == 0 || key.len() == 0 { return None }
+    let p = path(cache, key)
+    let text = fs.read(p).unwrap_or(List.new())
+    if text.len() == 0 || text[text.len() - 1] != 46 { return None }
+    let ls = bytes.split(text, 10)
+    if ls.len() < 4 || !bytes.eq(ls[0], s("eiderc links 1")) || !bytes.eq(ls[1], mods_of(paths)) { return None }
+    fd.touch(p).is_ok()
+    let mut out = Links(ls[1], List.new(), List.new(), track.new(), ls[2])
+    let mut i: usize = 3
+    while i < ls.len() && !bytes.eq(ls[i], s("tree")) {
+        let l = ls[i]
+        i += 1
+        if l.len() > 0 && l[0] == 113 {
+            let f = bytes.split(l, 9)
+            if f.len() != 4 || f[1].len() != 1 { return None }
+            track.note(inout out.asked, f[1][0], f[2], f[3])
+            continue
+        }
+        if l.len() == 0 || l[0] != 116 || i >= ls.len() { return None }
+        out.names.push(bytes.slice(l, 1, l.len()))
+        let w = bytes.split(ls[i], 32)
+        i += 1
+        if bytes.eq(w[0], s("x")) {
+            out.needs.push(None)
+            continue
+        }
+        if w[0].len() != 2 { return None }
+        let mut n = tree.Needs(List.new(), List.new(), w[0][0] == 97, w[0][1] == 108)
+        let mut k: usize = 1
+        while k < w.len() && !bytes.eq(w[k], s("/")) {
+            let m = bytes.parse_u64(w[k])? as usize
+            if m >= t.mods.len() { return None }
+            n.mods.push(m as u32)
+            k += 1
+        }
+        k += 1
+        while k + 1 < w.len() {
+            let m = bytes.parse_u64(w[k])? as usize
+            if m >= t.mods.len() { return None }
+            let d = t.start[m] as u64 + bytes.parse_u64(w[k + 1])?
+            let end = if m + 1 < t.start.len() { t.start[m + 1] as usize } else { t.defs.len() }
+            if d as usize >= end { return None }
+            n.defs.push(d as u32)
+            k += 2
+        }
+        out.needs.push(Some(n))
+    }
+    Some(out)
+}
+
+/// Whether comptime code asked the same questions and got the same answers.
+pub fn same(a: track.Rec, b: track.Rec) -> bool {
+    if a.bad || b.bad || a.kinds.len() != b.kinds.len() { return false }
+    for i in 0..a.kinds.len() {
+        if a.kinds[i] != b.kinds[i] || !bytes.eq(a.paths[i], b.paths[i]) || !bytes.eq(a.vals[i], b.vals[i]) { return false }
+    }
+    true
+}
+
+/// What decides the result of every test of a program besides its definitions: `entry` (its file: a module's tests count
+/// once for each file that imports it), what its files other than sources say (eider.toml, eider.lock), and what comptime code read.
+pub fn base(entry: List[u8], loaded: track.Rec, asked: track.Rec) -> List[u8] {
+    let mut parts = List[entry]
+    for i in 0..loaded.kinds.len() {
+        if loaded.kinds[i] != track.READ || bytes.ends_with(loaded.paths[i], s(".ei")) { continue }
+        parts.push(loaded.paths[i])
+        parts.push(loaded.vals[i])
+    }
+    parts.push(s("asked"))
+    for i in 0..asked.kinds.len() {
+        parts.push(asked.paths[i])
+        parts.push(asked.vals[i])
+    }
+    build.key(parts)
+}
+
+/// Whether what comptime code read is as it was.
+pub fn holds(l: Links) -> bool uses fs {
+    for i in 0..l.asked.kinds.len() { if !track.holds(l.asked.kinds[i], l.asked.paths[i], l.asked.vals[i]) { return false } }
+    true
+}

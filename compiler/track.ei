@@ -162,6 +162,19 @@ pub fn list(inout r: Rec, path: List[u8]) -> Result[List[List[u8]], ioerror.Erro
     l
 }
 
+/// The questions of `r` from number `n` on.
+pub fn after(r: Rec, n: usize) -> Rec {
+    let mut out = new()
+    out.on = r.on
+    out.bad = r.bad
+    for i in n..r.kinds.len() {
+        out.kinds.push(r.kinds[i])
+        out.paths.push(r.paths[i])
+        out.vals.push(r.vals[i])
+    }
+    out
+}
+
 /// Whether question `kind` about `path` is answered `val` now. An unknown kind is not.
 pub fn holds(kind: u8, path: List[u8], val: List[u8]) -> bool uses fs {
     if kind == EXISTS { return bytes.eq(flag(fs.exists(path)), val) }

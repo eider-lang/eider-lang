@@ -57,7 +57,9 @@ import eiderc.graph
 import eiderc.reach
 import eiderc.interp
 import eiderc.manifest
+import eiderc.links
 import eiderc.track
+import eiderc.tree
 
 type Args = {
     cmd: List[u8], file: List[u8], json: bool, out: List[u8], release: bool, tests: bool,
@@ -79,6 +81,8 @@ type Args = {
     all: bool,
     /// `test --uses <function>`: name the tests that can reach it, and run none
     uses_fn: List[u8],
+    /// `graph --tree`: the hash of every definition instead (tree.ei)
+    tree: bool,
     /// `test` of a program that has its expected output beside it (`x.ei`, `x.out`): the whole program is one test
     prog: Option[driver.Program],
     fuzz: u64,
@@ -432,6 +436,7 @@ fn parse_args() -> Args uses io, fs {
     let mut strict = false
     let mut all = false
     let mut uses_fn: List[u8] = List.new()
+    let mut tree_only = false
     let mut fuzz: u64 = 0
     let mut rerun = testlog.no_opts()
     let mut filter: List[u8] = List.new()
@@ -564,6 +569,8 @@ fn parse_args() -> Args uses io, fs {
             strict = true
         } else if is(a, "--all") {
             all = true
+        } else if is(a, "--tree") {
+            tree_only = true
         } else if is(a, "--uses") {
             if i >= argv.len() || argv[i].len() == 0 { usage_error(sys.lit("`--uses` needs the name of a function")) }
             uses_fn = argv[i]
@@ -680,6 +687,7 @@ fn parse_args() -> Args uses io, fs {
     if wasm_core && (wasm || lib) { usage_error(sys.lit("`--wasm-core` builds a program: not with --wasm or --lib")) }
     if wasm { lib = true }
     if profile > 0 && (lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "test") || is(cmd, "emit-llvm"))) { usage_error(sys.lit("`--profile` goes with build, run, test or emit-llvm, without --lib or --wasm")) }
+    if tree_only && !is(cmd, "graph") { usage_error(sys.lit("`--tree` goes with `graph`")) }
     if uses_fn.len() > 0 && !is(cmd, "test") { usage_error(sys.lit("`--uses` goes with `test`")) }
     if all && !is(cmd, "test") { usage_error(sys.lit("`--all` goes with `test`")) }
     if strict && !is(cmd, "test") { usage_error(sys.lit("`--strict` goes with `test`")) }
@@ -714,7 +722,7 @@ fn parse_args() -> Args uses io, fs {
     if coverage && (profile > 0) { usage_error(sys.lit("`--coverage` and `--profile` don't go together")) }
     if sandbox > 0 && (tests || lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "emit-llvm"))) { usage_error(sys.lit("`--sandbox` and `--no-sandbox` go with build, run or emit-llvm of a program (not a test driver, --lib or --wasm)")) }
     if sandbox == 1 && profile > 0 { usage_error(sys.lit("`--sandbox` and `--profile` don't go together: the profiler writes its file when the program ends")) }
-    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, portable, filter, bench, strict, all, uses_fn, None, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
+    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, portable, filter, bench, strict, all, uses_fn, tree_only, None, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
 }
 
 /// Print `d` as tests/oracle records: JSON on stdout, or the rendered form (against the source of
@@ -890,12 +898,55 @@ fn only_changed(a: Args) -> bool uses io {
     }
 }
 
-/// The tests of the module `out` whose results can be kept.
-fn tests_of(a: Args, out: llvm.Out, libs: List[List[u8]]) -> passes.Tests {
-    match a.prog {
-        Some(p) => passes.one(p.name, graph.program(out, libs))
-        None => passes.of(out.tests, graph.tests(out, libs))
+/// What `test` knows of the program from its sources alone (links.ei): the tree and its text, what loading read, the links kept
+/// from the last build, and whether every test passed as it is, so that nothing has to be compiled.
+type Before = { t: tree.Tree, text: List[u8], paths: List[List[u8]], loaded: track.Rec, links: Option[links.Links], same: bool }
+
+/// The libraries of the program `p`: `-l`, the packages' `[ffi] libs`, and the crypto backend for one that imports core/crypto.
+fn libs_of(a: Args, p: resolve.Program) -> List[List[u8]] uses io, fs, net {
+    let mut paths: List[List[u8]] = List.new()
+    for m in p.mods { paths.push(m.path) }
+    let mut out = a.libs.copy()
+    for x in resolve.ffi_libs(p) { out.push(x) }
+    for x in driver.crypto_libs(paths, a.file, a.crypto) { out.push(x) }
+    out
+}
+
+fn before(a: Args, p: resolve.Program, key: List[u8]) -> Before uses io, fs, net, clock {
+    let t = tree.of(p)
+    let mut paths: List[List[u8]] = List.new()
+    for m in p.mods { paths.push(m.path) }
+    let cache = driver.cache_dir()
+    let old = links.load(cache, key, t, paths)
+    let mut same = false
+    match old {
+        Some(l) => {
+            if a.filter.len() == 0 && !a.strict && l.names.len() > 0 && links.holds(l) {
+                let run = driver.test_key(a.release, libs_of(a, p), a.debug, a.jobs, a.prog)
+                let ts = links.tests(l, t, links.base(paths[0], p.rec, l.asked))
+                same = ts.keys.len() == l.names.len() && passes.all_known(cache, run, ts)
+            }
+        }
+        None => {}
     }
+    Before(t, tree.text(p, t), paths, p.rec, old, same)
+}
+
+/// Says that every test is unchanged, as a run that left them all out does.
+fn all_unchanged(a: Args, names: List[List[u8]]) uses io {
+    let mut m: List[u8] = List.new()
+    for n in names {
+        bytes.append(inout m, sys.lit("test "))
+        bytes.append(inout m, n)
+        bytes.append(inout m, sys.lit(" ... ok (unchanged)\n"))
+    }
+    let n = bytes.from_u64(names.len() as u64)
+    m.push(10)
+    bytes.append(inout m, n)
+    bytes.append(inout m, sys.lit(" tests, 0 failed, "))
+    bytes.append(inout m, n)
+    bytes.append(inout m, sys.lit(" unchanged\n"))
+    io.out(m)
 }
 
 /// `test --uses`: the tests of the module `out` that can reach the function, one per line. Ends with 4 when it has no such function.
@@ -1376,6 +1427,12 @@ fn main() uses io, fs, net, clock {
             mf.rec = track.new()
         }
     }
+    // (the links are kept under the same name, also when no manifest is)
+    let mut lkey = mf.key.copy()
+    if !mf.on && manifest_cmd(a) && only_changed(a) && driver.cache_dir().len() > 0 {
+        lkey = manifest_key(a)
+        mf.rec = track.new()
+    }
     let src = match track.read(inout mf.rec, a.file) {
         Ok(s) => s
         Err(e) => {
@@ -1443,6 +1500,24 @@ fn main() uses io, fs, net, clock {
         io.out(resolve.caps_json(ld.p))
         return
     }
+    if a.tree {
+        if diags.len() > 0 { fail(diags, a, src) }
+        io.out(tree.text(ld.p, tree.of(ld.p)))
+        return
+    }
+    // a test program whose tests all passed as they are isn't compiled, and isn't even checked when nothing in it changed (links.ei)
+    let mut bef: Option[Before] = None
+    if lkey.len() > 0 && only_changed(a) && diags.len() == 0 {
+        let b = before(a, ld.p, lkey)
+        if b.same {
+            let l = b.links.unwrap()
+            if bytes.eq(l.sum, driver.key(List[b.text])) {
+                all_unchanged(a, l.names)
+                return
+            }
+        }
+        bef = Some(b)
+    }
     // `comptime` constants are evaluated between loading and checking, as tests/oracle expects
     // what `sys.ARCH` and `sys.OS` are in this program: the target's
     let (t_arch, t_os) = driver.target_names(a.target, a.wasm || a.wasm_core)
@@ -1458,6 +1533,22 @@ fn main() uses io, fs, net, clock {
     }
     // nothing is lowered after an error
     if diags.len() > 0 { fail(diags, a, src) }
+    match bef {
+        Some(b) => {
+            if b.same {
+                let l = b.links.unwrap()
+                if links.same(l.asked, track.after(k.c.p.rec, b.loaded.kinds.len())) {
+                    // what changed is checked, and no test reaches it
+                    let mut now = l.copy()
+                    now.sum = driver.key(List[b.text])
+                    links.store(driver.cache_dir(), lkey, now, b.t, b.text)
+                    all_unchanged(a, l.names)
+                    return
+                }
+            }
+        }
+        None => {}
+    }
     if is(a.cmd, "lint") {
         run_lint(k.c, a)
         return
@@ -1605,7 +1696,24 @@ fn main() uses io, fs, net, clock {
                 // below `--coverage-min`: a failure of its own when the tests passed
                 ran(a, driver.Ran(if r.code == 0 && !enough { 1 } else { r.code }, List.new(), r.log))
             } else {
-                let ts = if only_changed(a) { Some(tests_of(a, out, libs)) } else { None }
+                let mut ts: Option[passes.Tests] = if only_changed(a) { Some(passes.none()) } else { None }
+                match bef {
+                    // (a module that comptime code made is in no file: such a program's tests run every time)
+                    Some(b) => {
+                        if c.p.mods.len() == b.paths.len() {
+                            let asked = track.after(c.p.rec, b.loaded.kinds.len())
+                            let mut names: List[List[u8]] = List.new()
+                            match a.prog {
+                                Some(p) => names.push(p.name)
+                                None => { for t in out.tests { names.push(t.name) } }
+                            }
+                            let l = links.of(b.t, b.paths, names, graph.runs(out, a.prog.is_some()), lp.ir, a.prog.is_some(), asked, driver.key(List[b.text]))
+                            links.store(driver.cache_dir(), lkey, l, b.t, b.text)
+                            ts = Some(links.tests(l, b.t, links.base(b.paths[0], b.loaded, asked)))
+                        }
+                    }
+                    None => {}
+                }
                 ran(a, driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, false, ts, a.prog, mf))
             }
         }

@@ -143,7 +143,13 @@ test area ... ok
 2 tests, 0 failed, 1 unchanged
 ```
 
-You don't need to set anything up. Eider knows which functions each test uses, also in other modules and packages. A test that uses something
+You don't need to set anything up. Eider knows which functions each test uses, also in other modules and packages:
+
+- When you edit a function, the tests that use it run, directly or through other functions.
+- When you change a type, a constant or a function's parameters, or add a function, all tests that use that module run.
+- When you change only comments or empty lines, no test runs.
+
+Your change is always compiled or checked, even if no test uses it. A test that uses something
 outside your code, such as a file, the clock, the network or a thread, runs every time, and so do property tests and fuzz tests. To run
 everything, use `eider test --all`.
 

@@ -32,7 +32,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   offers the new name when it is a plain rename, and the documentation shows the text.
 - In an editor, "go to definition" on a type alias goes to the alias.
 - **`eider test` runs only the tests that a change affects.** It remembers which tests passed and knows which functions each one uses, so the others
-  are reported as `ok (unchanged)`. Tests that use files, the clock, the network or threads always run. `--all` runs everything.
+  are reported as `ok (unchanged)`. Every edit of the code counts; comments and empty lines don't. Tests that use files, the clock, the network or
+  threads always run. `--all` runs everything.
 - **`eider test --uses <function>` names the tests that use a function**, directly or through others.
 - **`eider test` runs programs with recorded output.** A program `tests/x.ei` with its expected output in `tests/x.out` is a test. If your package already
   has such files, `eider test` now runs them too.
@@ -42,7 +43,7 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - On macOS, catching a trap (`Task.catch`, a failed test) no longer touches the thread's signal settings. On macOS 15 it could leave them wrong,
   and a program built with `--sanitize` then ended in an error of AddressSanitizer.
 - `eiderc graph <file>` prints what a program is made of: a key for everything it can run, and each function with its hash and what it uses.
-  `eider test` uses the same to find the tests that a change reaches.
+  `--tree` prints a hash for every definition and its type, which `eider test` compares to find the tests that a change reaches.
 
 ## 0.11.5
 

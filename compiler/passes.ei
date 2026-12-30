@@ -16,7 +16,6 @@ import std.bytes
 import std.fd
 import std.fs
 import eiderc.build
-import eiderc.llvm
 
 fn s(x: str) -> List[u8] { sys.lit(x) }
 
@@ -40,12 +39,13 @@ pub fn name_hash(name: List[u8]) -> List[u8] {
     out
 }
 
-/// `keys`: graph.tests of `tests`. Two tests with one name can't be told apart in a run: neither is kept.
-pub fn of(tests: List[llvm.Test], keys: List[List[u8]]) -> Tests {
+/// The tests called `names`, with their keys ("": the result can't be kept). Two tests with one name can't be told apart in a
+/// run: neither is kept.
+pub fn of_names(names: List[List[u8]], keys: List[List[u8]]) -> Tests {
     let mut times: Map[List[u8], u32] = Map.new()
     let mut hs: List[List[u8]] = List.new()
-    for t in tests {
-        let h = name_hash(t.name)
+    for n in names {
+        let h = name_hash(n)
         times.insert(h, times.get(h).unwrap_or(0) + 1)
         hs.push(h)
     }
@@ -57,9 +57,6 @@ pub fn of(tests: List[llvm.Test], keys: List[List[u8]]) -> Tests {
     }
     out
 }
-
-/// A program that is a test as a whole (driver.Program).
-pub fn one(name: List[u8], key: List[u8]) -> Tests { of(List[llvm.Test(name, List.new())], List[key]) }
 
 fn pass(cache: List[u8], run: List[u8], key: List[u8]) -> List[u8] { build.entry(cache, "pass", build.key(List[s("test"), run, key]), "") }
 
@@ -75,6 +72,12 @@ pub fn known(cache: List[u8], run: List[u8], ts: Tests) -> List[u8] uses fs {
         bytes.append(inout out, ts.hashes[i])
     }
     out
+}
+
+/// Whether every test of `ts` passed as it is.
+pub fn all_known(cache: List[u8], run: List[u8], ts: Tests) -> bool uses fs {
+    for k in ts.keys { if fd.touch(pass(cache, run, k)).is_err() { return false } }
+    true
 }
 
 fn make(p: List[u8], text: List[u8]) uses fs {

@@ -589,12 +589,12 @@ pub fn files(cache: List[u8], kind: str) -> List[File] uses fs {
 /// (its entries are never used now; `trim` and `clean` remove them).
 pub fn kinds() -> List[List[u8]] {
     let mut k: List[List[u8]] = List.new()
-    for x in ["obj", "bin", "man", "graph", "pass", "lto", "tmp", "core"] { k.push(s(x)) }
+    for x in ["obj", "bin", "man", "graph", "pass", "tree", "lto", "tmp", "core"] { k.push(s(x)) }
     k
 }
 
 fn ki_kind(i: usize) -> str {
-    let k: [str; 8] = ["obj", "bin", "man", "graph", "pass", "lto", "tmp", "core"]
+    let k: [str; 9] = ["obj", "bin", "man", "graph", "pass", "tree", "lto", "tmp", "core"]
     k[i]
 }
 
@@ -711,7 +711,7 @@ pub fn trim(cache: List[u8], max: u64) -> Trimmed uses fs, clock {
     }
     if core_n > 0 { fs.remove_all(fs.join(cache, s("core"))) }
     // small and many: by age, not size
-    for k in ["graph", "pass"] {
+    for k in ["graph", "pass", "tree"] {
         for f in files(cache, k) {
             if now - f.mtime_ns > KEEP_MS * 1000000 && fs.remove_all(f.path).is_ok() {
                 removed += 1
@@ -796,7 +796,7 @@ pub fn maybe_trim(cache: List[u8]) uses io, fs, clock {
 pub fn clean(cache: List[u8]) -> Trimmed uses fs, clock {
     let mut removed: u64 = 0
     let mut freed: u64 = 0
-    for k in ["obj", "bin", "man", "graph", "pass", "lto", "core", "tests"] {
+    for k in ["obj", "bin", "man", "graph", "pass", "tree", "lto", "core", "tests"] {
         let fl = files(cache, k)
         removed += fl.len() as u64
         freed += total(fl)

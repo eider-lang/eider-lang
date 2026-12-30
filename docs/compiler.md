@@ -7049,25 +7049,57 @@ Decision C1013. Code: graph.ei, passes.ei, driver.ei (`run_key`, `run_tests`, `j
 them that may give another result in another run, and each function it can reach with its hash and what it uses. It is made of the LLVM IR, so
 it holds what generics, traits and comptime came to.
 
-`eiderc test` uses the same for each test (`graph.tests`):
+`eiderc test` asks it which functions each test can run (`graph.runs`). From these come the definitions a test depends on ("C8.140: the hash
+tree"), and from their hashes the test's key:
 
-- A test's key is the hash of everything the test can run. With the key of what the program is built with (the C core, the compilers, the
-  options, the libraries) it names a file in `<cache>/pass`. When the file is there, the test passed as it is: the runtime prints
-  `ok (unchanged)` and doesn't run it (EIDER_TEST_SAME).
+- With the key of what the program is built with (the C core, the compilers, the options, the libraries) a test's key names a file in
+  `<cache>/pass`. When the file is there, the test passed as it is: it is reported as `ok (unchanged)` and doesn't run (EIDER_TEST_SAME when
+  others of the program do).
 - Only the passes of a run that ended with 0 are kept: the leak check comes last, and only after a run without a failure. Never a skip.
 - A test that can call something outside `graph.repeatable` always runs: files, the clock, the network, threads, the environment (so also
   `testing.property` and `testing.fuzz`), every C function. A new runtime function is not repeatable until it is listed.
-- The lines of the source, which the calls that report a trap carry, are left out of the key (`without_lines`), so a line added above a test
-  doesn't run it. They are in the key of a test that can reach `ei_try`: it can catch a trap and read its line. In what `eiderc graph` prints
-  they always count, because a program can end in a trap.
+- Where the code stands counts only for a test that can reach `ei_try`: it can catch a trap and read its line. In what `eiderc graph` prints
+  lines always count, because a program can end in a trap.
 - For a program that the manifest serves (C8.118) there is no IR: its tests' keys are kept by the linked program.
 - `--uses <function>` names the tests that can reach a function (`graph.using`), without running one. The name is matched from its end, at a dot:
   `lib.double`, `double`, `Type.method`, without type arguments.
 - Every test runs with `--all` or `EIDER_TEST_ALL=1`, and with `--bench`, `--fuzz`, `--seed`, `--replay`, `--failed`, `--slowest`, `--coverage`
   and `--profile`.
-- `graph` and `pass` entries go after 30 days without use (`build.trim`).
+- `graph`, `pass` and `tree` entries go after 30 days without use (`build.trim`).
 
 A program in `tests/` with its expected output beside it (`x.ei`, `x.out`) and without a `test` block is one test, `x`. It passes when it
 ends with 0 and both outputs together are the text of `x.out`, but for line ends at the end. Its key is the program's, with that text.
 
 Tests: scripts/test-compiler.sh, `usage` (the package `pk`) and `testopts`.
+
+## C8.140: the hash tree
+
+Decision C1014. Code: tree.ei, links.ei, main.ei (`before`), graph.ei (`runs`). `eiderc graph <file> --tree` prints it.
+
+Every definition (an item, or a member of an impl or a trait) has a hash of its syntax: of the tokens the parser made it from, each with whether
+it begins a line. Every edit of the code is another hash, whatever the edit means; a comment or an empty line is in no definition. A second hash
+covers only its type: what is written before the body. A module has a node: the hash of everything in it but the bodies of its functions and
+tests, so its imports, types, signatures, constants and impls.
+
+A test depends on
+
+- the definitions it can run, generics, closures and what traits come to included, because they are read from the compiled program;
+- the node of every module that these can see: their own, the prelude, and all they import, directly or not. A changed type, signature or
+  constant, or a new function, runs every test that uses the module;
+- for a module with a `comptime` constant, also every body it can see, and what comptime code read;
+- eider.toml and eider.lock, as loading read them;
+- the whole program, when it runs something that is no definition in a file.
+
+There is no judging whether an edit matters: a definition that changed is compiled again, and every test that depends on it runs.
+
+The links of each test are kept with the tree in `<cache>/tree`, under the program's manifest key (C8.118). The next `eiderc test` loads and
+parses the sources, makes the tree and computes each test's key from the kept links. When all are known to have passed:
+
+- and the tree is the one last checked, that is all: nothing is checked, compiled or run;
+- and it is not, the program is checked, because the change must be valid even if no test reaches it, but not compiled.
+
+Otherwise the program is built as always (only the units that changed are compiled, C8.27), and the links are made again. While a module's node
+is the same it has the same definitions in the same order, so a link names a definition by its module and its place there. A program with modules
+that comptime code made keeps no links: its tests run every time.
+
+Tests: scripts/test-compiler.sh, `usage` (the package `pk`).

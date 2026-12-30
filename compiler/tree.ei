@@ -1,0 +1,173 @@
+// tree: a hash for every definition of a program, made from its syntax (docs/compiler.md, "C8.140: the hash tree").
+//
+// A definition is an item, or a member of an impl or a trait, with its attributes. Its hash is over the tokens the
+// parser made it from, each with whether it begins a line: any edit of the code is another hash, whatever the edit
+// means, and a comment or an empty line is none. A module's node is over what others can see of it without looking
+// inside a function: its tokens but for the bodies of its functions and tests.
+
+import core.sys
+import std.bytes
+import eiderc.ast
+import eiderc.build
+import eiderc.lex
+import eiderc.resolve
+import eiderc.unused
+
+/// Definition `node` of module `m` (its place in Program.mods): the hash of all of it.
+/// `ty`: the hash of its type (what is written before its body); `own`: the line of its `fn`; `name`: a test's name.
+pub type Def = { m: u32, line: u32, own: u32, ty: List[u8], hash: List[u8], name: List[u8] }
+
+/// `mods`: the node of each module, by its place in Program.mods; `start`: where its definitions begin in `defs`; `sees`: the
+/// modules it can see (itself, the prelude, what it imports, directly or not); `computes`: whether it has a `comptime`
+/// constant, whose value can come from the body of any function it can see.
+pub type Tree = { defs: List[Def], mods: List[List[u8]], start: List[u32], sees: List[List[bool]], computes: List[bool] }
+
+/// Puts tokens `from`..`to` of module `x`: a byte for whether it begins a line, its length, its text. (The tokens of line
+/// breaks say nothing more, and a comment can add one.)
+fn put(inout out: List[u8], x: resolve.Module, from: usize, to: usize) {
+    for i in from..to {
+        let t = x.toks[i]
+        if t.kind == lex.Newline { continue }
+        out.push(if i == 0 || x.toks[i - 1].line != t.line { 10 } else { 32 })
+        bytes.append(inout out, bytes.from_u64((t.end - t.start) as u64))
+        out.push(58)
+        for k in t.start..t.end { out.push(x.src[k as usize]) }
+    }
+}
+
+pub fn of(p: resolve.Program) -> Tree {
+    let mut out = Tree(List.new(), List.new(), List.new(), seen_from(p), List.new())
+    for m in 0..p.mods.len() {
+        let x = p.mods[m]
+        out.start.push(out.defs.len() as u32)
+        out.computes.push(computes(x))
+        let spans = unused.member_spans(x.ast)
+        let mut face: List[u8] = List.new()
+        let mut at: usize = 0
+        for i in 0..spans.len() {
+            let sp = spans[i]
+            let from = unused.tok_at(x.toks, sp.line, sp.col)
+            let to = if i + 1 < spans.len() { unused.tok_at(x.toks, spans[i + 1].line, spans[i + 1].col) } else { x.toks.len() }
+            let mut text: List[u8] = List.new()
+            put(inout text, x, from, to)
+            let n = x.ast.nodes[sp.node as usize]
+            let body = if n.kind == ast.IFn && n.h > 0 { n.h } else if n.kind == ast.ITest { n.b + 1 } else { 0 }
+            let hash = build.key(List[text])
+            let name = if n.kind == ast.ITest { x.strs[n.a as usize].copy() } else { List.new() }
+            if body == 0 {
+                out.defs.push(Def(m as u32, sp.line, n.line, hash, hash, name))
+                continue
+            }
+            let b = x.ast.nodes[(body - 1) as usize]
+            let cut = unused.tok_at(x.toks, b.line, b.col)
+            let mut head: List[u8] = List.new()
+            put(inout head, x, from, cut)
+            out.defs.push(Def(m as u32, sp.line, n.line, build.key(List[head]), hash, name))
+            put(inout face, x, at, cut)
+            at = to
+        }
+        put(inout face, x, at, x.toks.len())
+        out.mods.push(build.key(List[face]))
+    }
+    out
+}
+
+/// The tree as text: for each module `module <hash> <path>`, then `<hash> <type> <line>` for each definition in it.
+pub fn text(p: resolve.Program, t: Tree) -> List[u8] {
+    let mut out: List[u8] = List.new()
+    let mut at: usize = 0
+    for m in 0..t.mods.len() {
+        bytes.append(inout out, sys.lit("module "))
+        bytes.append(inout out, t.mods[m])
+        out.push(32)
+        bytes.append(inout out, p.mods[m].path)
+        out.push(10)
+        while at < t.defs.len() && t.defs[at].m == m as u32 {
+            bytes.append(inout out, t.defs[at].hash)
+            out.push(32)
+            bytes.append(inout out, t.defs[at].ty)
+            out.push(32)
+            bytes.append(inout out, bytes.from_u64(t.defs[at].line as u64))
+            out.push(10)
+            at += 1
+        }
+    }
+    out
+}
+
+/// What one test depends on: `defs` (places in Tree.defs) and `mods` (places in Tree.mods), both in order. `all`: on
+/// everything, because it runs something that is no definition of a file. `lines`: also on where the code stands, because
+/// it can catch a trap, which names a line.
+pub type Needs = { defs: List[u32], mods: List[u32], all: bool, lines: bool }
+
+fn seen_from(p: resolve.Program) -> List[List[bool]] {
+    let mut by_pre: Map[u32, u32] = Map.new()
+    for m in 0..p.mods.len() { by_pre.insert(p.mods[m].pre, m as u32) }
+    let mut out: List[List[bool]] = List.new()
+    for m in 0..p.mods.len() {
+        let mut on: List[bool] = List.new()
+        for _ in 0..p.mods.len() { on.push(false) }
+        let mut work = List[m as u32, p.prelude]
+        while work.len() > 0 {
+            let k = work.pop().unwrap_or(0)
+            if k as usize >= on.len() || on[k as usize] { continue }
+            on[k as usize] = true
+            for a in p.mods[k as usize].aliases {
+                match by_pre.get(a.pre) {
+                    Some(j) => work.push(j)
+                    None => {}
+                }
+            }
+        }
+        out.push(on)
+    }
+    out
+}
+
+fn computes(x: resolve.Module) -> bool {
+    for k in 0..x.ast.items_len {
+        let n = x.ast.nodes[ast.at(x.ast, x.ast.items_start, k) as usize]
+        if n.kind == ast.IConst && n.e == 1 { return true }
+    }
+    false
+}
+
+/// What a test that runs the definitions `from` depends on.
+pub fn needs(t: Tree, from: List[u32], all: bool, lines: bool) -> Needs {
+    let mut on: List[bool] = List.new()
+    for _ in 0..t.mods.len() { on.push(false) }
+    for d in from {
+        let v = t.sees[t.defs[d as usize].m as usize]
+        for i in 0..v.len() { if v[i] { on[i] = true } }
+    }
+    let mut mods: List[u32] = List.new()
+    // a module that computes constants: also the bodies it can see, which their values can come from
+    let mut deep: List[bool] = List.new()
+    for _ in 0..t.mods.len() { deep.push(false) }
+    for i in 0..on.len() {
+        if !on[i] { continue }
+        mods.push(i as u32)
+        if t.computes[i] { for j in 0..deep.len() { if t.sees[i][j] { deep[j] = true } } }
+    }
+    let mut own: Map[u32, bool] = Map.new()
+    for d in from { own.insert(d, true) }
+    let mut defs: List[u32] = List.new()
+    for i in 0..t.defs.len() { if deep[t.defs[i].m as usize] || own.contains(i as u32) { defs.push(i as u32) } }
+    Needs(defs, mods, all, lines)
+}
+
+/// The key of a test that needs `n`, from the tree as it is now; `base`: what else decides its result.
+pub fn key(t: Tree, n: Needs, base: List[u8]) -> List[u8] {
+    let mut parts = List[sys.lit("eiderc tree 1"), base]
+    if n.all {
+        for h in t.mods { parts.push(h) }
+        for d in t.defs { parts.push(d.hash) }
+    } else {
+        for m in n.mods { parts.push(t.mods[m as usize]) }
+        for d in n.defs { parts.push(t.defs[d as usize].hash) }
+    }
+    if n.lines {
+        for d in t.defs { parts.push(bytes.from_u64(d.line as u64)) }
+    }
+    build.key(parts)
+}

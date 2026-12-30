@@ -1301,7 +1301,7 @@ pk_test "nothing changed" 0 "5 files, 6 tests, 0 failed, 5 unchanged"
 pk_test "every test" 0 "5 files, 6 tests, 0 failed" --all
 # a line more above a test changes nothing, but for one that catches a trap, whose text has the line
 printf 'import pk.lib\n\ntest "caught" {\n    let xs: List[i32] = List.new()\n    assert Task.catch(|| -> i32 { xs[lib.double(1) as usize] }).is_err()\n}\n' >$pk/tests/caught_test.ei
-pk_test "a test that catches a trap" 0 "6 files, 8 tests, 0 failed, 6 unchanged"
+pk_test "a test that catches a trap" 0 "6 files, 8 tests, 0 failed, 5 unchanged"
 for f in $pk/lib.ei $pk/half.ei $pk/tests/*.ei; do { echo "// a line"; cat $f; } >$tmp/pk_line; cp $tmp/pk_line $f; done
 pk_test "a line added to every file" 0 "6 files, 8 tests, 0 failed, 6 unchanged"
 # --uses: the tests that can reach a function, of the modules too; none is run
@@ -1310,6 +1310,16 @@ printf 'lib.ei: double\ntests/caught_test.ei: double\ntests/caught_test.ei: caug
 (cd $pk && $newabs test --uses nothing) >$tmp/pk_got 2>&1
 [ $? = 1 ] && grep -q "there is no function .nothing. in the code" $tmp/pk_got || { echo "FAIL usage: test --uses with an unknown name gives:"; cat $tmp/pk_got; uok=0; }
 rm -f $pk/tests/caught_test.ei
+# the hash tree (C8.140): code that no test uses is checked and runs none; a new function runs the tests that use its module
+cp $pk/half.ei $tmp/pk_half
+printf '\nfn spare() -> i32 { 1 }\n' >>$pk/half.ei
+pk_test "a new function" 0 "5 files, 6 tests, 0 failed, 4 unchanged"
+sed -i.old 's/{ 1 }/{ 2 }/' $pk/half.ei
+pk_test "code that no test uses" 0 "5 files, 6 tests, 0 failed, 5 unchanged"
+sed -i.old 's/{ 2 }$/{ true }/' $pk/half.ei
+(cd $pk && EIDER_CACHE=$pk/target/cache $newabs test half.ei) >$tmp/pk_got 2>&1
+[ $? = 1 ] && grep -q 'E0401' $tmp/pk_got || { echo "FAIL usage: test after an error in code that no test uses gives:"; head -5 $tmp/pk_got; uok=0; }
+cp $tmp/pk_half $pk/half.ei
 sed -i.old 's/n \* 2/2 * n/' $pk/lib.ei
 pk_test "lib.ei changed" 0 "5 files, 6 tests, 0 failed, 1 unchanged"
 echo 9 >$pk/tests/whole_test.out

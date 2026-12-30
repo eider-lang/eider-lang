@@ -55,7 +55,8 @@ const PTR: u32 = 2147483648
 /// `tests`: with the test driver, each test's name and function; `fns`: the others'.
 pub type Out = { head: List[u8], ll: List[List[u8]], owner: List[u32], tests: List[Test], fns: List[Test] }
 
-pub type Test = { name: List[u8], f: List[u8] }
+/// `at`: its place in the program's functions (ir.Ir.fns).
+pub type Test = { name: List[u8], f: List[u8], at: u32 }
 
 /// The owner of the glue's and the entry points' parts (one unit of their own).
 pub const GLUE: u32 = 4294967295
@@ -7919,7 +7920,7 @@ pub fn program_prof(p: lower.P, file: List[u8], tests: bool, lib: bool, paths: L
     for f in 0..p.ir.fns.len() {
         let fd = p.ir.fns[f]
         if fd.body == 0 { continue }
-        let x = Test(fd.name, iname(e, f as u32))
+        let x = Test(fd.name, iname(e, f as u32), f as u32)
         if !fd.is_test { others.push(x) } else if tests { ts.push(x) }
     }
     Ok(Out(head, e.fns, owner, ts, others))

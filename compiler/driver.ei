@@ -1502,6 +1502,22 @@ fn run_key(pl: Plan) -> List[u8] {
     build.key(parts)
 }
 
+/// `run_key` for the test program that these options build; `prog`: a program that is a test as a whole.
+pub fn test_key(release: bool, libs: List[List[u8]], debug: bool, jobs: u64, prog: Option[Program]) -> List[u8] uses io, fs, net, clock {
+    let dir = work_dir()
+    let k = run_key(plan_llvm(dir, release, libs, debug, false, jobs, List.new(), no_cross(), not_asked()))
+    fs.remove_all(dir)
+    result_key(k, prog)
+}
+
+/// (other expected output is another test)
+fn result_key(run: List[u8], prog: Option[Program]) -> List[u8] {
+    match prog {
+        Some(p) => build.key(List[run, p.want])
+        None => run
+    }
+}
+
 /// The program of a build whose front end the manifest `st` stands for, from the cache, or ""
 /// when it is not there: every key but the LLVM units' is computed as `compile_llvm` computes
 /// it (the compilers as they are now, the flags, the C core's sources, the libraries), and the
@@ -1763,12 +1779,10 @@ pub fn run_llvm_ran(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8],
 /// Runs the test program `exe`, but for the tests that passed as they are (`ts`; EIDER_TEST_SAME, the runtime's ei_test), and
 /// keeps which passed now.
 fn run_tests(exe: List[u8], dir: List[u8], envs: List[List[u8]], run0: List[u8], ts: passes.Tests, prog: Option[Program]) -> Ran uses io, fs, net, clock {
-    let mut run = run0.copy()
+    let run = result_key(run0, prog)
     let mut es = envs.copy()
     match prog {
         Some(p) => {
-            // other expected output is another test
-            run = build.key(List[run0, p.want])
             if passes.known(cache_dir(), run, ts).len() > 0 {
                 io.out(bytes.concat(s("test "), bytes.concat(p.name, s(" ... ok (unchanged)\n\n1 tests, 0 failed, 1 unchanged\n"))))
                 fs.remove_all(dir)
