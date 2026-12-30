@@ -167,7 +167,7 @@ To document several packages on one site, put their directories at the end. On t
 For your own tools, `eider eiderc doc --json .` prints the API as JSON:
 
 ```json
-{"format":1,"toolchain":"0.12.0",
+{"format":1,"toolchain":"0.12.1",
 "packages":[{"name":"std","dir":"/path/to/std","version":"0.12.0","description":"..."}],
 "modules":[
 {"package":"std","path":"stream","file":"stream.ei","doc":"...","doc_line":1,"items":[

@@ -1,9 +1,14 @@
 # Changelog
 
 Eider's versions: the language, the compiler (eiderc), core, std, eider-pkg and eider-doc
-share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the same
+share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
+
+## 0.12.1
+
+- Releases are built, tested and published on GitHub's machines from start to end, and the tests of the database libraries always run
+  against a real PostgreSQL.
 
 ## 0.12.0
 
