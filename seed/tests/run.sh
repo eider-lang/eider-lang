@@ -39,15 +39,18 @@ done
 "$T/wasm2c" seed/eiderc.wasm -o $T/stage0.c 2>$T/e || f "wasm2c seed/eiderc.wasm" $T/e
 "$CC" $strict -fsyntax-only $T/stage0.c 2>$T/e || f "the seed's C is not warning-free ($strict)" $T/e
 "$CC" -std=c11 -O1 -w -pthread -o $T/stage0 $T/stage0.c core/eider_core.c 2>$T/e || f "cc the seed's C" $T/e
-EIDER_ROOT=$root $T/stage0 emit-llvm compiler/main.ei >$T/plain.ll 2>$T/e || f "stage0 emit-llvm compiler/main.ei" $T/e
+# (the seed may be of an earlier series, so it gets the sources as scripts/ei gives them to it)
+sh scripts/previous.sh tree $T/tree
+main=$T/tree/compiler/main.ei
+EIDER_ROOT=$root/$T/tree $T/stage0 emit-llvm $main >$T/plain.ll 2>$T/e || f "stage0 emit-llvm compiler/main.ei" $T/e
 if [ -n "$san" ]; then
   sf="-fsanitize=address,undefined -fno-sanitize-recover=all"
   $san -std=c11 -O1 -g $sf -o $T/wasm2c-san seed/wasm2c.c 2>$T/e || f "wasm2c with $sf" $T/e
   ASAN_OPTIONS=detect_leaks=0 $T/wasm2c-san seed/eiderc.wasm -o $T/stage0-san.c 2>$T/e || f "wasm2c under $sf" $T/e
   cmp -s $T/stage0.c $T/stage0-san.c || f "wasm2c under $sf translates differently"
   $san -std=c11 -O1 -w $sf -pthread -o $T/stage0-san $T/stage0.c core/eider_core.c 2>$T/e || f "cc the seed's C with $sf" $T/e
-  EIDER_ROOT=$root ASAN_OPTIONS=detect_leaks=0 $T/stage0-san check compiler/main.ei >$T/o 2>&1 || f "stage0 under $sf: check compiler/main.ei" $T/o
-  EIDER_ROOT=$root ASAN_OPTIONS=detect_leaks=0 $T/stage0-san emit-llvm compiler/main.ei >$T/san.ll 2>$T/e || f "stage0 under $sf: emit-llvm" $T/e
+  EIDER_ROOT=$root/$T/tree ASAN_OPTIONS=detect_leaks=0 $T/stage0-san check $main >$T/o 2>&1 || f "stage0 under $sf: check compiler/main.ei" $T/o
+  EIDER_ROOT=$root/$T/tree ASAN_OPTIONS=detect_leaks=0 $T/stage0-san emit-llvm $main >$T/san.ll 2>$T/e || f "stage0 under $sf: emit-llvm" $T/e
   cmp -s $T/plain.ll $T/san.ll || f "stage0 under $sf emits other IR"
   [ $fail = 0 ] && echo "ok   wasm2c seed: seed/eiderc.wasm ($(wc -c < seed/eiderc.wasm) bytes) -> $(wc -c < $T/stage0.c) bytes of warning-free C; wasm2c and stage0 clean under ASan+UBSan (check and emit-llvm of compiler/main.ei)"
 elif [ "${EIDER_SANITIZERS:-1}" != 0 ]; then

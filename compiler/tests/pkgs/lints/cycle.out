@@ -17,12 +17,6 @@ warning[ref_cycle]: `Person` can hold a `Ref` that leads back to another `Person
 10 | type Person = { name: String, depts: Map[String, Dept] }
    |                               ^
   help: a `Ref` is freed when the last holder drops it, and each value of a cycle holds the next; keep one direction as an index or a key into a List or Map the owner holds, or clear the link (`set`) before the last holder goes
-warning[unused_item]: type `Link` is never used
-  --> compiler/tests/pkgs/lints/cycle.ei:16:6
-   |
-16 | type Link = | End | To(Ref[Link])
-   |      ^
-  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
 warning[ref_cycle]: `Link` can hold a `Ref` that leads back to another `Link`: values linked in a cycle are never freed
   --> compiler/tests/pkgs/lints/cycle.ei:16:24
    |
@@ -35,5 +29,5 @@ warning[ref_cycle]: `Cell[i32]` can hold a `Ref` that leads back to another `Cel
 17 | type Cell[T] = { value: T, peer: Option[Ref[Cell[T]]] }
    |                            ^
   help: a `Ref` is freed when the last holder drops it, and each value of a cycle holds the next; keep one direction as an index or a key into a List or Map the owner holds, or clear the link (`set`) before the last holder goes
-0 denied, 6 warnings
+0 denied, 5 warnings
 --- exit 0

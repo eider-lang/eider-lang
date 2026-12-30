@@ -152,12 +152,12 @@ check "lib tests pass" "test add ... ok
 exit 0" "$(cd "$T/mylib" && "$EC" test mylib.ei 2>&1; echo "exit $?")"
 check "init --template wasm" "created package \`mywasm\` from the template wasm
 exit 0" "$(pkg mywasm init --template wasm)"
-# (needs a clang with the wasm32 target, as tests/wasm)
-if echo "int x;" | ${EIDER_LLVM_CC:-clang} --target=wasm32 -x c -c -o "$T/w.o" - 2>/dev/null; then
+# (needs a clang with the wasm32 target and its linker: Apple's clang has only the first)
+if echo "int x;" | ${EIDER_LLVM_CC:-clang} --target=wasm32 -nostdlib -Wl,--no-entry -x c -o "$T/w.wasm" - 2>/dev/null; then
 check "wasm module builds" "built mywasm.wasm, mywasm.d.ts, mywasm.js
 exit 0" "$(cd "$T/mywasm" && "$EC" build --wasm mywasm.ei -o mywasm 2>&1; echo "exit $?")"
 else
-  echo "skip wasm module builds: no wasm32 target in ${EIDER_LLVM_CC:-clang}"
+  echo "skip wasm module builds: no wasm32 target or no wasm-ld for ${EIDER_LLVM_CC:-clang}"
 fi
 check "init cli --template cli names the package" "created package \`tool\`
 exit 0" "$(pkg tool init tool --template cli)"
