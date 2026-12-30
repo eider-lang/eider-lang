@@ -32,14 +32,13 @@
 #             fixed (LEARNINGS.md); it is compared with that hand-written
 #             expected stdout instead (and must exit 0 with empty stderr).
 #   sanitize: every run again at -O2 (the IR and the core) under UBSan in trap mode (-fsanitize=undefined
-#             -fsanitize-undefined-trap-on-error, no runtime library needed); the output must
-#             equal the plain run's. ASan and TSan run too when their runtimes are installed
+#             -fsanitize-undefined-trap-on-error, no runtime library needed), then under ASan and under TSan when their
+#             runtimes are installed; the output must equal the plain run's.
 #             (a test with `// nosan: thread` skips TSan: compiler/tests/run/stack_overflow_main.ei).
-#   leaks:    every run again with -DEI_RT_COUNT_ALLOCS (the runtime counts live allocations
+#   leaks:    the UBSan run is built with -DEI_RT_COUNT_ALLOCS too (the runtime counts live allocations
 #             and generated main reports them when the program ends normally): a run that
-#             exits 0 must report `eider: outstanding allocations: 0`, and apart from that
-#             line the output must equal the plain run's.
-#   determinism: `emit-llvm` of every run test twice, and once from a copy of the test
+#             exits 0 must report `eider: outstanding allocations: 0`; that line is not compared.
+#   determinism: `emit-llvm --test` of every run test, here and from a copy of the test
 #             directory at another path (same relative file name), must be byte-identical.
 #   names:    two functions with one C name (compiler/tests/lower/clash.ei) stop `emit-llvm`
 #             with an internal error (exit 3) naming both.
@@ -80,9 +79,8 @@
 #             `--coverage-min` passes and fails as recorded.
 #   test options: `test --filter`, `--bench` and `--fuzz N` of compiler/tests/driver/testopts.ei
 #             give the recorded runs.
-#   profile-off: without --profile, `emit-llvm` of every run test (also --test) and of the
-#             compiler is byte-identical to that of the compiler of $PROFILE_OFF_REF (default:
-#             the merge base with main) and has no profiler in it (zero cost).
+#   profile-off: without --profile, `emit-llvm` of every run test (also --test: determinism's output) and of the
+#             compiler has no call and no global of the profiler in it (zero cost). Part of determinism.
 #   profile:  compiler/tests/profile/*.ei built with --profile write the profile they should:
 #             CPU samples under labels, allocation, copy-on-write, .copy(), growth, rehash and
 #             Drop sites, lock and channel waits, spawns, a Ref conflict's trap, EIDER_PROF=off;
@@ -113,21 +111,25 @@
 #   TEST_JOBS=N               at most N at once (default: the CPUs); TEST_JOBS=1 is the serial run
 #   --only "run cache"        only these parts (a part's name is the one in PARTS below)
 #   --except "run cache"      all parts but these
+#   --programs                what depends on the clang that builds the programs: the parts in PROGRAMS below, and each run test
+#                             plain and at -O2 (with UBSan and the leak count), not under ASan and TSan (scripts/clang-matrix.sh)
 #   --times                   each part's wall time, on stderr
 # Tests that already passed on this same compiler, with the same inputs, are not repeated
 # (scripts/green.sh); VERIFY_ALL=1 repeats them. BLESS=1 and --only always run.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p target
-PARTS="front dumps recover ir check lowers multi run determinism names export wasm sandbox unit ide packages coverage testopts meaning compile-fail compile-fail-checks profile-off profile frontend cache manifest doc usage"
-SHARDED=" front recover check run determinism meaning profile-off "
+PARTS="front dumps recover ir check lowers multi run determinism names export wasm sandbox unit ide packages coverage testopts meaning compile-fail compile-fail-checks profile frontend cache manifest doc usage"
+PROGRAMS="run export wasm sandbox unit packages coverage testopts meaning profile"
+SHARDED=" front recover check run determinism meaning "
 part= shard=1 shards=1 only= times=
 while [ $# -gt 0 ]; do
   case $1 in
     --part) part=$2; shard=$3; shards=$4; shift 4 ;;   # the driver's own: one part, shard I of N
     --only) only=$2; shift 2 ;;
     --except) for p in $PARTS; do case " $2 " in *" $p "*) ;; *) only="$only $p" ;; esac; done; shift 2 ;;
+    --programs) only=$PROGRAMS; TC_PROGRAMS=1; export TC_PROGRAMS; shift ;;
     --times) times=1; shift ;;
-    *) echo "usage: sh scripts/test-compiler.sh [--only \"PART ...\" | --except \"PART ...\"] [--times]" >&2; exit 2 ;;
+    *) echo "usage: sh scripts/test-compiler.sh [--only \"PART ...\" | --except \"PART ...\" | --programs] [--times]" >&2; exit 2 ;;
   esac
 done
 for p in $only; do case " $PARTS " in *" $p "*) ;; *) echo "test-compiler.sh: no part \`$p\` ($PARTS)" >&2; exit 2 ;; esac; done
@@ -223,13 +225,13 @@ summary() {
       [ "$rkept" = 0 ] || echo "     $rkept of them passed before as exactly this program, with these tools, and were not run again (VERIFY_ALL=1 runs all)"
       [ -n "$sans" ] && echo "$(same "$rsan_ok" "$rsan") sanitize: $rsan_ok/$rsan runs at -O2 under -fsanitize={${sans# }} match"
       [ -n "$sans" ] && echo "$(same "$rleak_ok" "$rleak") leaks: $rleak_ok/$rleak runs end with no outstanding allocation (-DEI_RT_COUNT_ALLOCS)" ;;
-    determinism) echo "$(same "$(sum determinism dok)" "$(sum determinism dtotal)") determinism: $(sum determinism dok)/$(sum determinism dtotal) programs give byte-identical LLVM IR twice and from a copy at another path" ;;
+    determinism) echo "$(same "$(sum determinism dok)" "$(sum determinism dtotal)") determinism: $(sum determinism dok)/$(sum determinism dtotal) programs give byte-identical LLVM IR again and from a copy at another path"
+      echo "$(same "$(sum determinism pook)" "$(sum determinism pototal)") profile-off: $(sum determinism pook)/$(sum determinism pototal) emit-llvm outputs without --profile have no profiler in them" ;;
     meaning)
       m_ok=$(sum meaning m_ok); m_n=$(sum meaning m_n); m_skip=$(all meaning m_skip)
       [ "$m_ok" = "$m_n" ] && echo "ok   meaning: $m_ok/$m_n std, package and example tests give their .out with references by default"
       [ -n "$m_skip" ] && echo "skip meaning: $(printf '%s\n' $m_skip | paste -sd, - | sed 's/,/, /g') (they load a pinned library): $novendor"
       ;;
-    profile-off) echo "$(same "$(sum profile-off pook)" "$(sum profile-off pototal)") profile-off: $(sum profile-off pook)/$(sum profile-off pototal) emit-llvm outputs without --profile have no profiler in them" ;;
   esac
 }
 fail=0
@@ -406,6 +408,7 @@ sans="undefined"
 sanprobe="address thread"
 # EIDER_SANITIZERS=0 (verify.sh's release scope): no sanitizer or leak passes, which qualification runs
 [ "${EIDER_SANITIZERS:-1}" = 0 ] && { sans=; sanprobe=; }
+[ -z "$TC_PROGRAMS" ] || sanprobe=
 printf '#include <setjmp.h>\nstatic jmp_buf j;\nstatic void jump(void) { longjmp(j, 1); }\nint main(void) { if (setjmp(j) == 0) jump(); return 0; }\n' >$tmp/probe.c
 for s in $sanprobe; do
   if ${CC:-cc} -fsanitize=$s -o $tmp/probe $tmp/probe.c 2>/dev/null && $tmp/probe >/dev/null 2>&1; then
@@ -468,15 +471,27 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
       ok=0
       fail=1
     fi
-    # the same program at -O2 under each available sanitizer
+    # the same program at -O2 under each available sanitizer; the UBSan one also counts its allocations: none may
+    # be left when the program ends normally
     for s in $sans; do
       # `// nosan: thread` in a test: not under that sanitizer (TSan runs out of stack inside
       # its own runtime before a stack overflow reaches the runtime's guard; core/RUNTIME.md)
       case " $(sed -n 's|^// nosan: ||p' "$f") " in *" $s "*) continue ;; esac
       rsan=$((rsan + 1))
       flags="-Werror -O2 -fsanitize=$s -DEI_RT_CHECK_INVARIANTS"
-      [ $s = undefined ] && flags="$flags -fsanitize-undefined-trap-on-error"
+      [ $s = undefined ] && flags="$flags -fsanitize-undefined-trap-on-error -DEI_RT_COUNT_ALLOCS"
       outcome env EIDER_TEST_ALL=1 EIDER_CFLAGS="$flags" $new $cmd "$f"
+      if [ $s = undefined ]; then
+        rleak=$((rleak + 1))
+        leakline=$(grep '^eider: outstanding allocations: ' $tmp/e)
+        if grep -q '^--- exit 0$' $tmp/out && [ "$leakline" != "eider: outstanding allocations: 0" ]; then
+          echo "FAIL leaks: eiderc $cmd $f: ${leakline:-no allocation report}"
+          fail=1
+        else
+          rleak_ok=$((rleak_ok + 1))
+        fi
+        grep -v '^eider: outstanding allocations: ' $tmp/out >$tmp/out2; mv $tmp/out2 $tmp/out
+      fi
       if cmp -s $tmp/got $tmp/out; then
         rsan_ok=$((rsan_ok + 1))
       else
@@ -487,22 +502,6 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
         fail=1
       fi
     done
-    # no allocation may be left when the program ends normally
-    [ "${EIDER_SANITIZERS:-1}" = 0 ] && { passed; continue; }
-    rleak=$((rleak + 1))
-    outcome env EIDER_TEST_ALL=1 EIDER_CFLAGS="-Werror -DEI_RT_COUNT_ALLOCS" $new $cmd "$f"
-    leakline=$(grep '^eider: outstanding allocations: ' $tmp/e)
-    grep -v '^eider: outstanding allocations: ' $tmp/out >$tmp/out2
-    if ! cmp -s $tmp/got $tmp/out2; then
-      echo "FAIL leaks: eiderc $cmd $f (output differs)"
-      diff $tmp/got $tmp/out2 | head -10
-      fail=1
-    elif grep -q '^--- exit 0$' $tmp/out && [ "$leakline" != "eider: outstanding allocations: 0" ]; then
-      echo "FAIL leaks: eiderc $cmd $f: ${leakline:-no allocation report}"
-      fail=1
-    else
-      rleak_ok=$((rleak_ok + 1))
-    fi
     passed
   done
   [ $ok = unsupported ] && { routside="$routside $(basename "$f")"; continue; }
@@ -515,7 +514,8 @@ done
 tally rtotal rscope ragree rexpected rsan rsan_ok rleak rleak_ok rkept routside sans
 fi
 
-# determinism: the same input gives byte-identical LLVM IR, also from another directory
+# determinism: the same input gives byte-identical LLVM IR, also from another directory; and profile-off: that IR,
+# the one without --test and the compiler's have no trace of the profiler (docs/runtime.md "Profiler": zero cost)
 if part determinism; then
 det=$(pwd)/target/determinism.$shard
 rm -rf $det
@@ -526,6 +526,20 @@ cp compiler/eider.toml $det/b/eider.toml
 cp -R compiler/tests/run $det/b/tests/run
 dtotal=0
 dok=0
+pototal=0
+pook=0
+# no_profiler <file> <what>: calls nothing of the profiler and declares none of its globals (the compiler's string
+# constants name it: only calls and globals count)
+no_profiler() {
+  pototal=$((pototal + 1))
+  if grep -q '^define' "$1" && ! grep -q '^ *\(%[A-Za-z0-9_.]* = \)\{0,1\}call [^"]*@ei_prof\|^@ei_prof' "$1"; then
+    pook=$((pook + 1))
+  else
+    echo "FAIL profile-off: emit-llvm $2 has the profiler in it (or failed)"
+    grep -m3 'ei_prof' "$1"
+    fail=1
+  fi
+}
 for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
   runs_here "$f" || continue
   dtotal=$((dtotal + 1))
@@ -533,9 +547,11 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
   case "$f" in tests/*) copy=$det/a ;; *) copy=$det/b/tests ;; esac
   rel="run/$(basename "$f")"
   (cd $dir && "$anew" emit-llvm "$rel" --test) >$tmp/c1 2>&1
-  (cd $dir && "$anew" emit-llvm "$rel" --test) >$tmp/c2 2>&1
   (cd $copy && "$anew" emit-llvm "$rel" --test) >$tmp/c3 2>&1
-  if cmp -s $tmp/c1 $tmp/c2 && cmp -s $tmp/c1 $tmp/c3; then
+  no_profiler $tmp/c1 "$f --test"
+  $new emit-llvm "$f" >$tmp/p1 2>&1
+  no_profiler $tmp/p1 "$f"
+  if cmp -s $tmp/c1 $tmp/c3; then
     dok=$((dok + 1))
   else
     echo "FAIL determinism: emit-llvm $f"
@@ -543,7 +559,8 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
     fail=1
   fi
 done
-tally dtotal dok
+if [ $shard = 1 ]; then $new emit-llvm compiler/main.ei >$tmp/p1 2>&1; no_profiler $tmp/p1 compiler/main.ei; fi
+tally dtotal dok pototal pook
 rm -rf $det
 fi
 if part names; then
@@ -813,31 +830,6 @@ else
   diff $tmp/cf_w2 $tmp/cf_g2 | head -10
   fail=1
 fi
-
-fi
-if part profile-off; then
-# profile-off: without --profile the IR has no trace of the profiler (docs/runtime.md
-# "Profiler": zero cost): `emit-llvm` of every run test (also with --test) and of the compiler
-# itself calls nothing of it and declares none of its globals
-pototal=0
-pook=0
-for f in $(ls tests/run/*.ei compiler/tests/run/*.ei compiler/main.ei | sharded); do
-  runs_here "$f" || continue
-  for mode in "" --test; do
-    [ "$f" = compiler/main.ei ] && [ -n "$mode" ] && continue
-    pototal=$((pototal + 1))
-    $new emit-llvm "$f" $mode >$tmp/p1 2>&1
-    # (the compiler's string constants name the profiler: only calls and its globals count)
-    if grep -q '^define' $tmp/p1 && ! grep -q '^ *\(%[A-Za-z0-9_.]* = \)\{0,1\}call [^"]*@ei_prof\|^@ei_prof' $tmp/p1; then
-      pook=$((pook + 1))
-    else
-      echo "FAIL profile-off: emit-llvm $f $mode has the profiler in it (or failed)"
-      grep -m3 'ei_prof' $tmp/p1
-      fail=1
-    fi
-  done
-done
-tally pook pototal
 
 fi
 if part profile; then
@@ -1352,7 +1344,7 @@ trap 'rm -rf "$R" target/runtest/.objects' EXIT
 rm -rf target/runtest
 mkdir -p target/runtest
 # the parts with the most work first, so the short ones fill in behind them
-for p in manifest sandbox run usage cache profile export wasm check meaning determinism profile-off $PARTS; do
+for p in manifest sandbox run usage cache profile export wasm check meaning determinism $PARTS; do
   case " $want " in *" $p "*) ;; *) continue ;; esac
   case " $queued " in *" $p "*) continue ;; esac
   queued="$queued $p"

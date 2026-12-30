@@ -22,7 +22,7 @@ g() { sh scripts/green.sh "$@"; }
 pass() { echo "ok   $1 fine" | g write "$(g key "$1")" "$1"; }
 runs() { if g show "$(g key "$1")" >"$T/out"; then no "$2: $1 was reused"; else ok; fi; }
 kept() { if g show "$(g key "$1")" >"$T/out" && grep -q "^ok   $1 fine" "$T/out" && grep -q "^reused $1: " "$T/out"; then ok; else no "$2: $1 was not reused"; fi; }
-all="compiler driver safety sanfuzz seed docs misc std core clang pkg eider crypto memsafe tool-http tool-toml clang-20-quick selfhost seed-translator"
+all="compiler driver safety sanfuzz seed docs misc std core clang pkg eider crypto memsafe tool-http tool-toml clang-20-quick seed-translator"
 
 # each <what> <units that must run | all | none>: checks every unit, four at a time
 cat >"$T/one" <<'EOF'
@@ -56,7 +56,7 @@ change compiler/main.ei "$noncore"
 change VERSION "$noncore memsafe"
 change scripts/verify.sh "$noncore memsafe"
 change seed/a.c "$noncore seed-translator"
-readers="compiler driver safety sanfuzz seed docs misc selfhost"
+readers="compiler driver safety sanfuzz seed docs misc"
 change tests/std/a.ei "$readers std"
 change tests/core/a.ei "$readers core"
 change tests/core/a.c "core docs misc"

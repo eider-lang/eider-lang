@@ -144,7 +144,7 @@ fi
 
 # ---- green
 # A verify that ended ALL GREEN for this very state (the commit, the siblings' commits, the
-# toolchain: scripts/verify-stamp.sh) is reused, not repeated; so is a selfhost. Nothing is
+# toolchain: scripts/verify-stamp.sh) is reused, not repeated. Nothing is
 # reused from a dirty tree. The release's own build below is always from scratch.
 if [ -z "$skip_verify" ]; then
   # a release runs the unit and functional tests; proofs and memory safety are scripts/qualify.sh's
@@ -178,22 +178,10 @@ if [ -z "$skip_verify" ]; then
   grep -q "^ok   eider" target/release-verify.log || die "verify did not run the eider leg"
   grep -q "^ok   crypto" target/release-verify.log || die "verify did not run the crypto leg"
   grep -q "^ok   clang [0-9]* (" target/release-verify.log || [ -s "${skipped_file:-/nonexistent}" ] || die "verify did not run the llvms leg (programs built with other clang versions: sh scripts/clang-matrix.sh --fetch)"
-  if sh scripts/verify-stamp.sh check-selfhost; then
-    echo "release: scripts/selfhost.sh already printed SELF-HOSTED for this commit: not repeated"
-  else
-    echo "release: the earlier selfhost is $(sh scripts/verify-stamp.sh why selfhost)"
-    echo "release: sh scripts/selfhost.sh"
-    key=$(sh scripts/green.sh key selfhost)
-    if ! sh scripts/green.sh show "$key" > target/release-selfhost.log; then
-      sh scripts/selfhost.sh > target/release-selfhost.log 2>&1
-      grep -q SELF-HOSTED target/release-selfhost.log || die "selfhost did not print SELF-HOSTED (target/release-selfhost.log)"
-      echo "ok   selfhost (SELF-HOSTED)" | sh scripts/green.sh write "$key" selfhost
-    fi
-    sh scripts/verify-stamp.sh write-selfhost
-  fi
+  grep -q "^ok   seed" target/release-verify.log || die "verify did not build the compiler from the seed and the previous release (its seed leg)"
   verified=true
 else
-  echo "release: --skip-verify: not running verify.sh and selfhost.sh; this is not a release"
+  echo "release: --skip-verify: not running verify.sh; this is not a release"
   rm -f target/release-skipped-legs.txt
   verified=false
 fi

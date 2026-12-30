@@ -57,8 +57,8 @@ set, in the parent of the directory that holds its binary (`target/eiderc` finds
 checkout). To call it from anywhere, put the checkout's `scripts/` directory on your `PATH`
 (`export PATH="$PWD/scripts:$PATH"`) and run `ei`.
 
-`sh scripts/selfhost.sh` builds the compiler with the seed, then with itself, and checks that both give the same result. After a change to
-the compiler, `--seed` writes the new seed, and `--from-seed` checks that the seed is current. The compiler's own code may use a new
+`sh scripts/selfhost.sh` builds the compiler with the seed and with the previous release, then with itself, and checks that all
+give the same result. `--seed` writes a new seed. The compiler's own code may use a new
 language feature only once the committed seed supports it.
 
 ## The other tools

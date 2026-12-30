@@ -232,11 +232,8 @@ leg. `--skip-verify` is different: it builds nothing that may be released.
 A verify run that ended ALL GREEN is remembered (`scripts/verify-stamp.sh`, `target/verify-green.*`) for the exact state it
 ran on: the eider-lang commit, the commit of each library repository next to it (a dirty or absent one is part of the
 state) and the versions of cc, clang, gcc, wasm-ld and node. `release.sh` reuses it instead of running verify again
-when it matches, and the same goes for selfhost; a dirty eider-lang tree has no state, so nothing is recorded or reused.
-Within a selfhost, the compiler tests are not run again when verify passed them for the same state and
-settings on a compiler byte-identical to stage2.
-When a record is not reused the scripts say why in one line (`sh scripts/verify-stamp.sh why verify`, `why selfhost`,
-`why compiler <binary>`): what was compared and the first part that differs, for example
+when it matches; a dirty eider-lang tree has no state, so nothing is recorded or reused.
+When a record is not reused the scripts say why in one line (`sh scripts/verify-stamp.sh why verify`): what was compared and the first part that differs, for example
 `not reused: clang differs: recorded ..., now ...`. A verify run ends with a `not run (N):` list of every check
 it skipped and the reason.
 The release's own build is always from scratch.
@@ -248,7 +245,7 @@ sanitizers), `tests/std`, `packages/*/tests`, `tests/export` and `tests/checks`;
 Where a new test goes: [compiler.md](../../compiler.md), "Testing": an existing test is extended before one is added.
 
 A later run repeats only what a change can affect. `scripts/green.sh` keeps a record for each unit that passed: a leg of
-`verify.sh`, a library of `check-tools.sh`, a version of `clang-matrix.sh`, `selfhost.sh`, and the compiler's
+`verify.sh`, a library of `check-tools.sh`, a version of `clang-matrix.sh`, `selfhost.sh --from-seed`, and the compiler's
 own tests for a given compiler binary. The record's key is a hash of the unit's inputs:
 
 - every file of the checkout, committed or not, except those the unit is known not to read (the list is
@@ -268,7 +265,7 @@ So:
 |---|---|
 | prose (`docs/`, `CHANGELOG.md`) | the legs `docs` and `misc` |
 | one library | that library, the libraries that build on it, and `misc` when `vendor.lock` changes |
-| a test of std | the legs `std` (the variants), `compiler` (the plain run), `driver`, `safety`, `sanfuzz` and `misc` (they read every `.ei` file), seed and selfhost, the full clang matrix |
+| a test of std | the legs `std` (the variants), `compiler` (the plain run), `driver`, `safety`, `sanfuzz` and `misc` (they read every `.ei` file), `seed`, the clang matrix |
 | a C or shell file of `tests/core` or `tests/cbmc` | the legs `core` or `memsafe`, `docs` and `misc` |
 | the compiler or std | everything but `memsafe` (proofs, CBMC) and the tests of the seed's translator (`seed/wasm2c.c`) |
 | the C core | everything |
@@ -333,9 +330,9 @@ A release tests that Eider works; qualification checks that it is safe. They run
 | compiler | compile-fail suite, oracle, determinism, LLVM, fmt, watch, cross, wasm, `tests/safety` | the oracle's sanitizer and leak passes, 1,000 sanitizer fuzz mutants, the `tests/safety` TSan run |
 | programs | the run tests (in the compiler leg with `$CC`, and with `clang`), std's, the packages' and the export tests | the run tests under UBSan, ASan and TSan (in the compiler leg) |
 | core, std | functional tests (and UBSan in trap mode) | ASan, UBSan, TSan |
-| seed, self-hosting | the seed and the previous release give the same compiler, `wasm2c` tests, fixed point | `wasm2c` and stage0 under sanitizers, seed fuzzing, leak check |
+| seed, self-hosting | the seed and the previous release give the same compiler, `wasm2c` tests, fixed point | `wasm2c` and stage0 under sanitizers, seed fuzzing, the compiler's leak check (all in the leg `seed`) |
 | libraries, tools | siblings, packages, pkg, docs, eider, crypto vectors | crypto vectors under ASan+UBSan |
-| clang versions | the quick matrix (`llvms`) | the full matrix |
+| clang versions | `llvms`: the compile-fail suite and the run tests with the other version | the same compiler comes out, and all that depends on clang: the run tests at `-O2` too, libraries, wasm, std, packages |
 | proofs | | Lean proofs, CBMC |
 
 `scripts/qualify.sh` writes `target/qualification/<commit>.txt`; only a record that says `result: qualified`
@@ -344,11 +341,10 @@ supports the memory-safety claim. `publish.sh` on its own does not wait for it: 
 
 #### In parts
 
-Qualification is split over ten jobs that run at the same time on GitHub (`.github/workflows/linux.yml`), because one machine
-would take half an hour, and two loads at once on it make timing-sensitive tests fail:
+Qualification is split over eight jobs that run at the same time on GitHub (`.github/workflows/linux.yml`), because two loads at once on it make timing-sensitive tests fail:
 
 ```sh
-sh scripts/qualify.sh part safety sanfuzz        # legs of verify.sh, `selfhost`, `clang-<N>`
+sh scripts/qualify.sh part safety sanfuzz        # legs of verify.sh, `clang-<N>`
 ```
 
 What a part passes leaves its records in `target/green` ([What a test run repeats](#what-a-test-run-repeats)), and each job uploads
@@ -411,8 +407,8 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    untracked files; `EIDER_SIBLINGS` or `EIDER_LSP`, `TREE_SITTER_EIDER`,
    `EIDER_PROFILER` find them, default next to the checkout); `scripts/version.sh check`
    and `check-siblings` pass; each `CHANGELOG.md` has a `## <version>` section; `eiderc --version` and `eider-pkg --version` print the version; `scripts/verify.sh`
-   ends with ALL GREEN, its tools leg having built and tested the siblings;
-   `scripts/selfhost.sh` prints SELF-HOSTED.
+   ends with ALL GREEN, its tools leg having built and tested the siblings, and
+   its seed leg having built the compiler from the seed and from the previous release.
 2. **The manifest.** `RELEASE.toml` lists each component's exact version, commit and tag,
    the targets and how they were built, and the release key's id:
 
@@ -423,7 +419,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    date = "2026-10-31"
    verified = true
    backend = "c"
-   clang_tested = ["17.0.6", "20.1.8", "22.1.8", "23.1.5"]
+   clang_tested = ["22.1.8", "23.1.5"]
    release_key = "533A12EDFCBCE054"
 
    [component.eider-lang]
@@ -479,7 +475,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
 
 Every archive is reproducible: entries sorted, owner and group 0, modes normalized, every
 mtime the eider-lang commit's time, `gzip -n`; the same commits give the same bytes.
-`--skip-verify` leaves out the verify and selfhost runs to try the script (RELEASE.toml
+`--skip-verify` leaves out the verify run to try the script (RELEASE.toml
 then says `verified = false`, and publish.sh accepts it only with `--dry-run`), and
 `--no-binaries` stops after the source bundle.
 

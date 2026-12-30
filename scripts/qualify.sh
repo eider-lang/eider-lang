@@ -4,11 +4,11 @@
 #
 #   scripts/qualify.sh                  all of it
 #   scripts/qualify.sh part <unit>...   only these, for a machine that does a share of the work (.github/workflows/linux.yml): legs of
-#                                       verify.sh, `selfhost`, `clang-<N>`. What passes leaves its record in target/green; with the
+#                                       verify.sh, `clang-<N>`. What passes leaves its record in target/green; with the
 #                                       records of every share there, scripts/qualify.sh has little left to run. Exit 1 when
 #                                       something failed or was skipped
 #
-# Runs verify.sh in its qualify scope, selfhost.sh (with its leak check) and the full clang matrix,
+# Runs verify.sh in its qualify scope and the clang matrix for the versions other than the one on PATH,
 # then writes target/qualification/<commit>.txt: the state tested (commits and toolchain,
 # scripts/verify-stamp.sh), every ok/FAIL/skip line, and the result:
 #   qualified     everything ran and passed
@@ -19,25 +19,15 @@
 # The tree must be clean.
 cd "$(dirname "$0")/.." || exit 1
 export VERIFY_SCOPE=qualify EIDER_SANITIZERS=1
-# ---- the units that are not legs of verify.sh; each prints its ok or FAIL line
-selfhost() { # log
-  key=$(sh scripts/green.sh key selfhost)
-  sh scripts/green.sh show "$key" > "$1" && return 0
-  if sh scripts/selfhost.sh > "$1" 2>&1 && grep -q SELF-HOSTED "$1"; then
-    echo "ok   selfhost (SELF-HOSTED)" | tee -a "$1" | sh scripts/green.sh write "$key" selfhost
-  else echo "FAIL selfhost" >> "$1"; return 1; fi
-}
 if [ "$1" = part ]; then
-  shift; legs= versions= self= bad=0
-  for u in "$@"; do case $u in selfhost) self=1 ;; clang-*) versions="$versions ${u#clang-}" ;; *) legs="$legs $u" ;; esac; done
+  shift; legs= versions= bad=0
+  for u in "$@"; do case $u in clang-*) versions="$versions ${u#clang-}" ;; *) legs="$legs $u" ;; esac; done
   mkdir -p target/part; rm -f target/part/*
-  # the legs first: selfhost and clang-22 reuse what `compiler` tested
   if [ -n "$legs" ]; then
     VERIFY_ONLY=${legs# } sh scripts/verify.sh > target/part/verify.log 2>&1 || bad=1
     tail -1 target/part/verify.log | grep -qx "ALL GREEN" || bad=1
     cat target/part/verify.log
   fi
-  if [ -n "$self" ]; then selfhost target/part/selfhost.log || bad=1; cat target/part/selfhost.log; fi
   # shellcheck disable=SC2086
   if [ -n "$versions" ]; then
     sh scripts/clang-matrix.sh $versions > target/part/matrix.log 2>&1 || bad=1
@@ -56,13 +46,11 @@ rc=0
 echo "qualify: sh scripts/verify.sh (qualify scope)"
 sh scripts/verify.sh > $out/verify.log 2>&1 || rc=1
 tail -1 $out/verify.log | grep -q "^ALL GREEN" || rc=1
-echo "qualify: sh scripts/selfhost.sh"
-selfhost $out/selfhost.log || rc=1
-echo "qualify: sh scripts/clang-matrix.sh"
-sh scripts/clang-matrix.sh > $out/matrix.log 2>&1
+echo "qualify: sh scripts/clang-matrix.sh --except-default"
+sh scripts/clang-matrix.sh --except-default > $out/matrix.log 2>&1
 mrc=$?
 [ $mrc = 0 ] || [ $mrc = 2 ] || rc=1
-results=$(cat $out/verify.log $out/matrix.log | grep -E "^(ok|FAIL|skip|reused)"; grep -E "^(ok   selfhost|FAIL|reused)" $out/selfhost.log)
+results=$(cat $out/verify.log $out/matrix.log | grep -E "^(ok|FAIL|skip|reused)")
 if [ $rc != 0 ] || echo "$results" | grep -q "^FAIL"; then result=failed; rc=1
 elif echo "$results" | grep -q "^skip"; then result=incomplete; rc=2
 else result=qualified

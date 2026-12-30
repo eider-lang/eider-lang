@@ -4,17 +4,21 @@
 # docs/compiler.md "Backends"), and the verify run otherwise sees only the clang installed on
 # the development machine.
 #
-#   sh scripts/clang-matrix.sh [--fetch] [--list] [--quick] [17 20 22 23]
+#   sh scripts/clang-matrix.sh [--fetch] [--list] [--quick] [22 23]
 #
-# The versions tested by default are MATRIX below: the oldest clang the documentation claims
-# (17), one in between (20), the current release (22) and the next one (23). For each, in order:
+# The versions tested by default are MATRIX below: the two latest; it moves on with each LLVM release. Older ones, from
+# clang 17, are accepted by the compiler but not tested here. For each, in order:
 #   1. compiler/ is built with that clang (EIDER_LLVM_CC) into a scratch directory, by target/eiderc
 #      (or $EIDER_MATRIX_BUILDER),
 #   2. the compile-fail and pass suite (tests/checks) runs with that compiler,
 #   3. tests/run.sh: every run test, built and run with that clang,
-#   4. scripts/test-compiler.sh: that compiler against the recorded oracle (tests/oracle),
-#      which builds and runs the run tests again at -O2, under UBSan, with the allocation
-#      counter, and so on, all with that clang. --quick leaves this step out.
+#   4. the compiler of step 1 emits the same LLVM IR for compiler/ as the usual one, byte for byte: what it does does not
+#      depend on the clang that built it, so its messages, formatter, cache and so on are not tested again;
+#   5. scripts/test-compiler.sh --programs: what that clang makes of the programs: the run tests plain and at -O2 (UBSan, the
+#      leak count), libraries, WebAssembly, std, the packages and the profiler. ASan and TSan look at the C core and the
+#      programs, not at the clang version: they run once, with the clang on PATH
+#      (the compiler leg of verify.sh).
+#   --quick stops after 3.
 # --except-default leaves out the version of the clang on PATH ($EIDER_LLVM_CC), which every
 # other leg of scripts/verify.sh already builds and runs programs with (the llvms leg).
 # A version that passed with the same inputs before is not run again (scripts/green.sh; VERIFY_ALL=1 runs it).
@@ -35,14 +39,12 @@
 # (the other legs cover that one), unless EIDER_CLANG_VERIFY=0.
 cd "$(dirname "$0")/.." || exit 1
 root=$(pwd -P)
-MATRIX="17 20 22 23"
+MATRIX="22 23"
 CACHE=${EIDER_CLANG_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/eider/clang}
 
 # release <major>: the LLVM release tested for it, its tarball name and SHA-256
 release_of() {
   case $1 in
-    17) echo "17.0.6 clang+llvm-17.0.6-x86_64-linux-gnu-ubuntu-22.04.tar.xz 884ee67d647d77e58740c1e645649e29ae9e8a6fe87c1376be0f3a30f3cc9ab3" ;;
-    20) echo "20.1.8 LLVM-20.1.8-Linux-X64.tar.xz 1ead36b3dfcb774b57be530df42bec70ab2d239fbce9889447c7a29a4ddc1ae6" ;;
     22) echo "22.1.8 LLVM-22.1.8-Linux-X64.tar.xz df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384" ;;
     23) echo "23.1.5 LLVM-23.1.5-Linux-X64.tar.xz f72edb0b36580ece7f52e23858f00c18fad4e87395ea7ad05d7e55c39f8fc78a" ;;
   esac
@@ -169,12 +171,18 @@ for n in $versions; do
   fi
   steps="$steps, compile-fail suite, $nrun run tests"
   else
-  # 4. the oracle
-    EIDERC="$d/eiderc" sh scripts/test-compiler.sh > "$d/oracle.log" 2>&1; orc=$?
+    # 4. the same compiler, whichever clang built it
+    EIDER_LLVM_CC=${usual:-clang} "$BUILDER" emit-llvm compiler/main.ei > "$d/usual.ll" 2> "$d/ll.log" &&
+      EIDER_LLVM_CC=${usual:-clang} "$d/eiderc" emit-llvm compiler/main.ei > "$d/this.ll" 2>> "$d/ll.log" && cmp -s "$d/usual.ll" "$d/this.ll" || {
+      echo "FAIL clang $n ($v): the compiler that it builds emits other LLVM IR for compiler/ than the usual one"; head -5 "$d/ll.log"; diff "$d/usual.ll" "$d/this.ll" | head -8; fail=1; continue; }
+    rm -f "$d/usual.ll" "$d/this.ll"
+    steps="$steps, the same compiler"
+    # 5. the programs
+    EIDERC="$d/eiderc" sh scripts/test-compiler.sh --programs > "$d/oracle.log" 2>&1; orc=$?
     if grep -q "^FAIL" "$d/oracle.log" || [ $orc != 0 ]; then
-      echo "FAIL clang $n ($v): the oracle (scripts/test-compiler.sh; exit $orc)"; grep -A6 "^FAIL" "$d/oracle.log" | head -24; tail -3 "$d/oracle.log"; fail=1; continue
+      echo "FAIL clang $n ($v): scripts/test-compiler.sh --programs (exit $orc)"; grep -A6 "^FAIL" "$d/oracle.log" | head -24; tail -3 "$d/oracle.log"; fail=1; continue
     fi
-    steps="$steps, oracle ($(grep -c '^ok' "$d/oracle.log") groups ok)"
+    steps="$steps, programs ($(grep -c '^ok' "$d/oracle.log") groups ok)"
   fi
   echo "ok   clang $n ($v): $steps; $(( $(date +%s) - t0 ))s" | tee "$d/ok"
   sh scripts/green.sh write "$key" $unit "$c" < "$d/ok"

@@ -9,7 +9,7 @@ process or a WebAssembly sandbox.
 
 | Dependency | Used for | Trust placed in it | What limits the damage |
 |---|---|---|---|
-| clang, lld (LLVM) | compiling the generated LLVM IR and linking | the generated code means what the IR says | the `llvms` leg builds every run test with clang 17 to 23; the run tests run under ASan+UBSan and TSan |
+| clang, lld (LLVM) | compiling the generated LLVM IR and linking | the generated code means what the IR says | the `llvms` leg builds every run test with the two latest clang versions; the run tests run under ASan+UBSan and TSan |
 | libc (glibc, musl) and the kernel | allocation, threads, files, sockets, `fork`/`exec`, signals | their documented behaviour | outside the claim (`memory-safety.md`); the C core checks every return value and traps |
 | AWS-LC (default), OpenSSL 3, LibreSSL; since 0.10.2 BoringSSL and AWS-LC-FIPS 3.1.0, both opt-in | `std/crypto`, TLS | correct cryptography and memory safety of C code (BoringSSL: C++ too, and a program on it links libstdc++) | pinned sources (`scripts/fetch-awslc.sh`; `core/crypto/boringssl/PIN` and `core/crypto/awslc-fips/PIN`: tag, commit, archive SHA-256), built with the project's compiler (AWS-LC-FIPS with its own CMake build, as its security policy requires); reached through `core/crypto.ei` and one glue file; `tests/crypto/run.sh` on every backend that is built |
 | the Linux kernel's io_uring, namespaces, netlink and TUN/TAP interfaces (0.10.2) | file I/O of tasks; `std/namespace`, `std/netlink`, `std/tun` | their documented behaviour; the core carries its own copies of the io_uring structures (no liburing, no kernel header newer than the build machine's) | `EIDER_IO_URING=off` and the system-call fallback; the namespace code needs the capability `sysadmin` |

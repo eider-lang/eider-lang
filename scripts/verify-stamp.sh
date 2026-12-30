@@ -4,12 +4,7 @@
 #   sh scripts/verify-stamp.sh write <log>   verify.sh ended ALL GREEN: record it (target/verify-green.*)
 #   sh scripts/verify-stamp.sh check         exit 0 when the recorded run is for this very state
 #   sh scripts/verify-stamp.sh key           print the state a run is recorded for
-#   sh scripts/verify-stamp.sh write-selfhost / check-selfhost    the same for scripts/selfhost.sh
-#   sh scripts/verify-stamp.sh write-compiler <binary> <key>      test-compiler.sh passed on <binary>;
-#                                    <key> is what `key` printed before the tests ran
-#   sh scripts/verify-stamp.sh check-compiler <binary>            exit 0 when <binary> is byte for byte
-#                                    that one, in this state, with the same compiler settings
-#   sh scripts/verify-stamp.sh why verify | selfhost | compiler <binary>
+#   sh scripts/verify-stamp.sh why verify
 #                                    one line saying why the record is or is not reused: what was
 #                                    compared and the first part that differs (#253)
 #
@@ -58,8 +53,6 @@ key() {
   echo "wasm-ld $(wasm-ld --version 2>/dev/null | head -1)"
   echo "node $(node --version 2>/dev/null)"
 }
-# what changes a compiler test run beyond the state
-settings() { echo "sanitizers ${EIDER_SANITIZERS:-1}"; echo "llvm-cc ${EIDER_LLVM_CC:-clang}"; echo "cflags $EIDER_CFLAGS"; }
 # why <record's key file> <the key now>: the reason a record is not reused, or nothing when it matches
 differs() {
   [ -f "$1" ] || { echo "no earlier run is recorded ($1)"; return; }
@@ -80,27 +73,12 @@ why() {
       if [ -n "$r" ]; then echo "not reused: $r ($compared)"
       elif ! tail -1 target/verify-green.log 2>/dev/null | grep -q "^ALL GREEN$"; then echo "not reused: the recorded verify log does not end in ALL GREEN (target/verify-green.log)"
       else echo "reused: the recorded verify is for this state ($compared)"; fi ;;
-    selfhost)
-      r=$(differs target/selfhost-green.key "$k")
-      if [ -n "$r" ]; then echo "not reused: $r ($compared)"; else echo "reused: the recorded selfhost is for this state ($compared)"; fi ;;
-    compiler)
-      r=$(differs target/compiler-green.key "$(printf '%s\n' "$k"; settings)")
-      if [ -n "$r" ]; then echo "not reused: $r ($compared, the compiler settings, the binary)"
-      elif ! cmp -s "$2" target/compiler-green.bin; then echo "not reused: the binary differs from the one verify.sh tested (target/compiler-green.bin)"
-      else echo "reused: verify.sh passed the tests on this same binary, for this state and settings"; fi ;;
-    *) echo "usage: sh scripts/verify-stamp.sh why verify | selfhost | compiler <binary>" >&2; return 2 ;;
+    *) echo "usage: sh scripts/verify-stamp.sh why verify" >&2; return 2 ;;
   esac
 }
 mkdir -p target
 case $1 in
-  why) why "$2" "$3" ;;
-  write-compiler)
-    rm -f target/compiler-green.key target/compiler-green.bin
-    k=$(key) && [ "$k" = "$3" ] || exit 0
-    cp "$2" target/compiler-green.bin && { printf '%s\n' "$k"; settings; } > target/compiler-green.key ;;
-  check-compiler)
-    k=$(key) || exit 1
-    [ -f target/compiler-green.key ] && [ "$(cat target/compiler-green.key)" = "$(printf '%s\n' "$k"; settings)" ] && cmp -s "$2" target/compiler-green.bin ;;
+  why) why "$2" ;;
   key) key ;;
   write)
     [ -f "$2" ] || { echo "verify-stamp: write needs the log" >&2; exit 2; }
@@ -110,11 +88,5 @@ case $1 in
   check)
     k=$(key) || exit 1
     [ -f target/verify-green.key ] && [ "$(cat target/verify-green.key)" = "$k" ] && tail -1 target/verify-green.log 2>/dev/null | grep -q "^ALL GREEN$" ;;
-  write-selfhost)
-    k=$(key) || exit 0
-    printf '%s\n' "$k" > target/selfhost-green.key ;;
-  check-selfhost)
-    k=$(key) || exit 1
-    [ -f target/selfhost-green.key ] && [ "$(cat target/selfhost-green.key)" = "$k" ] ;;
-  *) echo "usage: sh scripts/verify-stamp.sh write <log> | check | key | write-selfhost | check-selfhost | write-compiler <binary> <key> | check-compiler <binary> | why verify|selfhost|compiler <binary>" >&2; exit 2 ;;
+  *) echo "usage: sh scripts/verify-stamp.sh write <log> | check | key | why verify" >&2; exit 2 ;;
 esac

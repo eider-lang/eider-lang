@@ -19,7 +19,7 @@ root=$(pwd)
 E=${1:-target/eiderc}
 case "$E" in /*) ;; *) E=$root/$E ;; esac
 CC=${CC:-cc}
-T=target/seedtest
+T=target/seedtest${WASM2C_PART:+-$WASM2C_PART}
 rm -rf $T
 mkdir -p $T
 fail=0

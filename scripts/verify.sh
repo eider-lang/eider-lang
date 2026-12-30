@@ -22,7 +22,7 @@
 # VERIFY_SCOPE picks what runs (docs/site/tooling/releases.md, "Release tests and qualification"):
 #   all (default)  everything below
 #   release        unit and functional tests: no sanitizer passes, leak checks, sanitizer fuzzing or proofs
-#   qualify        proofs and memory safety (scripts/qualify.sh runs this, with selfhost and the clang matrix)
+#   qualify        proofs and memory safety (scripts/qualify.sh runs this, with the clang matrix)
 # Each suite runs once. The compiler leg (scripts/test-compiler.sh) runs the programs of tests/run, tests/std,
 # packages/*/tests, tests/export and tests/checks, tests/run with the sanitizers and the leak count too;
 # the other legs run only what that one does not. A new check goes into the leg that has its suite.
@@ -35,7 +35,7 @@ SCOPE=${VERIFY_SCOPE:-all}
 case $SCOPE in
   all) LEGS="compiler driver safety sanfuzz llvms seed tools clang docs eider crypto pkg std core misc memsafe" ;;
   release) LEGS="compiler driver safety llvms seed tools clang docs eider crypto pkg std core misc" ;;
-  qualify) LEGS="compiler safety sanfuzz seed crypto std core memsafe" ;;
+  qualify) LEGS="seed memsafe sanfuzz compiler crypto safety core std" ;; # (the longest first)
   *) echo "FAIL verify: VERIFY_SCOPE=$SCOPE (all, release or qualify)"; exit 2 ;;
 esac
 export VERIFY_SCOPE=$SCOPE
@@ -62,15 +62,10 @@ if [ "$1" = "--leg" ]; then
   novendor=${VERIFY_NOVENDOR:-}
   case $leg in
   compiler)
-    rm -f target/compiler-green.key
-    state=$(sh scripts/verify-stamp.sh key)
     EIDERC=$(pwd)/target/eiderc-next sh scripts/test-compiler.sh > $S/compiler 2>&1; crc=$?
     while IFS= read -r l; do case $l in "skip "*".vendor/"*) skip "compiler: ${l#skip }" ;; esac; done < $S/compiler
     if grep -q FAIL $S/compiler || [ $crc != 0 ]; then echo "FAIL compiler (eiderc; exit $crc)"; grep -A6 '^FAIL' $S/compiler | head -20; tail -3 $S/compiler; else
       echo "ok   compiler (eiderc vs the recorded oracle, tests/oracle)"
-      # remember the binary that passed, so selfhost.sh doesn't test the same one again; not when
-      # parts were left out for lack of .vendor/
-      grep -q '^skip .*\.vendor/' $S/compiler || sh scripts/verify-stamp.sh write-compiler target/eiderc-next "$state"
     fi
     ;;
   driver)
@@ -141,9 +136,8 @@ if [ "$1" = "--leg" ]; then
     [ "$n" = 0 ] && echo "ok   run tests (clang)" || { echo "FAIL run tests (clang: CC=clang bash tests/run.sh)"; keep $S/runtests run-clang; } ;;
   llvms)
     # llvms: the compiler built, the compile-fail suite and the run tests with the other clang
-    # versions the documentation claims (17, 20, 22, 23; the one on PATH is every other leg's):
-    # scripts/clang-matrix.sh --quick --except-default (#169). The full matrix, with the oracle,
-    # is `sh scripts/clang-matrix.sh` (about 14 minutes a version; 3 run before a release). A
+    # versions that are tested (the two latest; the one on PATH is every other leg's):
+    # scripts/clang-matrix.sh --quick --except-default (#169). Without --quick it is part of a qualification. A
     # version that isn't installed (sh scripts/clang-matrix.sh --fetch downloads them) is a
     # skipped leg with that reason, never a pass; EIDER_CLANG_VERIFY=0 leaves the leg out.
     if [ "${EIDER_CLANG_VERIFY:-1}" = 0 ]; then skip "llvms: EIDER_CLANG_VERIFY=0"; exit 0; fi
@@ -228,16 +222,20 @@ if [ "$1" = "--leg" ]; then
     # seed: stage0 from seed/eiderc.wasm with only a C compiler still builds compiler/, and the
     # result is the compiler that the previous release builds (scripts/selfhost.sh --from-seed); seed/wasm2c.c's own tests (strict warnings, ASan+UBSan, instructions, a core
     # module, fuzzing: seed/tests/run.sh)
+    # (the translator's checks take minutes and are about seed/ and core/ only, so they have a record of their own; the two
+    # don't share anything, so they run side by side)
+    (
+      k=$(sh scripts/green.sh key seed-translator)
+      if sh scripts/green.sh show "$k"; then exit 0; fi
+      WASM2C_PART=translator sh seed/tests/run.sh > $S/w2t 2>&1; wrc=$?
+      [ $wrc != 0 ] || sh scripts/green.sh write "$k" seed-translator < $S/w2t
+      cat $S/w2t; exit $wrc
+    ) > $S/w2c & translator=$!
     sh scripts/selfhost.sh --from-seed > $S/seed 2>&1; src=$?
     while IFS= read -r l; do case $l in "skip: "*) skip "seed: ${l#skip: }" ;; esac; done < $S/seed
     if [ $src != 0 ]; then echo "FAIL seed: sh scripts/selfhost.sh --from-seed"; tail -5 $S/seed
     else echo "ok   seed (stage0 from seed/eiderc.wasm with only a C compiler, $(wc -c < seed/eiderc.wasm) bytes; it builds the same compiler as $(grep -q '^ok   from-seed' $S/seed && echo 'the previous release' || echo 'itself'))"; fi
-    # (the translator's checks take minutes and are about seed/ and core/ only, so they have a record of their own)
-    k=$(sh scripts/green.sh key seed-translator)
-    if sh scripts/green.sh show "$k" > $S/w2c; then wrc=0; else
-      WASM2C_PART=translator sh seed/tests/run.sh > $S/w2c 2>&1; wrc=$?
-      [ $wrc != 0 ] || sh scripts/green.sh write "$k" seed-translator < $S/w2c
-    fi
+    wait $translator; wrc=$?
     grep '^reused' $S/w2c
     WASM2C_PART=module sh seed/tests/run.sh target/eiderc >> $S/w2c 2>&1 || wrc=1
     while IFS= read -r l; do case $l in "skip "*) skip "${l#skip }" ;; esac; done < $S/w2c

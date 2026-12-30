@@ -13,7 +13,7 @@
 #
 # A unit is a leg of scripts/verify.sh (compiler, driver, safety, sanfuzz, seed, std, ...), `tool-<library>` (one
 # library of scripts/check-tools.sh), `clang-<N>` and `clang-<N>-quick` (one version of
-# scripts/clang-matrix.sh), `selfhost`, `from-seed` (its --from-seed), or `oracle` with the compiler binary it tests
+# scripts/clang-matrix.sh), `from-seed` (scripts/selfhost.sh), or `oracle` with the compiler binary it tests
 # (scripts/test-compiler.sh). `seed-translator` is the share of `seed` that tests seed/wasm2c.c, `platform-<part>` a part of
 # scripts/check-platform.sh.
 #
@@ -109,9 +109,10 @@ inputs() {
   # the C library the cross builds link
   case $1 in driver|core*) for d in "$EIDER_SYSROOT" "$EIDER_SYSROOT_AARCH64" "$EIDER_GLIBC_SYSROOT_AARCH64"; do
     for f in usr/lib/libc.a usr/lib64/libc.so.6; do [ ! -f "$d/$f" ] || echo "sysroot $(git hash-object "$d/$f")"; done; done ;; esac
-  # the backends that are built (not what the tests build there: sanitizer builds, scratch files)
+  # the backends that are built before the tests (scripts/release-env/hm-guest.sh; the tests build the others, sanitizer builds and scratch
+  # files there themselves)
   # GREEN_BACKENDS names them where they are built only when a unit must run (hm-guest.sh ci-part)
-  case $1 in crypto|tool-*|eider|pkg) if [ -n "$GREEN_BACKENDS" ]; then printf 'crypto-backend %s/\n' $GREEN_BACKENDS; else (cd target/crypto 2>/dev/null && ls -d */ 2>/dev/null | grep -vE '^(test|fetch)/|-(san|src)/$' | sed 's/^/crypto-backend /'); fi ;; esac
+  case $1 in crypto|tool-*|eider|pkg) if [ -n "$GREEN_BACKENDS" ]; then printf 'crypto-backend %s/\n' $GREEN_BACKENDS; else (cd target/crypto 2>/dev/null && ls -d awslc/ awslc-fips/ boringssl/ libressl/ 2>/dev/null | sed 's/^/crypto-backend /'); fi ;; esac
   # the sandbox's tests differ with Landlock and without. A kernel built without it has the name too, as a weak symbol (W)
   case $1 in oracle|compiler) echo "landlock $(grep -q ' [Tt] .*_sys_landlock_create_ruleset$' /proc/kallsyms 2>/dev/null && echo yes || echo no)" ;; esac
   # clang-<N>: which clang that is (its path is not an input: its version is)

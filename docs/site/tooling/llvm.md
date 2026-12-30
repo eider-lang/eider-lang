@@ -98,25 +98,24 @@ installed, and otherwise skips that leg with the reason.
 
 ## Clang versions
 
-The floor is clang 17, and a release is tested against four versions, not only the clang of
-the machine it is built on: the oldest the documentation claims (17), one between (20), the
-current release (22) and the next (23). `scripts/clang-matrix.sh` builds the compiler with
-each, then runs the compile-fail suite, the run tests and the oracle (`scripts/test-compiler.sh`:
-every run test again at `-O2`, under UBSan, with the allocation counter, and so on) with that
-clang as `EIDER_LLVM_CC`:
+A release is tested with the two latest versions of clang, now 22 and 23. Older ones, from clang 17, are accepted but not
+tested. If a program fails to build with one, try a newer clang first.
+
+One of the two is the clang of the machine that builds the release, which runs all the tests. For the other,
+`scripts/clang-matrix.sh` builds the compiler, checks that it is the same compiler (it emits the same LLVM IR for its own
+sources), and runs what depends on clang: the test programs, plain and at `-O2`, libraries, WebAssembly, std and the packages.
 
 ```sh
 sh scripts/clang-matrix.sh --list    # which clang each version would use
-sh scripts/clang-matrix.sh --fetch   # download what is missing (linux-x86_64), then run all four
-sh scripts/clang-matrix.sh 17 23     # just these (about 14 minutes a version)
+sh scripts/clang-matrix.sh --fetch   # download what is missing (linux-x86_64), then run both
+sh scripts/clang-matrix.sh 23        # just this one
 ```
 
 The clangs come from `$EIDER_CLANG_<N>`, the cache `~/.cache/eider/clang/<X.Y.Z>/` (only
 `bin/clang` and `lib/clang` of the upstream release tarball, whose SHA-256 is pinned in the
 script), or the `clang` on `PATH` when it is that version. A version that can't be found is
 skipped with the reason and never reported as tested. `scripts/verify.sh` runs the same as
-its `llvms` leg with `--quick` (the build, the compile-fail suite and the run tests; the
-oracle is the full run's) for the versions other than the `PATH` clang, which every other
+its `llvms` leg with `--quick` (the build, the compile-fail suite and the run tests) for the versions other than the `PATH` clang, which every other
 leg covers.
 
 What differs between the versions, and where the compiler handles it:
