@@ -87,8 +87,9 @@ if $WCC --target=wasm32 -c -o $T/w.o $T/w.c 2>/dev/null && command -v wasm-ld >/
     "$E" build --wasm-core compiler/tests/wasm/core/prog.ei -o $T/prog.wasm >$T/e 2>&1 || f "build --wasm-core prog.ei" $T/e
     $T/wasm2c $T/prog.wasm -o $T/prog.c 2>$T/e || f "wasm2c prog.wasm" $T/e
     "$CC" -std=c11 -O1 -w -pthread -o $T/prog $T/prog.c core/eider_core.c 2>$T/e || f "cc prog's translation" $T/e
-    EIDER_CORE_TEST=yes $T/prog $T/d a b >$T/o 2>&1
-    echo "exit $?" >>$T/o
+    EIDER_CORE_TEST=yes $T/prog $T/d a b >$T/raw 2>&1
+    code=$?
+    sed "s|$T/d|target/seedtest/d|g" $T/raw >$T/o; echo "exit $code" >>$T/o   # prog.out names one directory for every part
     if cmp -s $T/o compiler/tests/wasm/core/prog.out; then
       echo "ok   wasm2c core module: compiler/tests/wasm/core/prog.ei (args, env, files, a child process, stdout/stderr, a trap) gives prog.out"
     else
