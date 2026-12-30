@@ -63,8 +63,8 @@ make is fetched with `$H get $M seed.bundle target/seed.bundle && git fetch targ
 
 ## 4. Tests
 
-Apple silicon runs on Blacksmith's machines, whose minutes are limited: push a `release-*` branch when the commit is meant to be
-released. `gh workflow run release.yml --ref <branch> -f mac=macos-26` takes GitHub's own instead.
+Push a `release-*` branch when the commit is meant to be released. Every system runs on GitHub's own machines; one for Apple
+silicon can take a while to become free.
 
 **macOS and Windows** are qualified by the run of `release.yml` that the push started, twelve jobs beside the three packages. All
 must be green: `ship` refuses packages whose system isn't qualified for this commit. In a red job, look for the lines that begin with
