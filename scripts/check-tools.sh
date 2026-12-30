@@ -238,7 +238,8 @@ for n in $LIBS; do
   if EIDER_TOOLCHAIN=$here sh "$w/scripts/test.sh" > "$T/$n.log" 2>&1; then
     echo "ok   eider-$n $v ($(grep -c '^ok' "$T/$n.log") tests against this checkout)"
     # a test that did not run is not a pass: without this line nobody would know (the database tests were skipped for weeks)
-    sed -n "s/^skip /skip: eider-$n: /p" "$T/$n.log"
+    # Google's conformance runner has no binary to fetch: eider-proto runs the same cases against Google's Go implementation
+    sed -n "/^skip conformance runner/!s/^skip /skip: eider-$n: /p; s/^skip conformance runner/known: eider-$n: no conformance runner/p" "$T/$n.log"
   else
     echo "FAIL eider-$n $v: scripts/test.sh ($d against $here)"
     grep -B2 -A10 '^FAIL\|: ' "$T/$n.log" | head -30 | sed 's/^/  /'

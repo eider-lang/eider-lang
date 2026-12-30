@@ -1,5 +1,5 @@
-//! std/error: errors that report themselves and say what they were in the middle of
-//! (docs/compiler.md, "C8.24"; roadmap P0.6). An error type implements `Error`: its message,
+//! std/error: errors that report themselves and say what they were in the middle of.
+//! An error type implements `Error`: its message,
 //! and the error under it if there is one. `Failure` is an error as a chain of messages,
 //! outermost first; `.context("...")` on a Result (or an Option) wraps any Error into a
 //! Failure, and `?` converts any Error into a Failure through `From`, so a function returning

@@ -33,7 +33,8 @@ lean() {
 }
 # ---- the steps that run as dev
 env_() {
-  export HOME=$R/h USER=dev EIDER_SIBLINGS=$R/src PATH=/usr/bin:/bin:/usr/sbin:/opt/lean/bin
+  export HOME=$R/h USER=dev EIDER_SIBLINGS=$R/src PATH=/usr/bin:/bin:/usr/sbin:/opt/lean/bin:/opt/libtools/bin
+  [ ! -d /opt/libtools/py ] || export PYTHON=/opt/libtools/py/bin/python   # what the libraries' tests talk to (libtools.sh)
   export EIDER_SYSROOT=/opt/sysroots/x86_64-linux-musl EIDER_SYSROOT_AARCH64=/opt/sysroots/aarch64-linux-musl EIDER_GLIBC_SYSROOT_AARCH64=/opt/sysroots/aarch64-linux-gnu
   export EIDER_TEST_CACHE=$R/test-cache   # outside the checkout: GitHub keeps it from run to run (scripts/test-cache.sh)
   export EIDER_CLANG_FETCH=1 VERIFY_JOBS=${VERIFY_JOBS:-4}
@@ -102,7 +103,8 @@ seed | part | files)
   ( base "$here/packages.txt"
     # (files runs none of their tests, but their versions are part of what a record is for)
     case "$step $* " in "files "* | *" driver "* | *" core "*) sysroots "$here/sysroots.sh" ;; esac
-    case "$step $* " in "files "* | *" memsafe "*) lean ;; esac ) > $L/base.log 2>&1 || { tail -n 40 $L/base.log; exit 1; }
+    case "$step $* " in "files "* | *" memsafe "*) lean ;; esac
+    case "$step $* " in "part "*" tool-"*) sh "$here/libtools.sh" /opt/libtools ;; esac ) > $L/base.log 2>&1 || { tail -n 40 $L/base.log; exit 1; }
   git config --system --add safe.directory '*'   # the checkout is another user's
   mkdir -p $R/green; find "$to" -name '*.ok' -exec cp {} $R/green/ \;
   [ $step != files ] || cp -r "$to" $R/native

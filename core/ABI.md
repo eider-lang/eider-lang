@@ -155,8 +155,8 @@ Guarantees a backend must keep:
 
 ## OS primitives: common rules
 
-The sections below are the Layer 0 OS primitives (roadmap "Layers and their branches",
-`layer/core-os`). Eider binds them in `core/os.ei` (not `core/sys.ei`, which the compiler
+The sections below are the Layer 0 OS primitives (files, sockets, time,
+signals, processes). Eider binds them in `core/os.ei` (not `core/sys.ei`, which the compiler
 imports, so the seed does not carry them); std/fd, net, poll, time, random, signal and child
 wrap them. They follow the rules above, plus:
 
