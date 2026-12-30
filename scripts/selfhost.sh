@@ -60,7 +60,7 @@ stage0() {
 }
 
 # too_old <message> <log>: stage0 failed on the sources. When the previous release builds them, the seed is what is behind
-# (scripts/release-env/hm-guest.sh reads this line); else the sources are wrong
+# (scripts/release-env/job.sh reads this line); else the sources are wrong
 too_old() {
   [ -z "$P" ] || { wait; [ "$(cat "$P/result" 2>/dev/null)" != built ] || echo "
 selfhost: the seed cannot build these sources and the previous release can: scripts/selfhost.sh --seed makes a new one"; }

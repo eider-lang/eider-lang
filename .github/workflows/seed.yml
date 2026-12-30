@@ -1,6 +1,6 @@
 # The bootstrap of a release's compiler, before everything else of it (release.yml waits for this):
 #   1. seed: the seed and the previous release must give the same compiler for this commit's sources (seed/README.md). A new seed is
-#      made only when the old one can't build them; on Fedora 44, by the same script as on a release machine (hm-guest.sh)
+#      made only when the old one can't build them; on Fedora 44 (release-env/job.sh)
 #   2. commit: a new seed goes on the release branch. The only job that may write, and it runs nothing of the repository
 # Then system.yml builds the compiler for each system.
 # The output `sha` is the commit that has the right seed: what waits for this checks out that one.
@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: docker.io/library/fedora:44
-      # --privileged: the limits that the suites need (hm-guest.sh, limits). --init: a first process that reaps orphans; without one
+      # --privileged: the limits that the suites need (job.sh, limits). --init: a first process that reaps orphans; without one
       # a killed grandchild never goes away (tests/std/child_spawn.ei)
       options: --privileged --init
     timeout-minutes: 90
@@ -38,7 +38,7 @@ jobs:
           key: seed-${{ hashFiles('VERSION', 'seed/**', 'scripts/selfhost.sh', 'scripts/previous.sh', 'core/**', 'std/**', 'compiler/**') }}
       - id: seed
         if: steps.known.outputs.cache-hit != 'true'
-        run: sh scripts/release-env/hm-guest.sh ci-seed "$GITHUB_WORKSPACE" seed-out
+        run: sh scripts/release-env/job.sh seed "$GITHUB_WORKSPACE" seed-out
       # only for a seed that was right: with one that is too old a second run must make it again
       - if: steps.seed.outputs.made == 'no'
         run: echo yes > seed-is-current
@@ -87,5 +87,6 @@ jobs:
           [ -z "$other" ] || { echo "::error::it changes more than the seed: $other"; exit 1; }
           { echo "### The new seed, $sha"; echo '```'
             git show --stat --format= "$sha"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          git push -q origin "$sha:$GITHUB_REF"   # refused when the branch has moved on: its own run makes its seed
+          # main is a copy of the release branch. Refused when the branch has moved on: its own run makes its seed
+          git push -q --atomic origin "$sha:$GITHUB_REF" "$sha:refs/heads/main"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"

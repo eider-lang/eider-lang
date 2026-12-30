@@ -2,9 +2,9 @@
 # Bounded model checking of the C core's buffer code with CBMC (docs/design/c-core-audit.md, plan item 2): each harness in
 # tests/cbmc/ is checked for every input within its stated bound, with pointer, bounds and overflow checks on. A harness
 # with cases (str_cat) runs once per case: every case in one formula exhausts the solver's memory.
-# Skips, with the reason, where cbmc is absent (the Fedora 44 release image has it, scripts/release-env/).
+# Skips, with the reason, where cbmc is absent (the Fedora 44 release environment has it, scripts/release-env/).
 cd "$(dirname "$0")/../.." || exit 1
-if ! command -v cbmc >/dev/null 2>&1; then echo "skip cbmc: cbmc is not installed (the release image has it, scripts/release-env/)"; exit 0; fi
+if ! command -v cbmc >/dev/null 2>&1; then echo "skip cbmc: cbmc is not installed (the release environment has it, scripts/release-env/)"; exit 0; fi
 # the checks run side by side, at most $CBMC_JOBS at once: half the CPUs, and no more than have 6 GB each of the memory
 # that is free now (timer_heap takes 5 GB; one that the kernel kills for want of memory is a failure)
 self=tests/cbmc/run.sh

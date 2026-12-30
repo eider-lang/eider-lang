@@ -63,7 +63,7 @@ jobs:
         with:
           merge-multiple: true
           path: made
-      - run: sh scripts/release-env/hm-guest.sh ci-ship "$GITHUB_WORKSPACE" made
+      - run: sh scripts/release-env/job.sh files "$GITHUB_WORKSPACE" made
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-assets

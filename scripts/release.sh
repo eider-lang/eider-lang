@@ -1,11 +1,11 @@
 #!/bin/sh
 # Cut a release of the Eider toolchain and the tools shipped with it
-# (docs/site/tooling/releases.md). scripts/publish.sh runs it, then signs and publishes.
+# (docs/site/tooling/releases.md). scripts/ship.sh runs it, with the qualification record of the commit.
 #
-#   scripts/release.sh [--skip-verify] [--allow-skipped-legs] [--targets "<target>..."] [--native=<directory>] [--no-binaries]
+#   scripts/release.sh [--skip-verify] [--targets "<target>..."] [--native=<directory>] [--no-binaries]
 #
-# Runs the release (unit and functional) tests only: proofs and memory safety are scripts/qualify.sh's, and
-# RELEASE.toml says `qualification = "pending"`.
+# Runs the release (unit and functional) tests only: proofs and memory safety are scripts/qualify.sh's. RELEASE.toml says
+# `qualification = "qualified"` when ship.sh gives it that record, else `"pending"`.
 #
 # 1. Checks: eider-lang and every sibling (eider-lsp, tree-sitter-eider, eider-profiler;
 #    EIDER_LSP, TREE_SITTER_EIDER, EIDER_PROFILER, default $EIDER_SIBLINGS/<name> with
@@ -53,18 +53,16 @@
 cd "$(dirname "$0")/.." || exit 1
 here=$(pwd -P)
 skip_verify=
-allow_skipped=
 binaries=1
 native=
 TARGETS="linux-x86_64 linux-aarch64"
 while [ $# -gt 0 ]; do
   case $1 in
     --skip-verify) skip_verify=1; shift ;;
-    --allow-skipped-legs) allow_skipped=1; shift ;;
     --no-binaries) binaries=; shift ;;
     --native=?*) native=${1#*=}; shift ;;
     --targets) [ $# -ge 2 ] || { echo "release: --targets needs a list" >&2; exit 2; }; TARGETS=$2; shift 2 ;;
-    *) echo "usage: scripts/release.sh [--skip-verify] [--allow-skipped-legs] [--targets \"linux-x86_64 linux-aarch64\"] [--native=<directory>] [--no-binaries]" >&2; exit 2 ;;
+    *) echo "usage: scripts/release.sh [--skip-verify] [--targets \"linux-x86_64 linux-aarch64\"] [--native=<directory>] [--no-binaries]" >&2; exit 2 ;;
   esac
 done
 for t in $TARGETS; do
@@ -161,28 +159,17 @@ if [ -z "$skip_verify" ]; then
   grep "^skip" target/release-verify.log | sed 's/^/release: verify skipped: /'
   # a release is built from a run in which no leg was skipped: a skipped leg hides what it
   # would have found (the eider leg skipped for lack of AWS-LC hid a failing expectation)
-  # --allow-skipped-legs (the owner's decision, for a machine that cannot run a leg: a TSan that cannot
-  # follow longjmp, say) lets the release go on and says so: RELEASE.toml's `skipped_legs` and the
-  # release notes (publish.sh) list what was not run
-  skipped_file=target/release-skipped-legs.txt
-  rm -f "$skipped_file"
   if grep "^skip" target/release-verify.log | grep -v "^skip debug" | grep -qv "^skip crypto (\(openssl\|libressl\|boringssl\|awslc-fips\))"; then
-    if [ -n "$allow_skipped" ]; then
-      echo "release: --allow-skipped-legs: releasing although verify skipped the legs above; RELEASE.toml and the release notes will say so"
-      grep "^skip" target/release-verify.log | grep -v "^skip debug" | grep -v "^skip crypto (\(openssl\|libressl\|boringssl\|awslc-fips\))" | sed 's/^skip //; s/ *$//' > "$skipped_file"
-    else
-      die "verify skipped a leg (above): a release needs every leg to run; fetch what is missing (sh scripts/fetch-awslc.sh, sh scripts/vendor.sh fetch, clang with wasm32, wasm-ld, node) and run verify again (--allow-skipped-legs: release anyway and say so in RELEASE.toml)"
-    fi
+    die "verify skipped a leg (above): a release needs every leg to run (scripts/release-env/README.md)"
   fi
   grep -q "^ok   tools" target/release-verify.log || die "verify did not build and test the siblings (its tools leg)"
   grep -q "^ok   eider" target/release-verify.log || die "verify did not run the eider leg"
   grep -q "^ok   crypto" target/release-verify.log || die "verify did not run the crypto leg"
-  grep -q "^ok   clang [0-9]* (" target/release-verify.log || [ -s "${skipped_file:-/nonexistent}" ] || die "verify did not run the llvms leg (programs built with other clang versions: sh scripts/clang-matrix.sh --fetch)"
+  grep -q "^ok   clang [0-9]* (" target/release-verify.log || die "verify did not run the llvms leg (programs built with other clang versions: sh scripts/clang-matrix.sh --fetch)"
   grep -q "^ok   seed" target/release-verify.log || die "verify did not build the compiler from the seed and the previous release (its seed leg)"
   verified=true
 else
   echo "release: --skip-verify: not running verify.sh; this is not a release"
-  rm -f target/release-skipped-legs.txt
   verified=false
 fi
 
@@ -212,10 +199,6 @@ host_arch=$(uname -m); case $host_arch in amd64) host_arch=x86_64 ;; arm64) host
   echo "series = \"$S\""
   echo "date = \"$(git log -1 --format=%cs HEAD)\""
   echo "verified = $verified"
-  if [ -s target/release-skipped-legs.txt ]; then
-    echo "# verify ran with these legs skipped on the publishing machine (release.sh --allow-skipped-legs):"
-    echo "skipped_legs = [$(sed 's/\\/\\\\/g; s/"/\\"/g; s/.*/"&"/' target/release-skipped-legs.txt | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')]"
-  fi
   # the memory-safety claim is the qualification record's (scripts/qualify.sh); scripts/ship.sh names one
   # that says `qualified` for this commit in EIDER_QUALIFICATION
   if [ -n "$EIDER_QUALIFICATION" ] && [ "$(sed -n 1p "$EIDER_QUALIFICATION" 2>/dev/null)" = "result: qualified" ] && grep -q "^eider-lang $(git rev-parse HEAD)\$" "$EIDER_QUALIFICATION"; then
@@ -493,12 +476,5 @@ echo
 if [ "$verified" != true ]; then
   echo "Not verified (--skip-verify): this is not a release; do not sign, tag or publish it."
 else
-  echo "Verified. scripts/publish.sh $V signs SHA256SUMS, tags v$V in eider-lang, pushes the tag"
-  echo "and creates the GitHub release (--dry-run: everything but the tag, the push and GitHub)."
-  echo "The siblings keep their own versions (RELEASE.toml records their commits); to tag them too:"
-  for c in $COMPONENTS; do
-    [ $c = eider-lang ] && continue
-    d=$(dir_of $c); cv=$(tr -d ' \n' < "$d/VERSION")
-    echo "  git -C $d tag -a v$cv $(git -C "$d" rev-parse --short=12 HEAD) -m \"$c $cv (Eider $V)\" && git -C $d push origin v$cv"
-  done
+  echo "Verified. scripts/ship.sh adds the qualification record and the notes, and scripts/publish.sh signs and publishes."
 fi

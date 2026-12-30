@@ -1,0 +1,81 @@
+# Signs and publishes what a run of "Release build" made and tested (docs/site/tooling/releases.md, "Publishing"; decision C937).
+#
+# Started by hand with the version. The files are the artifact `release-assets` of the newest successful run of release.yml on the
+# version's release branch (0.12.1: the branch 0.12), or of the run that is given. It runs in the environment `release`, which holds the
+# secret key EIDER_RELEASE_KEY, is limited to the branch main and waits for a reviewer's approval: the approval is the decision to publish.
+# No third-party action is used: only git, gh and minisign from the runner's distribution.
+name: Publish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to publish (like 0.12.1)"
+        required: true
+        type: string
+      run:
+        description: "The run of Release build that made it. Empty: the newest successful one of its branch"
+        required: false
+        type: string
+      dry_run:
+        description: "Check and sign, but do not tag or publish"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read # the run's artifact
+
+concurrency: publish-release
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Find the run and take its files
+        env:
+          RUN: ${{ inputs.run }}
+        run: |
+          case "$VERSION" in *[!0-9.]*|"") echo "not a version: $VERSION"; exit 1 ;; esac
+          case "$RUN" in *[!0-9]*) echo "not a run: $RUN"; exit 1 ;; esac
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "run this workflow from main, not $GITHUB_REF"; exit 1; }
+          branch=${VERSION%.*}
+          [ -n "$RUN" ] || RUN=$(gh run list --workflow release.yml --branch "$branch" --status success --limit 1 --json databaseId --jq '.[].databaseId')
+          [ -n "$RUN" ] || { echo "no successful run of release.yml on the branch $branch"; exit 1; }
+          gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '[.path, .conclusion, .head_repository.full_name, .head_branch, .head_sha] | join(" ")' | tee run.txt
+          read -r path conclusion repo from _ < run.txt
+          [ "$path $conclusion $repo $from" = ".github/workflows/release.yml success $GH_REPO $branch" ] || { echo "not a successful run of release.yml on $branch"; exit 1; }
+          gh run download "$RUN" --name release-assets --dir "$RUNNER_TEMP/made"
+          echo "Release files of run $RUN" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check out the commit it was made from
+        run: |
+          commit=$(sed -n '/^\[component.eider-lang\]/,/^\[/s/^commit = "\([0-9a-f]\{40\}\)"$/\1/p' "$RUNNER_TEMP/made/assets/RELEASE.toml")
+          [ -n "$commit" ] || { echo "RELEASE.toml names no commit"; exit 1; }
+          git init -q src && cd src
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}"
+          git fetch -q origin "+refs/heads/main:refs/remotes/origin/main" "+refs/tags/*:refs/tags/*"
+          git checkout -q "$commit"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Install minisign
+        run: sudo apt-get update -q && sudo apt-get install -y -q minisign && (minisign -v || true)
+      - name: Sign and publish
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          RELEASE_KEY: ${{ secrets.EIDER_RELEASE_KEY }}
+          EIDER_PUBLISH_REPO: ${{ github.repository }}
+        run: |
+          [ -n "$RELEASE_KEY" ] || { echo "the environment release has no secret EIDER_RELEASE_KEY"; exit 1; }
+          umask 077
+          key="$RUNNER_TEMP/release.key"
+          printf '%s\n' "$RELEASE_KEY" > "$key"
+          trap 'rm -f "$key"' EXIT
+          flag=; [ "$DRY_RUN" = true ] && flag=--dry-run
+          cd src && EIDER_RELEASE_KEY="$key" sh scripts/publish.sh "$VERSION" "$RUNNER_TEMP/made" $flag

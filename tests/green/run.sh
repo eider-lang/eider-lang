@@ -96,7 +96,7 @@ printf 'ok   std fine\nskip std: known\n' | GREEN_JUDGED=1 g write "$(g key std)
 # the crypto backends by name count like the built ones, so that a machine asks before it builds them
 mkdir -p target/crypto/awslc target/crypto/libressl target/crypto/fetch; pass crypto
 rm -r target/crypto; runs crypto "without the backends"; GREEN_BACKENDS="awslc libressl" kept crypto "the backends named"; GREEN_BACKENDS=awslc runs crypto "one backend fewer"
-# a record that is used is new again: hm-guest.sh drops the ones that nobody asked for in a month
+# a record that is used is new again: job.sh drops the ones that nobody asked for in a month
 f=target/green/$(g key std).ok; pass std; touch -t 202001010000 "$f"; kept std "an old record"; if [ -n "$(find "$f" -mtime -1)" ]; then ok; else no "a used record keeps its old time"; fi
 # a record that is empty or cut (the machine stopped while it was written)
 for c in ': >' 'sed -i \$d'; do pass std; f=target/green/$(g key std).ok; eval "$c \"\$f\""; runs std "a record after \`$c\`"; done

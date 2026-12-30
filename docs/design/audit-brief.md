@@ -42,8 +42,8 @@ Rules S1 to S13 and the trusted base are in `docs/design/memory-safety.md`.
 ## How to run what exists
 
 - `sh scripts/verify.sh` is the release gate (the corpus of programs that must be rejected, the run tests under
-  ASan+UBSan and TSan, the fuzzers, the Lean proofs, CBMC). A container image with every tool is in
-  `scripts/release-env/`.
+  ASan+UBSan and TSan, the fuzzers, the Lean proofs, CBMC). `scripts/release-env/README.md` says how to run
+  it in a container with every tool.
 - `eiderc test --compile-fail tests/safety` runs the rule corpus; `SAN=1 scripts/fuzz-check.sh` runs the programs a
   mutation fuzzer got the checker to accept under the sanitizers.
 - A finding: a program, `eiderc --version`, the platform and the sanitizer report. Private reports as in

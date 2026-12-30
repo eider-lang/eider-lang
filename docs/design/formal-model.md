@@ -52,7 +52,7 @@ Each stage is a theorem with its own proof, so the work can stop at any of them 
 
 Lean 4 (core only so far; Mathlib for the finite-map lemmas when stage 2 needs it), because the proof is mostly structural induction over a small
 operational semantics and Lean's tactic and automation story is the most maintainable for a small team. Coq is the
-alternative if the maintainer prefers it; the statement does not change. **Decided and installed (2026-11-25): Lean 4.36.0** in the Fedora 44 release image (`scripts/release-env/Containerfile`,
+alternative if the maintainer prefers it; the statement does not change. **Decided and installed (2026-11-25): Lean 4.36.0** in the Fedora 44 release environment (`scripts/release-env/job.sh`,
 `/opt/lean`, hash-checked; no `elan`). The project is `proofs/`; `scripts/proofs.sh` builds it (a verify leg that skips,
 with the reason, where Lean is absent):
 

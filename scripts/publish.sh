@@ -1,154 +1,101 @@
 #!/bin/sh
-# Publish a release of Eider on GitHub (docs/site/tooling/releases.md, "Publishing").
+# Signs and publishes a release that a run of release.yml made (docs/site/tooling/releases.md, "Publishing").
 #
-#   sh scripts/publish.sh <version> [--dry-run] [--skip-verify] [--unsigned] [--native=<directory>]
+#   sh scripts/publish.sh <version> <directory> [--dry-run]
 #
-# --native=<directory>: the macOS and Windows packages (scripts/release-native.sh), given to release.sh.
-# --unsigned is for a machine that does not hold the release key (the usual case: the key is a
-# secret of the GitHub environment `release`, decision C937). Steps 1 and 2 run as below without
-# the key; step 3 is left out; step 4 creates the release as a *draft* without SHA256SUMS.minisig.
-# The workflow "Sign release" (.github/workflows/sign-release.yml, scripts/sign-release.sh) then
-# checks the draft's files, signs, runs step 3's install check and publishes the release.
-#
-# 1. Checks: <version> is VERSION; the eider-lang tree is clean (no uncommitted or untracked
-#    files); CHANGELOG.md has a `## <version>` section; the release key exists
-#    ($EIDER_RELEASE_KEY, default ~/.config/eider/release.key, mode 0600) and is the key
-#    embedded in eider (packages/eider/release_key.ei), install.sh and install.ps1; the tag v<version>
-#    doesn't exist yet (or is at HEAD, from an interrupted run).
-# 2. Runs scripts/release.sh, which checks the versions, the siblings and the CHANGELOGs,
-#    runs scripts/verify.sh (it must be ALL GREEN) and selfhost, and builds the release's
-#    files in target/release/assets/v<version>/.
-# 3. Signs SHA256SUMS: SHA256SUMS.minisig, a minisign signature (legacy `Ed`) whose trusted
-#    comment is `timestamp:<unix time>	file:SHA256SUMS	release:eider <version>`; checks it
-#    with eider-sign, then installs the release from the assets directory into a scratch
-#    EIDER_HOME with the release's own eider (EIDER_RELEASES=file://...) and runs a program.
-# 4. Unless --dry-run: tags v<version> (annotated) in eider-lang at HEAD, pushes the tag to
-#    origin, and creates the GitHub release on eider-lang/eider-lang (`gh release create
-#    v<version> --verify-tag`, notes from CHANGELOG.md's section) with every file of the
-#    assets directory. The repository is private, so the release is visible only to those
-#    with access to it. The siblings (eider-lsp, tree-sitter-eider, eider-profiler) keep
-#    their own versions: RELEASE.toml records their commits, and release.sh prints the
-#    commands to tag them.
-# --dry-run does everything but step 4, and prints what step 4 would run.
-# --skip-verify (only with --dry-run) passes --skip-verify to release.sh: a quick try.
+# The directory is that run's artifact `release-assets`: assets/ and notes.md, from scripts/ship.sh. The workflow "Publish release"
+# (.github/workflows/publish.yml) runs this, from a checkout of the commit that was built:
+# 1. Checks the commit: VERSION says <version>, it is on origin/main, and no other commit has the tag.
+# 2. Checks the files: every line of SHA256SUMS matches its file, there is no file that it does not list (but itself and
+#    QUALIFICATION.txt) and no signature yet, and RELEASE.toml is for this commit.
+# 3. Checks that the secret key ($EIDER_RELEASE_KEY, a file) is the key of packages/eider/release.pub, then signs SHA256SUMS and
+#    QUALIFICATION.txt with minisign in the legacy format that `eider` and install.sh read (`Ed`: Ed25519 over the file; the trusted
+#    comment is `timestamp:<unix time>	file:<name>	release:eider <version>`), and verifies both with release.pub.
+# 4. Installs the release with its own eider into a scratch EIDER_HOME (which checks the signature the way a user's eider does),
+#    and runs a program with it when clang is there.
+# 5. Unless --dry-run: tags v<version> (annotated), pushes the tag, and creates the GitHub release with every file.
+# Needs minisign 0.11 or newer, gh (GH_TOKEN with contents: write), sha256sum, git. EIDER_PUBLISH_REPO names another repository.
 cd "$(dirname "$0")/.." || exit 1
 die() { echo "publish: $*" >&2; exit 1; }
-want=
-dry=
-skip=
-allow=
-unsigned=
-native=
+want= from= dry=
 for a in "$@"; do
   case $a in
     --dry-run) dry=1 ;;
-    --skip-verify) skip=--skip-verify ;;
-    --allow-skipped-legs) allow=--allow-skipped-legs ;;
-    --unsigned) unsigned=1 ;;
-    --native=?*) native=$a ;;
-    -*) die "unknown option $a (--dry-run, --skip-verify, --allow-skipped-legs, --unsigned, --native=<directory>)" ;;
-    *) [ -z "$want" ] || die "one version only"; want=${a#v} ;;
+    -*) die "unknown option $a (--dry-run)" ;;
+    *) if [ -z "$want" ]; then want=${a#v}; elif [ -z "$from" ]; then from=$a; else die "one version and one directory"; fi ;;
   esac
 done
-[ -n "$want" ] || { echo "usage: sh scripts/publish.sh <version> [--dry-run] [--skip-verify] [--allow-skipped-legs]" >&2; exit 2; }
-[ -n "$skip" ] && [ -z "$dry" ] && die "--skip-verify is only for --dry-run: a published release is verified"
+[ -n "$from" ] || { echo "usage: sh scripts/publish.sh <version> <directory> [--dry-run]" >&2; exit 2; }
+case $want in *[!0-9.]*|"") die "\`$want\` is not a version (like 0.9.0)" ;; esac
+[ -f "$from/notes.md" ] && [ -f "$from/assets/SHA256SUMS" ] || die "$from has no notes.md and assets/SHA256SUMS (the artifact release-assets of a run of release.yml)"
 REPO=${EIDER_PUBLISH_REPO:-eider-lang/eider-lang}
+key=${EIDER_RELEASE_KEY:-}
+[ -n "$key" ] && [ -f "$key" ] || die "EIDER_RELEASE_KEY must name the secret key file"
+command -v minisign >/dev/null || die "needs minisign"
+pub=packages/eider/release.pub
+line=$(sed -n 2p "$pub")
+id=$(sed -n '1s/.*minisign public key //p' "$pub")
+[ -n "$line" ] && [ -n "$id" ] || die "$pub is not a minisign public key file"
+
+# ---- 1. the commit
 V=$(tr -d ' \n' < VERSION)
-[ "$want" = "$V" ] || die "VERSION is $V, not $want (scripts/version.sh bump, then commit)"
-[ -z "$(git status --porcelain)" ] || { git status --short | head -10 >&2; die "the tree is not clean: commit or remove these first"; }
-grep -q "^## $V\$" CHANGELOG.md || die "CHANGELOG.md has no \`## $V\` section"
-key=${EIDER_RELEASE_KEY:-${XDG_CONFIG_HOME:-$HOME/.config}/eider/release.key}
-if [ -z "$unsigned" ]; then
-  [ -f "$key" ] || die "no release key at $key (--unsigned publishes a draft for the Sign release workflow to sign; EIDER_RELEASE_KEY names another key file)"
-  perm=$(stat -c %a "$key" 2>/dev/null || stat -f %Lp "$key")
-  [ "$perm" = 600 ] || die "$key has mode $perm; it must be 600"
-fi
+[ "$V" = "$want" ] || die "VERSION in this checkout is $V, not $want"
 head=$(git rev-parse HEAD)
-if git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then
-  [ "$(git rev-parse "v$V^{commit}")" = "$head" ] || die "the tag v$V exists at another commit"
-fi
+git merge-base --is-ancestor "$head" origin/main || die "$head is not a commit of origin/main"
+[ -z "$(git tag -l "v$V")" ] || [ "$(git rev-parse "v$V^{commit}")" = "$head" ] || die "v$V is the tag of another commit"
 
-# ---- 2. the release's files (release.sh: versions, siblings, verify, selfhost, binaries)
-sh scripts/eider --build-only || die "cannot build target/eider-sign"
-if [ -z "$unsigned" ]; then
-  "target/eider-sign" pubkey "$key" > target/publish-key.pub || die "cannot read the release key $key"
-else
-  cp packages/eider/release.pub target/publish-key.pub
-fi
-line=$(sed -n 2p target/publish-key.pub)
-id=$(sed -n '1s/.*minisign public key //p' target/publish-key.pub)
-grep -q "PUBLIC_KEY: str = \"$line\"" packages/eider/release_key.ei || die "the key is not the one embedded in packages/eider/release_key.ei (sh scripts/release-key.sh --embed, then commit)"
-grep -q "^EIDER_PUBKEY=$line\$" install.sh && grep -q "^\$EiderPubkey = '$line'\$" install.ps1 || die "the key is not the one in install.sh and install.ps1 (sh scripts/release-key.sh --embed, then commit)"
-echo "publish: release key $id${unsigned:+ (not on this machine: the Sign release workflow signs)}"
-sh scripts/release.sh $skip $allow ${native:+"$native"} || die "scripts/release.sh failed"
-A=target/release/assets/v$V
-[ -f "$A/SHA256SUMS" ] || die "release.sh wrote no $A/SHA256SUMS"
-grep -q "^verified = true" target/release/eider-$V/RELEASE.toml || [ -n "$skip" ] || die "RELEASE.toml does not say verified = true"
+# ---- 2. the files
+W=$(mktemp -d)
+trap 'rm -rf "$W"' EXIT
+A=$W/assets/v$V
+mkdir -p "$W/assets" && cp -r "$from/assets" "$A" || die "cannot copy $from/assets"
+ls "$A" | grep -q '\.minisig$' && die "the files have a signature already: $(ls "$A" | grep '\.minisig$' | tr '\n' ' ')"
+(cd "$A" && sha256sum --check --strict --quiet SHA256SUMS) || die "a file does not match SHA256SUMS"
+for f in $(ls "$A"); do
+  case $f in SHA256SUMS|QUALIFICATION.txt) continue ;; esac
+  grep -q "  $f\$" "$A/SHA256SUMS" || die "the release has a file SHA256SUMS does not list: $f"
+done
+grep -q "^commit = \"$head\"" "$A/RELEASE.toml" || die "RELEASE.toml is not for the commit $head"
+grep -q "^release_key = \"$id\"" "$A/RELEASE.toml" || die "RELEASE.toml names another release key than $pub ($id)"
+echo "publish: v$V: $(grep -c . "$A/SHA256SUMS") files match SHA256SUMS; commit $head"
 
-# ---- 3. sign, check the signature, install the release and run a program with it
+# ---- 3. the key, the signatures
+minisign -R -s "$key" -p "$W/key.pub" < /dev/null > /dev/null 2>&1 || die "cannot read the secret key (it must be an unencrypted minisign key)"
+[ "$(sed -n 2p "$W/key.pub")" = "$line" ] || die "the secret key is not the key of $pub ($id)"
 tab=$(printf '\t')
-if [ -z "$unsigned" ]; then
-  trusted="timestamp:$(date +%s)${tab}file:SHA256SUMS${tab}release:eider $V"
-  target/eider-sign sign "$key" "$A/SHA256SUMS" "$trusted" "signature from the Eider release key $id" || die "signing failed"
-  target/eider-sign verify packages/eider/release.pub "$A/SHA256SUMS" >/dev/null || die "the signature does not verify with packages/eider/release.pub"
-  echo "publish: signed $A/SHA256SUMS (SHA256SUMS.minisig, key $id)"
-  arch=$(uname -m); case $arch in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; esac
-  eider=$(pwd -P)/$A/eider-$V-linux-$arch
-  if [ -x "$eider" ]; then
-    T=$(mktemp -d)
-    trap 'rm -rf "$T"' EXIT
-    printf 'fn main() uses io {\n    print("published")\n}\n' > "$T/p.ei"
-    EIDER_HOME=$T/home EIDER_RELEASES=file://$(pwd)/target/release/assets "$eider" toolchain install "$V" || die "the release's eider could not install the release"
-    got=$(cd "$T" && env -u EIDER_TOOLCHAIN -u EIDER_ROOT EIDER_HOME=$T/home EIDER_CACHE=off "$eider" run p.ei 2>&1) || true
+sign() { # sign <file name in $A>
+  minisign -S -l -s "$key" -m "$A/$1" -x "$A/$1.minisig" \
+    -t "timestamp:$(date +%s)${tab}file:$1${tab}release:eider $V" \
+    -c "signature from the Eider release key $id" < /dev/null > /dev/null || die "signing $1 failed"
+  minisign -V -q -p "$pub" -m "$A/$1" -x "$A/$1.minisig" || die "the signature of $1 does not verify with $pub"
+  # legacy `Ed` (Ed25519 over the file), not the prehashed `ED` that eider and install.sh refuse
+  case $(sed -n 2p "$A/$1.minisig") in RW*) ;; *) die "minisign wrote a prehashed signature for $1: it needs -l (minisign 0.11 or newer)" ;; esac
+  echo "publish: signed $1 ($1.minisig, key $id)"
+}
+sign SHA256SUMS
+sign QUALIFICATION.txt
+
+# ---- 4. install the release with its own eider
+arch=$(uname -m); case $arch in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; esac
+eider=$A/eider-$V-linux-$arch
+if [ -f "$eider" ]; then
+  chmod +x "$eider"
+  EIDER_HOME=$W/home EIDER_RELEASES=file://$W/assets "$eider" toolchain install "$V" || die "the release's eider could not install the signed release"
+  echo "publish: the release's own eider checked the signature and installed $V"
+  if command -v clang >/dev/null; then
+    printf 'fn main() uses io {\n    print("published")\n}\n' > "$W/p.ei"
+    got=$(cd "$W" && env -u EIDER_TOOLCHAIN -u EIDER_ROOT EIDER_HOME=$W/home EIDER_CACHE=off "$eider" run p.ei 2>&1) || true
     [ "$got" = published ] || die "the installed release did not run a program: $got"
-    echo "publish: installed $V from $A with its own eider, and ran a program with it"
-  else
-    echo "publish: no eider for linux-$arch in the release: the install check is skipped"
+    echo "publish: the installed release ran a program"
   fi
 else
-  rm -f "$A/SHA256SUMS.minisig" "$A/QUALIFICATION.txt.minisig"
-  echo "publish: --unsigned: SHA256SUMS is not signed here"
+  die "the release has no eider for linux-$arch: the signature cannot be checked the way a user's eider checks it"
 fi
 
-# ---- 4. the tag, the push, the GitHub release
-notes=target/release/notes-$V.md
-awk -v v="## $V" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > "$notes"
-if [ -s target/release-skipped-legs.txt ]; then
-  { echo; echo "**Verify legs skipped on the publishing machine** (\`--allow-skipped-legs\`; also in RELEASE.toml as \`skipped_legs\`):"; echo; sed 's/^/- /' target/release-skipped-legs.txt; } >> "$notes"
-fi
-if [ -n "$EIDER_QUALIFICATION" ] && grep -q '^qualification = "qualified"' target/release/eider-$V/RELEASE.toml; then
-  # scripts/ship.sh: the record for this commit goes into the release, signed like SHA256SUMS
-  cp "$EIDER_QUALIFICATION" "$A/QUALIFICATION.txt"
-  if [ -z "$unsigned" ]; then
-    target/eider-sign sign "$key" "$A/QUALIFICATION.txt" "timestamp:$(date +%s)${tab}file:QUALIFICATION.txt${tab}release:eider $V" "signature from the Eider release key $id" || die "signing the qualification record failed"
-    target/eider-sign verify packages/eider/release.pub "$A/QUALIFICATION.txt" >/dev/null || die "the qualification record's signature does not verify"
-  fi
-  { echo; echo "**Qualified.** Besides its unit and functional tests, this commit passed qualification (proofs and memory-safety testing, \`scripts/qualify.sh\`): the record is QUALIFICATION.txt, signed with the release key (QUALIFICATION.txt.minisig)."; } >> "$notes"
-else
-  { echo; echo "**Not yet qualified.** This release passed its unit and functional tests. Proofs and memory-safety testing run separately; no memory-safety claim is made for it until its qualification record is attached."; } >> "$notes"
-fi
-{ echo; echo "Install: \`sh install.sh --toolchain\` on Linux and macOS, \`powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain\` on Windows. SHA256SUMS is signed with the Eider release key $id (minisign; packages/eider/release.pub)."; } >> "$notes"
-files=$(cd "$A" && ls | sort | sed "s|^|$A/|" | tr '\n' ' ')
-if [ -n "$dry" ]; then
-  echo "publish: --dry-run: not tagging, pushing or creating the release. It would run:"
-  echo "  git tag -a v$V $head -m \"Eider $V\""
-  echo "  git push origin v$V"
-  echo "  gh release create v$V --repo $REPO --verify-tag${unsigned:+ --draft} --title \"Eider $V\" --notes-file $notes \\"
-  echo "    $files"
-  echo "publish: dry run done: $A"
-  exit 0
-fi
-command -v gh >/dev/null || die "needs gh (the GitHub CLI), logged in with access to $REPO"
-gh auth status >/dev/null 2>&1 || die "gh is not logged in (gh auth login)"
-gh release view "v$V" --repo "$REPO" >/dev/null 2>&1 && die "the release v$V exists on $REPO already"
-git rev-parse -q --verify "refs/tags/v$V" >/dev/null || git tag -a "v$V" "$head" -m "Eider $V" || die "git tag failed"
-git push origin "v$V" || die "git push origin v$V failed"
-# shellcheck disable=SC2086
-gh release create "v$V" --repo "$REPO" --verify-tag ${unsigned:+--draft} --title "Eider $V" --notes-file "$notes" $files || die "gh release create failed (the tag v$V is pushed; rerun after fixing)"
-if [ -n "$unsigned" ]; then
-  echo "publish: v$V is a draft on $REPO ($(echo $files | wc -w | tr -d ' ') files), not signed and not visible yet."
-  echo "publish: to sign and publish it, run the workflow \"Sign release\" with version $V and approve it:"
-  echo "  gh workflow run sign-release.yml --repo $REPO --ref main -f version=$V"
-else
-  echo "publish: released v$V on $REPO ($(echo $files | wc -w | tr -d ' ') files)"
-fi
+# ---- 5. tag, publish
+if [ -n "$dry" ]; then echo "publish: dry run: v$V is not tagged and not published"; exit 0; fi
+[ -n "$(git tag -l "v$V")" ] || git tag -a "v$V" "$head" -m "Eider $V" || die "git tag failed"
+git push -q origin "v$V" || die "git push origin v$V failed"
+# (gh uploads the files to a draft, and publishes that when all are there)
+gh release create "v$V" --repo "$REPO" --verify-tag --title "Eider $V" --notes-file "$from/notes.md" "$A"/* || die "gh release create failed: the tag v$V is there; run this again after deleting a draft it left"
+echo "publish: released v$V on $REPO ($(ls "$A" | grep -c .) files), signed with $id"

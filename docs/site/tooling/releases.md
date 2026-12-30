@@ -188,46 +188,47 @@ the published toolchain 0.7.0") is not rewritten.
 A library's new tag gets its record in the registry (`python3 registry.py add <address> <version>` in a checkout of
 [eider-lang/registry](https://github.com/eider-lang/registry)). Until then `eider add <name>` takes the version before it.
 
-## Releasing
+## Release branches
 
-The whole procedure in order, for every platform and with the machines it uses, is
-`scripts/release-env/hm-release.md`; this section explains its parts.
-
-A release is published as a GitHub Release of eider-lang/eider-lang, tagged `v<version>`. The
-repository is public, so anyone can download a release, with no GitHub token
-([eider](eider.md#installing-eider)). One command does
-it:
+Each MAJOR.MINOR has a branch of that name, `0.12`, in eider-lang and in every repository that is released with it (`SIBLINGS` in
+`scripts/version.sh`). Changes are collected on it and released from it: 0.12.1, 0.12.2. `main` is always a copy of the newest release
+branch, and only that one is maintained. So every push goes to both:
 
 ```sh
-sh scripts/publish.sh 0.1.0 --dry-run    # everything but the tag, the push and GitHub
-sh scripts/publish.sh 0.1.0              # and then those
+git push --atomic origin 0.12 0.12:main
 ```
 
-`scripts/publish.sh <version>`:
+A new MINOR starts as a new branch from `main`.
 
-1. **Checks** that `<version>` is `VERSION`, the tree is clean, `CHANGELOG.md` has a
-   `## <version>` section, the release key exists (mode 0600) and is the key embedded in
-   `eider` and `install.sh`, and the tag doesn't exist yet.
-2. **Runs `scripts/release.sh`** (below), which builds every file of the release into
-   `target/release/assets/v<version>/` after the release tests are ALL GREEN.
-3. **Signs** `SHA256SUMS` with the release key (`SHA256SUMS.minisig`), checks the signature,
-   and installs the release from that directory into a scratch `EIDER_HOME` with the
-   release's own `eider`, then builds and runs a program with it.
-4. **Publishes** (not with `--dry-run`): tags `v<version>` (annotated) in eider-lang at
-   HEAD, pushes the tag, and creates the release with `gh release create v<version>
-   --verify-tag`, its notes taken from the CHANGELOG section, with every file of the assets
-   directory.
+## Releasing
 
-The siblings (eider-lsp, tree-sitter-eider, eider-profiler) keep their own versions:
-`RELEASE.toml` records the commit of each, and `release.sh` prints the commands to tag
-them too.
+Everything is built, tested, signed and published on GitHub's machines. No other machine is part of it, and none holds the release key.
 
-A release is built from a verify run in which no leg was skipped (a skipped leg hides what it
-would have found). On a machine that cannot run a leg for good (a TSan that cannot follow
-`longjmp` on glibc 2.4x, the other clang versions, a musl sysroot), the owner can release anyway
-with `sh scripts/publish.sh <version> --allow-skipped-legs` (`release.sh` takes it too): the
-release says so, in `skipped_legs` of RELEASE.toml and in the release notes, which list each skipped
-leg. `--skip-verify` is different: it builds nothing that may be released.
+1. **Prepare.** On the release branch, `VERSION` is the version to come (`scripts/version.sh bump patch` right after a release, or
+   `bump minor` on a new branch) and `CHANGELOG.md` has its `## <version>` section, in eider-lang and in each sibling that changed. When
+   the libraries that eider-lang vendors moved, `scripts/vendor.sh <name> v<version>` pins their new commits, and `eider-pkg update` the
+   lock files.
+2. **Build and test.** Every push to a release branch starts the workflow **Release build** (`release.yml`):
+
+   | Job | What it does |
+   |---|---|
+   | Bootstrap | builds the compiler from the seed and from the previous release (`seed/previous.txt`), and requires the same one from both. Only when the seed can't build these sources, it makes a new one and puts it on the branch, as a commit of its own; `git pull` then |
+   | Linux | the qualification and the libraries' own tests, side by side in Fedora 44 containers (`linux.yml`) |
+   | macOS 15 and 27, Windows | the package, installed as a user does, and the qualification there (`system.yml`) |
+   | Release files | the Linux packages, and all files of the release with the record of everything that passed (`scripts/ship.sh`): the artifact `release-assets` |
+
+   A run repeats only what changed since the last one ([below](#what-a-test-run-repeats)). A failure stops the release: fix it, and push
+   again. A skipped check is a failure too. When it was the machine's fault, `gh run rerun <run> --failed`; GitHub also gives up on a job
+   that got no machine for 15 minutes.
+3. **Tag the siblings** that have a new version, at the commits that were tested (`git push origin v<version>`), and add each to the registry.
+4. **Publish.** `gh workflow run publish.yml --repo eider-lang/eider-lang -f version=0.12.1` takes the files of the branch's newest
+   successful run and waits for approval ([below](#publishing)). **Approving that run publishes the release.**
+5. **Afterwards**, on the branch: `sh scripts/previous.sh pin <version>` (from now on this release builds the compiler) and the bump of step 1.
+
+To test any branch without releasing it: `gh workflow run release.yml --ref <branch>`, with `-f only=linux` (or `macos`, `windows`) for one system.
+
+A release is published as a GitHub Release of eider-lang/eider-lang, tagged `v<version>`. The
+repository is public, so anyone can download a release, with no GitHub token ([eider](eider.md#installing-eider)).
 
 A verify run that ended ALL GREEN is remembered (`scripts/verify-stamp.sh`, `target/verify-green.*`) for the exact state it
 ran on: the eider-lang commit, the commit of each library repository next to it (a dirty or absent one is part of the
@@ -289,37 +290,22 @@ What does run, runs in parallel: the legs (`$VERIFY_JOBS`), and inside them the 
 (`$TEST_JOBS`), the libraries of `check-tools.sh` (`$TOOLS_JOBS`), the run tests (`$RUN_JOBS`), and the C core's and CBMC's checks
 (`$CORE_JOBS`, `$CBMC_JOBS`).
 
-### Signing in GitHub
+### Publishing
 
-The release key is not on the machines that build releases (they are short-lived containers).
-It is the secret `EIDER_RELEASE_KEY` of the GitHub environment `release` of eider-lang/eider-lang
-(decision C937), so a release is made in two halves:
+The release key is the secret `EIDER_RELEASE_KEY` of the GitHub environment `release` of eider-lang/eider-lang (decision C937), which
+only the branch `main` may use and which waits for its reviewer. The workflow **Publish release** (`.github/workflows/publish.yml`)
+takes the artifact `release-assets` of a successful run of release.yml on the release branch, checks out the commit that it was made
+from, and runs `scripts/publish.sh`, which
 
-```sh
-sh scripts/ship.sh 0.9.0 --unsigned      # qualify, test, build, tag: a draft release without signatures
-gh workflow run sign-release.yml --repo eider-lang/eider-lang --ref main -f version=0.9.0
-```
+- requires that commit to be on `main`, with this `VERSION`, and no other commit to have the tag;
+- checks each file against `SHA256SUMS`, with no file unlisted, and that `RELEASE.toml` is for this commit;
+- checks that the secret is the key of `packages/eider/release.pub`, signs `SHA256SUMS` and `QUALIFICATION.txt` with minisign in the
+  legacy format, and verifies the signatures;
+- installs the signed release with the release's own `eider`, which checks the signature as a user's does, and runs a program;
+- tags the commit and creates the GitHub release with every file, its notes from the CHANGELOG section.
 
-1. `--unsigned` (`ship.sh` and `publish.sh` take it) does every step above that needs no key and
-   creates the release as a **draft**: the tag is pushed, the files are uploaded, nothing is signed
-   and nobody without write access sees it.
-2. The workflow **Sign release** (`.github/workflows/sign-release.yml`) is started by hand with the
-   version. It runs in the environment `release`, which only the branch `main` may use and which
-   waits for its reviewer: **approving the run is the decision to publish**. It checks out the tag
-   and runs `scripts/sign-release.sh`, which
-   - requires the tagged commit to be on `main`, and the release to be a draft;
-   - downloads the draft's files and checks each against `SHA256SUMS`, with no file unlisted;
-   - checks that the secret is the key of `packages/eider/release.pub`, signs `SHA256SUMS` (and
-     `QUALIFICATION.txt`) with minisign in the legacy format, and verifies the signatures;
-   - installs the signed release with the release's own `eider`, which checks the signature as a
-     user's does, and runs a program;
-   - uploads the signatures and publishes the release.
-   With `dry_run` it stops before the upload. A failed run leaves the draft as it was.
-
-The workflow uses no third-party action: git, gh and the runner distribution's minisign. Anyone who
-can change the environment `release` or approve its runs can sign a release, so keep both with the
-owner. `sh scripts/publish.sh <version>` without `--unsigned` still signs with a key file, for a
-machine that holds one.
+With `dry_run` it stops before the tag. The workflow uses no third-party action: git, gh and the runner distribution's minisign. Anyone
+who can change the environment `release` or approve its runs can sign a release, so keep both with the owner.
 
 ### Release tests and qualification
 
@@ -336,21 +322,22 @@ A release tests that Eider works; qualification checks that it is safe. They run
 | proofs | | Lean proofs, CBMC |
 
 `scripts/qualify.sh` writes `target/qualification/<commit>.txt`; only a record that says `result: qualified`
-supports the memory-safety claim. `publish.sh` on its own does not wait for it: `RELEASE.toml` says
-`qualification = "pending"` and the release notes make no claim.
+supports the memory-safety claim, and `scripts/ship.sh` makes a release's files only with one. `release.sh` on its own, to try it, writes
+`qualification = "pending"` to `RELEASE.toml`.
 
 #### In parts
 
-Qualification is split over eight jobs that run at the same time on GitHub (`.github/workflows/linux.yml`), because two loads at once on it make timing-sensitive tests fail:
+Qualification is split over jobs that run at the same time on GitHub (`.github/workflows/linux.yml`), each on a machine of its own, because two loads at once on one make timing-sensitive tests fail:
 
 ```sh
-sh scripts/qualify.sh part safety sanfuzz        # legs of verify.sh, `clang-<N>`
+sh scripts/qualify.sh part safety sanfuzz        # legs of verify.sh, `clang-<N>`, `tool-<library>`
 ```
 
 What a part passes leaves its records in `target/green` ([What a test run repeats](#what-a-test-run-repeats)), and each job uploads
-them. With all of them in `target/green` on the release machine, `scripts/qualify.sh` finds every unit passed on the same inputs and
+them. The job that makes the release's files has all of them, so `scripts/qualify.sh` finds every unit passed there on the same inputs and
 the same tools, and writes the qualification record in about a minute. A record that is missing or was made with another version of a tool
-only means that its unit runs there. The jobs start with the records of the last run, too. So nothing is taken on trust from a job's green mark, and no check runs twice.
+only means that its unit runs there. So nothing is taken on trust from a job's green mark, and no check runs twice.
+`scripts/release-env/README.md` says how to run a part by hand.
 
 ### Qualification on macOS and Windows
 
@@ -375,23 +362,7 @@ open issue. Whatever is not in the list is marked `NEW` and fails the group: a n
 `ship.sh --native=<directory>` takes the packages only with the record of every group of each target, all qualified and of this commit, and
 adds them to `QUALIFICATION.txt`. So `qualified` in a release means every target it has packages for, except linux-aarch64, which is
 tested under an emulator only as far as the core's tests go. Not covered there: the Lean proofs and CBMC (they are about the
-source, not a system), the other clang versions, and the siblings' own tests.
-
-To qualify a branch without releasing it: `gh workflow run release.yml --repo eider-lang/eider-lang --ref <branch>`.
-
-### One command
-
-```sh
-sh scripts/ship.sh 0.9.0             # qualify (or reuse the record), then publish
-sh scripts/ship.sh 0.9.0 --dry-run   # everything but the tag, the push and the GitHub release
-sh scripts/ship.sh 0.9.0 --pending   # publish without qualification, as pending
-```
-
-`ship.sh` is the release in one step. It accepts a qualification record that says `qualified` for this very
-commit, siblings and toolchain, and runs `qualify.sh` when there is none; a `failed` or `incomplete` result stops
-it with the failing or skipped checks. It then runs `publish.sh`, which writes `qualification = "qualified"` to
-`RELEASE.toml`, says so in the notes, and adds the record to the release as `QUALIFICATION.txt` with its own
-signature (`QUALIFICATION.txt.minisig`, the release key). Each step prints what it runs or reuses and why.
+source, not a system), the other clang version, and the siblings' own tests.
 
 A change to a rule, to the C core's buffer code or to the model still updates its proof, harness or corpus in the same
 commit. A release's `CHANGELOG.md` section has a **Soundness** line when it fixes a violation of the claim
@@ -462,10 +433,10 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    sources); `readelf` checks the machine of the shipped `libeider_crypto.a` too. **linux-aarch64 is cross-built and untested**
    beyond `file` and `readelf` until an arm64 machine or CI exists (`tested = false`).
    **macOS and Windows** packages need their own system's headers and linker. `scripts/release-native.sh` builds and tests
-   one where it runs, with the same layout; `--native=<directory>` (also of `publish.sh` and `ship.sh`) takes a directory of
+   one where it runs, with the same layout; `--native=<directory>` (also of `ship.sh`) takes a directory of
    them into the release, if each is of this very commit and has the SHA-256 noted when it was built. The workflow "Release
    build" (`.github/workflows/release.yml`) first checks the bootstrap (a new seed is made if the old one can't build the sources) and builds the compiler for each system
-   (`seed.yml`, `system.yml`), then makes the packages for a `release-*` branch, installs each as a user does
+   (`seed.yml`, `system.yml`), then makes the packages, installs each as a user does
    (`scripts/test-install.sh`), qualifies each system (above), and only reads the repository; `gh run download <run>` fetches the
    packages and the records.
 5. **The assets.** `target/release/assets/v<version>/` collects the toolchain archives,
@@ -476,7 +447,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
 Every archive is reproducible: entries sorted, owner and group 0, modes normalized, every
 mtime the eider-lang commit's time, `gzip -n`; the same commits give the same bytes.
 `--skip-verify` leaves out the verify run to try the script (RELEASE.toml
-then says `verified = false`, and publish.sh accepts it only with `--dry-run`), and
+then says `verified = false`, which `ship.sh` refuses), and
 `--no-binaries` stops after the source bundle.
 
 ## Keys and verification

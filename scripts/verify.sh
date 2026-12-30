@@ -123,10 +123,9 @@ if [ "$1" = "--leg" ]; then
   memsafe)
     # the machine-checked parts of the memory-safety claim (docs/design/memory-safety.md): the Lean proofs of the model (no `sorry`)
     # and the bounded model checking of the C core's buffer code. Both skip, with the reason, where the tool is absent, and a
-    # release does not go out with them skipped (release.sh): the release image (scripts/release-env/) has Lean and CBMC
+    # release does not go out with them skipped (release.sh): the release's environment (scripts/release-env/) has Lean and CBMC
     sh scripts/proofs.sh
-    sh tests/cbmc/run.sh
-    sh scripts/release-env/check-sync.sh ;;
+    sh tests/cbmc/run.sh ;;
   clang)
     # the run tests with the C core built and linked by clang (the compiler leg uses $CC, by default cc: gcc on
     # most Linux systems), without the sanitizers, which that leg runs
