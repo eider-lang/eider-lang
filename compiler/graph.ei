@@ -106,6 +106,8 @@ fn const_of(inout m: Module, c: usize) -> List[u8] {
     if m.const_hash[c].len() == 0 {
         let mut named = llvm_units.names_new()
         let text = content(m.const_text[c])
+        // (a static table points into itself, docs/compiler.md "C8.120")
+        m.const_hash[c] = s("self")
         let x = plain(inout m, text, inout named)
         m.const_hash[c] = build.key(List[x])
         m.const_uses[c] = named.texts

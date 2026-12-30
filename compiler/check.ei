@@ -52,6 +52,7 @@ import core.sys
 import std.bytes
 import std.floatconv
 import eiderc.intern
+import eiderc.checks
 import eiderc.lint
 import eiderc.lex
 import eiderc.ast
@@ -350,6 +351,8 @@ pub type C = {
     snaps: List[Owned],
     /// instantiation that never ends ("Endless instantiation" below)
     en: Endless,
+    /// what checks did, for the next build ("Kept checks" below)
+    kc: Kc,
 }
 
 /// A generator's `next` whose body was checked: IR function f, the generator's type, what `next` returns
@@ -3163,6 +3166,18 @@ fn endless_fn(inout c: C, fi: u32, args: List[u32]) -> Result[bool, diag.Diag] {
 /// The type of template di applied to `args`, resolving its fields the first time
 /// (memoized per instance).
 fn inst_type(inout c: C, di: u32, args: List[u32], line: u32, col: u32) -> Result[u32, diag.Diag] {
+    let on = c.t.log.on
+    c.t.log.on = false
+    let r = make_type(inout c, di, args, line, col)
+    c.t.log.on = on
+    match r {
+        Ok(ty) => types.note(inout c.t, ty)
+        Err(_) => {}
+    }
+    r
+}
+
+fn make_type(inout c: C, di: u32, args: List[u32], line: u32, col: u32) -> Result[u32, diag.Diag] {
     let d = c.t.defs[di as usize].copy()
     if !vis(c, d.md, d.public, d.node) && d.md != c.rx.open {
         let path = mod_shown(c, d.md)
@@ -3797,6 +3812,16 @@ fn derived_trait(c: C, tk: u64, ty: u32) -> bool {
 /// The default method `name` that record or enum ty gets from a `@[derive]` trait it has by
 /// derivation: a FnDef for the trait's method (made once) whose Self the caller sets; NONE
 /// when there is none.
+/// The declaration of default method `tmn` of trait `ti` for the types that derive it.
+fn derived_def(inout c: C, ti: u32, tmn: u32) -> u32 {
+    let tr = c.trs[ti as usize].copy()
+    let tm = ndm(c, tr.m, tmn)
+    let fi = c.fdefs.len() as u32
+    c.fdefs.push(FnDef(resolve.key(0, tm.a), tr.m, tmn, true, tm.d > 0, ast.has(tm.b, ast.FN_UNSAFE), NONE, NONE, tr.m, true))
+    if c.kc.on { name_fn(inout c, fi, checks.Row(List[tr.m as u64, 1], derived_name(c, ti, tmn))) }
+    fi
+}
+
 fn derived_method(inout c: C, ty: u32, name: u32, want: u64) -> u32 {
     let k = types.kind(c.t, ty)
     if k != types.T_RECORD && k != types.T_ENUM { return NONE }
@@ -3813,9 +3838,7 @@ fn derived_method(inout c: C, ty: u32, name: u32, want: u64) -> u32 {
                 let f = c.fdefs[fi]
                 if f.dflt && f.inode == NONE && f.md == tr.m && f.node == tmn { return fi as u32 }
             }
-            let fi = c.fdefs.len() as u32
-            c.fdefs.push(FnDef(resolve.key(0, tm.a), tr.m, tmn, true, tm.d > 0, ast.has(tm.b, ast.FN_UNSAFE), NONE, NONE, tr.m, true))
-            return fi
+            return derived_def(inout c, ti as u32, tmn)
         }
     }
     NONE
@@ -4307,6 +4330,15 @@ fn ordering_ty(inout c: C, line: u32, col: u32) -> Result[u32, diag.Diag] {
 /// The method instance of impl ix (timpls) of language trait tr for type ty, recorded for
 /// lowering in ir.Ir.impls.
 fn impl_instance(inout c: C, tr: u32, ix: u32, ty: u32) -> Result[u32, diag.Diag] {
+    let on = c.t.log.on
+    c.t.log.on = false
+    let r = make_impl(inout c, tr, ix, ty)
+    c.t.log.on = on
+    if on && r.is_ok() { c.t.log.steps.push(checks.IMPL * STEP + (tr as u64) * 4294967296 + ty as u64) }
+    r
+}
+
+fn make_impl(inout c: C, tr: u32, ix: u32, ty: u32) -> Result[u32, diag.Diag] {
     let im = c.timpls[ix as usize]
     let n = ndm(c, im.md, im.node)
     let gs = gparams(c, im.md, n.c, n.d)
@@ -4562,6 +4594,8 @@ fn abstract_bodies(inout c: C) {
         if inst.slen == 0 || has_sym(fds, inst.fd) { continue }
         let f = c.fdefs[inst.fd as usize]
         if f.md == c.p.prelude || all_gparam_nodes(c, inst.fd).len() == 0 { continue }
+        // (the last build found nothing in it)
+        if c.kc.has && kept_generic(c, inst.fd) { continue }
         fds.push(inst.fd)
     }
     if fds.len() == 0 { return }
@@ -4620,6 +4654,743 @@ fn abstract_bodies(inout c: C) {
 }
 
 // ---- program
+
+// ---- Kept checks (docs/compiler.md, "C8.142: kept checks")
+//
+// While a body is checked, `c.t.log` notes what that does for the rest of the program: the types it asks for (types.note),
+// the instances, the impls and the closures. When the next build finds the module of the function and all it sees the same
+// (`now` against `old`), it does these steps again (`play`) instead of checking the body: the function then has its
+// signature and its closures, and no code. That is enough for a function whose code is taken from the last build (kept.ei);
+// `fill` checks the bodies of the others. A build with an error checks everything, so that messages are the same.
+
+/// 2^56: a step of `c.t.log` is a type, or one of checks.INST.. times this and an operand.
+const STEP: u64 = 72057594037927936
+
+type Did = { ii: u32, steps: List[u64] }
+
+type Kc = {
+    /// noting; whether there is a last build; whether its steps didn't fit this program; the body being checked is played
+    on: bool, has: bool, bad: bool, playing: bool, play: List[u64],
+    now: checks.Saved, old: checks.Saved, by: Map[u32, List[u32]],
+    /// per declaration (FnDef) its name for `checks.Saved.fns` (no name: none, or not the only one), and back
+    names: List[checks.Row], at: Map[List[u8], u32],
+    /// between declarations and the rows of old.fns
+    rows: Map[List[u8], u32], fd_row: List[u32], row_fd: List[u32],
+    /// per row of old.fns its entries in old.dids; old.tests by module * 2^32 + number
+    dids: List[List[u32]], tests: Map[u64, u32],
+    /// the types and instances here that are old.tys and old.insts (NONE: not known)
+    ty: List[u32], inst: List[u32],
+    /// what is noted: the instances of the body, the bodies, the tests (`ii`: the test in `tkey`)
+    asked: Map[u32, bool], done: List[Did], tdone: List[Did], tkey: List[u64], tn: Map[u32, u32],
+    /// the instances that were played, and their closures; the tests, and for each its function and its closures
+    stubs: List[Did], tstubs: List[Item], tfns: List[List[u32]],
+    /// while `fill` checks one of them: its closures, and how many were met
+    fill: bool, reuse: List[u32], next: usize,
+}
+
+fn no_kc() -> Kc {
+    Kc(false, false, false, false, List.new(), checks.none(), checks.none(), Map.new(), List.new(), Map.new(), Map.new(), List.new(), List.new(),
+        List.new(), Map.new(), List.new(), List.new(), Map.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), List.new(), List.new(), false, List.new(), 0)
+}
+
+fn row_key(r: checks.Row) -> List[u8] {
+    let mut k = r.name.copy()
+    for x in r.n {
+        k.push(32)
+        bytes.append(inout k, num(x))
+    }
+    k
+}
+
+/// Names declaration fi; two with one name have none.
+fn name_fn(inout c: C, fi: u32, r: checks.Row) {
+    while c.kc.names.len() <= fi as usize {
+        c.kc.names.push(checks.Row(List.new(), List.new()))
+        c.kc.fd_row.push(NONE)
+    }
+    let k = row_key(r)
+    let row = c.kc.rows.get(k).unwrap_or(NONE)
+    match c.kc.at.get(k) {
+        Some(o) => {
+            if o != NONE {
+                c.kc.names[o as usize] = checks.Row(List.new(), List.new())
+                c.kc.fd_row[o as usize] = NONE
+            }
+            if row != NONE { c.kc.row_fd[row as usize] = NONE }
+            c.kc.at.insert(k, NONE)
+            return
+        }
+        None => {}
+    }
+    c.kc.at.insert(k, fi)
+    c.kc.names[fi as usize] = r
+    if row == NONE { return }
+    c.kc.fd_row[fi as usize] = row
+    c.kc.row_fd[row as usize] = fi
+}
+
+fn derived_name(c: C, ti: u32, tmn: u32) -> List[u8] {
+    let tr = c.trs[ti as usize]
+    let mut t = nm(c, ndm(c, tr.m, tr.node).a)
+    t.push(46)
+    bytes.append(inout t, nm(c, ndm(c, tr.m, tmn).a))
+    t
+}
+
+fn name_fns(inout c: C) {
+    let mut key: Map[List[u8], u32] = Map.new()
+    for i in 0..c.kc.old.fns.len() { key.insert(row_key(c.kc.old.fns[i]), i as u32) }
+    c.kc.rows = key
+    for fi in 0..c.fdefs.len() {
+        let f = c.fdefs[fi]
+        if f.inode != NONE || f.dflt { continue }
+        name_fn(inout c, fi as u32, checks.Row(List[f.md as u64, 0], nm(c, resolve.key_sym(f.key))))
+    }
+    for i in 0..c.meths.len() {
+        let x = c.meths[i]
+        let f = c.fdefs[x.fd as usize]
+        let mut t = x.target.copy()
+        t.push(32)
+        if x.tk != 0 { bytes.append(inout t, kt(c, x.tk)) }
+        t.push(46)
+        bytes.append(inout t, nm(c, x.name))
+        name_fn(inout c, x.fd, checks.Row(List[f.md as u64, if f.dflt { 3 } else { 2 }, f.imd as u64], t))
+    }
+    for i in 0..c.froms.len() {
+        let x = c.froms[i]
+        let mut t = x.target.copy()
+        t.push(60)
+        bytes.append(inout t, x.source)
+        name_fn(inout c, x.fd, checks.Row(List[x.md as u64, 4], t))
+    }
+    while c.kc.names.len() < c.fdefs.len() {
+        c.kc.names.push(checks.Row(List.new(), List.new()))
+        c.kc.fd_row.push(NONE)
+    }
+}
+
+/// Notes the steps of the next build from here on, and with `old` does those of the last.
+fn keep_checks(inout c: C, now: checks.Saved, old: Option[checks.Saved]) {
+    c.kc.on = true
+    c.kc.now = now
+    c.kc.by = checks.by_prefix(c.p)
+    let o = match old {
+        Some(x) => x
+        None => { return }
+    }
+    c.kc.has = true
+    for _ in o.tys { c.kc.ty.push(NONE) }
+    for _ in o.insts { c.kc.inst.push(NONE) }
+    for _ in o.fns {
+        c.kc.row_fd.push(NONE)
+        c.kc.dids.push(List.new())
+    }
+    for i in 0..o.dids.len() { c.kc.dids[o.insts[o.dids[i][0] as usize][0] as usize].push(i as u32) }
+    for i in 0..o.tests.len() { c.kc.tests.insert(o.tests[i][0] * 4294967296 + o.tests[i][1], i as u32) }
+    c.kc.old = o
+}
+
+fn same_at(a: List[List[u8]], b: List[List[u8]], m: u32) -> bool {
+    (m as usize) < a.len() && (m as usize) < b.len() && bytes.eq(a[m as usize], b[m as usize])
+}
+
+/// Whether module m is as it was, with all it sees.
+fn same_module(c: C, m: u32) -> bool { same_at(c.kc.now.whole, c.kc.old.whole, m) }
+
+/// Whether the last build checked an instance of generic declaration fd that would be checked the same now.
+fn kept_generic(c: C, fd: u32) -> bool {
+    let r = c.kc.fd_row[fd as usize]
+    r != NONE && same_module(c, c.fdefs[fd as usize].md) && same_module(c, c.fdefs[fd as usize].imd) && c.kc.dids[r as usize].len() > 0
+}
+
+// -- noting
+
+/// Starts noting a body, which is played when `play` has steps.
+fn note_on(inout c: C, play: Option[List[u64]]) {
+    c.t.log.steps = List.new()
+    c.t.log.round += 1
+    c.kc.asked = Map.new()
+    c.t.log.on = true
+    match play {
+        Some(p) => {
+            c.kc.playing = true
+            c.kc.play = p
+        }
+        None => {}
+    }
+}
+
+fn note_off(inout c: C) -> List[u64] {
+    c.kc.playing = false
+    c.t.log.on = false
+    c.t.log.steps
+}
+
+fn step_inst(inout c: C, ii: u32) {
+    if c.kc.asked.contains(ii) { return }
+    c.kc.asked.insert(ii, true)
+    c.t.log.steps.push(checks.INST * STEP + ii as u64)
+}
+
+/// The next function that the body `fill` checks declared before.
+fn met(inout c: C) -> u32 {
+    c.kc.next += 1
+    c.kc.reuse[c.kc.next - 1]
+}
+
+/// The IR function of a closure in the function being built.
+fn closure_fn(inout c: C) -> u32 {
+    if c.kc.fill && c.kc.next < c.kc.reuse.len() { return met(inout c) }
+    c.closures += 1
+    let mut fname = ir.cur_name(c.ir)
+    bytes.append(inout fname, s(".closure"))
+    bytes.append(inout fname, num(c.closures as u64))
+    let f = ir.declare_fn(inout c.ir, fname, false)
+    if c.t.log.on { c.t.log.steps.push(checks.CLOSURE * STEP + f as u64) }
+    f
+}
+
+fn closures_of(steps: List[u64]) -> List[u32] {
+    let mut out: List[u32] = List.new()
+    for x in steps { if x / STEP == checks.CLOSURE { out.push((x % STEP) as u32) } }
+    out
+}
+
+fn check_fn_kept(inout c: C, ii: u32) -> Result[bool, diag.Diag] {
+    if !c.kc.on { return check_fn(inout c, ii) }
+    let d = if c.kc.has { did_of(inout c, ii) } else { NONE }
+    let before = c.diags.len()
+    note_on(inout c, if d == NONE { None } else { Some(c.kc.old.dids[d as usize]) })
+    let r = check_fn(inout c, ii)
+    let steps = note_off(inout c)
+    if d != NONE { c.kc.stubs.push(Did(ii, closures(steps))) }
+    let f = c.fdefs[c.insts[ii as usize].fd as usize]
+    let fl = ndm(c, f.md, f.node).b
+    // (generators are checked every time: their bodies are made into others at the end)
+    if r.is_ok() && c.diags.len() == before && !ast.has(fl, ast.FN_GEN) && !ast.has(fl, ast.FN_GENCTOR) { c.kc.done.push(Did(ii, steps)) }
+    r
+}
+
+fn closures(steps: List[u64]) -> List[u64] {
+    let mut out: List[u64] = List.new()
+    for f in closures_of(steps) { out.push(f as u64) }
+    out
+}
+
+fn check_test_kept(inout c: C, it: Item, n: ast.Node) -> Result[bool, diag.Diag] {
+    if !c.kc.on { return check_test(inout c, it.m, n) }
+    let i = c.kc.tn.get(it.m).unwrap_or(0)
+    c.kc.tn.insert(it.m, i + 1)
+    let key = (it.m as u64) * 4294967296 + i as u64
+    let d = if c.kc.has && same_module(c, it.m) { mget(c.kc.tests, key) } else { NONE }
+    let before = c.diags.len()
+    let mut play: Option[List[u64]] = None
+    if d != NONE {
+        let mut p = c.kc.old.tests[d as usize].copy()
+        p.remove(0)
+        play = Some(p)
+    }
+    note_on(inout c, play)
+    let f = c.ir.fns.len() as u32
+    let r = check_test(inout c, it.m, n)
+    let steps = note_off(inout c)
+    if d != NONE {
+        let mut l = List[f]
+        for x in closures_of(steps) { l.push(x) }
+        c.kc.tstubs.push(it)
+        c.kc.tfns.push(l)
+    }
+    if r.is_ok() && c.diags.len() == before {
+        c.kc.tdone.push(Did(c.kc.tkey.len() as u32, steps))
+        c.kc.tkey.push(key)
+    }
+    r
+}
+
+// -- doing the steps of the last build
+
+/// Whether type `r` of the last build is `ty`.
+fn is_ty(inout c: C, r: u64, ty: u32) -> bool {
+    if r < types.FIXED as u64 { return r == ty as u64 }
+    if ty < types.FIXED { return false }
+    let i = r as usize - types.FIXED as usize
+    if c.kc.ty[i] != NONE { return c.kc.ty[i] == ty }
+    let x = c.kc.old.tys[i].copy()
+    let y = match ty_row(c, ty) {
+        Some(v) => v
+        None => { return false }
+    }
+    if x.n.len() != y.n.len() || !bytes.eq(x.name, y.name) || x.n[0] != y.n[0] { return false }
+    let from = ty_args(x.n[0])
+    for k in 1..x.n.len() {
+        if k < from { if x.n[k] != y.n[k] { return false } } else if !is_ty(inout c, x.n[k], y.n[k] as u32) { return false }
+    }
+    c.kc.ty[i] = ty
+    true
+}
+
+/// The kind a distinct type has in a row.
+const ROW_DISTINCT: u64 = 100
+
+/// Where the types begin among the numbers of a row of kind k.
+fn ty_args(k: u64) -> usize {
+    if k == types.T_ENUM as u64 || k == types.T_RECORD as u64 || k == types.T_FN as u64 || k == types.T_ARRAY as u64 { return 2 }
+    if k == types.T_DYN as u64 || k == ROW_DISTINCT { return 3 }
+    1
+}
+
+/// Type `ty` as a row whose types are this program's, or None when it has no name in another.
+fn ty_row(c: C, ty: u32) -> Option[checks.Row] {
+    let t = types.get(c.t, ty)
+    let none: List[u8] = List.new()
+    let mut n: List[u64] = List.new()
+    if types.is_distinct(c.t, ty) {
+        let k = c.t.dist[(t.b - 1) as usize]
+        let m = c.kc.by.get(resolve.key_pre(k)).unwrap_or(List.new())
+        if m.len() == 0 { return None }
+        n = List[ROW_DISTINCT, types.base_of(c.t, ty) as u64, m[0] as u64]
+        return Some(checks.Row(n, nm(c, resolve.key_sym(k))))
+    }
+    n.push(t.kind as u64)
+    if t.kind == types.T_ENUM || t.kind == types.T_RECORD {
+        let d = c.t.defs[t.a as usize]
+        let g = c.t.defs[d.tmpl as usize]
+        // (a type hidden by one of the same name has none)
+        if mget(c.tmpl, g.key) != d.tmpl || resolve.item_key(c.p, g.md, resolve.key_sym(g.key)) != g.key { return None }
+        n.push(g.md as u64)
+        if d.args != types.NOTY { for x in types.list_items(c.t, d.args) { n.push(x as u64) } }
+        return Some(checks.Row(n, nm(c, resolve.key_sym(g.key))))
+    }
+    if t.kind == types.T_DYN {
+        let m = c.kc.by.get(t.a).unwrap_or(List.new())
+        if m.len() == 0 { return None }
+        n.push(0)
+        n.push(m[0] as u64)
+        return Some(checks.Row(n, nm(c, t.b)))
+    }
+    if t.kind == types.T_TUPLE {
+        for x in types.list_items(c.t, t.a) { n.push(x as u64) }
+    } else if t.kind == types.T_FN {
+        n.push(types.fn_caps(c.t, ty) as u64)
+        n.push(t.b as u64)
+        for x in types.list_items(c.t, t.a) { n.push(x as u64) }
+    } else if t.kind == types.T_MAP {
+        n.push(t.a as u64)
+        n.push(t.b as u64)
+    } else if t.kind == types.T_ARRAY {
+        n.push(t.b as u64)
+        n.push(t.a as u64)
+    } else if t.kind == types.T_LIST || t.kind == types.T_BOX || types.is_handle(t.kind) || t.kind == types.T_INOUT || t.kind == types.T_REF {
+        n.push(t.a as u64)
+    } else {
+        return None
+    }
+    Some(checks.Row(n, none))
+}
+
+fn sym_of(inout c: C, name: List[u8]) -> u32 { intern.intern(inout c.p.names, name, 0, name.len()) }
+
+/// Type `r` of the last build in this program, made when it isn't there; NONE when it can't be.
+fn ty_of(inout c: C, r: u64) -> u32 {
+    if r < types.FIXED as u64 { return r as u32 }
+    let i = r as usize - types.FIXED as usize
+    if c.kc.ty[i] != NONE { return c.kc.ty[i] }
+    let x = c.kc.old.tys[i].copy()
+    let k = x.n[0]
+    let mut args: List[u32] = List.new()
+    for j in ty_args(k)..x.n.len() {
+        let a = ty_of(inout c, x.n[j])
+        if a == NONE { return NONE }
+        args.push(a)
+    }
+    let mut ty = NONE
+    if k == ROW_DISTINCT {
+        let key = resolve.item_key(c.p, x.n[2] as u32, sym_of(inout c, x.name))
+        let had = c.t.tys.len()
+        ty = types.distinct_of(inout c.t, x.n[1] as u32, key)
+        // (every distinct type is there before the bodies)
+        if c.t.tys.len() != had { return NONE }
+    } else if k == types.T_ENUM as u64 || k == types.T_RECORD as u64 {
+        let di = mget(c.tmpl, resolve.item_key(c.p, x.n[1] as u32, sym_of(inout c, x.name)))
+        if di == NONE || c.t.defs[di as usize].md as u64 != x.n[1] { return NONE }
+        match inst_type(inout c, di, args, 0, 0) {
+            Ok(v) => { ty = v }
+            Err(_) => { return NONE }
+        }
+        if poisoned(c, ty) { return NONE }
+    } else if k == types.T_DYN as u64 {
+        let y = sym_of(inout c, x.name)
+        ty = types.dyn_of(inout c.t, c.p.mods[x.n[2] as usize].pre, y)
+    } else if k == types.T_TUPLE as u64 {
+        ty = types.tuple(inout c.t, args)
+    } else if k == types.T_FN as u64 {
+        let ret = args.remove(0)
+        ty = types.fn_caps_of(inout c.t, args, ret, x.n[1] as u32)
+    } else if k == types.T_ARRAY as u64 {
+        ty = types.array(inout c.t, args[0], x.n[1] as u32)
+    } else {
+        ty = types.of_kind(inout c.t, k as u32, args[0], if args.len() > 1 { args[1] } else { 0 })
+    }
+    c.kc.ty[i] = ty
+    ty
+}
+
+/// The type parameter in place i of declaration fi (0: Self).
+fn param_at(c: C, fi: u32, i: u64) -> u32 {
+    if i == 0 { return intern.S_SELF_TYPE }
+    let gs = all_generics(c, fi)
+    if i as usize > gs.len() { return NONE }
+    gs[i as usize - 1]
+}
+
+/// The entry of the last build for instance ii, when its check would do the same now.
+fn did_of(inout c: C, ii: u32) -> u32 {
+    let inst = c.insts[ii as usize].copy()
+    let row = c.kc.fd_row[inst.fd as usize]
+    if row == NONE { return NONE }
+    let f = c.fdefs[inst.fd as usize].copy()
+    if !same_module(c, f.md) || !same_module(c, f.imd) { return NONE }
+    // the modules of the types it is made for, which its own needn't see
+    let mut ms: List[u32] = List.new()
+    for i in 0..inst.slen { checks.mods_of(c.t, c.kc.by, c.sub_t[(inst.sstart + i) as usize], inout ms) }
+    for m in ms { if !same_at(c.kc.now.views, c.kc.old.views, m) { return NONE } }
+    for d in c.kc.dids[row as usize] {
+        let x = c.kc.old.insts[c.kc.old.dids[d as usize][0] as usize].copy()
+        if x.len() != 1 + 2 * inst.slen as usize { continue }
+        let mut hit = true
+        for i in 0..inst.slen {
+            let y = param_at(c, inst.fd, x[1 + 2 * i as usize])
+            let mut ty = NONE
+            for j in 0..inst.slen { if c.sub_s[(inst.sstart + j) as usize] == y { ty = c.sub_t[(inst.sstart + j) as usize] } }
+            if ty == NONE || !is_ty(inout c, x[2 + 2 * i as usize], ty) {
+                hit = false
+                break
+            }
+        }
+        if hit { return d }
+    }
+    NONE
+}
+
+/// Instance r of the last build in this program, made when it isn't there; NONE when it can't be.
+fn inst_of(inout c: C, r: usize) -> u32 {
+    if c.kc.inst[r] != NONE {
+        step_inst(inout c, c.kc.inst[r])
+        return c.kc.inst[r]
+    }
+    let x = c.kc.old.insts[r].copy()
+    let mut fd = c.kc.row_fd[x[0] as usize]
+    if fd == NONE {
+        // a default method that a type derives is declared when it is first asked for
+        let fr = c.kc.old.fns[x[0] as usize].copy()
+        if fr.n[1] != 1 { return NONE }
+        for ti in 0..c.trs.len() {
+            let tr = c.trs[ti].copy()
+            if tr.m as u64 != fr.n[0] || fd != NONE { continue }
+            let trn = ndm(c, tr.m, tr.node)
+            for i in 0..trn.d {
+                let tmn = atm(c, tr.m, trn.c, i)
+                if fd == NONE && bytes.eq(derived_name(c, ti as u32, tmn), fr.name) { fd = derived_def(inout c, ti as u32, tmn) }
+            }
+        }
+        if fd == NONE { return NONE }
+    }
+    let mut sb = no_subst()
+    let mut i: usize = 1
+    while i + 1 < x.len() {
+        let y = param_at(c, fd, x[i])
+        let ty = ty_of(inout c, x[i + 1])
+        if y == NONE || ty == NONE { return NONE }
+        sb.syms.push(y)
+        sb.tys.push(ty)
+        i += 2
+    }
+    match instantiate(inout c, fd, sb) {
+        Ok(ii) => {
+            c.kc.inst[r] = ii
+            ii
+        }
+        Err(_) => NONE
+    }
+}
+
+/// The function being built without its body: the steps `c.kc.play` (after the first number) are done instead.
+fn play(inout c: C, nparams: u32) {
+    let st = c.kc.play.copy()
+    let me = c.ir.cur
+    let ctext = c.ir.fns[me as usize].caps.copy()
+    let all0 = c.cur_all
+    let mod0 = c.cur_mod
+    c.cur_all = true
+    c.cur_mod = resolve.NOMOD
+    let mut cl: List[u32] = List.new()
+    let mut at: List[usize] = List.new()
+    let mut i: usize = 1
+    while i < st.len() {
+        // (types are made without noting their parts)
+        c.t.log.on = false
+        if st[i] == checks.TYPE {
+            let ty = ty_of(inout c, st[i + 1])
+            c.t.log.on = true
+            if ty == NONE { break }
+            types.note(inout c.t, ty)
+            i += 2
+        } else if st[i] == checks.INST {
+            c.t.log.on = true
+            if inst_of(inout c, st[i + 1] as usize) == NONE { break }
+            i += 2
+        } else if st[i] == checks.IMPL {
+            let ty = ty_of(inout c, st[i + 2])
+            c.t.log.on = true
+            if ty == NONE { break }
+            let ix = custom_impl(c, st[i + 1] as u32, ty)
+            if ix == NONE || impl_instance(inout c, st[i + 1] as u32, ix, ty).is_err() { break }
+            i += 3
+        } else {
+            c.t.log.on = true
+            let up = if st[i + 1] == 0 { me } else { cl[st[i + 1] as usize - 1] }
+            c.ir.cur = up
+            let f = closure_fn(inout c)
+            c.ir.cur = me
+            c.ir.fns[f as usize].parent = up
+            cl.push(f)
+            at.push(i)
+            i += 5 + 3 * st[i + 4] as usize
+        }
+    }
+    c.t.log.on = true
+    c.cur_all = all0
+    c.cur_mod = mod0
+    if i < st.len() { c.kc.bad = true }
+    let b = ir.empty_block(inout c.ir)
+    ir.end_fn(inout c.ir, nparams, b)
+    c.t.log.on = false
+    for k in 0..cl.len() {
+        let a = at[k]
+        let ret = ty_of(inout c, st[a + 2])
+        ir.begin_fn(inout c.ir, cl[k], ret, ctext)
+        if ret == NONE { c.kc.bad = true }
+        for j in 0..st[a + 4] as usize {
+            let ty = ty_of(inout c, st[a + 6 + 3 * j])
+            if ty == NONE { c.kc.bad = true }
+            ir.local(inout c.ir, 0, ty, st[a + 5 + 3 * j] as u32, st[a + 7 + 3 * j] as u32)
+        }
+        let e = ir.empty_block(inout c.ir)
+        ir.end_fn(inout c.ir, st[a + 3] as u32, e)
+    }
+    c.t.log.on = true
+}
+
+/// Checks the bodies that were played and whose code is needed (`need`, by IR function; also when a closure's is). False when
+/// that isn't what the steps said: then everything has to be checked.
+pub fn fill(inout c: C, need: List[bool]) -> bool {
+    let nf = c.ir.fns.len()
+    let ni = c.insts.len()
+    // (the notes on references of what was checked before are used up, `protect`)
+    c.rf = no_refs()
+    c.kc.fill = true
+    let mut left: List[Did] = List.new()
+    for x in c.kc.stubs {
+        let mut want = need[c.insts[x.ii as usize].ir as usize]
+        for f in x.steps { if need[f as usize] { want = true } }
+        if !want {
+            left.push(x)
+            continue
+        }
+        c.kc.reuse = List.new()
+        for f in x.steps { c.kc.reuse.push(f as u32) }
+        c.kc.next = 0
+        if check_fn(inout c, x.ii).is_err() || c.kc.next != x.steps.len() { return false }
+    }
+    let mut some = left.len() < c.kc.stubs.len()
+    c.kc.stubs = left
+    // (a test's closures are functions of the program, also when the test isn't)
+    let mut its: List[Item] = List.new()
+    let mut fs: List[List[u32]] = List.new()
+    for i in 0..c.kc.tstubs.len() {
+        let l = c.kc.tfns[i].copy()
+        let it = c.kc.tstubs[i]
+        let mut want = false
+        for g in l { if need[g as usize] { want = true } }
+        if !want {
+            its.push(it)
+            fs.push(l)
+            continue
+        }
+        some = true
+        c.kc.next = 0
+        c.kc.reuse = l
+        let n = ndm(c, it.m, it.node)
+        if check_test(inout c, it.m, n).is_err() || c.kc.next != l.len() { return false }
+    }
+    c.kc.tstubs = its
+    c.kc.tfns = fs
+    if some { protect(inout c) }
+    c.kc.fill = false
+    c.diags.len() == 0 && c.ir.fns.len() == nf && c.insts.len() == ni
+}
+
+// -- for the next build
+
+type Saving = { out: checks.Saved, ty: Map[u32, u64], fns: Map[u32, u64], insts: Map[u32, u64] }
+
+/// Not in `Saved`.
+const LOST: u64 = 18446744073709551615
+
+fn save_ty(c: C, inout w: Saving, ty: u32) -> u64 {
+    if ty < types.FIXED { return ty as u64 }
+    match w.ty.get(ty) {
+        Some(r) => { return r }
+        None => {}
+    }
+    let mut r = LOST
+    match ty_row(c, ty) {
+        Some(x) => {
+            let mut y = x.copy()
+            let mut whole = true
+            for k in ty_args(y.n[0])..y.n.len() {
+                y.n[k] = save_ty(c, inout w, y.n[k] as u32)
+                if y.n[k] == LOST { whole = false }
+            }
+            if whole {
+                r = types.FIXED as u64 + w.out.tys.len() as u64
+                w.out.tys.push(y)
+            }
+        }
+        None => {}
+    }
+    w.ty.insert(ty, r)
+    r
+}
+
+fn save_inst(c: C, inout w: Saving, ii: u32) -> u64 {
+    match w.insts.get(ii) {
+        Some(r) => { return r }
+        None => {}
+    }
+    w.insts.insert(ii, LOST)
+    let inst = c.insts[ii as usize]
+    let name = c.kc.names[inst.fd as usize]
+    if name.name.len() == 0 { return LOST }
+    let fr = match w.fns.get(inst.fd) {
+        Some(x) => x
+        None => {
+            let x = w.out.fns.len() as u64
+            w.out.fns.push(name)
+            w.fns.insert(inst.fd, x)
+            x
+        }
+    }
+    let mut n = List[fr]
+    let gs = all_generics(c, inst.fd)
+    for i in 0..inst.slen {
+        let y = c.sub_s[(inst.sstart + i) as usize]
+        let mut at = LOST
+        if y == intern.S_SELF_TYPE { at = 0 }
+        for k in 0..gs.len() { if gs[k] == y { at = k as u64 + 1 } }
+        let t = save_ty(c, inout w, c.sub_t[(inst.sstart + i) as usize])
+        if at == LOST || t == LOST { return LOST }
+        n.push(at)
+        n.push(t)
+    }
+    let r = w.out.insts.len() as u64
+    w.out.insts.push(n)
+    w.insts.insert(ii, r)
+    r
+}
+
+/// The steps after `first` as they are stored; empty when one can't be.
+fn save_steps(c: C, inout w: Saving, first: List[u64], steps: List[u64]) -> List[u64] {
+    let mut n = first.copy()
+    let none: List[u64] = List.new()
+    let cl = closures_of(steps)
+    for x in steps {
+        let a = x % STEP
+        let k = x / STEP
+        if k == 0 {
+            let t = save_ty(c, inout w, a as u32)
+            if t == LOST { return none }
+            n.push(checks.TYPE)
+            n.push(t)
+        } else if k == checks.INST {
+            let r = save_inst(c, inout w, a as u32)
+            if r == LOST { return none }
+            n.push(k)
+            n.push(r)
+        } else if k == checks.IMPL {
+            let t = save_ty(c, inout w, (a % 4294967296) as u32)
+            if t == LOST { return none }
+            n.push(k)
+            n.push(a / 4294967296)
+            n.push(t)
+        } else {
+            let g = c.ir.fns[a as usize]
+            let mut up: u64 = 0
+            for i in 0..cl.len() { if cl[i] == g.parent { up = i as u64 + 1 } }
+            let ret = save_ty(c, inout w, g.ret)
+            if ret == LOST { return none }
+            let mut ls: List[u64] = List.new()
+            let mut left = g.nparams
+            for i in 0..g.lcount {
+                let l = c.ir.locals[(g.lstart + i) as usize]
+                if l.kind != ir.L_CAPTURE && l.kind != ir.L_CAPREF {
+                    if left == 0 { break }
+                    left -= 1
+                }
+                let t = save_ty(c, inout w, l.ty)
+                if t == LOST { return none }
+                ls.push(l.kind as u64)
+                ls.push(t)
+                ls.push(l.line as u64)
+            }
+            for y in [checks.CLOSURE, up, ret, g.nparams as u64, ls.len() as u64 / 3] { n.push(y) }
+            for y in ls { n.push(y) }
+        }
+    }
+    n
+}
+
+/// What the checks of this program did, for the next build (`check_kept`); None when that wasn't noted.
+pub fn saved(c: C) -> Option[checks.Saved] {
+    if !c.kc.on { return None }
+    let mut w = Saving(checks.none(), Map.new(), Map.new(), Map.new())
+    w.out.whole = c.kc.now.whole
+    w.out.views = c.kc.now.views
+    for d in c.kc.done {
+        let r = save_inst(c, inout w, d.ii)
+        if r == LOST { continue }
+        let n = save_steps(c, inout w, List[r], d.steps)
+        if n.len() > 0 { w.out.dids.push(n) }
+    }
+    for d in c.kc.tdone {
+        let key = c.kc.tkey[d.ii as usize]
+        let n = save_steps(c, inout w, List[key / 4294967296, key % 4294967296], d.steps)
+        if n.len() > 0 { w.out.tests.push(n) }
+    }
+    Some(w.out)
+}
+
+/// How many functions of c have no body yet, and whether steps of the last build didn't fit, so that all was checked.
+pub fn left_out(c: C) -> (usize, bool) { (c.kc.stubs.len(), c.kc.bad) }
+
+/// `check_all` that notes for the next build what the checks did, and takes from `old` what the last build's did. `now`: what
+/// has to be the same for that, per module (kept.check_keys).
+pub fn check_kept(p: resolve.Program, now: checks.Saved, old: Option[checks.Saved]) -> Checked {
+    // (the uses of deprecated names are found while bodies are checked)
+    if unused.any_marks(p) { return check_all(p, false, false) }
+    let mut c = new_checker(p, false)
+    keep_checks(inout c, now, old)
+    let mut k = finish(inout c)
+    if k.c.kc.bad || k.diags.len() > 0 && k.c.kc.has {
+        let bad = k.c.kc.bad
+        c = new_checker(p, false)
+        keep_checks(inout c, now, None)
+        c.kc.bad = bad
+        k = finish(inout c)
+    }
+    note_names(inout k)
+    k
+}
 
 // ---- dyn Trait (docs/compiler.md, "C8.47")
 //
@@ -4731,11 +5502,7 @@ fn dyn_instance(inout c: C, ty: u32, name: u32, key: u64) -> Result[u32, diag.Di
 /// A function that calls `inst` (a method of type `ty`) with the environment of a dyn value
 /// (a closure body: `env, inout self, args...`).
 fn dyn_thunk(inout c: C, ty: u32, inst: Inst, self_inout: bool, line: u32) -> u32 {
-    c.closures += 1
-    let mut fname = ir.cur_name(c.ir)
-    bytes.append(inout fname, s(".closure"))
-    bytes.append(inout fname, num(c.closures as u64))
-    let f = ir.declare_fn(inout c.ir, fname, false)
+    let f = closure_fn(inout c)
     let saved = Saved(c.scopes, c.marks, c.frames, c.fmarks, c.firs, c.fresh, c.ret, c.loops, c.loop_bases, c.loop_labels, c.lam_expr)
     let ctext = caps_text(c, c.caps)
     ir.begin_nested(inout c.ir, f, types.UNIT, ctext)
@@ -4791,11 +5558,7 @@ fn dyn_thunk(inout c: C, ty: u32, inst: Inst, self_inout: bool, line: u32) -> u3
 /// The empty closure body that captures a value of type `ty`: its environment glue is the
 /// glue of a dyn value holding one.
 fn dyn_holder(inout c: C, ty: u32, line: u32) -> u32 {
-    c.closures += 1
-    let mut fname = ir.cur_name(c.ir)
-    bytes.append(inout fname, s(".closure"))
-    bytes.append(inout fname, num(c.closures as u64))
-    let f = ir.declare_fn(inout c.ir, fname, false)
+    let f = closure_fn(inout c)
     let saved = Saved(c.scopes, c.marks, c.frames, c.fmarks, c.firs, c.fresh, c.ret, c.loops, c.loop_bases, c.loop_labels, c.lam_expr)
     let ctext = caps_text(c, c.caps)
     ir.begin_nested(inout c.ir, f, types.UNIT, ctext)
@@ -5019,7 +5782,7 @@ fn new_checker(p: resolve.Program, lib: bool) -> C {
         no_subst(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(),
         0, Map.new(), true, resolve.NOMOD, resolve.NOMOD, types.UNIT, List.new(), 0, 0, 0, 0, no_hint(), 0, false, lib, 0, false, Rec(false, List.new(), List.new(), List.new()),
         List.new(), List.new(), false, Map.new(), false, false, Map.new(), List.new(), false, lt, no_refs(),
-        Aliases(Map.new(), List.new(), List.new()), List.new(), List.new(), no_reflect(), List.new(), List.new(), 0, lint.new_collected(), NONE, 0, 0, Map.new(), Map.new(), 0, 0, 0, no_gen(), List.new(), no_endless())
+        Aliases(Map.new(), List.new(), List.new()), List.new(), List.new(), no_reflect(), List.new(), List.new(), 0, lint.new_collected(), NONE, 0, 0, Map.new(), Map.new(), 0, 0, 0, no_gen(), List.new(), no_endless(), no_kc())
 }
 
 /// Every item of the program in load order (resolve.ei), as (module, node) pairs.
@@ -5422,6 +6185,7 @@ fn run(inout c: C) -> Result[bool, diag.Diag] {
         subst_set(inout sb, intern.S_SELF_TYPE, self_ty)
         instantiate(inout c, fi, sb)?
     }
+    if c.kc.on { name_fns(inout c) }
     // tests (checked with every capability); an error in one names the file of its module
     for it in its {
         let n = ndm(c, it.m, it.node)
@@ -5429,7 +6193,7 @@ fn run(inout c: C) -> Result[bool, diag.Diag] {
             c.err_mod = it.m
             c.seen = List.new()
             let sp = snap(c)
-            let r = check_test(inout c, it.m, n)
+            let r = check_test_kept(inout c, it, n)
             match r {
                 Ok(_) => {}
                 Err(d) => {
@@ -5451,7 +6215,7 @@ fn run(inout c: C) -> Result[bool, diag.Diag] {
         // a further instance of a generic body that had errors would repeat them
         c.mute = generic && c.bad_fd.contains(fd)
         let before = c.diags.len()
-        let r = check_fn(inout c, i)
+        let r = check_fn_kept(inout c, i)
         match r {
             Ok(_) => {}
             Err(d) => {
@@ -5459,6 +6223,8 @@ fn run(inout c: C) -> Result[bool, diag.Diag] {
                 record(inout c, d)
             }
         }
+        // (all is checked again, without the last build)
+        if c.kc.bad && c.kc.has { return Ok(true) }
         c.mute = false
         if c.diags.len() > before { c.bad_fd.insert(fd, true) }
         // then the language-trait impls of the types made so far, whose bodies may make more
@@ -6618,6 +7384,19 @@ fn inst_name(c: C, fi: u32, sb: Subst) -> List[u8] {
 /// The instance of declaration fi for substitution sb, resolving its signature the first
 /// time and queueing its body.
 fn instantiate(inout c: C, fi: u32, sb: Subst) -> Result[u32, diag.Diag] {
+    let on = c.t.log.on
+    // (what this makes is made again with the instance)
+    c.t.log.on = false
+    let r = make_instance(inout c, fi, sb)
+    c.t.log.on = on
+    match r {
+        Ok(ii) => { if on { step_inst(inout c, ii) } }
+        Err(_) => {}
+    }
+    r
+}
+
+fn make_instance(inout c: C, fi: u32, sb: Subst) -> Result[u32, diag.Diag] {
     let f = c.fdefs[fi as usize].copy()
     let mut keyl: List[u32] = List.new()
     if f.inode != NONE || f.dflt { keyl.push(subst_get(sb, intern.S_SELF_TYPE)) } else { keyl.push(NONE) }
@@ -7000,13 +7779,17 @@ fn check_test(inout c: C, m: u32, n: ast.Node) -> Result[bool, diag.Diag] {
     let caps = c.w.caps.copy()
     begin_body(inout c, m, types.UNIT, caps, n.line, n.col)
     let tname = c.p.mods[m as usize].strs[n.a as usize].copy()
-    let f = ir.declare_fn(inout c.ir, tname, true)
+    let f = if c.kc.fill { met(inout c) } else { ir.declare_fn(inout c.ir, tname, true) }
     let ctext = caps_text(c, caps)
     c.ir.cur_file = trap_file(inout c, m)
     ir.begin_fn(inout c.ir, f, types.UNIT, ctext)
     reset_frames(inout c)
     c.seen = List.new()
     c.body_err = resolve.syntax_in(c.p, m, n.line, ndm(c, m, n.b).end_line)
+    if c.kc.playing {
+        play(inout c, 0)
+        return Ok(true)
+    }
     let mark = ir.open(c.ir)
     block_body(inout c, n.b, Dest(D_DISCARD, 0), NONE)?
     let b = ir.close(inout c.ir, mark)
@@ -7145,6 +7928,11 @@ fn check_fn_body(inout c: C, ii: u32) -> Result[bool, diag.Diag] {
         // a parameter named twice is reported; the body sees the first
         let r = declare(inout c, local_plain(resolve.key(0, pn.a), ty, pn.c == 1, pn.line, pn.col, l))
         recover(inout c, r)?
+    }
+    if c.kc.playing {
+        play(inout c, n.f)
+        c.tsubst = no_subst()
+        return Ok(true)
     }
     if ast.has(n.b, ast.FN_GENCTOR) { return gen_ctor_body(inout c, inst, f, n) }
     if ast.has(n.b, ast.FN_GEN) { return gen_next_body(inout c, inst, f, n) }
@@ -12504,11 +13292,7 @@ fn lambda(inout c: C, n: ast.Node, exp: u32) -> Result[V, diag.Diag] {
             ckeys.push(k)
         }
     }
-    c.closures += 1
-    let mut fname = ir.cur_name(c.ir)
-    bytes.append(inout fname, s(".closure"))
-    bytes.append(inout fname, num(c.closures as u64))
-    let f = ir.declare_fn(inout c.ir, fname, false)
+    let f = closure_fn(inout c)
     let saved = Saved(c.scopes, c.marks, c.frames, c.fmarks, c.firs, c.fresh, c.ret, c.loops, c.loop_bases, c.loop_labels, c.lam_expr)
     let gen_on = c.g.on.copy()
     c.g.on = false

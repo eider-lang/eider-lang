@@ -7113,8 +7113,8 @@ Tests: scripts/test-compiler.sh, `usage` (the package `pk`).
 Decision C1016. Code: kept.ei, llvm.ei (`Skip`, `Asks`), llvm_units.ei (`Taken`, `Shared`), main.ei (`keep`).
 
 `eiderc build` and `run` don't generate the code of a unit (llvm_units.ei) that nothing changed for: its object is in the cache, and what the rest
-of the program needs to know about it is in the cache's `kept/`, under the program's manifest key (C8.118). The whole program is still loaded and
-checked. A unit is a module's functions, or one of the 16 shards of generic instances; the shared helpers and `main` are always generated.
+of the program needs to know about it is in the cache's `kept/`, under the program's manifest key (C8.118). The whole program is still loaded; its
+functions aren't all checked (C8.142). A unit is a module's functions, or one of the 16 shards of generic instances; the shared helpers and `main` are always generated.
 
 A unit's key covers all that decides its text:
 
@@ -7135,7 +7135,31 @@ has, or another unit now uses a function of it that was private to it before (`U
 
 Not for `test`, `--lib`, `--wasm`, `--object`, `-g`, `--coverage` and `--profile`, nor without a manifest or units.
 
-`EIDER_KEPT=0` generates everything. `EIDER_KEPT=check` does too, and stops with an internal error when a unit that would have been taken is not
-the one generated. What a build gives is the same in all three, byte for byte.
+`EIDER_KEPT=0` checks and generates everything. `EIDER_KEPT=check` builds with what is kept, then from nothing, and stops with an internal error when
+a unit differs (C8.142 says what else it does). What a build gives is the same in all three, byte for byte.
 
 Tests: tests/manifest/run.sh ("kept units", and each edit of "the graph").
+
+## C8.142: kept checks
+
+Decision C1017. Code: checks.ei (the stored form), check.ei ("Kept checks"), kept.ei (`Seen`, `check_keys`), main.ei (`filled`, `done_again`).
+
+Checking the body of a function does things for the rest of the program: it makes types, asks for instances of generic functions, gives types
+their impls, and declares closures. `eiderc build` and `run` note these steps for each function and test block (`types.Log`), and keep them beside
+the units. The next build does the steps of a function again instead of checking its body (`play`) when its module is as it was with all it sees,
+and so is what the modules of the types it was made for see. The function then has its signature, its closures and no code.
+
+That is enough where its unit is taken. When it isn't, `fill` checks the bodies that are missing before code is generated. A generic
+declaration isn't checked against its bounds again either when the last build had an instance of it and its module is as it was.
+
+- Types and functions are stored by module and name. A function whose name isn't the only one like it, or that uses a type without a name
+  (one hidden by another), isn't kept: it is checked every time. So are generators, whose bodies are made into others at the end.
+- A build with an error checks everything, so its messages are the same. A program that uses `@[deprecated]` always checks everything.
+- Steps that don't fit the program (a type that is gone) make the build check everything.
+
+What a new part of the language needs here: a new kind of type stops the compiler until `checks.mods_of` says which modules it depends on. A new effect
+of checking a body has to be noted, and `EIDER_KEPT=check` finds one that isn't: for a build and for `eiderc graph` it does the steps of the
+program's own checks again, once with all units taken and once with every body checked, and compares each unit with those made from nothing. The `run` tests do this
+for every program in compiler/tests/run and tests/run.
+
+Tests: tests/manifest/run.sh ("kept units", "the graph"); scripts/test-compiler.sh, part `run`.

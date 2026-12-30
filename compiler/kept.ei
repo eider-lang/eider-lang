@@ -8,8 +8,10 @@
 //
 //   <cache>/kept/<k2>/<key>   the units of the program that the manifest key names (manifest.ei)
 //
-// EIDER_KEPT=0 generates everything; EIDER_KEPT=check does too, and stops when a unit that would have been taken from
-// the last build differs (the tests run with it).
+// What checking the functions did is kept beside it (checks.ei), so that the bodies aren't checked again either.
+//
+// EIDER_KEPT=0 checks and generates everything; EIDER_KEPT=check also does so after the build, and stops when a unit differs
+// (the tests run with it).
 
 import core.sys
 import std.bytes
@@ -17,6 +19,7 @@ import std.fd
 import std.fs
 import eiderc.ast
 import eiderc.build
+import eiderc.checks
 import eiderc.llvm
 import eiderc.llvm_units
 import eiderc.lower
@@ -68,44 +71,20 @@ fn values(p: resolve.Program, was: List[Size], m: usize) -> List[u8] {
     build.key(parts)
 }
 
-const NOMOD: u32 = 4294967295
+/// What the source says, before checking: per module the hash of all of it and of what it sees, and the hash of the rest.
+/// `sees`: which modules each sees (tree.ei).
+pub type Seen = { whole: List[List[u8]], views: List[List[u8]], base: List[u8], sees: List[List[bool]] }
 
-/// The modules of the types and traits in type `ty`. (Those of a type's fields are seen by the type's module.)
-fn mods_of(t: types.Types, by: Map[u32, u32], ty: u32, inout out: List[u32]) {
-    if ty == types.NOTY || ty as usize >= t.tys.len() { return }
-    let x = t.tys[ty as usize]
-    let mut m = NOMOD
-    if x.kind == types.T_ENUM || x.kind == types.T_RECORD {
-        let d = t.defs[x.a as usize]
-        m = d.md
-        if d.args != types.NOTY { for y in types.list_items(t, d.args) { mods_of(t, by, y, inout out) } }
-    } else if x.kind == types.T_TUPLE || x.kind == types.T_FN {
-        for y in types.list_items(t, x.a) { mods_of(t, by, y, inout out) }
-        if x.kind == types.T_FN { mods_of(t, by, x.b, inout out) }
-    } else if x.kind == types.T_DYN {
-        m = by.get(x.a).unwrap_or(m)
-    } else if types.is_distinct(t, ty) {
-        m = by.get(resolve.key_pre(t.dist[x.b as usize - 1])).unwrap_or(m)
-    } else if x.kind == types.T_MAP {
-        mods_of(t, by, x.a, inout out)
-        mods_of(t, by, x.b, inout out)
-    } else if x.kind == types.T_ARRAY || x.kind == types.T_LIST || x.kind == types.T_BOX || types.is_handle(x.kind) || x.kind == types.T_INOUT || x.kind == types.T_REF {
-        mods_of(t, by, x.a, inout out)
-    }
-    if m != NOMOD && !out.contains(m) { out.push(m) }
-}
+pub fn unseen() -> Seen { Seen(List.new(), List.new(), List.new(), List.new()) }
 
-/// The key of each unit. `t`: the tree of all modules (tree.nodes); `was`: `sizes` before the constants were computed;
-/// `made`: the types each generic instance was made for (check.instance_types); `how`: what else decides the code of
-/// every function (the options, the compiler, the target).
-pub fn keys(p: resolve.Program, t: tree.Tree, was: List[Size], made: Map[u32, List[u32]], lp: lower.P, cnames: List[List[u8]], how: List[List[u8]]) -> List[List[u8]] {
+/// `t`: the tree of all modules (tree.nodes); `was`: `sizes` before the constants were computed; `how`: what else decides
+/// how the program is checked (the options, the compiler, the target's names).
+pub fn seen(p: resolve.Program, t: tree.Tree, was: List[Size], how: List[List[u8]]) -> Seen {
     let mut all = how.copy()
     all.push(s("read"))
     let mut own: Map[u64, u32] = Map.new()
-    let mut by: Map[u32, u32] = Map.new()
     for m in 0..p.mods.len() {
         own.insert(llvm_units.h64(p.mods[m].path), m as u32)
-        by.insert(p.mods[m].pre, m as u32)
     }
     // all of a module: the hash its file was read with
     let mut whole: List[List[u8]] = List.new()
@@ -141,6 +120,26 @@ pub fn keys(p: resolve.Program, t: tree.Tree, was: List[Size], made: Map[u32, Li
         }
         views.push(build.key(parts))
     }
+    Seen(whole, views, base, t.sees)
+}
+
+/// For check.ei: what must be the same per module for the checks of its functions to be, and what of a type's module.
+pub fn check_keys(p: resolve.Program, x: Seen) -> checks.Saved {
+    let mut out = checks.none()
+    for m in 0..p.mods.len() {
+        out.whole.push(build.key(List[x.base, p.mods[m].path, x.whole[m], x.views[m]]))
+        out.views.push(build.key(List[x.base, p.mods[m].path, x.views[m]]))
+    }
+    out
+}
+
+/// The key of each unit. `made`: the types each generic instance was made for (check.instance_types); `how`: what decides the
+/// code of every function besides what decides how it is checked (the target).
+pub fn keys(p: resolve.Program, x: Seen, made: Map[u32, List[u32]], lp: lower.P, cnames: List[List[u8]], how: List[List[u8]]) -> List[List[u8]] {
+    let by = checks.by_prefix(p)
+    let mut first = how.copy()
+    first.push(x.base)
+    let base = build.key(first)
     let mut parts: List[List[List[u8]]] = List.new()
     for _ in 0..llvm_units.SHARDS as usize + p.mods.len() { parts.push(List.new()) }
     for f in 0..lp.ir.fns.len() {
@@ -165,16 +164,16 @@ pub fn keys(p: resolve.Program, t: tree.Tree, was: List[Size], made: Map[u32, Li
         parts[u].push(o)
         if u < llvm_units.SHARDS as usize {
             // an instance: the module of the generic function
-            parts[u].push(whole[g0.file as usize])
-            parts[u].push(views[g0.file as usize])
+            parts[u].push(x.whole[g0.file as usize])
+            parts[u].push(x.views[g0.file as usize])
         }
         // a function made for types (an instance, or a default method of a trait that a type derives) depends on what the
         // modules of these see, which its own module needn't
         let mut root = f as u32
         while !made.contains(root) && lp.ir.fns[root as usize].parent != ir.NONE { root = lp.ir.fns[root as usize].parent }
         let mut ms: List[u32] = List.new()
-        for ty in made.get(root).unwrap_or(List.new()) { mods_of(lp.t, by, ty, inout ms) }
-        for m in ms { if !t.sees[g0.file as usize][m as usize] { parts[u].push(views[m as usize]) } }
+        for ty in made.get(root).unwrap_or(List.new()) { checks.mods_of(lp.t, by, ty, inout ms) }
+        for m in ms { if !x.sees[g0.file as usize][m as usize] { parts[u].push(x.views[m as usize]) } }
     }
     let mut out: List[List[u8]] = List.new()
     for u in 0..parts.len() {
@@ -182,8 +181,8 @@ pub fn keys(p: resolve.Program, t: tree.Tree, was: List[Size], made: Map[u32, Li
         if u >= llvm_units.SHARDS as usize {
             let m = u - llvm_units.SHARDS as usize
             k.push(p.mods[m].path)
-            k.push(whole[m])
-            k.push(views[m])
+            k.push(x.whole[m])
+            k.push(x.views[m])
         }
         for x in parts[u] { k.push(x) }
         out.push(build.key(k))
@@ -210,35 +209,34 @@ pub fn take(old: Kept, keys: List[List[u8]], lp: lower.P, cnames: List[List[u8]]
     llvm.Skip(on, unit, asks)
 }
 
-fn same(a: List[List[u8]], b: List[List[u8]]) -> bool { bytes.eq(build.key(a), build.key(b)) }
-
-/// EIDER_KEPT=check: what differs between a unit that `skip` would have taken from `old` and the one generated, or empty.
-pub fn differs(old: Option[Kept], skip: llvm.Skip, now: Kept, lp: lower.P, cnames: List[List[u8]]) -> List[u8] {
-    let o = match old {
-        Some(x) => x
-        None => { return List.new() }
-    }
-    for m in 0..skip.on.len() {
-        // (other functions given to other units: such a unit is generated)
-        if !skip.on[m] || !same(o.shared[m].gives, now.shared[m].gives) { continue }
-        let mut what = ""
-        if !bytes.eq(o.hashes[m], now.hashes[m]) { what = "its code" }
-        if !same(o.shared[m].takes, now.shared[m].takes) { what = "what it uses" }
-        for f in 0..lp.ir.fns.len() {
-            if !has_code(lp.ir.fns[f]) || skip.unit[f] as usize != m { continue }
-            let a = skip.asks.get(f as u32).unwrap_or(llvm.Asks(List.new(), false, false))
-            let b = now.asks.get(llvm_units.h64(cnames[f])).unwrap_or(llvm.Asks(List.new(), false, false))
-            if a.lines != b.lines || a.glue != b.glue { what = "what it asks for" }
+/// EIDER_KEPT=check: how the units of a build that took some from the last one differ from those `b` made from nothing, or empty.
+pub fn unlike(a: List[llvm_units.Unit], b: List[llvm_units.Unit]) -> List[u8] {
+    let mut by: Map[u32, List[u8]] = Map.new()
+    for u in b { by.insert(u.n, u.hash) }
+    for u in a {
+        let h = by.get(u.n).unwrap_or(List.new())
+        if bytes.eq(h, u.hash) { continue }
+        let mut msg = s("the kept unit ")
+        bytes.append(inout msg, llvm_units.unit_name(u.n))
+        bytes.append(inout msg, s(" is not what would be generated"))
+        // (one that was taken has no text)
+        for v in b {
+            if v.n != u.n || u.text.len() == 0 { continue }
+            let x = bytes.split(u.text, 10)
+            let y = bytes.split(v.text, 10)
+            for i in 0..x.len() {
+                if i < y.len() && bytes.eq(x[i], y[i]) { continue }
+                bytes.append(inout msg, s(":\n"))
+                bytes.append(inout msg, x[i])
+                msg.push(10)
+                if i < y.len() { bytes.append(inout msg, y[i]) }
+                break
+            }
         }
-        if what.len() > 0 {
-            let mut msg = s("the kept unit ")
-            bytes.append(inout msg, llvm_units.unit_name(m as u32))
-            bytes.append(inout msg, s(" is not what would be generated: "))
-            bytes.append(inout msg, s(what))
-            return msg
-        }
+        return msg
     }
-    List.new()
+    if a.len() == b.len() { return List.new() }
+    s("a unit is missing")
 }
 
 /// What the next build can take from this one.
@@ -269,6 +267,13 @@ fn is_fn_kind(k: u64) -> bool { k == lower.GK_ENV as u64 || k == lower.GK_THUNK 
 /// Keeps `k` for the program with manifest key `key`.
 pub fn store(cache: List[u8], key: List[u8], k: Kept, lp: lower.P, cnames: List[List[u8]]) uses fs {
     if cache.len() == 0 || key.len() == 0 { return }
+    let p = path(cache, key)
+    // (what can't be kept is made again)
+    if fs.mkdir_all(fs.dirname(p)).is_ok() { fs.write(p, text(k, lp, cnames)).is_ok() }
+}
+
+/// `k` as it is stored.
+pub fn text(k: Kept, lp: lower.P, cnames: List[List[u8]]) -> List[u8] {
     let mut out = s("eiderc kept 2\n")
     for m in 0..k.keys.len() {
         if k.hashes[m].len() == 0 { continue }
@@ -324,9 +329,7 @@ pub fn store(cache: List[u8], key: List[u8], k: Kept, lp: lower.P, cnames: List[
     let sum = build.key(List[out])
     out.push(46)
     bytes.append(inout out, sum)
-    let p = path(cache, key)
-    // (what can't be kept is made again)
-    if fs.mkdir_all(fs.dirname(p)).is_ok() { fs.write(p, out).is_ok() }
+    out
 }
 
 fn names_in(l: List[u8]) -> List[List[u8]] {
@@ -340,12 +343,17 @@ fn names_in(l: List[u8]) -> List[List[u8]] {
 pub fn load(cache: List[u8], key: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> Option[Kept] uses fs {
     if cache.len() == 0 || key.len() == 0 { return None }
     let p = path(cache, key)
-    let text = fs.read(p).unwrap_or(List.new())
+    let k = parse(fs.read(p).unwrap_or(List.new()), nmods, lp, cnames)?
+    fd.touch(p).is_ok()
+    Some(k)
+}
+
+/// What `text` wrote, for this program.
+pub fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> Option[Kept] {
     if text.len() < 65 || text[text.len() - 65] != 46 { return None }
     if !bytes.eq(build.key(List[bytes.slice(text, 0, text.len() - 65)]), bytes.slice(text, text.len() - 64, text.len())) { return None }
     let ls = bytes.split(text, 10)
     if !bytes.eq(ls[0], s("eiderc kept 2")) { return None }
-    fd.touch(p).is_ok()
     let mut out = none()
     for _ in 0..nmods {
         out.keys.push(List.new())
@@ -408,4 +416,29 @@ pub fn load(cache: List[u8], key: List[u8], nmods: usize, lp: lower.P, cnames: L
         out.asks.insert(llvm_units.h64(bytes.slice(w[0], 1, w[0].len())), a)
     }
     None
+}
+
+// ---- kept checks (check.ei)
+
+fn checks_path(cache: List[u8], key: List[u8]) -> List[u8] { path(cache, build.key(List[s("checks"), key])) }
+
+/// Keeps what the checks of the program with manifest key `key` did.
+pub fn store_checks(cache: List[u8], key: List[u8], x: checks.Saved) uses fs {
+    if cache.len() == 0 || key.len() == 0 { return }
+    let mut out = checks.text(x)
+    let sum = build.key(List[out])
+    bytes.append(inout out, sum)
+    let p = checks_path(cache, key)
+    if fs.mkdir_all(fs.dirname(p)).is_ok() { fs.write(p, out).is_ok() }
+}
+
+pub fn load_checks(cache: List[u8], key: List[u8]) -> Option[checks.Saved] uses fs {
+    if cache.len() == 0 || key.len() == 0 { return None }
+    let p = checks_path(cache, key)
+    let t = fs.read(p).unwrap_or(List.new())
+    if t.len() < 64 { return None }
+    let e = t.len() - 64
+    if !bytes.eq(build.key(List[bytes.slice(t, 0, e)]), bytes.slice(t, e, t.len())) { return None }
+    fd.touch(p).is_ok()
+    checks.parse(bytes.slice(t, 0, e))
 }

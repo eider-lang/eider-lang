@@ -162,6 +162,26 @@ pub type Types = {
     /// the range of each distinct type, by the same index (`type Port = distinct u16 range 1..=65535`, "C8.109");
     /// `on` false: none
     rng: List[Rng],
+    log: Log,
+}
+
+/// While `on`: the types that are asked for, each once (`mark`: the round it was noted in), for check.ei's "Kept checks".
+/// The checker adds steps of its own.
+pub type Log = { on: bool, steps: List[u64], mark: List[u32], round: u32 }
+
+/// The type of kind k with parts a and b, as `box_of` and the others make them.
+pub fn of_kind(inout t: Types, k: u32, a: u32, b: u32) -> u32 { comp(inout t, k, a, b) }
+
+/// How many types `new` makes, the same in every program.
+pub const FIXED: u32 = 527
+
+/// Notes that type `id` was asked for.
+pub fn note(inout t: Types, id: u32) {
+    if !t.log.on || id < FIXED { return }
+    while t.log.mark.len() <= id as usize { t.log.mark.push(0) }
+    if t.log.mark[id as usize] == t.log.round { return }
+    t.log.mark[id as usize] = t.log.round
+    t.log.steps.push(id as u64)
 }
 
 /// An inclusive integer range: each bound a sign and a magnitude.
@@ -170,7 +190,7 @@ pub type Rng = { on: bool, lneg: bool, lo: u64, hneg: bool, hi: u64 }
 pub fn no_rng() -> Rng { Rng(false, false, 0, false, 0) }
 
 pub fn new() -> Types {
-    let mut t = Types(List.new(), Map.new(), List.new(), List.new(), List.new(), Map.new(), Map.new(), List.new(), List.new(), List.new(), List.new())
+    let mut t = Types(List.new(), Map.new(), List.new(), List.new(), List.new(), Map.new(), Map.new(), List.new(), List.new(), List.new(), List.new(), Log(false, List.new(), List.new(), 0))
     for i in 0..8 { t.tys.push(Ty(T_INT, i as u32, 0, 0)) }
     t.tys.push(Ty(T_BOOL, 0, 0, 0))
     t.tys.push(Ty(T_STR, 0, 0, 0))
@@ -220,12 +240,16 @@ pub fn list_items(t: Types, l: u32) -> List[u32] {
 fn comp(inout t: Types, k: u32, a: u32, b: u32) -> u32 {
     let key = (k as u64) * 72057594037927936 + (a as u64) * 268435456 + b as u64
     match t.comps.get(key) {
-        Some(id) => { return id }
+        Some(id) => {
+            note(inout t, id)
+            return id
+        }
         None => {}
     }
     let id = t.tys.len() as u32
     t.tys.push(Ty(k, a, b, 0))
     t.comps.insert(key, id)
+    note(inout t, id)
     id
 }
 
@@ -244,12 +268,16 @@ pub fn distinct_of(inout t: Types, base: u32, key: u64) -> u32 {
     let b = t.tys[base as usize]
     let key2 = (b.kind as u64 + 64) * 72057594037927936 + (b.a as u64) * 268435456 + tag as u64
     match t.comps.get(key2) {
-        Some(id) => { return id }
+        Some(id) => {
+            note(inout t, id)
+            return id
+        }
         None => {}
     }
     let id = t.tys.len() as u32
     t.tys.push(Ty(b.kind, b.a, tag, 0))
     t.comps.insert(key2, id)
+    note(inout t, id)
     id
 }
 
@@ -296,12 +324,16 @@ pub fn fn_caps_of(inout t: Types, params: List[u32], ret: u32, caps: u32) -> u32
     let l = list(inout t, params)
     let key = ((l as u64) * 134217728 + ret as u64) * 1024 + caps as u64
     match t.fncaps.get(key) {
-        Some(id) => { return id }
+        Some(id) => {
+            note(inout t, id)
+            return id
+        }
         None => {}
     }
     let id = t.tys.len() as u32
     t.tys.push(Ty(T_FN, l, ret, caps))
     t.fncaps.insert(key, id)
+    note(inout t, id)
     id
 }
 /// The capability mask of fn type `id` (0 for a plain one and for any other type).
@@ -422,12 +454,16 @@ pub fn float_bits(t: Types, id: u32) -> u32 { if t.tys[id as usize].a == 0 { 32 
 pub fn array(inout t: Types, elem: u32, len: u32) -> u32 {
     let k = (elem as u64) * 4294967296 + len as u64
     match t.arrays.get(k) {
-        Some(id) => { return id }
+        Some(id) => {
+            note(inout t, id)
+            return id
+        }
         None => {}
     }
     let id = t.tys.len() as u32
     t.tys.push(Ty(T_ARRAY, elem, len, 0))
     t.arrays.insert(k, id)
+    note(inout t, id)
     id
 }
 

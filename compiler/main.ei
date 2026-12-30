@@ -30,6 +30,7 @@ import eiderc.passes
 import eiderc.dump
 import eiderc.resolve
 import eiderc.check
+import eiderc.checks
 import eiderc.ir
 import eiderc.lower
 import eiderc.driver
@@ -1331,6 +1332,49 @@ fn kept_is(v: str) -> bool uses io {
     }
 }
 
+/// EIDER_KEPT=check: stops when what the checks of `c` did, done again as the next build does it, isn't the same program (`full`:
+/// its units) once every body is checked: then a check does something for the rest of the program that isn't noted.
+fn done_again(c: check.C, p: resolve.Program, seen: kept.Seen, out: llvm.Out, tests: bool, gen: fn(lower.P, lower.Names, llvm.Skip) -> Result[llvm.Out, List[u8]]) uses io {
+    let x = match check.saved(c) {
+        Some(v) => v
+        None => { return }
+    }
+    let lp0 = lower.P(c.ir, c.t, c.p.names)
+    let full = llvm_units.split(out, lp0, llvm_units.taken_none())
+    let mut c3 = check.check_kept(p, kept.check_keys(p, seen), checks.parse(checks.text(x))).c.copy()
+    let (left, misfit) = check.left_out(c3)
+    // all code taken and no body checked: what is left is made from the steps alone (a test driver takes no code)
+    let mut keys: List[List[u8]] = List.new()
+    for i in 0..llvm_units.SHARDS as usize + p.mods.len() { keys.push(bytes.from_u64(i as u64)) }
+    let lp1 = lower.P(c3.ir, c3.t, c3.p.names)
+    let cn1 = lower.c_names(lp1).unwrap()
+    match kept.parse(kept.text(kept.of(keys, full, out, lp0), lp0, out.names), keys.len(), lp1, cn1.fns) {
+        Some(k) => {
+            let skip = kept.take(k, keys, lp1, cn1.fns)
+            let m = kept.unlike(llvm_units.split(gen(lp1, cn1, skip).unwrap(), lp1, llvm_units.Taken(skip.on, k.hashes, k.shared)), full)
+            if m.len() > 0 && !tests { internal[()](bytes.concat(sys.lit("with no body checked, "), m)) }
+        }
+        None => internal[()](sys.lit("what is kept can't be read"))
+    }
+    // and with every body checked after all
+    let mut all: List[bool] = List.new()
+    for _ in c3.ir.fns { all.push(true) }
+    if misfit || left == 0 && x.dids.len() > 0 || !check.fill(inout c3, all) { internal[()](sys.lit("what the checks did can't be done again")) }
+    let lp = lower.P(c3.ir, c3.t, c3.p.names)
+    let m = kept.unlike(llvm_units.split(gen(lp, lower.c_names(lp).unwrap(), llvm.skip_none()).unwrap(), lp, llvm_units.taken_none()), full)
+    if m.len() > 0 { internal[()](bytes.concat(sys.lit("with kept checks, "), m)) }
+}
+
+/// Checks the bodies that check.ei left out and whose code isn't taken from the last build (check.fill).
+fn filled(inout c: check.C, skip: llvm.Skip, lp: lower.P) -> bool {
+    let mut need: List[bool] = List.new()
+    for f in 0..lp.ir.fns.len() {
+        let u = llvm_units.unit_of(lp, f as u32)
+        need.push(u as usize >= skip.on.len() || !skip.on[u as usize])
+    }
+    check.fill(inout c, need)
+}
+
 /// The build `a` asks for, from the cache, when the manifest with key `key` says it is there
 /// (manifest.ei): every question loading asked the file system has its recorded answer, the tools
 /// answer as they did, and the linked program of those units, with the compilers, flags, C core
@@ -1544,7 +1588,10 @@ fn main() uses io, fs, net, clock {
     let was = if keep { kept.sizes(ld.p) } else { List.new() }
     let ev = consteval.eval_all(resolve.with_target(ld.p, t_arch, t_os))
     for d in ev.diags { diags.push(d) }
-    let k = if is(a.cmd, "lint") { check.check_lint(ev.p, a.lib, a.wasm) } else { check.check_all(ev.p, a.lib, a.wasm) }
+    // what the source says, by which a build knows what is as it was in the last one
+    let noting = keep || is(a.cmd, "graph") && !a.lib && kept_is("check")
+    let seen = if noting { kept.seen(ev.p, tree.nodes(ev.p), was, List[mf.key, t_arch, t_os]) } else { kept.unseen() }
+    let k = if is(a.cmd, "lint") { check.check_lint(ev.p, a.lib, a.wasm) } else if noting { check.check_kept(ev.p, kept.check_keys(ev.p, seen), if keep { kept.load_checks(driver.cache_dir(), mf.key) } else { None }) } else { check.check_all(ev.p, a.lib, a.wasm) }
     for d in k.diags {
         // a module with no `main` can be checked, tested and linted (`check`, `test`, `lint`): it is only a
         // program that needs one (docs/compiler.md, "Library modules")
@@ -1593,7 +1640,7 @@ fn main() uses io, fs, net, clock {
         run_expand(k.c, a)
         return
     }
-    let c = k.c
+    let mut c = k.c.copy()
     // a program with warnings is not served from the cache: the next build shows them again
     if warn_deprecated(c, a) { mf.on = false }
     if backend {
@@ -1653,7 +1700,7 @@ fn main() uses io, fs, net, clock {
             mf.any_libs = libs.len() > 0
             mf.sandbox = sandbox
         }
-        let cn = match lower.c_names(lp) {
+        let mut cn = match lower.c_names(lp) {
             Ok(x) => x
             Err(m) => { internal(m) }
         }
@@ -1664,7 +1711,7 @@ fn main() uses io, fs, net, clock {
         let mut keys: List[List[u8]] = List.new()
         let mut old: Option[kept.Kept] = None
         if keep {
-            keys = kept.keys(c.p, tree.nodes(c.p), was, check.instance_types(c), lp, cn.fns, List[mf.key, bytes.from_u64(arch as u64), bytes.from_u64(if f0x { 1 } else { 0 }), t_arch, t_os, bytes.from_u64(sandbox as u64), bytes.from_u64(san as u64)])
+            keys = kept.keys(c.p, seen, check.instance_types(c), lp, cn.fns, List[bytes.from_u64(arch as u64), bytes.from_u64(if f0x { 1 } else { 0 }), bytes.from_u64(sandbox as u64), bytes.from_u64(san as u64)])
             old = kept.load(driver.cache_dir(), mf.key, keys.len(), lp, cn.fns)
             match old {
                 Some(o) => {
@@ -1678,9 +1725,24 @@ fn main() uses io, fs, net, clock {
                 None => {}
             }
         }
-        let checking = kept_is("check")
-        let gen = |x: llvm.Skip| -> Result[llvm.Out, List[u8]] llvm.program_prof(lp, cn, x, a.file, tests, a.lib, paths, here, a.debug && !wt, arch, a.profile, ver, f0x, sandbox, san)
-        let mut out = match gen(if checking { llvm.skip_none() } else { skip }) {
+        // the bodies that weren't checked, of functions whose code is generated
+        let (_, misfit) = check.left_out(c)
+        if keep && (misfit && kept_is("check") || !filled(inout c, skip, lp)) {
+            if kept_is("check") { internal[()](sys.lit("the steps of the last build's checks aren't those of this program")) }
+            c = check.check_all(ev.p, false, false).c
+            lp = lower.P(c.ir, c.t, c.p.names)
+            cn = lower.c_names(lp).unwrap()
+            skip = llvm.skip_none()
+            taken = llvm_units.taken_none()
+            keys = List.new()
+        }
+        // (only then: `--coverage` has put its probes into lp.ir)
+        if keep {
+            lp.ir = c.ir
+            lp.t = c.t
+        }
+        let gen = |lp: lower.P, cn: lower.Names, x: llvm.Skip| -> Result[llvm.Out, List[u8]] llvm.program_prof(lp, cn, x, a.file, tests, a.lib, paths, here, a.debug && !wt, arch, a.profile, ver, f0x, sandbox, san)
+        let mut out = match gen(lp, cn, skip) {
             Ok(o) => o
             Err(m) => { internal(m) }
         }
@@ -1689,6 +1751,7 @@ fn main() uses io, fs, net, clock {
             return
         }
         if is(a.cmd, "graph") {
+            if noting { done_again(c, ev.p, seen, out, tests, gen) }
             let g = graph.text(out, libs)
             graph.keep(driver.cache_dir(), a.file, tests, g)
             io.out(g)
@@ -1725,7 +1788,7 @@ fn main() uses io, fs, net, clock {
                 lnames.push(sys.lit("prog"))
                 lls.push(llvm.whole(out))
             } else {
-                let mut us = llvm_units.split(out, lp, if checking { llvm_units.taken_none() } else { taken })
+                let mut us = llvm_units.split(out, lp, taken)
                 // other units now use other functions of a kept one: it is generated after all
                 let mut again = false
                 for u in us {
@@ -1736,19 +1799,32 @@ fn main() uses io, fs, net, clock {
                     }
                 }
                 if again {
-                    out = match gen(skip) {
+                    if !filled(inout c, skip, lp) { internal[()](sys.lit("a kept function can't be checked")) }
+                    lp.ir = c.ir
+                    lp.t = c.t
+                    out = match gen(lp, cn, skip) {
                         Ok(o) => o
                         Err(m) => { internal(m) }
                     }
                     us = llvm_units.split(out, lp, taken)
                 }
-                if keep {
-                    let now = kept.of(keys, us, out, lp)
-                    if checking {
-                        let m = kept.differs(old, skip, now, lp, cn.fns)
+                if keep && keys.len() > 0 {
+                    if kept_is("check") {
+                        // the same from nothing
+                        let c2 = check.check_kept(ev.p, kept.check_keys(ev.p, seen), None).c
+                        let lp2 = lower.P(c2.ir, c2.t, c2.p.names)
+                        let cn2 = lower.c_names(lp2).unwrap()
+                        let out2 = gen(lp2, cn2, llvm.skip_none()).unwrap()
+                        let full = llvm_units.split(out2, lp2, llvm_units.taken_none())
+                        let m = kept.unlike(us, full)
                         if m.len() > 0 { internal[()](m) }
+                        done_again(c2, ev.p, seen, out2, false, gen)
                     }
-                    kept.store(driver.cache_dir(), mf.key, now, lp, cn.fns)
+                    kept.store(driver.cache_dir(), mf.key, kept.of(keys, us, out, lp), lp, cn.fns)
+                    match check.saved(c) {
+                        Some(x) => kept.store_checks(driver.cache_dir(), mf.key, x)
+                        None => {}
+                    }
                 }
                 for u in us {
                     lnames.push(u.name)

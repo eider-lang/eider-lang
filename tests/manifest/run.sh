@@ -408,9 +408,10 @@ g=$work/graph; mkdir -p "$g"
 cat > "$g/lib.ei" <<'I'
 pub type P = { a: i64, b: i64 }
 pub const K: i64 = 7
+const T: List[i64] = comptime List[3, 4]
 pub trait Name { fn name(self) -> str }
 impl Name for P { fn name(self) -> str { "pee" } }
-fn deep(x: i64) -> i64 { x + K }
+fn deep(x: i64) -> i64 { x + K + T[0] }
 pub fn used(p: P) -> i64 { deep(p.a) }
 pub fn twice[T](x: T) -> List[T] { List[x] }
 pub fn unused(p: P) -> i64 { p.b * 3 }
@@ -439,6 +440,7 @@ edited() {
 both "$g" build main.ei -o prog; ck miss "the graph's program"
 edited changed "a function two calls down" 's/x + K/x - K/'
 edited changed "a constant" 's/i64 = 7/i64 = 8/'
+edited changed "a table in the program's data" 's/List\[3, 4\]/List[3, 5]/'
 edited changed "a new field" 's/b: i64 }/b: i64, c: i64 }/' 's/P(1, 2)/P(1, 2, 3)/'
 edited changed "two fields of one type swapped" 's/a: i64, b: i64 }/b: i64, a: i64 }/'
 edited changed "a field's type" 's/a: i64, b: i64 }/a: i64, b: i32 }/;s/p.b \* 3/p.a/'
@@ -477,7 +479,8 @@ both "$k" build main.ei -o prog; ck miss "a derived method, the fields swapped";
 again() { nkept=$((nkept + 1)); sed "s/twice(4)/twice($((nkept + 10)))/" "$g/main.was" > "$g/main.ei"; both "$g" build main.ei -o prog; ck miss "$1"; }
 again "a unit kept"
 ENVS=EIDER_KEPT=check; again "a unit kept, checked"; ENVS=
-keptf=$(find "$C/kept" -type f -exec ls -t {} + | head -1)
+newest() { find "$C/kept" -type f -exec grep -l "^eiderc $1" {} + | xargs ls -t | head -1; }
+keptf=$(newest kept); checksf=$(newest checks)
 cp "$keptf" "$work/kept.good"
 # entry <awk program>: the good entry with its unit lines ("m <module> <key> <object>") changed, and with the hash
 # of its text at the end, as `eiderc` writes it
@@ -500,6 +503,15 @@ for how in cut empty byte; do
   case $how in cut) head -c $((size / 2)) "$keptf" > "$work/kept" ;; empty) : > "$work/kept" ;; byte) sed '2s/ [0-9a-f]\([0-9a-f]*\)$/ X\1/' "$keptf" > "$work/kept" ;; esac
   cp "$work/kept" "$keptf"; again "what is kept is damaged ($how)"
 done
+# what the checks did ("C8.142"): an error in main.ei is reported as without it, steps that were damaged aren't used
+sed 's/twice(4)/twice("4")/' "$g/main.was" > "$g/main.ei"; both "$g" build main.ei -o prog; ck any "an error, with kept checks"
+cp "$checksf" "$work/checks.good"
+for how in cut empty byte; do
+  size=$(wc -c < "$work/checks.good" | tr -d ' ')
+  case $how in cut) head -c $((size / 2)) "$work/checks.good" > "$checksf" ;; empty) : > "$checksf" ;; byte) sed '$s/^d\([0-9 ]*\)/d\1 9/;/^d /s/ 2 / 1 /' "$work/checks.good" > "$checksf" ;; esac
+  again "the kept checks are damaged ($how)"
+done
+ENVS=EIDER_KEPT=check; again "units and checks kept again, checked"; ENVS=
 [ $fail = 0 ] && ok "kept units: taken from the last build, checked with EIDER_KEPT=check, and generated when their entry or object is damaged or gone"
 
 # eight builds at once into an empty cache

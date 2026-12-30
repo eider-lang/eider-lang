@@ -445,6 +445,7 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
     if [ $cmd = test ] && ! has_tests "$f"; then continue; fi
     # did exactly this program pass, with these tools and this expected output? (scripts/test-passes.sh)
     pass=$(pass_key "$f" $cmd)
+    if grep -q "internal error\|runtime error" $tmp/graph.said 2>/dev/null; then echo "FAIL run: eiderc graph $f: $(head -3 $tmp/graph.said)"; fail=1; rm -f $tmp/graph.said; fi
     [ -n "$pass" ] && unknown=
     if [ -n "$pass" ] && [ -f "$pass" ]; then
       read -r n1 n2 <"$pass"; rsan=$((rsan + n1)); rsan_ok=$((rsan_ok + n1)); rleak=$((rleak + n2)); rleak_ok=$((rleak_ok + n2)); rkept=$((rkept + 1))
@@ -458,7 +459,7 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
     exp=""
     case "$f" in compiler/tests/run/*) exp="${f%.ei}.out" ;; esac
     [ $cmd = test ] && exp="${exp%.out}.test.out"
-    outcome env EIDER_CFLAGS=-Werror EIDER_TEST_ALL=1 $new $cmd "$f"
+    outcome env EIDER_CFLAGS=-Werror EIDER_TEST_ALL=1 EIDER_KEPT=check $new $cmd "$f"
     cp $tmp/out $tmp/got
     if [ -n "$exp" ] && [ -f "$exp" ]; then
       # a regression for a deliberate fix: hand-written expected output, not the oracle's

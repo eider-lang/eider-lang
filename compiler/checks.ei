@@ -1,0 +1,187 @@
+// checks: what checking each function did for the rest of the program, kept from one build to the next (docs/compiler.md,
+// "C8.142: kept checks"). This is the form it is stored in; check.ei fills it in and does it again ("Kept checks" there).
+//
+// Checking a body makes types, asks for instances of generic functions, gives types their impls and declares closures.
+// `Saved` holds these steps for each function of a build that had no errors. Types and functions are named by their module
+// and their text, since their numbers are the program's.
+
+import core.sys
+import std.bytes
+import eiderc.intern
+import eiderc.resolve
+import eiderc.types
+
+/// Numbers and a text that ends the line: a type (its kind and parts) or a function (its module, whether a derived default).
+pub type Row = { n: List[u64], name: List[u8] }
+
+/// `whole` and `views`: per module, the hash of all that decides how its functions are checked, and of what it sees.
+/// `insts`: function (index into `fns`), then pairs of a type parameter's place and its type.
+/// `dids`: the instance (index into `insts`), then its steps. `tests`: the module, the number of the test in it, then its steps.
+pub type Saved = {
+    whole: List[List[u8]], views: List[List[u8]], tys: List[Row], fns: List[Row],
+    insts: List[List[u64]], dids: List[List[u64]], tests: List[List[u64]],
+}
+
+pub fn none() -> Saved { Saved(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), List.new()) }
+
+// ---- steps: a number says which, its operands follow
+
+/// a type: its reference
+pub const TYPE: u64 = 1
+/// an instance: index into `insts`
+pub const INST: u64 = 2
+/// an operation trait's impl for a type: the trait, the type
+pub const IMPL: u64 = 3
+/// a closure: 1 + the closure of this function it is in (0: none), its return type, how many parameters, how many
+/// locals follow (what it captures, and the parameters); for each its kind, type and line
+pub const CLOSURE: u64 = 4
+
+fn s(x: str) -> List[u8] { sys.lit(x) }
+
+fn put(inout out: List[u8], tag: u8, n: List[u64]) {
+    out.push(tag)
+    for x in n {
+        out.push(32)
+        bytes.append(inout out, bytes.from_u64(x))
+    }
+}
+
+const HEAD: str = "eiderc checks 1"
+
+/// `x` as text. Its end is a line of its own, so that a cut one isn't read.
+pub fn text(x: Saved) -> List[u8] {
+    let mut out = s(HEAD)
+    out.push(10)
+    for m in 0..x.whole.len() {
+        out.push(109)
+        bytes.append(inout out, x.whole[m])
+        out.push(32)
+        bytes.append(inout out, x.views[m])
+        out.push(10)
+    }
+    for r in x.tys {
+        put(inout out, 116, r.n)
+        out.push(34)
+        bytes.append(inout out, r.name)
+        out.push(10)
+    }
+    for r in x.fns {
+        put(inout out, 102, r.n)
+        out.push(34)
+        bytes.append(inout out, r.name)
+        out.push(10)
+    }
+    for l in x.insts {
+        put(inout out, 105, l)
+        out.push(10)
+    }
+    for l in x.dids {
+        put(inout out, 100, l)
+        out.push(10)
+    }
+    for l in x.tests {
+        put(inout out, 101, l)
+        out.push(10)
+    }
+    out.push(46)
+    out.push(10)
+    out
+}
+
+/// The numbers from `i` to the end of the line or to a `"`; `i` is moved there.
+fn numbers(t: List[u8], inout i: usize) -> List[u64] {
+    let mut out: List[u64] = List.new()
+    while i < t.len() && t[i] == 32 {
+        i += 1
+        let mut v: u64 = 0
+        while i < t.len() && t[i] >= 48 && t[i] <= 57 {
+            v = v *% 10 +% (t[i] - 48) as u64
+            i += 1
+        }
+        out.push(v)
+    }
+    out
+}
+
+/// What `text` wrote, or None.
+pub fn parse(t: List[u8]) -> Option[Saved] {
+    let mut out = none()
+    let h = s(HEAD)
+    if !bytes.starts_with(t, h) || t.len() <= h.len() || t[h.len()] != 10 { return None }
+    let mut i = h.len() + 1
+    while i < t.len() {
+        let tag = t[i]
+        i += 1
+        if tag == 46 { return Some(out) }
+        if tag == 109 {
+            let e = bytes.find_byte(t, 10, i)?
+            let sp = bytes.find_byte(t, 32, i)?
+            if sp > e { return None }
+            out.whole.push(bytes.slice(t, i, sp))
+            out.views.push(bytes.slice(t, sp + 1, e))
+            i = e + 1
+            continue
+        }
+        let n = numbers(t, inout i)
+        if i >= t.len() { return None }
+        if tag == 116 || tag == 102 {
+            let e = bytes.find_byte(t, 10, i)?
+            if t[i] != 34 { return None }
+            let r = Row(n, bytes.slice(t, i + 1, e))
+            if tag == 116 { out.tys.push(r) } else { out.fns.push(r) }
+            i = e + 1
+            continue
+        }
+        if t[i] != 10 || n.len() == 0 { return None }
+        i += 1
+        if tag == 105 { out.insts.push(n) } else if tag == 100 { out.dids.push(n) } else if tag == 101 { out.tests.push(n) } else { return None }
+    }
+    None
+}
+
+// ---- modules of types
+
+pub const NOMOD: u32 = 4294967295
+
+/// The modules by the prefix of their names (the entry file and the prelude have none).
+pub fn by_prefix(p: resolve.Program) -> Map[u32, List[u32]] {
+    let mut by: Map[u32, List[u32]] = Map.new()
+    for m in 0..p.mods.len() {
+        let mut l = by.get(p.mods[m].pre).unwrap_or(List.new())
+        l.push(m as u32)
+        by.insert(p.mods[m].pre, l)
+    }
+    by
+}
+
+fn all_of(by: Map[u32, List[u32]], pre: u32, inout out: List[u32]) {
+    for m in by.get(pre).unwrap_or(List.new()) { if !out.contains(m) { out.push(m) } }
+}
+
+/// The modules of the types and traits in type `ty`. (Those of a type's fields are seen by the type's module.)
+pub fn mods_of(t: types.Types, by: Map[u32, List[u32]], ty: u32, inout out: List[u32]) {
+    if ty == types.NOTY || ty as usize >= t.tys.len() { return }
+    let x = t.tys[ty as usize]
+    let mut m = NOMOD
+    if x.kind == types.T_ENUM || x.kind == types.T_RECORD {
+        let d = t.defs[x.a as usize]
+        m = d.md
+        if d.args != types.NOTY { for y in types.list_items(t, d.args) { mods_of(t, by, y, inout out) } }
+    } else if x.kind == types.T_TUPLE || x.kind == types.T_FN {
+        for y in types.list_items(t, x.a) { mods_of(t, by, y, inout out) }
+        if x.kind == types.T_FN { mods_of(t, by, x.b, inout out) }
+    } else if x.kind == types.T_DYN {
+        all_of(by, x.a, inout out)
+    } else if types.is_distinct(t, ty) {
+        all_of(by, resolve.key_pre(t.dist[x.b as usize - 1]), inout out)
+    } else if x.kind == types.T_MAP {
+        mods_of(t, by, x.a, inout out)
+        mods_of(t, by, x.b, inout out)
+    } else if x.kind == types.T_ARRAY || x.kind == types.T_LIST || x.kind == types.T_BOX || types.is_handle(x.kind) || x.kind == types.T_INOUT || x.kind == types.T_REF {
+        mods_of(t, by, x.a, inout out)
+    } else if x.kind > types.T_FLOAT {
+        // (without its modules here, an edit to one could leave old code in a program)
+        panic("checks.mods_of: a new kind of type; say which modules it depends on, here and in check.ty_row")
+    }
+    if m != NOMOD && !out.contains(m) { out.push(m) }
+}

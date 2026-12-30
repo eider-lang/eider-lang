@@ -24,7 +24,8 @@ fi
 pass_key() {
   [ -z "$BLESS" ] && [ "${VERIFY_ALL:-0}" != 1 ] && [ -n "$TC_TOOLS" ] && [ "${EIDER_CACHE:-off}" != off ] || return 0
   m=; [ "$2" = test ] && m=--test
-  $new graph "$1" $m >$tmp/graph 2>$tmp/graph.said || return 0
+  # (EIDER_KEPT=check: and what its checks did can be done again, docs/compiler.md "C8.142")
+  EIDER_KEPT=check $new graph "$1" $m >$tmp/graph 2>$tmp/graph.said || return 0
   # it can call what may give another result each time (a file, the clock, the network, a thread, C): it always runs
   grep -qx varies $tmp/graph || return 0
   o=${1%.ei}.out; [ "$2" = test ] && o=${1%.ei}.test.out
