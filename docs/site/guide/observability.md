@@ -174,6 +174,16 @@ Logs are copied, kept for a long time and read by many people.
 What goes into a span's attributes follows the same rules. Client addresses are logged as well, and may count as personal data
 where you are.
 
+## Common errors
+
+| What you see | Cause, and what to do |
+|---|---|
+| `requires capability clock` (E0201) | A log line has the time in it, so logging needs `uses io, clock` |
+| No log lines appear | Their level is below the logger's: `logging.new(logging.Info)` leaves out `debug`. Logs are on standard error, so `> file` doesn't catch them; `2> file` does |
+| No traces arrive | Check that `end()` is called on each span, and that the collector listens for OTLP over HTTP on port 4318. With `ratio(0.1)`, nine traces in ten are left out on purpose: try `always_on()` |
+| The last traces are missing | The program ended before the buffer was sent. Cancel the sender's token and `join` it, as above |
+| The trace stops at the next service | The call didn't carry the id: [use tracing's client](#follow-a-request-into-the-next-service) |
+
 ## Next
 
 - [Profiler](../tooling/profiler.md): which function takes the time

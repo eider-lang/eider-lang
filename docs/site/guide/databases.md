@@ -227,6 +227,19 @@ here. By default a write is on the disk before the call returns. Only one proces
   test](testing.md) when it isn't set, so that the other tests run everywhere.
 - **sql**: the checks need no database, so they work on every machine and in CI.
 
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| `cannot connect to 127.0.0.1:5432: Connection refused` | No server listens there. Is it running, and is the port right? |
+| `cannot resolve db.example: Name or service not known` | The host name in the URL is wrong, or can't be looked up from this machine |
+| `the URL must start with postgres:// or postgresql://` | It is the URL of something else, or the variable that holds it is empty |
+| `sslmode must be disable, prefer, require, verify-ca or verify-full` | A misspelled `sslmode` at the end of the URL |
+| `requires capability fs` (E0201) | The pool needs `uses net, io, clock, fs` |
+| `expected postgres.Value, found i32` (E0401) | Wrap the parameters: `List[postgres.Int(5), postgres.Text(name)]` |
+| ``unknown function `users.get_user` `` (E0112) | A query in the `.sql` file has a mistake. `eider-sql check` shows [which](#find-mistakes-before-the-program-runs) |
+| `kv: the store is open elsewhere` | Another process has the store open, or this one opened it twice. Open it once, and pass the store on |
+
 ## Next
 
 - [Build a web service](services.md)

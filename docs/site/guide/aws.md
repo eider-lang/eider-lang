@@ -213,6 +213,16 @@ For any other stand-in, set `AWS_ENDPOINT_URL`, or `AWS_ENDPOINT_URL_S3` for one
 - Multi-region access points and directory buckets of S3.
 - `aws.s3_transfer` moves one part at a time.
 
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| `no region: set AWS_REGION or the profile's region` | Set `AWS_REGION`, or `region` in your profile in `~/.aws/config` |
+| `credentials: no credentials found (...)` | None of the [places](#set-the-region-and-the-credentials) has any; the message lists what it tried. `aws sts get-caller-identity` shows if the AWS CLI finds some |
+| `AWS_LAMBDA_RUNTIME_API is not set` | You started a Lambda function on your own machine. Test its `handle` function with `eider test` |
+| `AccessDenied`, from `client.code(e)` | The role or user may not make this call. Add the permission in IAM |
+| `NoSuchBucket`, `NoSuchKey` | The name is wrong, or the bucket is in another region or account |
+
 ## Next
 
 - [eider-aws's reference](https://github.com/eider-lang/eider-aws/blob/main/docs/reference.md): every setting, streaming, DynamoDB

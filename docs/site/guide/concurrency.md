@@ -404,7 +404,7 @@ these, it is better to give each its own thread with `task.spawn_thread(f)`. It 
 The [reference](../reference/concurrency.md#tasks-and-threads) has the numbers: how many threads and tasks there can be, how large a stack
 is, and the environment variables that change it.
 
-## Errors you may meet
+## Common errors
 
 | Message | What to do |
 |---|---|

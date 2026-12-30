@@ -245,6 +245,20 @@ match json.parse_with(r#"{"user": {"name": "Ada", "langs": ["en", "fr"]}}"#.byte
 }
 ```
 
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| ``missing field `name` `` | The JSON lacks it. Make the field an `Option`, or give it a [default](#choose-the-names-and-what-may-be-missing) |
+| ``unknown field `x` `` | The JSON has more than your type. That is an error unless the type says `serialization(unknown = "ignore")` |
+| `age: expected an integer, found a string` | The JSON has `"1"` where your type wants `1`. The message starts with the field |
+| `name: expected a string, found null` | Only an `Option` can be `null` |
+| `age: expected a u8, the number is out of range` | Choose a larger type, such as `i64` |
+| `trailing comma in an object at line 1, column 24` | JSON doesn't allow it. Comments aren't allowed either |
+| `doesn't implement trait serialization.Serialize` (E0601) | Put `@[derive(Serialize, Deserialize)]` before the type |
+| ``cannot infer type parameter `T` of `json.from_bytes` `` (E0409) | Say what you want to read: `let r: Result[Person, serialization.Error] = json.from_bytes(data)` |
+| ``a string literal's `{...}` can't contain ...`` (E0001) | `{` in a string inserts a value. Write JSON in a raw string: `r#"{"name": "ada"}"#` |
+
 ## Next
 
 - [Build a web service](services.md): JSON bodies, and these errors as HTTP answers

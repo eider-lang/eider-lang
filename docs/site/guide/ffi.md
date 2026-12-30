@@ -258,6 +258,16 @@ What to know before you rely on it:
 - A `str` that C passes must be UTF-8, end with a zero byte, and stay valid while the callback uses it.
 - A library that the program opens later with `dlopen` doesn't find the function.
 
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| ``expected the ABI string: `extern "c" fn ...` `` (E0001) | The `c` is a small letter |
+| `only allowed in an unsafe block` (E0802) | Write `unsafe { abs(-42) }` |
+| `requires capability ffi` (E0201) | Add `ffi` to the function's `uses` |
+| ``undefined reference to `...` ``, then `linking the program failed` | The C function's name is misspelled, or its library isn't linked: see [Link a C library](#link-a-c-library) |
+| The program crashes, or gives strange results | The declaration doesn't match the C function. Compare the types with [the table](../reference/ffi.md), then run it with [`--sanitize`](debugging.md#it-crashes-in-c-code) |
+
 ## Next
 
 - [The unsafe contract](../reference/unsafe-contract.md): what `unsafe` promises, and how to own a C resource

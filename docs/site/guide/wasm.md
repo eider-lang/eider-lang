@@ -162,6 +162,14 @@ const calc = await load(wasm, {
 - A module has no `main` and needs at least one `export fn` (E0805).
 - `exp`, `sin`, `pow` and the like come from JavaScript's `Math`, so their last digits can differ from a native program's.
 
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| `WebAssembly exports take only integers, f32, f64, bool, String and List[u8]` (E0806) | Pass other data as text, such as JSON, or as bytes |
+| `threads ... aren't available when targeting WebAssembly` (E0806) | The program uses tasks, or imports a module that does. `std/fs` is one: let the page read the file and pass the text |
+| ``a library needs at least one `export fn` `` (E0805) | Write `export` before the functions that JavaScript calls |
+
 ## Next
 
 - [The Eider Shop](https://github.com/eider-lang/eider-example-shopping-service): one set of rules for the server and the page

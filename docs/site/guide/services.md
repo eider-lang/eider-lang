@@ -25,7 +25,7 @@ found http 0.11.1 at https://github.com/eider-lang/eider-http.git
 added http 0.11.1 — it uses: clock, fs, io, net, threads (granted)
 ```
 
-`eider new notes --template service` does both steps and starts you with a one-route server.
+`eider new notes --template service` starts you with a one-route server instead. Run `eider fetch` in it once, to download http.
 
 ## Describe the data
 
@@ -266,6 +266,27 @@ The TLS library, eider-tls, has had no outside review.
 Both run on eider-http, so tests, middleware and deployment stay the same. Each has a step-by-step guide:
 [OpenAPI](https://github.com/eider-lang/eider-openapi/blob/main/docs/guide.md),
 [JSON-RPC](https://github.com/eider-lang/eider-rpc/blob/main/docs/guide.md).
+
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| `cannot bind 127.0.0.1:8080: Address already in use` | Another program has the port, often an earlier start of your own. Stop it, or choose another port |
+| `a Ref can't be sent to another thread`, at the start | A handler uses a `Ref`, but requests run on several threads. Use a `sync.Lock`, as [above](#describe-the-data) |
+| `expected http.Response, found Result[...]` (E0401) | The route needs a handler that can't fail. Wrap yours: `middleware.errors(\|q\| create(store, q))` |
+| `doesn't implement trait serialization.Deserialize` (E0601) | Put `@[derive(Serialize, Deserialize)]` before the type |
+| `requires capability net` (E0201) | A server needs `uses io, net, clock, threads, fs` on `main` |
+
+And the answers that a client may get:
+
+| Answer | Cause, and what to do |
+|---|---|
+| 400 `the body is not valid JSON` | A mistake in the JSON; `detail` has the line and column |
+| 415 `the Content-Type is not supported` | The request needs the header `Content-Type: application/json`. `curl -d` sends another one unless you say so |
+| 422 `the request is not valid` | The JSON is fine, but not what your type asks for. `errors` lists each field |
+| 404 or 405 | No route has this path, or it has the path but not the method |
+| 429 | The client sent more than the [rate limit](#what-servicerun-gives-you) allows |
+| 500 | The handler stopped with a runtime error. The message is in the service's output |
 
 ## Next
 

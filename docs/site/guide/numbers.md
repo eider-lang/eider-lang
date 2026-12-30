@@ -186,6 +186,16 @@ If you leave the NaNs in, `total_cmp` puts each at the start or at the end. Whic
 
 As the key of a map, use a rounded integer, such as the cents.
 
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| `expected f64, found i32` (E0401) | Convert one side: `1.5 * (count as f64)` |
+| `expected usize, found i32` (E0401) | Convert it, or declare the number as `usize` from the start |
+| `integer overflow in -`, when the program runs | Often `xs.len() - 1` for an empty list: a `usize` can't go below 0. Check `xs.len() > 0` first |
+| `integer conversion out of range`, when the program runs | `as` stops the program when the value doesn't fit the new type. Use a larger type, or [check first](#convert-between-types) |
+| `expected Result[i32, ...], found i32` (E0401) | Reading a number from text can fail: `strings.parse_i32(text)?`, or handle it with `match` |
+
 ## Where to go next
 
 - [Types](../reference/types.md#integer-types): the exact rules for every operation.

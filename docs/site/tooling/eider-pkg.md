@@ -344,10 +344,12 @@ Strings are written in double quotes; the other string forms of TOML, floating-p
 More about each part: [the sandbox](../reference/capabilities.md#the-runtime-sandbox-opt-in), [lints](compiler.md#lints),
 [static executables](cross.md), [C libraries](../guide/ffi.md).
 
-## When something goes wrong
+## Common errors
 
 | Message | What to do |
 |---|---|
+| `unknown module` (E0809) | the package isn't in `eider.toml`: `eider add <name>` |
+| ``unknown key `package.verison` `` | a misspelled key in `eider.toml`; the message has the line |
 | `can't locate package` (E0810) | `eider fetch` |
 | `package ... uses capability ...` (E0204) | decide if it may, then `eider grant <package> <capability>` |
 | `... is already a dependency` | change its `version` in `eider.toml`, then `eider fetch` |

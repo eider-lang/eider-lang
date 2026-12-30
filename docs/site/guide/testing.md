@@ -485,6 +485,14 @@ bench sum: 10000 runs, 34 ns/run
 Without `--bench` it runs once, as a normal test. Use `--release`, because tests are otherwise built without optimization. To see where the
 time goes, use the [profiler](../tooling/profiler.md).
 
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| `assertion failed (main.ei:12)` | It names the line, but not the values. Use a [comparison that shows both](#compare-two-values) |
+| `index out of bounds (main.ei:12)` in a test | The code under test stopped. Only this test fails, and the others go on |
+| `cannot read ...: No such file or directory` | `eider test` looks for the file from the directory you are in |
+
 ## Where to go next
 
 - [std/testing](api:std/testing): every function with its details.

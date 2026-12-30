@@ -131,6 +131,13 @@ Programs for arm64 were tested less than those for x86-64. The compiler, the run
 server with Eider 0.8.1. Later versions are tested for arm64 in an emulator, and there only in part, so run your own tests on the real
 machine.
 
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| `lld was not found: a cross build links with lld` | Install the linker and the other packages: [What the build host provides](#what-the-build-host-provides) |
+| `this machine can't build a program for ...` | The lines below it say what is missing. Without those packages you can still [build an object](#an-object-to-link-on-the-target) and link it on the other machine |
+
 ## Next
 
 - [Build, run and check](compiler.md#the-target-sysarch-and-sysos): choose code by system and processor.

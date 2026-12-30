@@ -148,7 +148,7 @@ fn main() uses io {
 Waiting(1)
 ```
 
-## Errors you will meet, and their fixes
+## Common errors
 
 Most of these come with a fix that your editor can apply. `eider check` prints it on the line that starts with `fix:`.
 

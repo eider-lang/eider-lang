@@ -232,6 +232,17 @@ eider build --target x86_64-linux-musl -o topwords
 That needs a linker and a C library on your machine; [Static executables](../tooling/cross.md) says which packages, and how to
 build for ARM.
 
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| `requires capability fs` (E0201) | Reading files needs `uses fs` on `main` |
+| ``cannot infer type parameter `T` of `command.read` `` (E0409) | Say which record to fill: `let o: Options = command.read()` |
+| `doesn't implement trait command.Value` (E0601) | A field has a type that can't be read from one word, such as a `Map`. The help line names the field |
+| `missing the required flag --name` | The field has no default. Add `default = "..."`, or make it an `Option` |
+| `unknown flag`, for a flag that exists | `eider run` took it for itself. Put `--` before your program's flags: `eider run main.ei -- --top 3` |
+| `two flags are -v`, from `command.mistakes` | Two fields have the same `short` letter |
+
 ## Next
 
 - [Everything `@[command(...)]` can say](https://github.com/eider-lang/eider-command/blob/main/docs/reference.md): groups of

@@ -869,6 +869,20 @@ fn main() uses io, ffi {
 
 [Calling C](ffi.md) also shows the other direction, an Eider library for C programs. [WebAssembly](wasm.md) shows Eider in a browser.
 
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| `expected String, found str` (E0401) | A literal is a `str`. Write `String.from("...")` |
+| `cannot assign to ...: it is not mutable` (E0303) | Declare it with `let mut` |
+| `expected f64, found i32` (E0401) | Numbers don't convert by themselves: `count as f64` |
+| `expected usize, found i32` (E0401) | Positions in a list are `usize`: `xs[i as usize]`, or `let i: usize = 0` |
+| `expected Result[...], found ...` (E0401) | The call can fail. Take the value out with `?`, `match` or `unwrap_or` |
+| `requires capability io` (E0201) | Add `uses io` to the function |
+| `cannot infer type parameter` (E0409) | Say the type: `let xs: List[i32] = List.new()` |
+
+[Memory](memory.md#common-errors) explains the errors about references and copies.
+
 ## Where to go next
 
 - [Memory](memory.md): the part of Eider that is most likely to be new to you.
