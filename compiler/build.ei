@@ -587,12 +587,12 @@ pub fn files(cache: List[u8], kind: str) -> List[File] uses fs {
 /// (its entries are never used now; `trim` and `clean` remove them).
 pub fn kinds() -> List[List[u8]] {
     let mut k: List[List[u8]] = List.new()
-    for x in ["obj", "bin", "man", "lto", "tmp", "core"] { k.push(s(x)) }
+    for x in ["obj", "bin", "man", "graph", "pass", "lto", "tmp", "core"] { k.push(s(x)) }
     k
 }
 
 fn ki_kind(i: usize) -> str {
-    let k: [str; 6] = ["obj", "bin", "man", "lto", "tmp", "core"]
+    let k: [str; 8] = ["obj", "bin", "man", "graph", "pass", "lto", "tmp", "core"]
     k[i]
 }
 

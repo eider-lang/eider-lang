@@ -34,6 +34,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   `--slowest N` names the slowest.
 - On macOS, catching a trap (`Task.catch`, a failed test) no longer touches the thread's signal settings. On macOS 15 it could leave them wrong,
   and a program built with `--sanitize` then ended in an error of AddressSanitizer.
+- `eiderc graph <file>` prints what a program is made of: a key for everything it can run, and each function with its hash and what it uses.
+  Eider's own tests use it to run again only the programs that a change reaches.
 
 ## 0.11.5
 

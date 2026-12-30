@@ -402,6 +402,51 @@ C=$work/cache.off
 same_program "$d/prog" "$work/r.bin" || { echo "FAIL manifest: the program built with the cache off differs"; fail=1; }
 ok "the cache: a program that is gone is built again, objects are not needed, size counts manifests, trim and clean remove them, a hit marks its entries used, EIDER_MANIFEST=0 and EIDER_CACHE=off write none"
 
+# the graph (`eiderc graph`, "C8.138"): the program's key changes with everything the program can reach, and with nothing else
+g=$work/graph; mkdir -p "$g"
+cat > "$g/lib.ei" <<'I'
+pub type P = { a: i64, b: i64 }
+pub const K: i64 = 7
+pub trait Name { fn name(self) -> str }
+impl Name for P { fn name(self) -> str { "pee" } }
+fn deep(x: i64) -> i64 { x + K }
+pub fn used(p: P) -> i64 { deep(p.a) }
+pub fn twice[T](x: T) -> List[T] { List[x] }
+pub fn unused(p: P) -> i64 { p.b * 3 }
+I
+cat > "$g/main.ei" <<'I'
+import "lib.ei" as lib
+fn main() uses io {
+    let p = lib.P(1, 2)
+    print(lib.used(p))
+    print(lib.twice(4).len())
+    print(p.name())
+}
+I
+cp "$g/lib.ei" "$g/lib.was"; cp "$g/main.ei" "$g/main.was"
+gkey() { (cd "$g" && EIDER_CACHE="$C" "$eiderc" graph main.ei 2>&1 | sed -n 's/^program //p'); }
+first=$(gkey); [ -n "$first" ] || { echo "FAIL manifest: eiderc graph gives no key"; fail=1; }
+ngraph=0
+# edited <same|changed> <what> <sed script for lib.ei> [<for main.ei>]
+edited() {
+  sed "$3" "$g/lib.was" > "$g/lib.ei"; sed "${4:-}" "$g/main.was" > "$g/main.ei"; k=$(gkey); ngraph=$((ngraph + 1))
+  if [ -z "$k" ]; then echo "FAIL manifest: the graph of an edited program ($2) can't be made"; fail=1
+  elif { [ "$k" = "$first" ] && echo same || echo changed; } | grep -qvx "$1"; then echo "FAIL manifest: the graph's key after an edit ($2) should be: $1"; fail=1; fi
+}
+edited changed "a function two calls down" 's/x + K/x - K/'
+edited changed "a constant" 's/i64 = 7/i64 = 8/'
+edited changed "a new field" 's/b: i64 }/b: i64, c: i64 }/' 's/P(1, 2)/P(1, 2, 3)/'
+edited changed "a field's type" 's/a: i64, b: i64 }/a: i64, b: i32 }/;s/p.b \* 3/p.a/'
+edited changed "a generic function" 's/List\[x\]/List[x, x]/'
+edited changed "the text in a trait's method" 's/pee/poo/'
+edited changed "a value in main" '' 's/twice(4)/twice(5)/'
+edited same "a function nothing calls" 's/p.b \* 3/p.b * 4/'
+edited same "a new function with a text of its own" '$a\
+pub fn more() -> str { "abc" }'
+edited same "a comment" 's|^pub const K.*|& // seven|'
+edited same "nothing" ''
+[ $fail = 0 ] && ok "the graph: $ngraph edits, each changing the program's key exactly when the program can reach what was edited"
+
 # eight builds at once into an empty cache
 C=$work/cache.par
 for i in 1 2 3 4 5 6 7 8; do

@@ -222,10 +222,11 @@ summary() {
         esac
       done ;;
     run)
-      for v in rtotal rscope ragree rexpected rsan rsan_ok rleak rleak_ok; do eval "$v=$(sum run $v)"; done
+      for v in rtotal rscope ragree rexpected rsan rsan_ok rleak rleak_ok rkept; do eval "$v=$(sum run $v)"; done
       sans=$(all run sans)
       echo "$(same "$ragree" "$rscope") run: $ragree/$rscope run tests in scope agree ($rtotal tests; $rexpected compared with hand-written expected output)"
       echo "     out of scope:$(all run routside)"
+      [ "$rkept" = 0 ] || echo "     $rkept of them passed before as exactly this program, with these tools, and were not run again (VERIFY_ALL=1 runs all)"
       [ -n "$sans" ] && echo "$(same "$rsan_ok" "$rsan") sanitize: $rsan_ok/$rsan runs at -O2 under -fsanitize={${sans# }} match"
       [ -n "$sans" ] && echo "$(same "$rleak_ok" "$rleak") leaks: $rleak_ok/$rleak runs end with no outstanding allocation (-DEI_RT_COUNT_ALLOCS)" ;;
     determinism) echo "$(same "$(sum determinism dok)" "$(sum determinism dtotal)") determinism: $(sum determinism dok)/$(sum determinism dtotal) programs give byte-identical LLVM IR twice and from a copy at another path" ;;
@@ -419,6 +420,13 @@ for s in $sanprobe; do
     [ $shard = 1 ] && echo "     skip $s sanitizer: its runtime library is not installed, or it cannot run a program that uses longjmp"
   fi
 done
+. scripts/test-passes.sh
+# passed: the test $f $cmd is done; when all of it passed, remember that. (`was`: the state before it; $fail is this test's alone)
+passed() {
+  set -- $was
+  [ $fail = 0 ] && [ -n "$pass" ] && { echo "$((rsan - $2)) $((rleak - $3))" >"$pass.$$" && mv "$pass.$$" "$pass"; }
+  [ "$1" = 0 ] || fail=1
+}
 rtotal=0
 rscope=0
 ragree=0
@@ -428,18 +436,25 @@ rsan_ok=0
 rleak=0
 rleak_ok=0
 routside=""
+rkept=0
 for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
   rtotal=$((rtotal + 1))
-  case "$($new check --json "$f" 2>&1)" in
-    *'"error":"unsupported"'*)
-      routside="$routside $(basename "$f")"
-      continue
-      ;;
-  esac
-  rscope=$((rscope + 1))
+  unknown=1   # until its graph was made, or `check` said that eiderc supports it
   ok=1
   for cmd in run test; do
     if [ $cmd = test ] && ! has_tests "$f"; then continue; fi
+    # did exactly this program pass, with these tools and this expected output? (scripts/test-passes.sh)
+    pass=$(pass_key "$f" $cmd)
+    [ -n "$pass" ] && unknown=
+    if [ -n "$pass" ] && [ -f "$pass" ]; then
+      read -r n1 n2 <"$pass"; rsan=$((rsan + n1)); rsan_ok=$((rsan_ok + n1)); rleak=$((rleak + n2)); rleak_ok=$((rleak_ok + n2)); rkept=$((rkept + 1))
+      continue
+    fi
+    if [ -n "$unknown" ]; then
+      case "$($new check --json "$f" 2>&1)" in *'"error":"unsupported"'*) ok=unsupported; break ;; esac
+      unknown=
+    fi
+    was="$fail $rsan $rleak"; fail=0
     exp=""
     case "$f" in compiler/tests/run/*) exp="${f%.ei}.out" ;; esac
     [ $cmd = test ] && exp="${exp%.out}.test.out"
@@ -478,7 +493,7 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
       fi
     done
     # no allocation may be left when the program ends normally
-    [ "${EIDER_SANITIZERS:-1}" = 0 ] && continue
+    [ "${EIDER_SANITIZERS:-1}" = 0 ] && { passed; continue; }
     rleak=$((rleak + 1))
     outcome env EIDER_CFLAGS="-Werror -DEI_RT_COUNT_ALLOCS" $new $cmd "$f"
     leakline=$(grep '^eider: outstanding allocations: ' $tmp/e)
@@ -493,13 +508,16 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
     else
       rleak_ok=$((rleak_ok + 1))
     fi
+    passed
   done
+  [ $ok = unsupported ] && { routside="$routside $(basename "$f")"; continue; }
+  rscope=$((rscope + 1))
   if [ $ok = 1 ]; then
     ragree=$((ragree + 1))
     case "$f" in compiler/tests/run/*) [ -f "${f%.ei}.out" ] && rexpected=$((rexpected + 1)) ;; esac
   fi
 done
-tally rtotal rscope ragree rexpected rsan rsan_ok rleak rleak_ok routside sans
+tally rtotal rscope ragree rexpected rsan rsan_ok rleak rleak_ok rkept routside sans
 fi
 
 # determinism: the same input gives byte-identical LLVM IR, also from another directory
@@ -1380,10 +1398,11 @@ echo $? >$1/$2.$3.rc
 echo "$(($(date +%s) - a))s $2 $3/$4" >>$1/times
 EOF
 export TC_NEW="$new" TC_NOVENDOR="$novendor"
-# an object cache of this run's own, empty at the start: the C core is compiled once per set of flags
-# (each sanitizer, -O level, ...), not once per program, which was most of the time. The parts that test the
-# cache, or need it off, set EIDER_CACHE themselves
-EIDER_CACHE=$(pwd)/target/runtest/.objects; export EIDER_CACHE
+# the compile cache, kept from run to run (scripts/test-cache.sh): a program whose LLVM IR, flags and C compiler did not
+# change is not compiled again; it still runs. The parts that test the cache, or need it off, set EIDER_CACHE themselves
+EIDER_CACHE=$(sh scripts/test-cache.sh "$(pwd)/target/runtest/.objects"); export EIDER_CACHE
+EIDER_CACHE_MAX=${EIDER_CACHE_MAX:-1G}; export EIDER_CACHE_MAX
+TC_TOOLS=$(sh scripts/test-passes.sh tools); export TC_TOOLS
 xargs -P "$J" -L1 sh $R/one $R <$R/queue
 fail=0
 for p in $PARTS; do

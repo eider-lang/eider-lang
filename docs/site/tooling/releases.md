@@ -256,6 +256,10 @@ own tests for a given compiler binary. The record's key is a hash of the unit's 
 - the versions of the compilers, linkers, node, Lean, CBMC and the C library, and the settings that change what is tested;
 - for a library: its own checkout and those of the libraries it builds on.
 
+Inside a unit that does run, the compile cache is kept from run to run (`target/test-cache`, or `EIDER_TEST_CACHE`; `scripts/test-cache.sh`),
+and a program of the compiler's tests that passed as exactly the same compiled program is not run again
+([compiler.md](../../compiler.md), "C8.138: the graph"). `VERIFY_ALL=1` begins with an empty cache and runs everything.
+
 A unit with a record for the same key is not run: its `ok` lines are printed again with a line
 `reused <unit>: ...` that names the commit and time of the run, and `QUALIFICATION.txt` has those lines too.
 So:

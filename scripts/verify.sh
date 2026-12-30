@@ -314,7 +314,8 @@ echo $? > "$r/$l.rc"
 b=$(date +%s)
 echo $((b - a)) > "$r/$l.secs"
 EOF
-VERIFY_CACHE=$R/cache; export VERIFY_CACHE
+VERIFY_CACHE=$(sh scripts/test-cache.sh "$R/cache"); export VERIFY_CACHE   # kept from run to run
+EIDER_CACHE_MAX=${EIDER_CACHE_MAX:-1G}; export EIDER_CACHE_MAX
 xargs -P "$JOBS" -I{} sh $R/one $R {} < $R/queue
 [ -f $R/prefix ] && cat $R/prefix
 times=

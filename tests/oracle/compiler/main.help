@@ -54,6 +54,7 @@ usage:
                                              works where the compiler runs as WebAssembly; `print` only (no other
                                              capability, no floats, no `Drop`)
   eiderc reach <file.ei>                     every function the program can reach from `main`, one per line
+  eiderc graph <file.ei> [--test]            what the program is made of: a key for all of it, and each function with what it uses
   eiderc migrate <file.ei>                   print the file brought up to this toolchain: every rewrite that is safe to
                                              repeat (quoted imports, bare `@name(...)` attributes; docs/site/tooling/compatibility.md)
   eiderc migrate --write|--check <file|dir>  rewrite the files in place / list the files that would change

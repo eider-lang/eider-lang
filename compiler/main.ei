@@ -52,6 +52,7 @@ import eiderc.doc
 import eiderc.migrate
 import eiderc.lint
 import eiderc.lock
+import eiderc.graph
 import eiderc.reach
 import eiderc.interp
 import eiderc.manifest
@@ -184,6 +185,7 @@ fn usage_text() -> List[u8] {
         "                                             works where the compiler runs as WebAssembly; `print` only (no other",
         "                                             capability, no floats, no `Drop`)",
         "  eiderc reach <file.ei>                     every function the program can reach from `main`, one per line",
+        "  eiderc graph <file.ei> [--test]            what the program is made of: a key for all of it, and each function with what it uses",
         "  eiderc migrate <file.ei>                   print the file brought up to this toolchain: every rewrite that is safe to",
         "                                             repeat (quoted imports, bare `@name(...)` attributes; docs/site/tooling/compatibility.md)",
         "  eiderc migrate --write|--check <file|dir>  rewrite the files in place / list the files that would change",
@@ -320,7 +322,7 @@ fn quoted(pre: str, a: List[u8]) -> List[u8] {
 }
 
 fn known_cmd(c: List[u8]) -> bool {
-    is(c, "lex") || is(c, "parse") || is(c, "check") || is(c, "ir") || is(c, "interpret") || is(c, "emit-header") || is(c, "build") || is(c, "run") || is(c, "test") || is(c, "ide") || is(c, "caps") || is(c, "migrate") || is(c, "migrate-imports") || is(c, "migrate-strings") || is(c, "migrate-attrs") || is(c, "doc") || is(c, "fmt") || is(c, "emit-llvm") || is(c, "cache") || is(c, "lint") || is(c, "expand") || is(c, "reach")
+    is(c, "lex") || is(c, "parse") || is(c, "check") || is(c, "ir") || is(c, "interpret") || is(c, "emit-header") || is(c, "build") || is(c, "run") || is(c, "test") || is(c, "ide") || is(c, "caps") || is(c, "migrate") || is(c, "migrate-imports") || is(c, "migrate-strings") || is(c, "migrate-attrs") || is(c, "doc") || is(c, "fmt") || is(c, "emit-llvm") || is(c, "cache") || is(c, "lint") || is(c, "expand") || is(c, "reach") || is(c, "graph")
 }
 
 /// The file of the package in the current directory that a command with no file takes: its entry
@@ -1332,7 +1334,7 @@ fn main() uses io, fs, net, clock {
         return
     }
     let p = pr.p
-    let backend = is(a.cmd, "emit-llvm") || is(a.cmd, "emit-header") || is(a.cmd, "build") || is(a.cmd, "run") || is(a.cmd, "test")
+    let backend = is(a.cmd, "emit-llvm") || is(a.cmd, "graph") || is(a.cmd, "emit-header") || is(a.cmd, "build") || is(a.cmd, "run") || is(a.cmd, "test")
     // every pass goes on after an error, with what it has (docs/compiler.md, "Several errors")
     let mut ld = resolve.load_tracked(a.file, src, p, resolve.disk(), mf.rec)
     resolve.note_syntax(inout ld.p, 0, fdiags)
@@ -1424,7 +1426,7 @@ fn main() uses io, fs, net, clock {
         // package's eider.toml for the programs `build` and `run` make (never a test driver, a library,
         // a WebAssembly module or a profiling build); 2 when C code other than the core's is linked
         let mut sandbox: u32 = 0
-        let program = !tests && !a.lib && !wt && (is(a.cmd, "build") || is(a.cmd, "run") || is(a.cmd, "emit-llvm"))
+        let program = !tests && !a.lib && !wt && (is(a.cmd, "build") || is(a.cmd, "run") || is(a.cmd, "emit-llvm") || is(a.cmd, "graph"))
         if program && (a.sandbox == 1 || (a.sandbox == 0 && a.profile == 0 && resolve.entry_sandbox(c.p))) {
             sandbox = if libs.len() > 0 || resolve.unmanaged_outside_core(c.p) { 2 } else { 1 }
         }
@@ -1452,7 +1454,11 @@ fn main() uses io, fs, net, clock {
                 return
             }
         }
-        if is(a.cmd, "emit-llvm") {
+        if is(a.cmd, "graph") {
+            let g = graph.text(out, libs)
+            graph.keep(driver.cache_dir(), a.file, tests, g)
+            io.out(g)
+        } else if is(a.cmd, "emit-llvm") {
             io.out(out.head)
             for x in out.ll { io.out(x) }
         } else if a.wasm {

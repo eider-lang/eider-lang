@@ -1,0 +1,234 @@
+// graph: what a program is made of, function by function (docs/compiler.md, "C8.138: the graph").
+//
+// `eiderc graph <file.ei> [--test]` prints, and keeps in the cache beside the objects and programs:
+//
+//   program <key>                      one hash for everything the program can run
+//   outside <function>...              the functions it can call that are not Eider code: the runtime's, C's
+//   <function> <hash> <used>...        each function it can reach from its entry points: the hash of its own
+//                                      compiled text, then the functions that text names
+//
+// It is made of the LLVM IR of llvm.program, so it holds what types, traits, generics and comptime came to, not
+// what the source looks like. A function's text names constants and types by numbers of the whole program; here
+// each stands as the hash of its content, so an edit elsewhere does not change it. (A trap still says its
+// line, so moving a function within its file does.) The entry points are `main` and every function C code could
+// name: all that are not internal and not Eider's own (`f_...`, closures, which are only reached by address).
+// A function that nothing reached names is not in the graph, and its edit does not change the key.
+//
+//   <cache>/graph/<k2>/<key>           the last graph of a file; the key is the SHA-256 of its path and mode
+
+import core.sys
+import std.bytes
+import std.fs
+import eiderc.build
+import eiderc.llvm
+import eiderc.llvm_units
+
+fn s(x: str) -> List[u8] { sys.lit(x) }
+
+/// The named things of the module, by name: their texts, and for constants and types the hash each stands as
+/// ("" until asked for) with the functions a constant names.
+type Module = {
+    types: llvm_units.Names, type_text: List[List[u8]], type_hash: List[List[u8]],
+    consts: llvm_units.Names, const_text: List[List[u8]], const_hash: List[List[u8]], const_uses: List[List[List[u8]]],
+    defs: llvm_units.Names, def_text: List[List[u8]],
+    decls: llvm_units.Names, decl_text: List[List[u8]],
+}
+
+fn put(inout out: List[u8], text: List[u8], a: usize, b: usize) {
+    for i in a..b { out.push(text[i]) }
+}
+
+/// `text` with every constant and type written as the hash of its content; the other `@` names go to `named`.
+fn plain(inout m: Module, text: List[u8], inout named: llvm_units.Names) -> List[u8] {
+    let mut out: List[u8] = List.new()
+    let n = text.len()
+    let mut i: usize = 0
+    while i < n {
+        let b = text[i]
+        if b == 34 {
+            let a = i.copy()
+            i += 1
+            while i < n && text[i] != 34 { i += 1 }
+            i += 1
+            put(inout out, text, a, if i < n { i } else { n })
+            continue
+        }
+        if (b == 64 || b == 37) && i + 1 < n && llvm_units.name_byte(text[i + 1]) {
+            let mut j = i + 1
+            while j < n && llvm_units.name_byte(text[j]) { j += 1 }
+            let nm = bytes.slice(text, i + 1, j)
+            out.push(b)
+            i = j
+            if b == 37 {
+                let t = llvm_units.find(m.types, nm)
+                if t >= 0 { bytes.append(inout out, type_of(inout m, t as usize)) } else { bytes.append(inout out, nm) }
+                continue
+            }
+            let c = llvm_units.find(m.consts, nm)
+            if c >= 0 {
+                bytes.append(inout out, const_of(inout m, c as usize))
+                for u in m.const_uses[c as usize].copy() { llvm_units.add(inout named, u) }
+            } else {
+                bytes.append(inout out, nm)
+                llvm_units.add(inout named, nm)
+            }
+            continue
+        }
+        out.push(b)
+        i += 1
+    }
+    out
+}
+
+/// The text after `@name = ` or `%name = `.
+fn content(line: List[u8]) -> List[u8] {
+    match bytes.find(line, s(" = "), 0) {
+        Some(k) => bytes.slice(line, k, line.len())
+        None => line.copy()
+    }
+}
+
+fn type_of(inout m: Module, t: usize) -> List[u8] {
+    if m.type_hash[t].len() == 0 {
+        let mut none = llvm_units.names_new()
+        let text = content(m.type_text[t])
+        let x = plain(inout m, text, inout none)
+        m.type_hash[t] = build.key(List[x])
+    }
+    m.type_hash[t].copy()
+}
+
+fn const_of(inout m: Module, c: usize) -> List[u8] {
+    if m.const_hash[c].len() == 0 {
+        let mut named = llvm_units.names_new()
+        let text = content(m.const_text[c])
+        let x = plain(inout m, text, inout named)
+        m.const_hash[c] = build.key(List[x])
+        m.const_uses[c] = named.texts
+    }
+    m.const_hash[c].copy()
+}
+
+/// The graph of the module `o`; `with`: what else the program is made of (the libraries it links).
+pub fn text(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
+    let mut m = Module(
+        llvm_units.names_new(), List.new(), List.new(),
+        llvm_units.names_new(), List.new(), List.new(), List.new(),
+        llvm_units.names_new(), List.new(),
+        llvm_units.names_new(), List.new(),
+    )
+    // what is none of these (the target, the data layout; anything new) is part of every program
+    let mut parts: List[List[u8]] = List.new()
+    parts.push(s("eiderc graph 1"))
+    for l in with { parts.push(l) }
+    for line in bytes.lines(o.head) {
+        match bytes.find(line, s(" = type "), 0) {
+            Some(k) => {
+                llvm_units.add(inout m.types, bytes.slice(line, 1, k))
+                m.type_text.push(line)
+                m.type_hash.push(List.new())
+            }
+            None => { if !bytes.starts_with(line, s(";")) { parts.push(line) } }
+        }
+    }
+    for k in o.owner.len()..o.ll.len() {
+        for line in bytes.lines(o.ll[k]) {
+            if bytes.starts_with(line, s("@")) {
+                let mut j: usize = 1
+                while j < line.len() && llvm_units.name_byte(line[j]) { j += 1 }
+                llvm_units.add(inout m.consts, bytes.slice(line, 1, j))
+                m.const_text.push(line)
+                m.const_hash.push(List.new())
+                m.const_uses.push(List.new())
+            } else if bytes.starts_with(line, s("declare ")) {
+                llvm_units.add(inout m.decls, llvm_units.def_name(line))
+                m.decl_text.push(line)
+            } else if line.len() > 0 {
+                parts.push(line)
+            }
+        }
+    }
+    // the functions: llvm.ei gives each in several parts, so the text is cut where a line begins one
+    let mut work = llvm_units.names_new()
+    let mut body: List[u8] = List.new()
+    for k in 0..o.owner.len() { bytes.append(inout body, o.ll[k]) }
+    let mut rest: List[u8] = List.new()
+    let mut inside = false
+    for line in bytes.lines(body) {
+        if bytes.starts_with(line, s("define ")) {
+            let nm = llvm_units.def_name(line)
+            llvm_units.add(inout m.defs, nm)
+            m.def_text.push(List.new())
+            inside = true
+            if !bytes.starts_with(line, s("define internal ")) && !bytes.starts_with(nm, s("f_")) { llvm_units.add(inout work, nm) }
+        }
+        if inside {
+            let last = m.def_text.len() - 1
+            bytes.append(inout m.def_text[last], line)
+            m.def_text[last].push(10)
+            if bytes.eq(line, s("}}")) { inside = false }
+        } else if line.len() > 0 {
+            bytes.append(inout rest, line)
+            rest.push(10)
+        }
+    }
+    // (none today: text outside every function counts for every program, with all it names)
+    parts.push(plain(inout m, rest, inout work))
+    // `work` grows by what each function names; its order is that of the texts, so it is the same every time
+    let mut lines: List[u8] = List.new()
+    let mut outside = s("outside")
+    let mut i: usize = 0
+    while i < work.texts.len() {
+        let nm = work.texts[i].copy()
+        i += 1
+        let d = llvm_units.find(m.defs, nm)
+        let mut own: List[u8] = List.new()
+        if d >= 0 {
+            own = m.def_text[d as usize].copy()
+        } else {
+            let x = llvm_units.find(m.decls, nm)
+            // (a name with neither: LLVM's own)
+            if x >= 0 { own = m.decl_text[x as usize].copy() }
+        }
+        let mut named = llvm_units.names_new()
+        let h = build.key(List[plain(inout m, own, inout named)])
+        parts.push(nm)
+        parts.push(h)
+        if d < 0 {
+            if !bytes.starts_with(nm, s("llvm.")) {
+                outside.push(32)
+                bytes.append(inout outside, nm)
+            }
+            continue
+        }
+        bytes.append(inout lines, nm)
+        lines.push(32)
+        bytes.append(inout lines, h)
+        for u in named.texts {
+            llvm_units.add(inout work, u)
+            if !bytes.eq(u, nm) {
+                lines.push(32)
+                bytes.append(inout lines, u)
+            }
+        }
+        lines.push(10)
+    }
+    let mut out = s("program ")
+    bytes.append(inout out, build.key(parts))
+    out.push(10)
+    bytes.append(inout out, outside)
+    out.push(10)
+    bytes.append(inout out, lines)
+    out
+}
+
+/// Keep `g`, the graph of `file` (with its test driver: `tests`), in the cache.
+pub fn keep(cache: List[u8], file: List[u8], tests: bool, g: List[u8]) uses fs {
+    if cache.len() == 0 { return }
+    let mode = if tests { s("test") } else { s("main") }
+    let p = build.entry(cache, "graph", build.key(List[file, mode]), "")
+    let mut tmp = p.copy()
+    bytes.append(inout tmp, s(".new"))
+    // (a graph that can't be kept is made again)
+    if fs.mkdir_all(fs.dirname(p)).is_ok() && fs.write(tmp, g).is_ok() { fs.rename(tmp, p).is_ok() }
+}
