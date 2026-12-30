@@ -608,17 +608,19 @@ void ei_print_s(const char *v) { printf("%s\n", v); }
 
 // ---- clock
 
-/* Milliseconds on the monotonic clock (from an arbitrary start; it does not jump with the
-   wall clock). Until layer/core-os this was processor time (clock()). */
-uint64_t ei_now_ms(void) {
+/* Nanoseconds on the monotonic clock (from an arbitrary start; it does not jump with the wall clock): the clock
+   of ec_time_mono_ns and of the waits. 0 if there is none. */
+static int64_t mono_ns(void) {
   struct timespec t;
 #if defined(__APPLE__) && defined(CLOCK_UPTIME_RAW)
-  if (clock_gettime(CLOCK_UPTIME_RAW, &t) != 0) return 0; /* the clock of ec_time_mono_ns and of the waits */
+  if (clock_gettime(CLOCK_UPTIME_RAW, &t) != 0) return 0;
 #else
   if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return 0;
 #endif
-  return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000;
+  return (int64_t)t.tv_sec * 1000000000 + (int64_t)t.tv_nsec;
 }
+
+uint64_t ei_now_ms(void) { return (uint64_t)(mono_ns() / 1000000); }
 
 // ---- threads
 
@@ -1780,8 +1782,6 @@ static struct {
 } REG[REG_SHARDS];
 static atomic_int dump_req;
 
-static int64_t mono_ns(void);
-
 static void reg_add(ei_task *t) {
   int k = (int)(t->id % REG_SHARDS);
   pthread_mutex_lock(&REG[k].mu);
@@ -2168,12 +2168,6 @@ struct reactor {
 };
 #define EI_SHARDS 64
 static struct reactor RX[EI_SHARDS];
-
-static int64_t mono_ns(void) {
-  struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
-  return (int64_t)t.tv_sec * 1000000000 + (int64_t)t.tv_nsec;
-}
 
 static void heap_swap(struct reactor *r, size_t i, size_t j) {
   ei_wait *a = r->heap[i];
