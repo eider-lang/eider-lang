@@ -483,10 +483,10 @@ compile-pass tests (checks/pass)
 "fix compiles" means that the fix which the error suggests was tried, too. The summary at the end also counts the error codes that you have
 no test for; you can ignore that. For a file without a `main`, add the line `// mode: test`, and for a WebAssembly module `// mode: wasm`.
 
-## Compare the whole output
+## Check several things in one program
 
-For a program that prints a lot, it can be easier to keep its output in a file, and compare it on each run. `testing.suite` helps with such a
-program. It goes on after a failure, reports to the error output, and gives the exit code:
+A program in `tests/` stops at its first failed `assert`. To see all failures at once, use `testing.suite`. It goes on after a failure,
+reports to the error output, and gives the exit code:
 
 ```eider
 import std.testing
@@ -505,7 +505,7 @@ fn main() -> i32 uses io {
 checked
 ```
 
-`arithmetic: 3 checks, 0 failed` goes to the error output, so the normal output has only what the program prints.
+`arithmetic: 3 checks, 0 failed` goes to the error output. When you [compare what the program prints](#test-what-a-program-prints), that line is part of it.
 
 ## See what your tests don't run
 
