@@ -77,6 +77,8 @@ type Args = {
     strict: bool,
     /// `test --all`: also the tests that passed before and that no change reaches (passes.ei)
     all: bool,
+    /// `test --uses <function>`: name the tests that can reach it, and run none
+    uses_fn: List[u8],
     /// `test` of a program that has its expected output beside it (`x.ei`, `x.out`): the whole program is one test
     prog: Option[driver.Program],
     fuzz: u64,
@@ -170,6 +172,7 @@ fn usage_text() -> List[u8] {
         "  eiderc test ... --seed N | --seeds FROM:COUNT  other values for property and fuzz tests; `--replay CODE`: the one that failed",
         "  eiderc test ... --failed | --slowest N     only the tests that failed when they last ran; name the N slowest",
         "  eiderc test ... --all                      also the tests that passed before and whose code did not change",
+        "  eiderc test ... --uses <function>          name the tests that can reach the function, and run none",
         "  eiderc test ... --strict                   a skipped test (`skip(reason)`) is a failure: for CI",
         "  eiderc test [<dir>] --jobs N               run up to N test files of the package at once, each with a TMPDIR of its own",
         "  eiderc build|run|test ... -j N             compile at most N units at once (default $EIDER_JOBS, else one per CPU)",
@@ -428,6 +431,7 @@ fn parse_args() -> Args uses io, fs {
     let mut bench = false
     let mut strict = false
     let mut all = false
+    let mut uses_fn: List[u8] = List.new()
     let mut fuzz: u64 = 0
     let mut rerun = testlog.no_opts()
     let mut filter: List[u8] = List.new()
@@ -560,6 +564,10 @@ fn parse_args() -> Args uses io, fs {
             strict = true
         } else if is(a, "--all") {
             all = true
+        } else if is(a, "--uses") {
+            if i >= argv.len() || argv[i].len() == 0 { usage_error(sys.lit("`--uses` needs the name of a function")) }
+            uses_fn = argv[i]
+            i += 1
         } else if is(a, "--fuzz") {
             if i >= argv.len() { usage_error(sys.lit("`--fuzz` needs a number of cases")) }
             match bytes.parse_u64(argv[i]) {
@@ -672,6 +680,7 @@ fn parse_args() -> Args uses io, fs {
     if wasm_core && (wasm || lib) { usage_error(sys.lit("`--wasm-core` builds a program: not with --wasm or --lib")) }
     if wasm { lib = true }
     if profile > 0 && (lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "test") || is(cmd, "emit-llvm"))) { usage_error(sys.lit("`--profile` goes with build, run, test or emit-llvm, without --lib or --wasm")) }
+    if uses_fn.len() > 0 && !is(cmd, "test") { usage_error(sys.lit("`--uses` goes with `test`")) }
     if all && !is(cmd, "test") { usage_error(sys.lit("`--all` goes with `test`")) }
     if strict && !is(cmd, "test") { usage_error(sys.lit("`--strict` goes with `test`")) }
     if test_jobs != 1 && !is(cmd, "test") { usage_error(sys.lit("`--jobs` goes with `test` (for compile jobs: `-j`)")) }
@@ -705,7 +714,7 @@ fn parse_args() -> Args uses io, fs {
     if coverage && (profile > 0) { usage_error(sys.lit("`--coverage` and `--profile` don't go together")) }
     if sandbox > 0 && (tests || lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "emit-llvm"))) { usage_error(sys.lit("`--sandbox` and `--no-sandbox` go with build, run or emit-llvm of a program (not a test driver, --lib or --wasm)")) }
     if sandbox == 1 && profile > 0 { usage_error(sys.lit("`--sandbox` and `--profile` don't go together: the profiler writes its file when the program ends")) }
-    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, portable, filter, bench, strict, all, None, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
+    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, portable, filter, bench, strict, all, uses_fn, None, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
 }
 
 /// Print `d` as tests/oracle records: JSON on stdout, or the rendered form (against the source of
@@ -886,6 +895,28 @@ fn tests_of(a: Args, out: llvm.Out, libs: List[List[u8]]) -> passes.Tests {
     match a.prog {
         Some(p) => passes.one(p.name, graph.program(out, libs))
         None => passes.of(out.tests, graph.tests(out, libs))
+    }
+}
+
+/// `test --uses`: the tests of the module `out` that can reach the function, one per line. Ends with 4 when it has no such function.
+fn name_tests(a: Args, out: llvm.Out) uses io {
+    let file = if bytes.starts_with(a.file, sys.lit("./")) { bytes.slice(a.file, 2, a.file.len()) } else { a.file.copy() }
+    let found = match graph.using(out, a.uses_fn, driver.stem(file)) {
+        Some(x) => x
+        None => {
+            io.errln(pkgtest.no_function(a.uses_fn, sys.lit("the program of this file")))
+            env.exit(pkgtest.UNKNOWN)
+            return
+        }
+    }
+    for t in found {
+        let mut m = file.copy()
+        bytes.append(inout m, sys.lit(": "))
+        match a.prog {
+            Some(p) => bytes.append(inout m, p.name)
+            None => bytes.append(inout m, out.tests[t].name)
+        }
+        io.outln(m)
     }
 }
 
@@ -1160,7 +1191,7 @@ fn run_watch(a: Args) -> i32 uses io, fs, net, clock {
 /// `build`, `run` or `test` of one file into a native program. Not a library, a WebAssembly
 /// module, an object file or a coverage run, which are built another way.
 fn manifest_cmd(a: Args) -> bool {
-    (is(a.cmd, "build") || is(a.cmd, "run") || is(a.cmd, "test")) && !a.lib && !a.wasm && !a.wasm_core && !a.object && !a.coverage && !a.watch && !a.compile_fail && a.file.len() > 0
+    (is(a.cmd, "build") || is(a.cmd, "run") || is(a.cmd, "test")) && !a.lib && !a.wasm && !a.wasm_core && !a.object && !a.coverage && !a.watch && !a.compile_fail && a.uses_fn.len() == 0 && a.file.len() > 0
 }
 
 fn key_flag(inout parts: List[List[u8]], name: str, on: bool) {
@@ -1273,6 +1304,7 @@ fn main() uses io, fs, net, clock {
     // `test` with no file, or with a directory: every test of the package there (pkgtest.ei)
     if is(a.cmd, "test") && (a.file.len() == 0 || fs.is_dir(a.file)) {
         let pdir = if a.file.len() == 0 { sys.lit(".") } else { a.file.copy() }
+        if a.uses_fn.len() > 0 { env.exit(pkgtest.name_tests(env.args()[0], a.uses_fn, pdir)) }
         env.exit(pkgtest.run(env.args()[0], test_flags(a), a.rerun, a.coverage, a.lcov, pdir, a.test_jobs, a.cov_fns, a.cov_min))
         return
     }
@@ -1517,6 +1549,10 @@ fn main() uses io, fs, net, clock {
                 env.exit(3)
                 return
             }
+        }
+        if a.uses_fn.len() > 0 {
+            name_tests(a, out)
+            return
         }
         if is(a.cmd, "graph") {
             let g = graph.text(out, libs)

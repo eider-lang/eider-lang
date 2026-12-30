@@ -34,6 +34,7 @@ usage:
   eiderc test ... --seed N | --seeds FROM:COUNT  other values for property and fuzz tests; `--replay CODE`: the one that failed
   eiderc test ... --failed | --slowest N     only the tests that failed when they last ran; name the N slowest
   eiderc test ... --all                      also the tests that passed before and whose code did not change
+  eiderc test ... --uses <function>          name the tests that can reach the function, and run none
   eiderc test ... --strict                   a skipped test (`skip(reason)`) is a failure: for CI
   eiderc test [<dir>] --jobs N               run up to N test files of the package at once, each with a TMPDIR of its own
   eiderc build|run|test ... -j N             compile at most N units at once (default $EIDER_JOBS, else one per CPU)

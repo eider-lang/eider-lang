@@ -7057,8 +7057,12 @@ it holds what generics, traits and comptime came to.
 - Only the passes of a run that ended with 0 are kept: the leak check comes last, and only after a run without a failure. Never a skip.
 - A test that can call something outside `graph.repeatable` always runs: files, the clock, the network, threads, the environment (so also
   `testing.property` and `testing.fuzz`), every C function. A new runtime function is not repeatable until it is listed.
-- A trap says its line, and the line is part of the function. So a line added above a test makes it run once more.
+- The lines of the source, which the calls that report a trap carry, are left out of the key (`without_lines`), so a line added above a test
+  doesn't run it. They are in the key of a test that can reach `ei_try`: it can catch a trap and read its line. In what `eiderc graph` prints
+  they always count, because a program can end in a trap.
 - For a program that the manifest serves (C8.118) there is no IR: its tests' keys are kept by the linked program.
+- `--uses <function>` names the tests that can reach a function (`graph.using`), without running one. The name is matched from its end, at a dot:
+  `lib.double`, `double`, `Type.method`, without type arguments.
 - Every test runs with `--all` or `EIDER_TEST_ALL=1`, and with `--bench`, `--fuzz`, `--seed`, `--replay`, `--failed`, `--slowest`, `--coverage`
   and `--profile`.
 - `graph` and `pass` entries go after 30 days without use (`build.trim`).

@@ -33,6 +33,7 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - In an editor, "go to definition" on a type alias goes to the alias.
 - **`eider test` runs only the tests that a change affects.** It remembers which tests passed and knows which functions each one uses, so the others
   are reported as `ok (unchanged)`. Tests that use files, the clock, the network or threads always run. `--all` runs everything.
+- **`eider test --uses <function>` names the tests that use a function**, directly or through others.
 - **`eider test` runs programs with recorded output.** A program `tests/x.ei` with its expected output in `tests/x.out` is a test. If your package already
   has such files, `eider test` now runs them too.
 - **A failed test tells how to repeat it** (#317). A property or fuzz test gives a replay code: `eider test order.ei --replay CODE` runs just the value that

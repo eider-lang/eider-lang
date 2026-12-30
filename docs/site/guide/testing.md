@@ -147,6 +147,22 @@ You don't need to set anything up. Eider knows which functions each test uses, a
 outside your code, such as a file, the clock, the network or a thread, runs every time, and so do property tests and fuzz tests. To run
 everything, use `eider test --all`.
 
+## Find the tests of a function
+
+Before you change a function, you can ask which tests use it, directly or through other functions:
+
+```sh
+eider test --uses prices.total
+```
+
+```text
+prices.ei: total of an empty list
+tests/order_test.ei: an order with two items
+```
+
+This runs nothing. When no test uses the function, it says so. You can leave out the module, `--uses total`, and a method is written
+`Type.method`.
+
 ## Test what a program prints
 
 When the result is a longer text, write a program in `tests/` and put the output you expect beside it, in a file with the same name and the

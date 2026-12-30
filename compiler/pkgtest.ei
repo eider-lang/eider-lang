@@ -131,6 +131,48 @@ fn log_to(inout argv: List[List[u8]], dir: List[u8], i: usize) {
     argv.push(log_of(dir, i))
 }
 
+/// The exit code of `eiderc test <file> --uses` when the program has no such function.
+pub const UNKNOWN: i32 = 4
+
+pub fn no_function(what: List[u8], place: List[u8]) -> List[u8] {
+    bytes.concat(s("eiderc: `--uses`: there is no function `"), bytes.concat(what, bytes.concat(s("` in "), place)))
+}
+
+/// `eiderc test --uses <what>` in a package: every file's tests that can reach the function. The exit code.
+pub fn name_tests(me: List[u8], what: List[u8], dir: List[u8]) -> i32 uses io, fs, net {
+    if !fs.exists(fs.join(dir.copy(), s("eider.toml"))) {
+        io.errln(s("eiderc: `test` with no file runs a package's tests: there is no eider.toml in the directory"))
+        return 2
+    }
+    let mut files: List[List[u8]] = List.new()
+    collect(dir, inout files)
+    let mut known = false
+    let mut any = false
+    for f in fs.sort(files) {
+        match proc.run_with(List[me, s("test"), s("--uses"), what, f], proc.captured()) {
+            Ok(o) => {
+                if o.code == UNKNOWN { continue }
+                io.out(o.out)
+                io.err(o.err)
+                // (what doesn't build is often a module that the other files load too: said once)
+                if o.code != 0 { return 1 }
+                known = true
+                if o.out.len() > 0 { any = true }
+            }
+            Err(e) => {
+                io.errln(e.message.bytes())
+                return 1
+            }
+        }
+    }
+    if !known {
+        io.errln(no_function(what, s("the code that this package's tests load")))
+        return 1
+    }
+    if !any { io.errln(bytes.concat(s("eiderc: no test uses `"), bytes.concat(what, s("`")))) }
+    0
+}
+
 /// Runs every test of the package in directory `dir` ("." for the current one); the exit code (0: all passed).
 /// `jobs` files run at once (`--jobs`; 1: one after the other, as ever). Each file's output is
 /// printed whole, in the order of the files, whatever order they finish in. `cov_fns` and `cov_min`:
