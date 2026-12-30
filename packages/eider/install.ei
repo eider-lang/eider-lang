@@ -105,6 +105,11 @@ pub fn archive_name(v: vers.Version, t: List[u8]) -> List[u8] {
     n
 }
 
+/// What to add when a release has no file `name`: for an Intel Mac, which version is the last one.
+fn intel_mac(name: List[u8]) -> str {
+    if strings.contains(text(name), "macos-x86_64") { ": 0.11.5 is the last version for Intel Macs (eider toolchain install 0.11.5)" } else { "" }
+}
+
 fn need(r: source.Release, name: List[u8], src: source.Source) -> Result[source.Asset, String] {
     match source.asset(r, name) {
         Some(a) => Ok(a)
@@ -115,9 +120,7 @@ fn need(r: source.Release, name: List[u8], src: source.Source) -> Result[source.
             m.append(text(source.describe(src)))
             m.push_str(" has no ")
             m.append(text(name))
-            if strings.contains(text(name), "macos-x86_64") {
-                m.push_str(": 0.11.5 is the last version for Intel Macs (eider toolchain install 0.11.5)")
-            }
+            m.push_str(intel_mac(name))
             Err(m)
         }
     }
@@ -175,6 +178,7 @@ pub fn checked_file(src: source.Source, r: source.Release, list: List[sums.Sum],
             let mut m = String.from("refusing ")
             m.append(text(name))
             m.push_str(": SHA256SUMS does not list it")
+            m.push_str(intel_mac(name))
             return Err(m)
         }
     }
