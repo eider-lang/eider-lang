@@ -63,8 +63,8 @@ Without GitHub, `$H run $M seed` is the bootstrap check of step 2 on this machin
 
 ## 4. Tests
 
-Apple silicon runs on Blacksmith's machines, whose minutes are limited: push a `release-*` branch when the commit is meant to be
-released. `gh workflow run release.yml --ref <branch> -f mac=macos-26` takes GitHub's own instead.
+Push a `release-*` branch when the commit is meant to be released. Every system runs on GitHub's own machines; one for Apple
+silicon can take a while to become free.
 
 To try a change on one system only: `-f only=linux`, `macos` or `windows`.
 

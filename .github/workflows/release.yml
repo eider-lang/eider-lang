@@ -7,7 +7,6 @@ on:
     branches: ['release-*']
   workflow_dispatch:
     inputs:
-      mac: { description: "The Apple silicon machine: macos-26 is GitHub's own", default: blacksmith-6vcpu-macos-26 }
       only: { description: "One system, to test a change: linux, macos or windows. Empty: all", default: "" }
 permissions:
   contents: read
@@ -25,12 +24,11 @@ jobs:
     if: contains(fromJSON('["", "linux"]'), inputs.only || '')
     uses: ./.github/workflows/linux.yml
     with: { sha: "${{ needs.seed.outputs.sha }}" }
-  # Blacksmith's: GitHub often has no such machine free
   macos:
     needs: seed
     if: contains(fromJSON('["", "macos"]'), inputs.only || '')
     uses: ./.github/workflows/system.yml
-    with: { os: "${{ inputs.mac || 'blacksmith-6vcpu-macos-26' }}", target: macos-aarch64, sha: "${{ needs.seed.outputs.sha }}", groups: '["safety", "core", "programs", "compiler"]' }
+    with: { os: macos-26, target: macos-aarch64, sha: "${{ needs.seed.outputs.sha }}", groups: '["safety", "core", "programs", "compiler"]' }
   windows:
     needs: seed
     if: contains(fromJSON('["", "windows"]'), inputs.only || '')
