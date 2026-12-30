@@ -3,13 +3,14 @@
 // own deadline, in a task or a thread; a ready descriptor and a cancel can race and either
 // outcome is whole (the byte is never lost).
 
+import std.ioerror
 import core.sys
 import std.fd
 import std.stream
 import std.task
 import std.time
 
-fn show(r: Result[bool, String]) -> String {
+fn show(r: Result[bool, ioerror.Error]) -> String {
     match r {
         Ok(b) => "ok {b}"
         Err(e) => "err {e}"

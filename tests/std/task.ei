@@ -4,15 +4,16 @@
 // parent reaches the group), and the pool (results through futures, back-pressure with a
 // deadline, shutdown that finishes the queue, submitting after shutdown).
 
+import std.error
 import std.task
 import std.time
 import std.chan
 import std.atomic
 
-fn err_of[T](r: Result[T, String]) -> String {
+fn err_of[T, E: Show](r: Result[T, E]) -> String {
     match r {
         Ok(v) => String.from("no error?")
-        Err(e) => e
+        Err(e) => e.to_string()
     }
 }
 
@@ -72,7 +73,7 @@ fn main() uses io, clock, threads {
     let mut g: task.Group[i64] = task.group(root)
     for i in 0..8 {
         let k = i as i64
-        g.spawn(|t: task.Token| -> Result[i64, String] {
+        g.spawn(|t: task.Token| -> Result[i64, error.Failure] {
             time.sleep_ms(8 - k)
             Ok(k * k)
         })
@@ -91,17 +92,17 @@ fn main() uses io, clock, threads {
         let k = i as i64
         let fin = finished
         let sta = nstarted
-        h.spawn(|t: task.Token| -> Result[i64, String] {
+        h.spawn(|t: task.Token| -> Result[i64, error.Failure] {
             if k == 2 {
                 while sta.load(atomic.SeqCst) < 5 { time.sleep_ms(1) }
                 fin.add(1, atomic.SeqCst)
-                return Err(String.from("child 2 failed"))
+                return error.fail("child 2 failed")
             }
             // the others run until cancelled
             sta.add(1, atomic.SeqCst)
             let woke = t.wait(time.after_ms(10000))
             fin.add(1, atomic.SeqCst)
-            if woke { return Err(t.reason().unwrap()) }
+            if woke { return error.fail(t.reason().unwrap()) }
             Ok(k)
         })
     }
@@ -115,7 +116,7 @@ fn main() uses io, clock, threads {
     let t1 = time.mono_ns()
     let mut d: task.Group[i64] = task.group_until(root, time.after_ms(30))
     for i in 0..3 {
-        d.spawn(|t: task.Token| -> Result[i64, String] {
+        d.spawn(|t: task.Token| -> Result[i64, error.Failure] {
             while !t.is_cancelled() { time.sleep_ms(1) }
             t.check()?
             Ok(1)
@@ -130,7 +131,7 @@ fn main() uses io, clock, threads {
     // cancelling the parent reaches a running group
     let p = root.child()
     let mut pg: task.Group[i64] = task.group(p)
-    pg.spawn(|t: task.Token| -> Result[i64, String] {
+    pg.spawn(|t: task.Token| -> Result[i64, error.Failure] {
         t.wait(time.after_ms(10000))
         t.check()?
         Ok(0)
@@ -142,7 +143,7 @@ fn main() uses io, clock, threads {
     let ran = atomic.new(0)
     let mut late: task.Group[i64] = task.group(p)
     let rr = ran
-    late.spawn(|t: task.Token| -> Result[i64, String] {
+    late.spawn(|t: task.Token| -> Result[i64, error.Failure] {
         rr.add(1, atomic.SeqCst)
         Ok(1)
     })
@@ -163,7 +164,7 @@ fn main() uses io, clock, threads {
     let mut pgr: task.Group[i64] = task.group(root)
     for i in 0..10 {
         let k = i as i64
-        pgr.spawn_on(pool, |t: task.Token| -> Result[i64, String] { Ok(k + 100) })
+        pgr.spawn_on(pool, |t: task.Token| -> Result[i64, error.Failure] { Ok(k + 100) })
     }
     let pr = pgr.wait().unwrap()
     print(pr[0] + pr[9])

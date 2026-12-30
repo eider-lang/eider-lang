@@ -9,6 +9,7 @@
 // the exit code 1; the other files are still done.
 
 import core.sys
+import std.ioerror
 import std.bytes
 import std.fs
 import std.io
@@ -25,7 +26,7 @@ fn skipped() -> List[List[u8]] {
 
 /// The `.ei` files under `root` (a file is itself), sorted; build output, VCS and vendored
 /// directories are skipped.
-pub fn files_of(root: List[u8]) -> Result[List[List[u8]], String] uses fs {
+pub fn files_of(root: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
     if !fs.is_dir(root) {
         let mut one: List[List[u8]] = List.new()
         one.push(root)
@@ -64,7 +65,7 @@ pub fn run(path: List[u8], write: bool, check: bool) -> i32 uses io, fs {
     let files = match files_of(path) {
         Ok(f) => f
         Err(e) => {
-            io.errln(why(path, e.bytes()))
+            io.errln(why(path, e.message.bytes()))
             return 2
         }
     }
@@ -73,7 +74,7 @@ pub fn run(path: List[u8], write: bool, check: bool) -> i32 uses io, fs {
         let src = match fs.read(f) {
             Ok(s) => s
             Err(e) => {
-                io.errln(why(f, e.bytes()))
+                io.errln(why(f, e.message.bytes()))
                 code = 1
                 continue
             }
@@ -97,7 +98,7 @@ pub fn run(path: List[u8], write: bool, check: bool) -> i32 uses io, fs {
         match fs.write(f, r.text) {
             Ok(_) => io.outln(say("formatted ", f, List.new()))
             Err(e) => {
-                io.errln(why(f, e.bytes()))
+                io.errln(why(f, e.message.bytes()))
                 code = 1
             }
         }

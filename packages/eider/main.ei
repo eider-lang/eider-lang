@@ -19,6 +19,7 @@
 //! eider.toml's `eider = "..."` (a series or a range), else the default (eider.select). Exit status: the
 //! program's; 1 when eider itself fails, 2 for a usage error.
 
+import std.error
 import core.version
 import std.bytes
 import std.fs
@@ -58,11 +59,11 @@ fn usage_error(m: str) uses io {
     env.exit(2)
 }
 
-fn ok[T](r: Result[T, String]) -> T uses io {
+fn ok[T, E: error.Error](r: Result[T, E]) -> T uses io {
     match r {
         Ok(x) => x
         Err(e) => {
-            die(e)
+            die(e.message())
             panic("unreachable")
         }
     }
@@ -151,11 +152,11 @@ fn die_json(as_json: bool, m: String) uses io {
     die(m)
 }
 
-fn okj[T](as_json: bool, r: Result[T, String]) -> T uses io {
+fn okj[T, E: error.Error](as_json: bool, r: Result[T, E]) -> T uses io {
     match r {
         Ok(x) => x
         Err(e) => {
-            die_json(as_json, e)
+            die_json(as_json, e.message())
             panic("unreachable")
         }
     }
@@ -267,7 +268,7 @@ fn run_tool(t: select.Tool, prog: List[u8], args: List[List[u8]], what: str) use
     let own = proc.spec().with_env("EIDER_ROOT".bytes(), t.root).with_env("EIDERC".bytes(), eiderc)
     match proc.run_spec(argv, proc.Options(false, false, 0), own) {
         Ok(o) => env.exit(o.code)
-        Err(m) => die(m)
+        Err(m) => die(m.message)
     }
 }
 
@@ -410,7 +411,7 @@ fn toolchain_list(c: Ctx, args: List[List[u8]]) uses io, fs, net {
             }
             Err(e) => {
                 jfield(inout out, "available", "null".bytes())
-                jfield(inout out, "available_error", jq(e.bytes()))
+                jfield(inout out, "available_error", jq(e.to_string().bytes()))
             }
         }
         out.push(125)
@@ -453,7 +454,7 @@ fn toolchain_list(c: Ctx, args: List[List[u8]]) uses io, fs, net {
         }
         Err(e) => {
             let mut l = "  (cannot list them: ".bytes()
-            bytes.append(inout l, e.bytes())
+            bytes.append(inout l, e.to_string().bytes())
             l.push(41)
             say(l)
         }

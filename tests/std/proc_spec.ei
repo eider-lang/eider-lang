@@ -2,6 +2,7 @@
 // environment (added, replaced entirely), directory, a program that ignores its input, a deadline during
 // feeding, the error for each failing start, a new session, and run_with unchanged.
 
+import std.error
 import core.sys
 import std.bytes
 import std.io
@@ -30,7 +31,7 @@ fn sh(script: str) -> List[List[u8]] {
     v
 }
 
-fn run() -> Result[bool, String] uses io, fs, net, ffi {
+fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
     // stdin to cat; every byte value survives, NUL included
     let mut all: List[u8] = List.new()
     for i in 0..256 { all.push(i as u8) }

@@ -7,6 +7,7 @@
 //! bounds what may be granted at all. Edits keep the rest of eider.toml as it was: only the
 //! `uses` line of one `[deps.<name>]` table is rewritten (or added).
 
+import std.error
 import core.sys
 import std.bytes
 import pkg.manifest
@@ -69,7 +70,7 @@ pub fn list(xs: List[List[u8]]) -> String {
 }
 
 /// Comma-separated capability names from the command line (`net,io` or `net, io`).
-pub fn parse_caps(arg: List[u8]) -> Result[List[List[u8]], String] {
+pub fn parse_caps(arg: List[u8]) -> Result[List[List[u8]], error.Failure] {
     let mut out: List[List[u8]] = List.new()
     for c in bytes.split(arg, 44) {
         let t = bytes.trim(c)
@@ -78,7 +79,7 @@ pub fn parse_caps(arg: List[u8]) -> Result[List[List[u8]], String] {
             let mut m = String.from("unknown capability `")
             m.append(text(t))
             m.push_str("` (known: io, clock, fs, net, threads, ffi)")
-            return Err(m)
+            return error.fail(m)
         }
         out.push(t)
     }
@@ -86,7 +87,7 @@ pub fn parse_caps(arg: List[u8]) -> Result[List[List[u8]], String] {
 }
 
 /// Err naming the rule when granting `caps` to the dependency `name` breaks `[policy]`.
-pub fn check_policy(p: manifest.Policy, file: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[bool, String] {
+pub fn check_policy(p: manifest.Policy, file: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[bool, error.Failure] {
     for c in caps {
         if contains(p.deny, c) {
             let mut m = String.from("cannot grant `")
@@ -98,7 +99,7 @@ pub fn check_policy(p: manifest.Policy, file: List[u8], name: List[u8], caps: Li
             m.push_str("] in ")
             m.append(text(file))
             m.push_str(")")
-            return Err(m)
+            return error.fail(m)
         }
         for a in p.allow {
             if bytes.eq(a.cap, c) && !contains(a.pkgs, name) {
@@ -115,7 +116,7 @@ pub fn check_policy(p: manifest.Policy, file: List[u8], name: List[u8], caps: Li
                 m.push_str("] in ")
                 m.append(text(file))
                 m.push_str(")")
-                return Err(m)
+                return error.fail(m)
             }
         }
     }
@@ -225,7 +226,7 @@ fn array_end(lines: List[List[u8]], from: usize) -> Option[(usize, usize)] {
 /// `uses` (which may span lines) is replaced by one line, keeping its indentation and a
 /// comment after it, or a `uses` line is added after the table's last key. Everything else
 /// is kept byte for byte. Err when there is no `[deps.<name>]` table.
-pub fn set_uses(src: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[List[u8], String] {
+pub fn set_uses(src: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[List[u8], error.Failure] {
     let lines = bytes.split(src, 10)
     let mut header = sys.lit("[deps.")
     bytes.append(inout header, name)
@@ -242,7 +243,7 @@ pub fn set_uses(src: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[L
             e.push_str("] table in eider.toml (an inline `")
             e.append(text(name))
             e.push_str(r" = { ... }` entry must be edited by hand)")
-            return Err(e)
+            return error.fail(e)
         }
     }
     let mut end = lines.len()
@@ -267,7 +268,7 @@ pub fn set_uses(src: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[L
                     let mut e = String.from("the `uses` of [deps.")
                     e.append(text(name))
                     e.push_str("] in eider.toml has no closing `]`")
-                    return Err(e)
+                    return error.fail(e)
                 }
             }
             let (le, after) = closing

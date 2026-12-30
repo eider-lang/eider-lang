@@ -3,6 +3,7 @@
 
 import core.sys
 import core.os
+import std.ioerror
 import std.bytes
 import std.child
 
@@ -35,17 +36,11 @@ fn split(raw: List[u8], code: i32, timed_out: bool) -> Output {
 }
 
 /// Run `argv` (searched on PATH) as `opts` says. Err only if it could not be started.
-pub fn run_with(argv: List[List[u8]], opts: Options) -> Result[Output, String] uses io, fs, net {
-    if argv.len() == 0 { return Err(String.from("proc: empty command")) }
+pub fn run_with(argv: List[List[u8]], opts: Options) -> Result[Output, ioerror.Error] uses io, fs, net {
+    if argv.len() == 0 { return Err(ioerror.new(ioerror.InvalidInput, "proc: empty command")) }
     sys.send_all(argv)
     let n = sys.run(opts.capture_out, opts.capture_err, opts.timeout_ms)
-    if n < 0 {
-        let mut m = String.from("cannot run ")
-        m.append(sys.to_string(argv[0]))
-        m.push_str(": ")
-        m.append(sys.error_text(n))
-        return Err(m)
-    }
+    if n < 0 { return Err(ioerror.about("cannot run", argv[0], n)) }
     let timed_out = n == 256
     let code: i32 = if timed_out { -1 } else { n as i32 }
     Ok(split(sys.take(), code, timed_out))
@@ -78,7 +73,7 @@ impl Spec {
 /// ignores its input, or exits before reading it, is not an error: its exit code is the result.
 ///
 ///     let o = proc.run_spec(argv, proc.captured(), proc.spec().with_stdin(text).with_cwd(dir))?
-pub fn run_spec(argv: List[List[u8]], opts: Options, sp: Spec) -> Result[Output, String] uses io, fs, net {
+pub fn run_spec(argv: List[List[u8]], opts: Options, sp: Spec) -> Result[Output, ioerror.Error] uses io, fs, net {
     let p = child.plan(argv, sp.spawn)?
     let mut buf: List[u8] = List.new()
     for s in p.strings {
@@ -97,7 +92,7 @@ pub fn run_spec(argv: List[List[u8]], opts: Options, sp: Spec) -> Result[Output,
     if n < 0 {
         let r = sys.take()
         let stage = if r.len() >= 4 { os.le_u32(r, 0) } else { 0 }
-        return Err(child.describe_failure(argv[0], sp.spawn, stage, n))
+        return Err(ioerror.of(n, child.describe_failure(argv[0], sp.spawn, stage, n)))
     }
     let timed_out = n == 256
     let code: i32 = if timed_out { -1 } else { n as i32 }
@@ -105,25 +100,25 @@ pub fn run_spec(argv: List[List[u8]], opts: Options, sp: Spec) -> Result[Output,
 }
 
 /// Run with inherited stdin/stdout/stderr; returns the exit code.
-pub fn run(argv: List[List[u8]]) -> Result[i32, String] uses io, fs, net {
+pub fn run(argv: List[List[u8]]) -> Result[i32, ioerror.Error] uses io, fs, net {
     let o = run_with(argv, Options(false, false, 0))?
     Ok(o.code)
 }
 
 /// Run and capture stdout (stderr still goes to the terminal).
-pub fn output(argv: List[List[u8]]) -> Result[Output, String] uses io, fs, net {
+pub fn output(argv: List[List[u8]]) -> Result[Output, ioerror.Error] uses io, fs, net {
     run_with(argv, Options(true, false, 0))
 }
 
 /// Run, capture stdout, and fail unless the exit code is 0.
-pub fn check(argv: List[List[u8]]) -> Result[List[u8], String] uses io, fs, net {
+pub fn check(argv: List[List[u8]]) -> Result[List[u8], ioerror.Error] uses io, fs, net {
     let o = output(argv)?
     if o.code != 0 {
         let mut m = String.from("command failed (exit ")
         m.append(String.from_int(o.code as i64))
         m.push_str("): ")
         m.append(sys.to_string(bytes.join(argv, " ".bytes())))
-        return Err(m)
+        return Err(ioerror.new(ioerror.Other, m))
     }
     Ok(o.out)
 }

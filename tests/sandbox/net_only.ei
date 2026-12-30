@@ -2,16 +2,17 @@
 // work under the sandbox (the resolver reads its configuration files, which Landlock leaves
 // readable); there is nothing else of the file system this program could ask for.
 
+import std.error
 import std.net
 
-fn echo() -> Result[bool, String] uses io, net {
+fn echo() -> Result[bool, error.Failure] uses io, net {
     let ls = net.listener(net.ipv4(127, 0, 0, 1, 0), false)?
     let port = net.local_addr(ls)?.port
     let c = net.socket(net.IPV4, net.STREAM, false)?
     net.connect(c, net.ipv4(127, 0, 0, 1, port))?
     let s = match net.accept(ls, false)? {
         Some(a) => a.fd
-        None => { return Err("no connection".to_string()) }
+        None => { return error.fail("no connection".to_string()) }
     }
     net.send_all(c, "over loopback".bytes())?
     let got = net.recv(s, 100)?

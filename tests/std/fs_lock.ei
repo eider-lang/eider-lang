@@ -2,6 +2,7 @@
 // early return and `?`, a directory, a child that must not inherit it) and chmod / write_mode.
 // Modes are written in decimal here: 384 = 0o600, 448 = 0o700, 416 = 0o640, 493 = 0o755.
 
+import std.error
 import core.sys
 import std.child
 import std.fd
@@ -26,7 +27,7 @@ fn early(path: List[u8], leave: bool) -> i32 uses fs {
 }
 
 /// Takes the lock and leaves by `?`.
-fn with_question(path: List[u8]) -> Result[bool, String] uses fs {
+fn with_question(path: List[u8]) -> Result[bool, error.Failure] uses fs {
     let held = fs.lock(path, true)?
     let n: Result[bool, String] = Err(String.from("boom"))
     n?
@@ -35,7 +36,7 @@ fn with_question(path: List[u8]) -> Result[bool, String] uses fs {
 
 fn mode_of(path: List[u8]) -> i32 uses fs { fd.stat_path(path, true).unwrap().mode % 512 }
 
-fn run() -> Result[bool, String] uses io, fs, net, ffi, clock, threads {
+fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock, threads {
     let dir = sys.lit("target/tmp/std_fs_lock")
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?
@@ -104,7 +105,7 @@ fn run() -> Result[bool, String] uses io, fs, net, ffi, clock, threads {
     // an error says what and where
     match fs.lock(fs.join(dir, sys.lit("no/such/dir/x.lock")), true) {
         Ok(l) => print("locked?")
-        Err(m) => print(strings.contains(m, "cannot lock "))
+        Err(m) => print(strings.contains(m.message, "cannot lock "))
     }
 
     // a started child does not inherit the lock: it is free while the child still runs

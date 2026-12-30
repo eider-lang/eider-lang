@@ -12,6 +12,7 @@
 //!   deps = ["util"]
 //!   grants = ["io"]
 
+import std.error
 import core.sys
 import std.bytes
 import std.fs
@@ -153,21 +154,21 @@ fn byte_lists(xs: List[String]) -> List[List[u8]] {
 /// Parse eider.lock in project `root`. A missing file is an empty lock. A syntax error is
 /// reported at its line and column; an entry of the wrong shape with its path
 /// (`package[1].deps: expected an array`) at the top of the file.
-pub fn load(root: List[u8]) -> Result[List[Pkg], String] uses fs {
+pub fn load(root: List[u8]) -> Result[List[Pkg], error.Failure] uses fs {
     let file = file_in(root)
     let mut pkgs: List[Pkg] = List.new()
     if !fs.exists(file) { return Ok(pkgs) }
     let src = fs.read(file)?
     let d = match doc.parse(src) {
         Ok(d) => d
-        Err(e) => { return Err(manifest.at(file, e.line, e.col, e.msg)) }
+        Err(e) => { return error.fail(manifest.at(file, e.line, e.col, e.msg)) }
     }
     let lock: LockDoc = match LockDoc.deserialize(doc.deserializer(d, d.root)) {
         Ok(x) => x
         Err(e) => {
             let mut m = sys.to_string(serialization.error_text(e))
             m.push_str(" (eider-pkg writes this file: restore it, or delete it and run `eider-pkg fetch`)")
-            return Err(manifest.at(file, 1, 1, m))
+            return error.fail(manifest.at(file, 1, 1, m))
         }
     }
     for e in lock.package {
@@ -182,7 +183,7 @@ pub fn load(root: List[u8]) -> Result[List[Pkg], String] uses fs {
             let rest = bytes.slice(src, 4, src.len())
             let hashpos = match bytes.rfind_byte(rest, 35) {
                 Some(i) => i
-                None => { return Err(manifest.at(file, 1, 1, String.from("bad git source in lockfile; run `eider-pkg update`"))) }
+                None => { return error.fail(manifest.at(file, 1, 1, String.from("bad git source in lockfile; run `eider-pkg update`"))) }
             }
             let want = if rev.len() > 0 { rev } else { version.copy() }
             Pkg(name, version, true, false, bytes.slice(rest, 0, hashpos), want, rev.len() > 0,

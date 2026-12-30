@@ -4,6 +4,8 @@
 // line reads), sockets (connect_by / accept_by), a child's stdin and stdout, `?` from a String
 // error, and stdout ordering with print.
 
+import std.error
+import std.ioerror
 import std.stream
 import std.fd
 import std.net
@@ -36,7 +38,7 @@ fn bytes2(a: u8, b: u8) -> List[u8] {
     out
 }
 
-fn memory() -> Result[(), stream.Error] uses io {
+fn memory() -> Result[(), ioerror.Error] uses io {
     let mut r = stream.reader(crlf("one\ntwo|\nthree"))
     let mut br = stream.buffered_with(r, 3)
     while true {
@@ -95,7 +97,7 @@ fn memory() -> Result[(), stream.Error] uses io {
     print(text(stream.read_exact(inout ex, 3)?))
     match stream.read_exact(inout ex, 3) {
         Ok(_) => print("no eof")
-        Err(e) => print(e.kind == stream.UnexpectedEof)
+        Err(e) => print(e.kind == ioerror.UnexpectedEof)
     }
     let mut bad = stream.reader(bytes2(104, 255))
     match stream.read_text(inout bad) {
@@ -139,7 +141,7 @@ fn memory() -> Result[(), stream.Error] uses io {
     Ok(())
 }
 
-fn files() -> Result[(), stream.Error] uses io, fs {
+fn files() -> Result[(), ioerror.Error] uses io, fs {
     fs.mkdir_all("target/tmp".bytes())
     let path = "target/tmp/stream_test.txt".bytes()
     let mut f = stream.create(path)?
@@ -181,7 +183,7 @@ fn files() -> Result[(), stream.Error] uses io, fs {
     Ok(())
 }
 
-fn pipes() -> Result[(), stream.Error] uses io, clock {
+fn pipes() -> Result[(), ioerror.Error] uses io, clock {
     let p = stream.pipe()?
     let mut r = stream.buffered(p.r)
     let mut w = p.w.copy()
@@ -207,7 +209,7 @@ fn pipes() -> Result[(), stream.Error] uses io, clock {
     let mut qr = q.r.copy()
     match qr.read_by(10, time.now()) {
         Ok(_) => print("data?")
-        Err(e) => print(e.kind == stream.TimedOut)
+        Err(e) => print(e.kind == ioerror.TimedOut)
     }
     // a non-blocking pipe end behaves the same as a blocking one
     q.r.set_nonblocking(true)?
@@ -230,7 +232,7 @@ fn pipes() -> Result[(), stream.Error] uses io, clock {
     Ok(())
 }
 
-fn sockets() -> Result[(), stream.Error] uses io, net, clock {
+fn sockets() -> Result[(), ioerror.Error] uses io, net, clock {
     let lfd = match net.listener(net.ipv4(127, 0, 0, 1, 0), false) {
         Ok(s) => s
         Err(m) => {
@@ -240,7 +242,7 @@ fn sockets() -> Result[(), stream.Error] uses io, net, clock {
     }
     let addr = match net.local_addr(lfd) {
         Ok(a) => a
-        Err(m) => return Err(stream.error_text(stream.Other, m))
+        Err(m) => return Err(ioerror.new(ioerror.Other, m))
     }
     // nobody accepts yet: the connection still completes (the backlog takes it)
     let mut c = stream.connect_by(addr, time.after_ms(2000))?
@@ -277,12 +279,12 @@ fn sockets() -> Result[(), stream.Error] uses io, net, clock {
 }
 
 // a child's stdout and stdin as streams
-fn children() -> Result[(), stream.Error] uses io, fs, net, clock {
+fn children() -> Result[(), ioerror.Error] uses io, fs, net, clock {
     let mut argv: List[List[u8]] = List.new()
     argv.push("cat".bytes())
     let c = match child.start(argv, child.PIPE, child.PIPE, child.INHERIT) {
         Ok(c) => c
-        Err(m) => return Err(stream.error_text(stream.Other, m))
+        Err(m) => return Err(ioerror.new(ioerror.Other, m))
     }
     let mut to = stream.buffered_writer(stream.fd(c.stdin))
     stream.write_str(inout to, "through\na child\n")?
@@ -303,7 +305,7 @@ fn children() -> Result[(), stream.Error] uses io, fs, net, clock {
     Ok(())
 }
 
-fn ordering() -> Result[(), stream.Error] uses io {
+fn ordering() -> Result[(), ioerror.Error] uses io {
     print("printed first")
     let mut out = stream.stdout()
     stream.write_str(inout out, "written second\n")?
@@ -314,20 +316,25 @@ fn ordering() -> Result[(), stream.Error] uses io {
     Ok(())
 }
 
-// `?` passes a String error on as a stream.Error of kind Other (`impl From[String]`)
+// `?` turns a system error and a String into a Failure, with the same text
 fn string_result(fail: bool) -> Result[i32, String] {
     if fail { return Err(String.from("no such thing")) }
     Ok(7)
 }
 
-fn conversions() -> Result[i32, stream.Error] {
-    let a = string_result(false)?
+fn system_result(fail: bool) -> Result[i32, ioerror.Error] {
+    if fail { return Err(ioerror.new(ioerror.NotFound, "no such place")) }
+    Ok(0)
+}
+
+fn conversions() -> Result[i32, error.Failure] {
+    let a = string_result(false)? + system_result(false)?
     let b = string_result(true)?
     Ok(a + b)
 }
 
 // the helpers as default methods of Reader and Writer
-fn methods() -> Result[(), stream.Error] uses io {
+fn methods() -> Result[(), ioerror.Error] uses io {
     let mut r = stream.reader_str("default methods")
     let t = r.read_text()?
     print(t)
@@ -354,10 +361,7 @@ fn main() uses io, fs, net, clock {
     }
     match conversions() {
         Ok(n) => print(n)
-        Err(e) => {
-            print(e.kind)
-            print(e)
-        }
+        Err(e) => print(e)
     }
     match files() {
         Ok(()) => {}

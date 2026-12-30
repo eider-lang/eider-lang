@@ -22,6 +22,7 @@
 //! zero without a KDF), the key id, the 64-byte Ed25519 secret key (seed, then public key)
 //! and a 32-byte checksum, BLAKE2b-256 over `Ed`, the key id and the secret key.
 
+import std.error
 import std.bytes
 import std.encoding
 
@@ -36,8 +37,6 @@ pub type SecretKey = { keyid: List[u8], seed: List[u8], key: List[u8] }
 const UNTRUSTED: str = "untrusted comment: "
 const TRUSTED: str = "trusted comment: "
 
-fn errs(m: str) -> String { String.from(m) }
-
 /// The lines of `text` with a final CR removed from each, empty lines dropped.
 fn text_lines(text: List[u8]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
@@ -49,13 +48,13 @@ fn text_lines(text: List[u8]) -> List[List[u8]] {
     out
 }
 
-fn b64(s: List[u8], what: str) -> Result[List[u8], String] {
+fn b64(s: List[u8], what: str) -> Result[List[u8], error.Failure] {
     match encoding.unbase64(bytes.trim(s)) {
         Ok(b) => Ok(b)
         Err(_) => {
             let mut m = String.from(what)
             m.push_str(" is not valid base64")
-            Err(m)
+            error.fail(m)
         }
     }
 }
@@ -74,17 +73,17 @@ pub fn keyid_text(id: List[u8]) -> List[u8] {
 // ------------------------------------------------------------------ public keys
 
 /// A public key: a whole `.pub` file, or just its base64 line.
-pub fn parse_public(text: List[u8]) -> Result[PublicKey, String] {
+pub fn parse_public(text: List[u8]) -> Result[PublicKey, error.Failure] {
     let ls = text_lines(text)
-    if ls.len() == 0 { return Err(errs("the public key is empty")) }
+    if ls.len() == 0 { return error.fail("the public key is empty") }
     let mut line = ls[0].copy()
     if bytes.starts_with(line, UNTRUSTED.bytes()) {
-        if ls.len() < 2 { return Err(errs("the public key file has a comment but no key line")) }
+        if ls.len() < 2 { return error.fail("the public key file has a comment but no key line") }
         line = ls[1].copy()
     }
     let raw = b64(line, "the public key")?
-    if raw.len() != 42 { return Err(errs("the public key is not a minisign Ed25519 key (42 bytes)")) }
-    if raw[0] != 69 || raw[1] != 100 { return Err(errs("the public key's algorithm is not Ed25519 (`Ed`)")) }
+    if raw.len() != 42 { return error.fail("the public key is not a minisign Ed25519 key (42 bytes)") }
+    if raw[0] != 69 || raw[1] != 100 { return error.fail("the public key's algorithm is not Ed25519 (`Ed`)") }
     Ok(PublicKey(bytes.slice(raw, 2, 10), bytes.slice(raw, 10, 42)))
 }
 
@@ -109,17 +108,17 @@ pub fn render_public(pk: PublicKey) -> List[u8] {
 
 // ------------------------------------------------------------------ signatures
 
-pub fn parse_signature(text: List[u8]) -> Result[Signature, String] {
+pub fn parse_signature(text: List[u8]) -> Result[Signature, error.Failure] {
     let ls = text_lines(text)
-    if ls.len() != 4 { return Err(errs("the signature file does not have the four lines of minisign's format")) }
-    if !bytes.starts_with(ls[0], UNTRUSTED.bytes()) { return Err(errs("the signature's first line is not `untrusted comment: ...`")) }
-    if !bytes.starts_with(ls[2], TRUSTED.bytes()) { return Err(errs("the signature's third line is not `trusted comment: ...`")) }
+    if ls.len() != 4 { return error.fail("the signature file does not have the four lines of minisign's format") }
+    if !bytes.starts_with(ls[0], UNTRUSTED.bytes()) { return error.fail("the signature's first line is not `untrusted comment: ...`") }
+    if !bytes.starts_with(ls[2], TRUSTED.bytes()) { return error.fail("the signature's third line is not `trusted comment: ...`") }
     let raw = b64(ls[1], "the signature")?
-    if raw.len() != 74 { return Err(errs("the signature line is not 74 bytes (algorithm, key id, Ed25519 signature)")) }
+    if raw.len() != 74 { return error.fail("the signature line is not 74 bytes (algorithm, key id, Ed25519 signature)") }
     let alg = bytes.slice(raw, 0, 2)
-    if !bytes.eq(alg, "Ed".bytes()) && !bytes.eq(alg, "ED".bytes()) { return Err(errs("the signature's algorithm is neither `Ed` nor `ED`")) }
+    if !bytes.eq(alg, "Ed".bytes()) && !bytes.eq(alg, "ED".bytes()) { return error.fail("the signature's algorithm is neither `Ed` nor `ED`") }
     let global = b64(ls[3], "the global signature")?
-    if global.len() != 64 { return Err(errs("the global signature is not 64 bytes")) }
+    if global.len() != 64 { return error.fail("the global signature is not 64 bytes") }
     let untrusted = bytes.slice(ls[0], UNTRUSTED.len(), ls[0].len())
     let trusted = bytes.slice(ls[2], TRUSTED.len(), ls[2].len())
     Ok(Signature(untrusted, alg, bytes.slice(raw, 2, 10), bytes.slice(raw, 10, 74), trusted, global))
@@ -198,14 +197,14 @@ pub fn render_secret(sk: SecretKey, checksum: List[u8]) -> List[u8] {
 
 /// An unencrypted secret key file, and the checksum it records (check it against
 /// `checksum_input`).
-pub fn parse_secret(text: List[u8]) -> Result[(SecretKey, List[u8]), String] {
+pub fn parse_secret(text: List[u8]) -> Result[(SecretKey, List[u8]), error.Failure] {
     let ls = text_lines(text)
-    if ls.len() != 2 || !bytes.starts_with(ls[0], UNTRUSTED.bytes()) { return Err(errs("the secret key file is not minisign's two lines")) }
+    if ls.len() != 2 || !bytes.starts_with(ls[0], UNTRUSTED.bytes()) { return error.fail("the secret key file is not minisign's two lines") }
     let raw = b64(ls[1], "the secret key")?
-    if raw.len() != 158 { return Err(errs("the secret key is not 158 bytes")) }
-    if raw[0] != 69 || raw[1] != 100 { return Err(errs("the secret key's algorithm is not Ed25519 (`Ed`)")) }
-    if raw[2] != 0 || raw[3] != 0 { return Err(errs("the secret key is encrypted (a KDF is set); eider-sign reads unencrypted keys only (minisign -G -W)")) }
-    if raw[4] != 66 || raw[5] != 50 { return Err(errs("the secret key's checksum algorithm is not BLAKE2b (`B2`)")) }
+    if raw.len() != 158 { return error.fail("the secret key is not 158 bytes") }
+    if raw[0] != 69 || raw[1] != 100 { return error.fail("the secret key's algorithm is not Ed25519 (`Ed`)") }
+    if raw[2] != 0 || raw[3] != 0 { return error.fail("the secret key is encrypted (a KDF is set); eider-sign reads unencrypted keys only (minisign -G -W)") }
+    if raw[4] != 66 || raw[5] != 50 { return error.fail("the secret key's checksum algorithm is not BLAKE2b (`B2`)") }
     let sk = SecretKey(bytes.slice(raw, 54, 62), bytes.slice(raw, 62, 94), bytes.slice(raw, 94, 126))
     Ok((sk, bytes.slice(raw, 126, 158)))
 }

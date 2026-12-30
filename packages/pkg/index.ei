@@ -10,6 +10,8 @@
 //! What the index says is untrusted text: a line is used only when its name, source, version, commit and
 //! hash have the right form, and control characters are taken out of what is shown.
 
+import std.ioerror
+import std.error
 import core.sys
 import core.version
 import std.bytes
@@ -70,11 +72,11 @@ fn shown(s: List[u8]) -> List[u8] {
 }
 
 /// One line; None for a line format this eider-pkg does not know (`v` other than 1).
-fn entry(line: List[u8]) -> Result[Option[Entry], String] {
+fn entry(line: List[u8]) -> Result[Option[Entry], error.Failure] {
     let j = osv.parse_json(line)?
     match osv.member(j, "v") {
         osv.Num(n) => { if !bytes.eq(n, "1".bytes()) { return Ok(None) } }
-        _ => { return Err(String.from("a line has no `v`")) }
+        _ => { return error.fail("a line has no `v`") }
     }
     let name = osv.text_of(osv.member(j, "name"))
     let source = osv.text_of(osv.member(j, "source"))
@@ -84,7 +86,7 @@ fn entry(line: List[u8]) -> Result[Option[Entry], String] {
     let form = bytes.starts_with(hash, "sha256-".bytes()) && hex(bytes.slice(hash, 7, hash.len()), 64)
     let from = bytes.starts_with(source, "https://".bytes()) || bytes.starts_with(source, "file://".bytes())
     if !manifest.valid_name(name) || !from || semver.parse(ver).is_none() || !hex(commit, 40) || !form {
-        return Err(String.from("a line has a malformed name, source, version, commit or hash"))
+        return error.fail("a line has a malformed name, source, version, commit or hash")
     }
     let mut used: List[List[u8]] = List.new()
     for u in osv.items_of(osv.member(j, "uses")) {
@@ -101,7 +103,7 @@ fn entry(line: List[u8]) -> Result[Option[Entry], String] {
     Ok(Some(Entry(name, shown(source), ver, commit, hash, osv.text_of(osv.member(j, "eider")), shown(osv.text_of(osv.member(j, "description"))), used, yanked)))
 }
 
-pub fn parse(src: List[u8]) -> Result[List[Entry], String] {
+pub fn parse(src: List[u8]) -> Result[List[Entry], error.Failure] {
     let mut out: List[Entry] = List.new()
     for line in bytes.split(src, 10) {
         if bytes.trim(line).len() == 0 { continue }
@@ -114,7 +116,7 @@ pub fn parse(src: List[u8]) -> Result[List[Entry], String] {
 }
 
 /// GET `url` into the store's copy, unless that is still current.
-fn refresh(home: List[u8], url: List[u8], copy: List[u8]) -> Result[bool, String] uses io, fs, net {
+fn refresh(home: List[u8], url: List[u8], copy: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     let tag = bytes.concat(copy, ".etag".bytes())
     let tmp = store.staging(home, "index".bytes())?
     fs.mkdir_all(tmp)?
@@ -139,15 +141,15 @@ fn refresh(home: List[u8], url: List[u8], copy: List[u8]) -> Result[bool, String
     r
 }
 
-fn got(home: List[u8], ran: Result[proc.Output, String], body: List[u8], new_tag: List[u8], copy: List[u8], tag: List[u8]) -> Result[bool, String] uses io, fs {
+fn got(home: List[u8], ran: Result[proc.Output, ioerror.Error], body: List[u8], new_tag: List[u8], copy: List[u8], tag: List[u8]) -> Result[bool, error.Failure] uses io, fs {
     let o = match ran {
         Ok(o) => o
-        Err(_) => { return Err(String.from("cannot run curl")) }
+        Err(_) => { return error.fail("cannot run curl") }
     }
-    if o.code != 0 { return Err(text(shown(bytes.trim(o.err)))) }
+    if o.code != 0 { return error.fail(text(shown(bytes.trim(o.err)))) }
     let code = bytes.trim(o.out)
     if bytes.eq(code, "304".bytes()) { return Ok(false) }
-    if !bytes.eq(code, "200".bytes()) { return Err("HTTP status {text(code)}") }
+    if !bytes.eq(code, "200".bytes()) { return error.fail("HTTP status {text(code)}") }
     let src = fs.read(body)?
     // (a network's sign-in page is not an index)
     parse(src)?
@@ -160,16 +162,16 @@ fn got(home: List[u8], ran: Result[proc.Output, String], body: List[u8], new_tag
 
 /// The index, brought up to date first unless `offline`. When that fails the copy in the store
 /// serves, with a note.
-pub fn load(home: List[u8], offline: bool) -> Result[Index, String] uses io, fs, net {
+pub fn load(home: List[u8], offline: bool) -> Result[Index, error.Failure] uses io, fs, net {
     let url = match place() {
         Some(u) => u
-        None => { return Err(String.from("the registry is turned off (EIDER_INDEX=off)")) }
+        None => { return error.fail("the registry is turned off (EIDER_INDEX=off)") }
     }
     if !bytes.starts_with(url, "https://".bytes()) {
         let file = if bytes.starts_with(url, "file://".bytes()) { bytes.slice(url, 7, url.len()) } else { url }
         return match parse(fs.read(file)?) {
             Ok(es) => Ok(Index(es, String.from("")))
-            Err(e) => Err("the registry index {text(url)} is damaged: {e}")
+            Err(e) => error.fail("the registry index {text(url)} is damaged: {e}")
         }
     }
     let copy = fs.join(fs.join(home, "registry".bytes()), store.url_name(url))
@@ -178,16 +180,16 @@ pub fn load(home: List[u8], offline: bool) -> Result[Index, String] uses io, fs,
         match refresh(home, url, copy) {
             Ok(_) => {}
             Err(e) => {
-                if !fs.exists(copy) { return Err("cannot read the registry index {text(url)}: {e}") }
+                if !fs.exists(copy) { return error.fail("cannot read the registry index {text(url)}: {e}") }
                 note = "cannot read the registry index {text(url)} ({e}); using the copy from the last time"
             }
         }
     } else if !fs.exists(copy) {
-        return Err(String.from("there is no copy of the registry index yet; run this once without --offline"))
+        return error.fail("there is no copy of the registry index yet; run this once without --offline")
     }
     match parse(fs.read(copy)?) {
         Ok(es) => Ok(Index(es, note))
-        Err(e) => Err("the copy of the registry index is damaged ({e}); remove {text(copy)}")
+        Err(e) => error.fail("the copy of the registry index is damaged ({e}); remove {text(copy)}")
     }
 }
 
@@ -304,35 +306,35 @@ fn packages(es: List[Entry]) -> List[List[Entry]] {
 
 /// The version `add <name>` takes: `want`, or the newest that this toolchain can build when
 /// `want` is "". Several packages of one name are an error that lists them.
-pub fn pick(es: List[Entry], name: List[u8], want: List[u8]) -> Result[Entry, String] {
+pub fn pick(es: List[Entry], name: List[u8], want: List[u8]) -> Result[Entry, error.Failure] {
     let mut mine: List[Entry] = List.new()
     for e in es {
         if bytes.eq(e.name, name) { mine.push(e) }
     }
     let ps = packages(mine)
     let n = text(name)
-    if ps.len() == 0 { return Err("the registry has no package `{n}`; look for one with `eider search <words>`, or give its source: `eider add {n} --git <URL> --version <V>`") }
+    if ps.len() == 0 { return error.fail("the registry has no package `{n}`; look for one with `eider search <words>`, or give its source: `eider add {n} --git <URL> --version <V>`") }
     if ps.len() > 1 {
         let mut m = "the registry has {ps.len()} packages named `{n}`; choose one with --git and --version:"
         for i in 0..ps.len() {
             if i > 0 { m.push_str(",") }
             m.append(" {text(ps[i][0].source)}")
         }
-        return Err(m)
+        return error.fail(m)
     }
     if want.len() > 0 {
         for e in mine {
             if bytes.eq(e.version, want) { return Ok(e) }
         }
-        return Err("the registry has no version {text(want)} of `{n}`")
+        return error.fail("the registry has no version {text(want)} of `{n}`")
     }
     match newest(mine) {
         Some(b) => {
             let (e, fits) = b
             if fits { return Ok(e) }
-            Err("no version of `{n}` in the registry accepts Eider {version.VERSION}; the newest, {text(e.version)}, needs `eider = \"{text(shown(e.eider))}\"`")
+            error.fail("no version of `{n}` in the registry accepts Eider {version.VERSION}; the newest, {text(e.version)}, needs `eider = \"{text(shown(e.eider))}\"`")
         }
-        None => Err("every version of `{n}` in the registry was withdrawn")
+        None => error.fail("every version of `{n}` in the registry was withdrawn")
     }
 }
 
@@ -402,7 +404,7 @@ pub fn concerns(ps: List[lockfile.Pkg]) -> bool uses io {
 
 /// Compare each of `ps` with what was published under its source and version. A difference is an error;
 /// the result is notes for the user (a withdrawn version, a version that is not in the index).
-pub fn check(es: List[Entry], ps: List[lockfile.Pkg]) -> Result[List[String], String] {
+pub fn check(es: List[Entry], ps: List[lockfile.Pkg]) -> Result[List[String], error.Failure] {
     let mut notes: List[String] = List.new()
     for p in ps {
         let k = canonical(p.loc)
@@ -414,7 +416,7 @@ pub fn check(es: List[Entry], ps: List[lockfile.Pkg]) -> Result[List[String], St
             if !bytes.eq(e.version, p.version) { continue }
             found = true
             if !bytes.eq(e.hash, p.hash) {
-                return Err("`{text(p.name)}` {text(p.version)} is not what was published: its content is {text(p.hash)} (commit {text(p.commit)}), and the registry recorded {text(e.hash)} (commit {text(e.commit)}). The tag in {text(p.loc)} was moved, or its content changed; ask the package's authors before you use it")
+                return error.fail("`{text(p.name)}` {text(p.version)} is not what was published: its content is {text(p.hash)} (commit {text(p.commit)}), and the registry recorded {text(e.hash)} (commit {text(e.commit)}). The tag in {text(p.loc)} was moved, or its content changed; ask the package's authors before you use it")
             }
             if e.yanked.len() > 0 { notes.push("`{text(p.name)}` {text(p.version)} was withdrawn: {text(e.yanked)}") }
         }

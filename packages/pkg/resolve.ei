@@ -5,6 +5,7 @@
 //! required version wins, and only packages reachable through the selected versions are
 //! kept. A dependency's capability grant is the intersection of what every depender grants.
 
+import std.error
 import core.sys
 import std.bytes
 import std.fs
@@ -36,7 +37,7 @@ fn pkg_key(p: lockfile.Pkg) -> List[u8] { key(p.name, p.want) }
 
 fn text(b: List[u8]) -> String { sys.to_string(b) }
 
-fn req_of(d: manifest.Dep, base: List[u8], by: List[u8], by_git: bool) -> Result[Req, String] {
+fn req_of(d: manifest.Dep, base: List[u8], by: List[u8], by_git: bool) -> Result[Req, error.Failure] {
     let none: List[u8] = List.new()
     match d.source {
         manifest.Path(p) => {
@@ -53,7 +54,7 @@ fn req_of(d: manifest.Dep, base: List[u8], by: List[u8], by_git: bool) -> Result
                     m.append(text(d.name))
                     m.push_str("] toolchain = true`)")
                 }
-                return Err(m)
+                return error.fail(m)
             }
             let loc = if fs.is_absolute(p) { fs.normalize(p) } else { fs.normalize(fs.join(base, p)) }
             Ok(Req(d.name, false, false, loc, none, false, d.grants, by))
@@ -117,7 +118,7 @@ fn mismatch(what: str, name: List[u8], a: List[u8], b: List[u8]) -> String {
 }
 
 /// Fetch (if needed) and read one requirement's package.
-fn visit(o: Opts, r: Req) -> Result[lockfile.Pkg, String] uses io, fs, net {
+fn visit(o: Opts, r: Req) -> Result[lockfile.Pkg, error.Failure] uses io, fs, net {
     let none: List[u8] = List.new()
     let mut dir = if r.tool { fs.join(o.toolchain, r.loc) } else { r.loc.copy() }
     let mut commit = none.copy()
@@ -149,14 +150,14 @@ fn visit(o: Opts, r: Req) -> Result[lockfile.Pkg, String] uses io, fs, net {
         if expect.len() > 0 && o.vendor.len() > 0 && fs.is_dir(vend) {
             let h = store.tree_hash(vend)?
             if !bytes.eq(h, expect) {
-                return Err(mismatch(".vendor/ doesn't match eider.lock for", r.name, h, expect))
+                return error.fail(mismatch(".vendor/ doesn't match eider.lock for", r.name, h, expect))
             }
             dir = vend
             hash = h
         } else {
             let ex = store.checkout(o.home, r.loc, commit, r.name, r.want, o.offline)?
             if expect.len() > 0 && !bytes.eq(ex.hash, expect) {
-                return Err(mismatch("content hash differs from eider.lock for", r.name, ex.hash, expect))
+                return error.fail(mismatch("content hash differs from eider.lock for", r.name, ex.hash, expect))
             }
             dir = ex.dir
             hash = ex.hash
@@ -169,13 +170,13 @@ fn visit(o: Opts, r: Req) -> Result[lockfile.Pkg, String] uses io, fs, net {
         m.push_str(") has no ")
         m.append(text(r.loc))
         m.push_str(": install a release (`eider toolchain install`) or use an eider-lang checkout")
-        return Err(m)
+        return error.fail(m)
     } else if !fs.is_dir(dir) {
         let mut m = String.from("path dependency `")
         m.append(text(r.name))
         m.push_str("` not found at ")
         m.append(text(dir))
-        return Err(m)
+        return error.fail(m)
     }
     let m = manifest.load(dir)?
     if !bytes.eq(m.name, r.name) {
@@ -184,7 +185,7 @@ fn visit(o: Opts, r: Req) -> Result[lockfile.Pkg, String] uses io, fs, net {
         e.push_str("` points at the package `")
         e.append(text(m.name))
         e.push_str("` (the [deps.<name>] key must be the package's own name)")
-        return Err(e)
+        return error.fail(e)
     }
     if overridden && !r.is_rev {
         let older = match (semver.parse(m.version), semver.parse(r.want)) {
@@ -199,10 +200,10 @@ fn visit(o: Opts, r: Req) -> Result[lockfile.Pkg, String] uses io, fs, net {
             e.push_str(", but ")
             e.append(text(r.want))
             e.push_str(" or later is required")
-            return Err(e)
+            return error.fail(e)
         }
     } else if r.git && !r.is_rev && !bytes.eq(m.version, r.want) {
-        return Err(mismatch("the tag's eider.toml has a different version for", r.name, r.want, m.version))
+        return error.fail(mismatch("the tag's eider.toml has a different version for", r.name, r.want, m.version))
     }
     let mut deps: List[List[u8]] = List.new()
     for d in m.deps { deps.push(d.name) }
@@ -232,7 +233,7 @@ fn last_part(url: List[u8]) -> List[u8] {
 }
 
 /// Pick, for `name`, the node to use: the highest version (or the one rev) among visited nodes.
-fn select(nodes: List[lockfile.Pkg], name: List[u8]) -> Result[lockfile.Pkg, String] {
+fn select(nodes: List[lockfile.Pkg], name: List[u8]) -> Result[lockfile.Pkg, error.Failure] {
     let mut best: Option[lockfile.Pkg] = None
     for n in nodes {
         if bytes.eq(n.name, name) {
@@ -244,11 +245,11 @@ fn select(nodes: List[lockfile.Pkg], name: List[u8]) -> Result[lockfile.Pkg, Str
                         if b.git && n.git && bytes.eq(last_part(b.loc), last_part(n.loc)) {
                             m.push_str(" (if the repository moved, name its new address wherever eider.toml has the old one, with versions released since)")
                         }
-                        return Err(m)
+                        return error.fail(m)
                     }
                     if b.is_rev || n.is_rev {
                         if !(b.is_rev && n.is_rev && bytes.eq(b.want, n.want)) {
-                            return Err(mismatch("conflicting requirements (pin one `rev` or use versions) for", name, b.want, n.want))
+                            return error.fail(mismatch("conflicting requirements (pin one `rev` or use versions) for", name, b.want, n.want))
                         }
                         Some(b)
                     } else {
@@ -267,7 +268,7 @@ fn select(nodes: List[lockfile.Pkg], name: List[u8]) -> Result[lockfile.Pkg, Str
     }
     match best {
         Some(b) => Ok(b)
-        None => Err(mismatch("internal: nothing selected for", name, name, name))
+        None => error.fail(mismatch("internal: nothing selected for", name, name, name))
     }
 }
 
@@ -277,7 +278,7 @@ fn select(nodes: List[lockfile.Pkg], name: List[u8]) -> Result[lockfile.Pkg, Str
 pub type Graph = { pkgs: List[lockfile.Pkg], edges: List[Edge], visited: List[lockfile.Pkg] }
 
 /// Resolve `root` into its graph.
-pub fn resolve(root: manifest.Manifest, o: Opts) -> Result[Graph, String] uses io, fs, net {
+pub fn resolve(root: manifest.Manifest, o: Opts) -> Result[Graph, error.Failure] uses io, fs, net {
     let none: List[u8] = List.new()
     let mut queue: List[Req] = List.new()
     for d in root.deps { queue.push(req_of(d, root.dir, none, false)?) }
@@ -436,7 +437,7 @@ pub type Found = { cs: List[PkgCaps], kept: bool }
 /// What every package of the graph uses, as the compiler `eiderc` reports (caps.ei); the
 /// root's dependencies (`direct`) get `every` too; `home` is the store, whose tmp/ holds the
 /// probe programs and whose caps/ the answers, read back only when `use_kept`.
-pub fn all_caps(pkgs: List[lockfile.Pkg], direct: List[List[u8]], eiderc: List[u8], home: List[u8], use_kept: bool) -> Result[Found, String] uses io, fs, net {
+pub fn all_caps(pkgs: List[lockfile.Pkg], direct: List[List[u8]], eiderc: List[u8], home: List[u8], use_kept: bool) -> Result[Found, error.Failure] uses io, fs, net {
     let tmp = store.staging(home, sys.lit("caps"))?
     store.sweep(home, tmp)
     let r = caps_in(tmp, pkgs, direct, eiderc, home, use_kept)
@@ -445,7 +446,7 @@ pub fn all_caps(pkgs: List[lockfile.Pkg], direct: List[List[u8]], eiderc: List[u
 }
 
 /// `all_caps`, with the probe programs in `tmp`.
-fn caps_in(tmp: List[u8], pkgs: List[lockfile.Pkg], direct: List[List[u8]], eiderc: List[u8], home: List[u8], use_kept: bool) -> Result[Found, String] uses io, fs, net {
+fn caps_in(tmp: List[u8], pkgs: List[lockfile.Pkg], direct: List[List[u8]], eiderc: List[u8], home: List[u8], use_kept: bool) -> Result[Found, error.Failure] uses io, fs, net {
     let mut out: List[PkgCaps] = List.new()
     // where each package is: the eider.lock of every probe
     let mut graph: List[caps.Where] = List.new()
@@ -546,7 +547,7 @@ pub fn places(used: List[caps.Use], wanted: List[List[u8]]) -> String {
 /// Every package must stay within its grants: what its entry module reaches (`cs`, from
 /// all_caps; a direct dependency's whole use is held to the root's grant by the sync). The
 /// error lists every capability missing from each package that needs more.
-pub fn check_grants(pkgs: List[lockfile.Pkg], cs: List[PkgCaps]) -> Result[bool, String] {
+pub fn check_grants(pkgs: List[lockfile.Pkg], cs: List[PkgCaps]) -> Result[bool, error.Failure] {
     let mut m = String.from("")
     for p in pkgs {
         let used = reach_of(cs, p.name)
@@ -565,6 +566,6 @@ pub fn check_grants(pkgs: List[lockfile.Pkg], cs: List[PkgCaps]) -> Result[bool,
         m.append(text(p.name))
         m.push_str("] table")
     }
-    if m.len() > 0 { return Err(m) }
+    if m.len() > 0 { return error.fail(m) }
     Ok(true)
 }

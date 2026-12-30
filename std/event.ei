@@ -21,6 +21,7 @@
 import std.poll
 import std.time
 import std.fd
+import std.ioerror
 
 /// What a round of `poll` returns.
 /// - `Ready(token, ev)`: a watched descriptor is ready (`ev` says how).
@@ -36,7 +37,7 @@ pub type Loop = { p: i32, w: poll.Waker, heap: List[Entry], live: Map[i64, bool]
 /// The token of the loop's own waker (descriptor tokens are 0 up to, not including, this).
 const WAKE: i64 = 9223372036854775807
 
-pub fn new() -> Result[Loop, String] uses io {
+pub fn new() -> Result[Loop, ioerror.Error] uses io {
     let p = poll.create()?
     match poll.waker() {
         Ok(w) => {
@@ -62,19 +63,19 @@ fn less(a: Entry, b: Entry) -> bool { a.at < b.at || (a.at == b.at && a.id < b.i
 impl Loop {
     /// Watch `f` for `interest` (poll.READ | poll.WRITE | poll.EDGE | poll.ONESHOT); its
     /// events carry `token` (>= 0).
-    fn watch(self, f: i32, interest: i32, token: i64) -> Result[bool, String] uses io {
-        if token < 0 || token == WAKE { return Err(String.from("event: a token is 0 or more, below the largest i64")) }
+    fn watch(self, f: i32, interest: i32, token: i64) -> Result[bool, ioerror.Error] uses io {
+        if token < 0 || token == WAKE { return Err(ioerror.new(ioerror.InvalidInput, "event: a token is 0 or more, below the largest i64")) }
         poll.add(self.p, f, interest, token)
     }
 
     /// Change what `f` is watched for (and re-arm a one-shot registration).
-    fn rewatch(self, f: i32, interest: i32, token: i64) -> Result[bool, String] uses io {
-        if token < 0 || token == WAKE { return Err(String.from("event: a token is 0 or more, below the largest i64")) }
+    fn rewatch(self, f: i32, interest: i32, token: i64) -> Result[bool, ioerror.Error] uses io {
+        if token < 0 || token == WAKE { return Err(ioerror.new(ioerror.InvalidInput, "event: a token is 0 or more, below the largest i64")) }
         poll.modify(self.p, f, interest, token)
     }
 
     /// Stop watching `f` (before closing it).
-    fn unwatch(self, f: i32) -> Result[bool, String] uses io { poll.remove(self.p, f) }
+    fn unwatch(self, f: i32) -> Result[bool, ioerror.Error] uses io { poll.remove(self.p, f) }
 
     /// A timer due at `dl`: its id (`Timer(id)` when it fires). A timer at `never()` never
     /// fires (but counts until cancelled).
@@ -146,11 +147,11 @@ impl Loop {
     fn waker(self) -> poll.Waker { self.w }
 
     /// Wake the loop (from any thread, through a copy of the Loop or its `waker`).
-    fn wake(self) -> Result[bool, String] uses io { poll.wake(self.w) }
+    fn wake(self) -> Result[bool, ioerror.Error] uses io { poll.wake(self.w) }
 
     /// One round (see the module comment): waits until something happens or `dl` passes;
     /// empty when `dl` passed with nothing to report.
-    fn poll(inout self, dl: time.Deadline) -> Result[List[Event], String] uses io, clock {
+    fn poll(inout self, dl: time.Deadline) -> Result[List[Event], ioerror.Error] uses io, clock {
         let mut out: List[Event] = List.new()
         let mut woken = false
         let until = dl.earlier(self.next_timer())

@@ -2,6 +2,7 @@
 // size of a sparse file against a written one, read_range (start, middle, across the end, past it,
 // over 1 MiB, bad arguments) and statvfs.
 
+import std.error
 import core.sys
 import std.bytes
 import std.fd
@@ -10,7 +11,7 @@ import std.io
 
 fn l(s: str) -> List[u8] { sys.lit(s) }
 
-fn run() -> Result[bool, String] uses io, fs, ffi {
+fn run() -> Result[bool, error.Failure] uses io, fs, ffi {
     let dir = l("target/tmp/std_fs_stat")
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?

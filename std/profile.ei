@@ -24,6 +24,7 @@ import core.prof
 import core.os
 import std.fs
 import std.env
+import std.ioerror
 
 /// Whether this program has a profiler (built with --profile, and EIDER_PROF isn't `off`).
 pub fn enabled() -> bool { prof.state() > 0 }
@@ -45,28 +46,23 @@ pub fn stop() { prof.stop() }
 /// state of the program, not a count); the next snapshot covers only what comes after.
 pub fn reset() { prof.reset() }
 
-fn failure(what: str, r: i64) -> String {
-    let mut m = String.from(what)
-    if !enabled() {
-        m.append(String.from("not built with --profile"))
-    } else {
-        m.append(sys.error_text(r))
-    }
-    m
+fn failure(what: str, r: i64) -> ioerror.Error {
+    if !enabled() { return ioerror.new(ioerror.Unsupported, "{what}: not built with --profile") }
+    ioerror.from_status(what, r)
 }
 
 /// Write the profile as it is now to `path` (empty: the profile path, EIDER_PROF or
 /// eider.prof). The file is complete or absent (written aside and renamed).
-pub fn snapshot(path: List[u8]) -> Result[(), String] uses fs {
+pub fn snapshot(path: List[u8]) -> Result[(), ioerror.Error] uses fs {
     sys.send(path)
     let r = prof.snapshot()
-    if r < 0 { return Err(failure("profile: cannot write a snapshot: ", r)) }
+    if r < 0 { return Err(failure("profile: cannot write a snapshot", r)) }
     Ok(())
 }
 
 /// The profile as it is now, as the bytes of a profile file (written to a temporary file in
 /// $TMPDIR, else /tmp, read back and removed).
-pub fn capture() -> Result[List[u8], String] uses fs, io, clock {
+pub fn capture() -> Result[List[u8], ioerror.Error] uses fs, io, clock {
     let mut path = env.temp_dir()
     path.push(47)
     let mut name = String.from("eider-prof-")

@@ -18,6 +18,7 @@
 //!
 //! Any mismatch stops with an error and installs nothing; the download is removed.
 
+import std.error
 import core.sys
 import core.version
 import std.strings
@@ -34,7 +35,6 @@ import eider.sig
 import eider.source
 import eider.release_key
 
-fn errs(m: str) -> String { String.from(m) }
 fn text(m: List[u8]) -> String { String.from_bytes(m).unwrap_or(String.from("?")) }
 
 fn getenv(n: str) -> List[u8] uses io {
@@ -44,7 +44,7 @@ fn getenv(n: str) -> List[u8] uses io {
     }
 }
 
-fn run(argv: List[List[u8]]) -> Result[proc.Output, String] uses io, fs, net {
+fn run(argv: List[List[u8]]) -> Result[proc.Output, error.Failure] uses io, fs, net {
     let o = proc.run_with(argv, proc.captured())?
     Ok(o)
 }
@@ -58,14 +58,14 @@ fn argv3(a: List[u8], b: str, c: List[u8]) -> List[List[u8]] {
 }
 
 /// This machine's target, `<system>-<arch>` (EIDER_TARGET overrides it): the one this eider was built for.
-pub fn target() -> Result[List[u8], String] uses io {
+pub fn target() -> Result[List[u8], error.Failure] uses io {
     let t = getenv("EIDER_TARGET")
     if t.len() > 0 { return Ok(t) }
     let mine = "{sys.OS}-{sys.ARCH}"
     for known in List["linux-x86_64", "linux-aarch64", "macos-aarch64", "macos-x86_64", "windows-x86_64"] {
         if mine.bytes() == known.bytes() { return Ok(known.bytes()) }
     }
-    Err("there are no Eider releases for {mine} yet; build eider-lang from source")
+    error.fail("there are no Eider releases for {mine} yet; build eider-lang from source")
 }
 
 /// The tar to unpack with. On Windows its own: another one that is found first (Git's) takes `C:` for a host.
@@ -76,7 +76,7 @@ fn tar() -> List[u8] uses io, fs {
 }
 
 /// The release key: EIDER_RELEASE_PUBKEY (a .pub file or the key's line), else the embedded one.
-pub fn public_key() -> Result[minisign.PublicKey, String] uses io, fs {
+pub fn public_key() -> Result[minisign.PublicKey, error.Failure] uses io, fs {
     let o = getenv("EIDER_RELEASE_PUBKEY")
     if o.len() > 0 {
         let t = if fs.exists(o) { fs.read(o)? } else { o }
@@ -87,7 +87,7 @@ pub fn public_key() -> Result[minisign.PublicKey, String] uses io, fs {
     for b in k.key {
         if b != 0 { zero = false }
     }
-    if zero { return Err(errs("this eider was built without a release key (packages/eider/release_key.ei is the placeholder: run scripts/release-key.sh); set EIDER_RELEASE_PUBKEY")) }
+    if zero { return error.fail("this eider was built without a release key (packages/eider/release_key.ei is the placeholder: run scripts/release-key.sh); set EIDER_RELEASE_PUBKEY") }
     Ok(k)
 }
 
@@ -110,7 +110,7 @@ fn intel_mac(name: List[u8]) -> str {
     if strings.contains(text(name), "macos-x86_64") { ": 0.11.5 is the last version for Intel Macs (eider toolchain install 0.11.5)" } else { "" }
 }
 
-fn need(r: source.Release, name: List[u8], src: source.Source) -> Result[source.Asset, String] {
+fn need(r: source.Release, name: List[u8], src: source.Source) -> Result[source.Asset, error.Failure] {
     match source.asset(r, name) {
         Some(a) => Ok(a)
         None => {
@@ -121,13 +121,13 @@ fn need(r: source.Release, name: List[u8], src: source.Source) -> Result[source.
             m.push_str(" has no ")
             m.append(text(name))
             m.push_str(intel_mac(name))
-            Err(m)
+            error.fail(m)
         }
     }
 }
 
 /// Download SHA256SUMS and its signature into `dl` and check them (step 1 at the top).
-pub fn checked_sums(src: source.Source, r: source.Release, dl: List[u8], tmp: List[u8]) -> Result[List[sums.Sum], String] uses io, fs, net {
+pub fn checked_sums(src: source.Source, r: source.Release, dl: List[u8], tmp: List[u8]) -> Result[List[sums.Sum], error.Failure] uses io, fs, net {
     let pk = public_key()?
     let sp = fs.join(dl, "SHA256SUMS".bytes())
     let gp = fs.join(dl, "SHA256SUMS.minisig".bytes())
@@ -142,8 +142,8 @@ pub fn checked_sums(src: source.Source, r: source.Release, dl: List[u8], tmp: Li
             m.push_str(": SHA256SUMS.minisig does not verify with the release key ")
             m.append(text(minisign.keyid_text(pk.keyid)))
             m.push_str(": ")
-            m.append(e)
-            return Err(m)
+            m.append(e.to_string())
+            return error.fail(m)
         }
     }
     let want = release_name(r.version)
@@ -157,21 +157,21 @@ pub fn checked_sums(src: source.Source, r: source.Release, dl: List[u8], tmp: Li
                 m.push_str("`, not `")
                 m.append(text(want))
                 m.push_str("`")
-                return Err(m)
+                return error.fail(m)
             }
         }
         None => {
             let mut m = String.from("refusing release ")
             m.append(text(r.tag))
             m.push_str(": the signature's trusted comment names no release (`release:eider <version>`)")
-            return Err(m)
+            return error.fail(m)
         }
     }
     sums.parse(body)
 }
 
 /// Download asset `name` into `dl` and check its SHA-256 against `list` (step 2).
-pub fn checked_file(src: source.Source, r: source.Release, list: List[sums.Sum], name: List[u8], dl: List[u8], tmp: List[u8]) -> Result[List[u8], String] uses io, fs, net {
+pub fn checked_file(src: source.Source, r: source.Release, list: List[sums.Sum], name: List[u8], dl: List[u8], tmp: List[u8]) -> Result[List[u8], error.Failure] uses io, fs, net {
     let want = match sums.lookup(list, name) {
         Some(h) => h
         None => {
@@ -179,7 +179,7 @@ pub fn checked_file(src: source.Source, r: source.Release, list: List[sums.Sum],
             m.append(text(name))
             m.push_str(": SHA256SUMS does not list it")
             m.push_str(intel_mac(name))
-            return Err(m)
+            return error.fail(m)
         }
     }
     let p = fs.join(dl, name)
@@ -194,22 +194,22 @@ pub fn checked_file(src: source.Source, r: source.Release, list: List[sums.Sum],
         m.push_str(", but the signed SHA256SUMS says ")
         m.append(text(want))
         m.push_str(" (a damaged or altered download)")
-        return Err(m)
+        return error.fail(m)
     }
     Ok(p)
 }
 
 /// Step 3: the archive's entries, as `tar -tvzf` lists them, are regular files and
 /// directories under `top/`.
-fn check_entries(archive: List[u8], top: List[u8]) -> Result[bool, String] uses io, fs, net {
+fn check_entries(archive: List[u8], top: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     let o = run(argv3(tar(), "-tvzf", archive))?
-    if o.code != 0 { return Err(errs("the archive is not a gzip'd tar file")) }
+    if o.code != 0 { return error.fail("the archive is not a gzip'd tar file") }
     let mut prefix = top.copy()
     prefix.push(47)
     let names = run(argv3(tar(), "-tzf", archive))?
     for l in bytes.lines(o.out) {
         if l.len() == 0 { continue }
-        if l[0] != 45 && l[0] != 100 { return Err(errs("refusing the archive: it holds a link or a special file")) }
+        if l[0] != 45 && l[0] != 100 { return error.fail("refusing the archive: it holds a link or a special file") }
     }
     for n in bytes.lines(names.out) {
         if n.len() == 0 { continue }
@@ -222,7 +222,7 @@ fn check_entries(archive: List[u8], top: List[u8]) -> Result[bool, String] uses 
             m.append(text(n))
             m.push_str(" is outside ")
             m.append(text(prefix))
-            return Err(m)
+            return error.fail(m)
         }
     }
     Ok(true)
@@ -241,14 +241,14 @@ fn manifest_value(t: List[u8], k: str) -> List[u8] {
 
 pub type Done = { version: vers.Version, dir: List[u8], already: bool }
 
-fn fresh_dir(d: List[u8]) -> Result[bool, String] uses fs {
+fn fresh_dir(d: List[u8]) -> Result[bool, error.Failure] uses fs {
     if fs.exists(d) { fs.remove_all(d)? }
-    fs.mkdir_all(d)
+    Ok(fs.mkdir_all(d)?)
 }
 
 /// Install the newest release `want` accepts (step 1 to 3 above), unless it is installed
 /// already (`force`: again).
-pub fn install(h: List[u8], src: source.Source, want: vers.Want, force: bool) -> Result[Done, String] uses io, fs, net {
+pub fn install(h: List[u8], src: source.Source, want: vers.Want, force: bool) -> Result[Done, error.Failure] uses io, fs, net {
     let tmp = home.downloads(h)
     let rs = source.releases(src, tmp)?
     let r = match source.find(rs, want) {
@@ -270,7 +270,7 @@ pub fn install(h: List[u8], src: source.Source, want: vers.Want, force: bool) ->
             } else {
                 m.push_str(" (it has none)")
             }
-            return Err(m)
+            return error.fail(m)
         }
     }
     let dest = home.toolchain_dir(h, r.version)
@@ -287,7 +287,7 @@ pub fn install(h: List[u8], src: source.Source, want: vers.Want, force: bool) ->
     Ok(Done(r.version, dest, false))
 }
 
-fn unpack(src: source.Source, r: source.Release, t: List[u8], top: List[u8], file: List[u8], dl: List[u8], tmp: List[u8], h: List[u8], dest: List[u8]) -> Result[bool, String] uses io, fs, net {
+fn unpack(src: source.Source, r: source.Release, t: List[u8], top: List[u8], file: List[u8], dl: List[u8], tmp: List[u8], h: List[u8], dest: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     let list = checked_sums(src, r, dl, tmp)?
     let archive = checked_file(src, r, list, file, dl, tmp)?
     check_entries(archive, top)?
@@ -305,19 +305,19 @@ fn unpack(src: source.Source, r: source.Release, t: List[u8], top: List[u8], fil
         m.append(text(file))
         m.push_str(": ")
         m.append(text(bytes.trim(o.err)))
-        return Err(m)
+        return error.fail(m)
     }
     let inner = fs.join(partial, top)
     let man = match fs.read(fs.join(inner, "toolchain.toml".bytes())) {
         Ok(x) => x
         Err(_) => {
             let _ = fs.remove_all(partial)
-            return Err(errs("refusing the archive: it has no toolchain.toml"))
+            return error.fail("refusing the archive: it has no toolchain.toml")
         }
     }
     if !bytes.eq(manifest_value(man, "version"), vers.text(r.version)) || !bytes.eq(manifest_value(man, "target"), t) || !home.is_installed(inner) {
         let _ = fs.remove_all(partial)
-        return Err(errs("refusing the archive: its toolchain.toml names another version or target, or bin/eiderc is missing"))
+        return error.fail("refusing the archive: its toolchain.toml names another version or target, or bin/eiderc is missing")
     }
     if fs.exists(dest) { fs.remove_all(dest)? }
     fs.rename(inner, dest)?
@@ -379,7 +379,7 @@ pub type Updated ={ version: vers.Version, path: List[u8], already: bool }
 
 /// `eider self update`: the latest release's `eider` for this target, checked like a
 /// toolchain, replaces $EIDER_HOME/bin/eider.
-pub fn self_update(h: List[u8], src: source.Source, force: bool) -> Result[Updated, String] uses io, fs, net {
+pub fn self_update(h: List[u8], src: source.Source, force: bool) -> Result[Updated, error.Failure] uses io, fs, net {
     let tmp = home.downloads(h)
     let rs = source.releases(src, tmp)?
     let r = match source.find(rs, vers.Latest) {
@@ -387,7 +387,7 @@ pub fn self_update(h: List[u8], src: source.Source, force: bool) -> Result[Updat
         None => {
             let mut m = String.from("there are no releases in ")
             m.append(text(source.describe(src)))
-            return Err(m)
+            return error.fail(m)
         }
     }
     let path = fs.join(home.bin(h), home.program("eider"))
@@ -405,7 +405,7 @@ pub fn self_update(h: List[u8], src: source.Source, force: bool) -> Result[Updat
     Ok(Updated(r.version, path, false))
 }
 
-fn replace_self(src: source.Source, r: source.Release, name: List[u8], dl: List[u8], tmp: List[u8], h: List[u8], path: List[u8]) -> Result[bool, String] uses io, fs, net {
+fn replace_self(src: source.Source, r: source.Release, name: List[u8], dl: List[u8], tmp: List[u8], h: List[u8], path: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     let list = checked_sums(src, r, dl, tmp)?
     let p = checked_file(src, r, list, name, dl, tmp)?
     fs.mkdir_all(home.bin(h))?
@@ -418,9 +418,9 @@ fn replace_self(src: source.Source, r: source.Release, name: List[u8], dl: List[
         bytes.append(inout old, ".old".bytes())
         if fs.exists(old) { let _ = fs.remove_all(old) }
         if fs.exists(path) { fs.rename(path, old)? }
-        return fs.rename(next, path)
+        return Ok(fs.rename(next, path)?)
     }
     let o = run(argv3("chmod".bytes(), "755", next))?
-    if o.code != 0 { return Err(errs("chmod 755 failed on the new eider")) }
-    fs.rename(next, path)
+    if o.code != 0 { return error.fail("chmod 755 failed on the new eider") }
+    Ok(fs.rename(next, path)?)
 }

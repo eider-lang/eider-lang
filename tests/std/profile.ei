@@ -1,6 +1,7 @@
 // std/profile in a program built without --profile: every call does nothing, and says so.
 // (The profiler itself is tested by tests/core/prof_test.c, and programs built with
 // --profile by scripts/test-compiler.sh's "profile" leg.)
+import std.ioerror
 import std.profile
 
 fn twice(x: i64) -> i64 { x * 2 }
@@ -31,6 +32,6 @@ test "an absent profiler reports its build requirement on every platform" {
     assert !profile.enabled()
     match profile.capture() {
         Ok(_) => panic("capture without a profiler unexpectedly succeeded")
-        Err(e) => assert e == String.from("profile: cannot write a snapshot: not built with --profile")
+        Err(e) => assert e.kind == ioerror.Unsupported && e.message == String.from("profile: cannot write a snapshot: not built with --profile")
     }
 }

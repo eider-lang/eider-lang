@@ -5,6 +5,7 @@
 // flag and EIDER_SANDBOX=off (none). The arguments: a directory to work in, and the number of
 // seccomp filters the caller already has (a container's).
 
+import std.error
 import std.bytes
 import std.env
 import std.fs
@@ -34,7 +35,7 @@ fn filters() -> u64 uses fs {
     n
 }
 
-fn work(dir: List[u8], i: i64) -> Result[i64, String] uses fs {
+fn work(dir: List[u8], i: i64) -> Result[i64, error.Failure] uses fs {
     let path = fs.join(dir, "task-{i}".bytes())
     let mut data: List[u8] = List.new()
     for k in 0..(1000 * (i + 1)) { data.push((k % 251) as u8) }
@@ -52,10 +53,10 @@ fn main() uses io, fs, clock, threads {
     }
     let dir = args[1]
     let t0 = time.mono_ns()
-    let mut ts: List[Task[Result[i64, String]]] = List.new()
+    let mut ts: List[Task[Result[i64, error.Failure]]] = List.new()
     for i in 0..8 {
         let d = dir.copy()
-        ts.push(spawn(|| -> Result[i64, String] { work(d, i as i64) }))
+        ts.push(spawn(|| -> Result[i64, error.Failure] { work(d, i as i64) }))
     }
     let mut total: i64 = 0
     for t in ts {

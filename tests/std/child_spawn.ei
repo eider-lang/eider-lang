@@ -2,6 +2,7 @@
 // inherited descriptor, environment (added, replacing, cleared), cwd, each failing step's error, a new
 // session and group, kill_group reaching a grandchild, and the legacy `start` unchanged.
 
+import std.error
 import core.sys
 import std.bytes
 import std.child
@@ -34,7 +35,7 @@ fn sh(script: str) -> List[List[u8]] {
     v
 }
 
-fn drain(f: i32) -> Result[List[u8], String] uses io, fs {
+fn drain(f: i32) -> Result[List[u8], error.Failure] uses io, fs {
     let mut all: List[u8] = List.new()
     while true {
         let b = fd.read(f, 4096)?
@@ -45,7 +46,7 @@ fn drain(f: i32) -> Result[List[u8], String] uses io, fs {
     Ok(all)
 }
 
-fn run_to_end(c: child.Child) -> Result[i32, String] uses io, fs, net {
+fn run_to_end(c: child.Child) -> Result[i32, error.Failure] uses io, fs, net {
     Ok(child.wait(c.pid)?.code)
 }
 
@@ -63,7 +64,7 @@ fn ids(text: List[u8]) -> (i64, i64) {
     (nums[1], nums[2])
 }
 
-fn run() -> Result[bool, String] uses io, fs, net, ffi, clock {
+fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
     let dir = l("target/tmp/std_child_spawn")
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?

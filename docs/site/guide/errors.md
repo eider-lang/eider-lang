@@ -147,10 +147,51 @@ invalid digit at byte 2
 - A `Failure` accepts every error of the standard library, so one function can use `?` on errors of different types.
 - `.context` works on an `Option` too: `name.context("no server name")?`.
 - When the message takes work to build, `.with_context(|| "reading {path}")` builds it only if there is an error.
+- `return error.fail("no server named {name}")` fails with a message of your own.
 - `f.chain()` gives the messages one by one, and `f.root()` the innermost.
 
 A `Failure` keeps the messages and not the original error. If you want to act on the kind of error, for example to try again after a
-timeout, look at it before you add context.
+timeout, [look at it](#act-on-what-went-wrong) before you add context.
+
+## Act on what went wrong
+
+Sometimes one kind of error is fine and the others are not. A missing settings file means "use the defaults", but a file that you may
+not read should stop the program. Files, sockets and programs fail with an `ioerror.Error`. Compare its `kind`:
+
+```eider
+import std.fs
+import std.ioerror
+
+fn settings(path: str) -> Result[String, ioerror.Error] uses fs {
+    match fs.read_text(path.bytes()) {
+        Ok(text) => Ok(text)
+        Err(e) => if e.kind == ioerror.NotFound { Ok("color = auto".to_string()) } else { Err(e) }
+    }
+}
+
+fn main() uses io, fs {
+    print(settings("/nonexistent/app.toml"))
+}
+```
+
+```output
+Ok("color = auto")
+```
+
+| When you want to | Look for |
+|---|---|
+| use a default when a file is missing | `NotFound` |
+| tell the user about access rights | `PermissionDenied` |
+| create something only if it isn't there | `AlreadyExists` |
+| copy a file when it can't be renamed to another disk | `OtherFileSystem` |
+| stop writing when the disk is full | `NoSpace` |
+| try the next port | `AddrInUse` |
+| connect again later | `ConnectionRefused`, `ConnectionReset`, `TimedOut` |
+
+The other kinds are in the documentation of `std/ioerror`. Don't search in `e.message`: its words are for people, and they differ between
+systems. `e.code` has the system's own number, if you have to pass it on.
+
+In a function of your own, `ioerror.new(ioerror.InvalidData, "line 3: no value")` makes such an error.
 
 ## Return an error from `main`
 

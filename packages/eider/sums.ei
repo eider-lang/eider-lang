@@ -1,6 +1,7 @@
 //! sums: SHA256SUMS, the checksum list of a release (`sha256sum` format: 64 lowercase hex
 //! digits, two spaces, the file name; `*name`, the binary-mode mark, is accepted too).
 
+import std.error
 import std.bytes
 
 pub type Sum = { name: List[u8], hex: List[u8] }
@@ -8,7 +9,7 @@ pub type Sum = { name: List[u8], hex: List[u8] }
 fn is_hex(b: u8) -> bool { bytes.is_digit(b) || (b >= 97 && b <= 102) }
 
 /// Every line of `text`, or Err naming the first malformed line. A name may appear once.
-pub fn parse(text: List[u8]) -> Result[List[Sum], String] {
+pub fn parse(text: List[u8]) -> Result[List[Sum], error.Failure] {
     let mut out: List[Sum] = List.new()
     let mut n: u64 = 0
     for line in bytes.lines(text) {
@@ -25,11 +26,11 @@ pub fn parse(text: List[u8]) -> Result[List[Sum], String] {
             let mut m = String.from("SHA256SUMS line ")
             m.append(String.from_int(n as i64))
             m.push_str(" is not `<64 lowercase hex digits>  <file name>`")
-            return Err(m)
+            return error.fail(m)
         }
         let name = bytes.slice(line, 66, line.len())
         for s in out {
-            if bytes.eq(s.name, name) { return Err(String.from("SHA256SUMS names a file twice")) }
+            if bytes.eq(s.name, name) { return error.fail("SHA256SUMS names a file twice") }
         }
         out.push(Sum(name, bytes.slice(line, 0, 64)))
     }

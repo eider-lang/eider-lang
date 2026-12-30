@@ -251,7 +251,7 @@ fn migrate_all(path: List[u8], write: bool, check: bool) -> i32 uses io, fs {
         Ok(f) => f
         Err(e) => {
             let mut m = sys.lit("eiderc: migrate: ")
-            bytes.append(inout m, e.bytes())
+            bytes.append(inout m, e.message.bytes())
             io.errln(m)
             return 2
         }
@@ -262,7 +262,7 @@ fn migrate_all(path: List[u8], write: bool, check: bool) -> i32 uses io, fs {
             Ok(s) => s
             Err(e) => {
                 let mut m = sys.lit("eiderc: migrate: ")
-                bytes.append(inout m, e.bytes())
+                bytes.append(inout m, e.message.bytes())
                 io.errln(m)
                 code = 1
                 continue
@@ -288,7 +288,7 @@ fn migrate_all(path: List[u8], write: bool, check: bool) -> i32 uses io, fs {
             }
             Err(e) => {
                 let mut m = sys.lit("eiderc: migrate: ")
-                bytes.append(inout m, e.bytes())
+                bytes.append(inout m, e.message.bytes())
                 io.errln(m)
                 code = 1
             }
@@ -895,7 +895,7 @@ fn finish_coverage(a: Args, plan: cover.Plan, counts: List[u8]) -> bool uses io,
     if a.cov_data.len() > 0 {
         match fs.write(a.cov_data, d) {
             Ok(_) => {}
-            Err(e) => io.errln(bytes.concat(sys.lit("eiderc: coverage: "), e.bytes()))
+            Err(e) => io.errln(bytes.concat(sys.lit("eiderc: coverage: "), e.message.bytes()))
         }
         return true
     }
@@ -1267,7 +1267,7 @@ fn main() uses io, fs, net, clock {
         Ok(s) => s
         Err(e) => {
             let mut m = String.from("eiderc: ")
-            m.append(e)
+            m.append(e.message)
             print(m)
             env.exit(2)
             return

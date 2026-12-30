@@ -4,6 +4,7 @@
 
 import core.sys
 import core.os
+import std.ioerror
 import std.time
 import std.sync
 
@@ -43,12 +44,7 @@ pub type Stat = { size: i64, kind: i32, mode: i32, mtime_ns: i64, allocated: i64
 pub type Pair = { r: i32, w: i32 }
 
 /// "<what>: <the system's message for status>"
-pub fn error(what: str, status: i64) -> String {
-    let mut m = String.from(what)
-    m.push_str(": ")
-    m.append(sys.error_text(status))
-    m
-}
+pub fn error(what: str, status: i64) -> ioerror.Error { ioerror.from_status(what, status) }
 
 /// True when a status means "not now" (a non-blocking descriptor with nothing to do).
 pub fn would_block(status: i64) -> bool { os.err_kind(status) == 1 }
@@ -61,20 +57,14 @@ fn path_arg(path: List[u8]) {
 
 /// Open `path` with `flags` (READ | CREATE | ...); `mode` is the permission bits of a created
 /// file (before the umask). Always close-on-exec.
-pub fn open(path: List[u8], flags: i32, mode: i32) -> Result[i32, String] uses fs {
+pub fn open(path: List[u8], flags: i32, mode: i32) -> Result[i32, ioerror.Error] uses fs {
     path_arg(path)
     let n = os.fd_open(flags, mode)
-    if n < 0 {
-        let mut m = String.from("cannot open ")
-        m.append(sys.to_string(path))
-        m.push_str(": ")
-        m.append(sys.error_text(n))
-        return Err(m)
-    }
+    if n < 0 { return Err(ioerror.about("cannot open", path, n)) }
     Ok(n as i32)
 }
 
-pub fn close(fd: i32) -> Result[bool, String] uses io {
+pub fn close(fd: i32) -> Result[bool, ioerror.Error] uses io {
     let n = os.fd_close(fd)
     if n < 0 { return Err(error("close", n)) }
     Ok(true)
@@ -108,7 +98,7 @@ impl Copy for Owned {
 pub fn own(n: i32) -> Owned { Owned(n, Mutex.new(Closer(n))) }
 
 /// `open`, as a descriptor that closes itself.
-pub fn open_owned(path: List[u8], flags: i32, mode: i32) -> Result[Owned, String] uses fs {
+pub fn open_owned(path: List[u8], flags: i32, mode: i32) -> Result[Owned, ioerror.Error] uses fs {
     let n = open(path, flags, mode)?
     Ok(own(n))
 }
@@ -119,14 +109,14 @@ impl Owned {
 }
 
 /// Up to `max` bytes (one read, at most 1 MiB); empty at end of file.
-pub fn read(fd: i32, max: i64) -> Result[List[u8], String] uses io {
+pub fn read(fd: i32, max: i64) -> Result[List[u8], ioerror.Error] uses io {
     let n = sys.read_fd(fd, max)
     if n < 0 { return Err(error("read", n)) }
     Ok(sys.take())
 }
 
 /// `read` on a non-blocking descriptor: None when nothing is available yet.
-pub fn try_read(fd: i32, max: i64) -> Result[Option[List[u8]], String] uses io {
+pub fn try_read(fd: i32, max: i64) -> Result[Option[List[u8]], ioerror.Error] uses io {
     let n = sys.read_fd(fd, max)
     if n < 0 {
         if would_block(n) { return Ok(None) }
@@ -143,7 +133,7 @@ pub const READY_WRITE: i32 = 2
 /// Waits until `fd` is ready for `interest` or `dl` passes: Ok(true) when ready (also when
 /// the next read or write would report an error or end of file), Ok(false) at the deadline.
 /// The descriptor's own mode doesn't matter. Cancel-safe: it only waits.
-pub fn wait_ready(fd: i32, interest: i32, dl: time.Deadline) -> Result[bool, String] uses io, clock {
+pub fn wait_ready(fd: i32, interest: i32, dl: time.Deadline) -> Result[bool, ioerror.Error] uses io, clock {
     while true {
         let n = os.fd_wait_ns(fd, interest, dl.timeout_ns())
         if n < 0 { return Err(error("wait", n)) }
@@ -161,7 +151,7 @@ pub type Woke = | FdReady | Unparked | DeadlinePassed
 /// its server's stop signal at once: one registration with the poller (`wait_ready2` with a
 /// descriptor for the signal needs two), and the signal is `p.unpark()` from any thread. In a
 /// thread it is a poll plus the parker's wait. Cancel-safe: it only waits.
-pub fn wait_ready_or_unpark(fd: i32, interest: i32, p: sync.Parker, dl: time.Deadline) -> Result[Woke, String] uses io, clock {
+pub fn wait_ready_or_unpark(fd: i32, interest: i32, p: sync.Parker, dl: time.Deadline) -> Result[Woke, ioerror.Error] uses io, clock {
     while true {
         let n = os.fd_wait_ev_ns(fd, interest, p.h, dl.timeout_ns())
         if n < 0 { return Err(error("wait", n)) }
@@ -180,7 +170,7 @@ pub type Ready2 = { first: i32, second: i32 }
 /// connection waits for its socket and for a server's stop signal at once, with no poller of
 /// its own. In a task it parks the task (decision C835); in a thread it is one `poll(2)`. The
 /// descriptors must differ. Cancel-safe: it only waits.
-pub fn wait_ready2(fd: i32, interest: i32, fd2: i32, interest2: i32, dl: time.Deadline) -> Result[Ready2, String] uses io, clock {
+pub fn wait_ready2(fd: i32, interest: i32, fd2: i32, interest2: i32, dl: time.Deadline) -> Result[Ready2, ioerror.Error] uses io, clock {
     while true {
         let n = os.fd_wait2_ns(fd, interest, fd2, interest2, dl.timeout_ns())
         if n < 0 { return Err(error("wait", n)) }
@@ -193,7 +183,7 @@ pub fn wait_ready2(fd: i32, interest: i32, fd2: i32, interest2: i32, dl: time.De
 /// `read` with a deadline: Ok(None) when nothing arrived before `dl`, else as `read` (empty
 /// at end of file). Waits first, so it works on blocking descriptors too, provided nobody
 /// else reads `fd` between the wait and the read. Cancel-safe: nothing is consumed on time-out.
-pub fn read_by(fd: i32, max: i64, dl: time.Deadline) -> Result[Option[List[u8]], String] uses io, clock {
+pub fn read_by(fd: i32, max: i64, dl: time.Deadline) -> Result[Option[List[u8]], ioerror.Error] uses io, clock {
     if !wait_ready(fd, READY_READ, dl)? { return Ok(None) }
     let n = sys.read_fd(fd, max)
     if n < 0 {
@@ -204,7 +194,7 @@ pub fn read_by(fd: i32, max: i64, dl: time.Deadline) -> Result[Option[List[u8]],
 }
 
 /// One write: the number of bytes written (may be fewer than given).
-pub fn write(fd: i32, data: List[u8]) -> Result[i64, String] uses io {
+pub fn write(fd: i32, data: List[u8]) -> Result[i64, ioerror.Error] uses io {
     sys.send(data)
     let n = os.fd_write(fd)
     if n < 0 { return Err(error("write", n)) }
@@ -212,7 +202,7 @@ pub fn write(fd: i32, data: List[u8]) -> Result[i64, String] uses io {
 }
 
 /// Write all of `data` (blocking descriptors).
-pub fn write_all(fd: i32, data: List[u8]) -> Result[bool, String] uses io {
+pub fn write_all(fd: i32, data: List[u8]) -> Result[bool, ioerror.Error] uses io {
     let mut rest = data.copy()
     while rest.len() > 0 {
         let n = write(fd, rest)?
@@ -228,14 +218,14 @@ pub fn write_all(fd: i32, data: List[u8]) -> Result[bool, String] uses io {
 }
 
 /// Up to `max` bytes at offset `off` (the file offset doesn't move).
-pub fn read_at(fd: i32, max: i64, off: i64) -> Result[List[u8], String] uses io {
+pub fn read_at(fd: i32, max: i64, off: i64) -> Result[List[u8], ioerror.Error] uses io {
     let n = os.fd_pread(fd, max, off)
     if n < 0 { return Err(error("read", n)) }
     Ok(sys.take())
 }
 
 /// `data` at offset `off` (the file offset doesn't move): the number of bytes written.
-pub fn write_at(fd: i32, data: List[u8], off: i64) -> Result[i64, String] uses io {
+pub fn write_at(fd: i32, data: List[u8], off: i64) -> Result[i64, ioerror.Error] uses io {
     sys.send(data)
     let n = os.fd_pwrite(fd, off)
     if n < 0 { return Err(error("write", n)) }
@@ -243,27 +233,27 @@ pub fn write_at(fd: i32, data: List[u8], off: i64) -> Result[i64, String] uses i
 }
 
 /// Move the file offset; the new offset.
-pub fn seek(fd: i32, off: i64, origin: i32) -> Result[i64, String] uses io {
+pub fn seek(fd: i32, off: i64, origin: i32) -> Result[i64, ioerror.Error] uses io {
     let n = os.fd_seek(fd, off, origin)
     if n < 0 { return Err(error("seek", n)) }
     Ok(n)
 }
 
 /// Data and metadata to stable storage.
-pub fn sync(fd: i32) -> Result[bool, String] uses fs {
+pub fn sync(fd: i32) -> Result[bool, ioerror.Error] uses fs {
     let n = os.fd_sync(fd, false)
     if n < 0 { return Err(error("sync", n)) }
     Ok(true)
 }
 
 /// The data (and only the metadata needed to read it back) to stable storage.
-pub fn sync_data(fd: i32) -> Result[bool, String] uses fs {
+pub fn sync_data(fd: i32) -> Result[bool, ioerror.Error] uses fs {
     let n = os.fd_sync(fd, true)
     if n < 0 { return Err(error("sync", n)) }
     Ok(true)
 }
 
-pub fn truncate(fd: i32, len: i64) -> Result[bool, String] uses fs {
+pub fn truncate(fd: i32, len: i64) -> Result[bool, ioerror.Error] uses fs {
     let n = os.fd_truncate(fd, len)
     if n < 0 { return Err(error("truncate", n)) }
     Ok(true)
@@ -274,41 +264,29 @@ fn take_stat() -> Stat {
     Stat(os.le_u64(r, 0) as i64, os.le_u64(r, 8) as i32, os.le_u64(r, 16) as i32, os.le_u64(r, 24) as i64, os.le_u64(r, 32) as i64)
 }
 
-pub fn stat(fd: i32) -> Result[Stat, String] uses fs {
+pub fn stat(fd: i32) -> Result[Stat, ioerror.Error] uses fs {
     let n = os.fd_stat(fd)
     if n < 0 { return Err(error("stat", n)) }
     Ok(take_stat())
 }
 
 /// Set the access and modification times of the file at `path` to now (it must exist).
-pub fn touch(path: List[u8]) -> Result[bool, String] uses fs {
+pub fn touch(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     path_arg(path)
     let n = os.touch()
-    if n < 0 {
-        let mut m = String.from("cannot touch ")
-        m.append(sys.to_string(path))
-        m.push_str(": ")
-        m.append(sys.error_text(n))
-        return Err(m)
-    }
+    if n < 0 { return Err(ioerror.about("cannot touch", path, n)) }
     Ok(true)
 }
 
 /// What is at `path`; `follow`: describe a final symlink's target rather than the link.
-pub fn stat_path(path: List[u8], follow: bool) -> Result[Stat, String] uses fs {
+pub fn stat_path(path: List[u8], follow: bool) -> Result[Stat, ioerror.Error] uses fs {
     path_arg(path)
     let n = os.stat(follow)
-    if n < 0 {
-        let mut m = String.from("cannot stat ")
-        m.append(sys.to_string(path))
-        m.push_str(": ")
-        m.append(sys.error_text(n))
-        return Err(m)
-    }
+    if n < 0 { return Err(ioerror.about("cannot stat", path, n)) }
     Ok(take_stat())
 }
 
-pub fn chmod(fd: i32, mode: i32) -> Result[bool, String] uses fs {
+pub fn chmod(fd: i32, mode: i32) -> Result[bool, ioerror.Error] uses fs {
     let n = os.fd_chmod(fd, mode)
     if n < 0 { return Err(error("chmod", n)) }
     Ok(true)
@@ -316,7 +294,7 @@ pub fn chmod(fd: i32, mode: i32) -> Result[bool, String] uses fs {
 
 /// An advisory lock on the whole file (flock): exclusive or shared. With `wait` false,
 /// Ok(false) when another open file holds a conflicting lock.
-pub fn lock(fd: i32, exclusive: bool, wait: bool) -> Result[bool, String] uses fs {
+pub fn lock(fd: i32, exclusive: bool, wait: bool) -> Result[bool, ioerror.Error] uses fs {
     let mut op: i32 = 1
     if exclusive { op = 2 }
     if !wait { op = op | 4 }
@@ -328,20 +306,20 @@ pub fn lock(fd: i32, exclusive: bool, wait: bool) -> Result[bool, String] uses f
     Ok(true)
 }
 
-pub fn unlock(fd: i32) -> Result[bool, String] uses fs {
+pub fn unlock(fd: i32) -> Result[bool, ioerror.Error] uses fs {
     let n = os.fd_lock(fd, 0)
     if n < 0 { return Err(error("unlock", n)) }
     Ok(true)
 }
 
-pub fn set_nonblocking(fd: i32, on: bool) -> Result[bool, String] uses io {
+pub fn set_nonblocking(fd: i32, on: bool) -> Result[bool, ioerror.Error] uses io {
     let n = os.fd_nonblock(fd, on)
     if n < 0 { return Err(error("set non-blocking", n)) }
     Ok(true)
 }
 
 /// Another descriptor for the same open file (shared offset and locks).
-pub fn dup(fd: i32) -> Result[i32, String] uses io {
+pub fn dup(fd: i32) -> Result[i32, ioerror.Error] uses io {
     let n = os.fd_dup(fd)
     if n < 0 { return Err(error("dup", n)) }
     Ok(n as i32)
@@ -354,7 +332,7 @@ pub fn take_pair() -> Pair {
 }
 
 /// A pipe: bytes written to `w` are read from `r`.
-pub fn pipe() -> Result[Pair, String] uses io {
+pub fn pipe() -> Result[Pair, ioerror.Error] uses io {
     let n = os.pipe()
     if n < 0 { return Err(error("pipe", n)) }
     Ok(take_pair())

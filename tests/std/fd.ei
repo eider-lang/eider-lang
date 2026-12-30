@@ -1,6 +1,7 @@
 // std/fd: open, read/write, positioned I/O, seek, stat, truncate, sync, chmod, flock, dup,
 // pipes and non-blocking reads; touch.
 
+import std.error
 import core.sys
 import std.fs
 import std.fd
@@ -9,7 +10,7 @@ import std.time
 
 fn show(b: List[u8]) uses io, ffi { io.outln(b) }
 
-fn run() -> Result[bool, String] uses io, fs, ffi, clock {
+fn run() -> Result[bool, error.Failure] uses io, fs, ffi, clock {
     let dir = sys.lit("target/tmp/std_fd")
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?

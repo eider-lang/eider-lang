@@ -126,8 +126,9 @@ copies share, as `fd.Owned` and `atomic.Atomic` do, with a `Copy` that returns t
 ```eider
 import std.fd
 import std.fs
+import std.ioerror
 
-fn first_line(path: List[u8]) -> Result[List[u8], String] uses io, fs {
+fn first_line(path: List[u8]) -> Result[List[u8], ioerror.Error] uses io, fs {
     let f = fd.open_owned(path, fd.READ, 0)?     // an `fd.Owned`
     let data = fd.read(f.raw(), 4096)?           // `?` leaves: `f` is closed on the way out
     Ok(data)                                     // and here too

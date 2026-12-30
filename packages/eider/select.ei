@@ -18,6 +18,7 @@
 //! A version that isn't installed is a `Missing`, which names the install command; the
 //! caller installs it instead when auto-install is on.
 
+import std.error
 import core.sys
 import std.bytes
 import std.fs
@@ -60,7 +61,7 @@ fn read_version(dir: List[u8]) -> List[u8] uses fs {
 fn program(name: str) -> List[u8] { home.program(name) }
 
 /// The toolchain at `dir`: an install or a checkout.
-pub fn at_path(dir: List[u8]) -> Result[Tool, String] uses fs {
+pub fn at_path(dir: List[u8]) -> Result[Tool, error.Failure] uses fs {
     let d = fs.absolute(dir)?
     if fs.exists(fs.join(d, program("bin/eiderc"))) {
         return Ok(Tool(d, fs.join(d, program("bin/eiderc")), fs.join(d, program("bin/eider-pkg")), fs.join(d, program("bin/eider-doc")), read_version(d), "install".bytes()))
@@ -73,7 +74,7 @@ pub fn at_path(dir: List[u8]) -> Result[Tool, String] uses fs {
     let mut m = String.from("EIDER_TOOLCHAIN=")
     m.append(text(dir))
     m.push_str(" is neither a toolchain (bin/eiderc) nor an eider-lang checkout (scripts/ei, seed/eiderc.wasm)")
-    Err(m)
+    error.fail(m)
 }
 
 /// The installed toolchain `want` selects (the newest that matches).
@@ -141,7 +142,7 @@ type PackageT = { eider: Option[String] }
 type ProjectT = { package: Option[PackageT] }
 
 /// The nearest eider.toml at or above `dir`, and its `eider` (empty when it has none).
-pub fn project(dir: List[u8]) -> Result[Option[(List[u8], List[u8])], String] uses fs {
+pub fn project(dir: List[u8]) -> Result[Option[(List[u8], List[u8])], error.Failure] uses fs {
     let mut d = dir.copy()
     while d.len() > 0 {
         let f = fs.join(d, "eider.toml".bytes())
@@ -158,12 +159,12 @@ pub fn project(dir: List[u8]) -> Result[Option[(List[u8], List[u8])], String] us
                     m.append(String.from_int(e.line as i64))
                     m.push_str(": ")
                     m.append(e.msg)
-                    return Err(m)
+                    return error.fail(m)
                 }
             }
             let d = match doc.parse(src) {
                 Ok(x) => x
-                Err(e) => { return Err(home.syntax(f, e)) }
+                Err(e) => { return error.fail(home.syntax(f, e)) }
             }
             // an `eider` that is not a string selects nothing here: eider-pkg and the
             // compiler say what is wrong with a manifest
@@ -219,7 +220,7 @@ pub fn select(plus: List[u8], env_tc: List[u8], cwd: List[u8], h: List[u8], own:
                 bytes.append(inout why, env_tc)
                 found(t, why)
             }
-            Err(e) => Err(Failed(e))
+            Err(e) => Err(Failed(e.to_string()))
         }
     }
     match project(cwd) {
@@ -251,12 +252,12 @@ pub fn select(plus: List[u8], env_tc: List[u8], cwd: List[u8], h: List[u8], own:
             }
         }
         Ok(None) => {}
-        Err(e) => return Err(Failed(e))
+        Err(e) => return Err(Failed(e.to_string()))
     }
     if own.len() > 0 {
         return match at_path(own) {
             Ok(t) => found(t, "the toolchain that this eider came with".bytes())
-            Err(e) => Err(Failed(e))
+            Err(e) => Err(Failed(e.to_string()))
         }
     }
     if default.len() > 0 {

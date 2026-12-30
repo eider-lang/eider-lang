@@ -27,7 +27,7 @@
 //! CAP_NET_ADMIN over the network namespace (root, or user 0 of the user namespace that owns
 //! it: `namespace.start`).
 //!
-//! Errors are `stream.Error`s: the kind to act on (AlreadyExists for a name that is taken,
+//! Errors are `ioerror.Error`s: the kind to act on (AlreadyExists for a name that is taken,
 //! NotFound for a link that does not exist, PermissionDenied, InvalidInput, Unsupported for a
 //! link kind whose module is missing) and a message with the system's text and, where the kernel
 //! gives one, its own explanation ("add link br0: File exists").
@@ -42,7 +42,7 @@ import core.os
 import core.osadmin
 import std.bytes
 import std.net
-import std.stream
+import std.ioerror
 import std.strings
 
 // ---- message types and flags
@@ -162,16 +162,16 @@ fn signed(v: u32) -> i64 {
 /// `n` rounded up to a multiple of 4: netlink aligns messages and attributes to 4 bytes.
 pub fn align4(n: usize) -> usize { (n + 3) / 4 * 4 }
 
-fn invalid(what: str) -> stream.Error {
+fn invalid(what: str) -> ioerror.Error {
     let mut m = String.from("netlink: ")
     m.push_str(what)
-    stream.error_text(stream.InvalidData, m)
+    ioerror.new(ioerror.InvalidData, m)
 }
 
-fn bad_input(what: str) -> stream.Error {
+fn bad_input(what: str) -> ioerror.Error {
     let mut m = String.from("netlink: ")
     m.push_str(what)
-    stream.error_text(stream.InvalidInput, m)
+    ioerror.new(ioerror.InvalidInput, m)
 }
 
 // ---- building a message
@@ -272,7 +272,7 @@ pub type Msg = { kind: u16, flags: u16, seq: u32, pid: u32, body: List[u8] }
 
 /// The messages of one datagram read from a netlink socket. Err (InvalidData) when a length
 /// field does not fit the data.
-pub fn parse(d: List[u8]) -> Result[List[Msg], stream.Error] {
+pub fn parse(d: List[u8]) -> Result[List[Msg], ioerror.Error] {
     let mut out: List[Msg] = List.new()
     let mut at: usize = 0
     while at < d.len() {
@@ -290,7 +290,7 @@ pub type Attr = { kind: u16, data: List[u8] }
 
 /// The attributes in `b` from byte `from` on (after a family's fixed part; 0 for the payload of
 /// a nested attribute). Err (InvalidData) when a length does not fit.
-pub fn attrs(b: List[u8], from: usize) -> Result[List[Attr], stream.Error] {
+pub fn attrs(b: List[u8], from: usize) -> Result[List[Attr], ioerror.Error] {
     let mut out: List[Attr] = List.new()
     let mut at = from
     while at < b.len() {
@@ -323,7 +323,7 @@ fn cstr(b: List[u8]) -> String {
 pub type Status = { code: i64, text: String }
 
 /// Read the body of an NLMSG_ERROR message (`m.flags` says whether attributes follow).
-pub fn status_of(m: Msg) -> Result[Status, stream.Error] {
+pub fn status_of(m: Msg) -> Result[Status, ioerror.Error] {
     let b = m.body
     if b.len() < 4 { return Err(invalid("an error message is cut short")) }
     let code = signed(get32(b, 0))
@@ -348,7 +348,7 @@ pub fn status_of(m: Msg) -> Result[Status, stream.Error] {
 
 /// The error for a refused request: "<what>: <the system's text>[: <the kernel's explanation>]".
 /// ENODEV ("No such device") is kind NotFound; the rest as core/ABI.md "Error kinds".
-pub fn refused(what: String, s: Status) -> stream.Error {
+pub fn refused(what: String, s: Status) -> ioerror.Error {
     let mut m = what.copy()
     m.push_str(": ")
     m.append(sys.error_text(s.code))
@@ -356,8 +356,8 @@ pub fn refused(what: String, s: Status) -> stream.Error {
         m.push_str(": ")
         m.append(s.text.copy())
     }
-    let k = if s.code == -19 { stream.NotFound } else { stream.kind_of(os.err_kind(s.code)) }
-    stream.error_text(k, m)
+    let k = if s.code == -19 { ioerror.NotFound } else { ioerror.kind_of(os.err_kind(s.code)) }
+    ioerror.new(k, m)
 }
 
 /// The answer to one request, put together from the datagrams read after it. A dump is complete
@@ -373,7 +373,7 @@ impl Reply {
     /// Take in one datagram. Messages of other requests (another sequence number) are skipped.
     /// Err when the kernel refused the request (`refused`, with `what` as the first words) or
     /// the data is malformed.
-    fn feed(inout self, datagram: List[u8], what: String) -> Result[(), stream.Error] {
+    fn feed(inout self, datagram: List[u8], what: String) -> Result[(), ioerror.Error] {
         for m in parse(datagram)? {
             if m.seq != self.seq { continue }
             if self.done { continue }
@@ -427,14 +427,14 @@ fn zero_addr(family: u8) -> net.Addr {
     net.ipv6(ip, 0)
 }
 
-fn family_of(a: net.Addr) -> Result[u8, stream.Error] {
+fn family_of(a: net.Addr) -> Result[u8, ioerror.Error] {
     if a.family == net.IPV4 && a.ip.len() == 4 { return Ok(AF_INET) }
     if a.family == net.IPV6 && a.ip.len() == 16 { return Ok(AF_INET6) }
     Err(bad_input("an IPv4 or IPv6 address is needed"))
 }
 
 /// The link an RTM_NEWLINK message describes.
-pub fn link_of(m: Msg) -> Result[Link, stream.Error] {
+pub fn link_of(m: Msg) -> Result[Link, ioerror.Error] {
     let b = m.body
     if b.len() < 16 { return Err(invalid("a link message is cut short")) }
     let flags = get32(b, 8)
@@ -461,7 +461,7 @@ pub fn link_of(m: Msg) -> Result[Link, stream.Error] {
 }
 
 /// The address an RTM_NEWADDR message describes (None for a family other than IPv4 and IPv6).
-pub fn address_of(m: Msg) -> Result[Option[Address], stream.Error] {
+pub fn address_of(m: Msg) -> Result[Option[Address], ioerror.Error] {
     let b = m.body
     if b.len() < 8 { return Err(invalid("an address message is cut short")) }
     let family = b[0]
@@ -487,7 +487,7 @@ pub fn address_of(m: Msg) -> Result[Option[Address], stream.Error] {
 }
 
 /// The route an RTM_NEWROUTE message describes (None for another family).
-pub fn route_of(m: Msg) -> Result[Option[Route], stream.Error] {
+pub fn route_of(m: Msg) -> Result[Option[Route], ioerror.Error] {
     let b = m.body
     if b.len() < 12 { return Err(invalid("a route message is cut short")) }
     let family = b[0]
@@ -556,7 +556,7 @@ pub fn ip_text(a: net.Addr) -> String {
 
 // ---- requests: the messages
 
-fn name_bytes(name: String) -> Result[List[u8], stream.Error] {
+fn name_bytes(name: String) -> Result[List[u8], ioerror.Error] {
     let b = name.bytes()
     if b.len() == 0 || b.len() > NAME_MAX { return Err(bad_input("an interface name has 1 to 15 bytes")) }
     for c in b {
@@ -565,7 +565,7 @@ fn name_bytes(name: String) -> Result[List[u8], stream.Error] {
     Ok(b)
 }
 
-fn index_u32(index: i32) -> Result[u32, stream.Error] {
+fn index_u32(index: i32) -> Result[u32, ioerror.Error] {
     if index <= 0 { return Err(bad_input("a link index is a positive number")) }
     Ok(index as u32)
 }
@@ -588,7 +588,7 @@ pub fn links_request() -> Message {
 }
 
 /// RTM_GETLINK for the link called `name`.
-pub fn link_by_name_request(name: String) -> Result[Message, stream.Error] {
+pub fn link_by_name_request(name: String) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_GETLINK, F_ACK)
     link_header(inout m, 0, 0, 0)
     m.attr_strz(IFLA_IFNAME, name_bytes(name)?)
@@ -596,7 +596,7 @@ pub fn link_by_name_request(name: String) -> Result[Message, stream.Error] {
 }
 
 /// RTM_NEWLINK creating a link of `kind` ("bridge", "dummy", ...) called `name`.
-pub fn add_link_request(name: String, kind: String) -> Result[Message, stream.Error] {
+pub fn add_link_request(name: String, kind: String) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_NEWLINK, F_ACK | F_CREATE | F_EXCL)
     link_header(inout m, 0, 0, 0)
     m.attr_strz(IFLA_IFNAME, name_bytes(name)?)
@@ -608,7 +608,7 @@ pub fn add_link_request(name: String, kind: String) -> Result[Message, stream.Er
 
 /// RTM_NEWLINK creating a veth pair `name` and `peer`; the peer is created in network namespace
 /// `peer_ns` (a descriptor) when that is >= 0, else next to `name`.
-pub fn add_veth_request(name: String, peer: String, peer_ns: i32) -> Result[Message, stream.Error] {
+pub fn add_veth_request(name: String, peer: String, peer_ns: i32) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_NEWLINK, F_ACK | F_CREATE | F_EXCL)
     link_header(inout m, 0, 0, 0)
     m.attr_strz(IFLA_IFNAME, name_bytes(name)?)
@@ -626,14 +626,14 @@ pub fn add_veth_request(name: String, peer: String, peer_ns: i32) -> Result[Mess
     Ok(m)
 }
 
-fn set_link(index: i32) -> Result[Message, stream.Error] {
+fn set_link(index: i32) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_SETLINK, F_ACK)
     link_header(inout m, index_u32(index)?, 0, 0)
     Ok(m)
 }
 
 /// RTM_SETLINK setting or clearing IFF_UP on link `index`.
-pub fn set_up_request(index: i32, up: bool) -> Result[Message, stream.Error] {
+pub fn set_up_request(index: i32, up: bool) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_SETLINK, F_ACK)
     let f: u32 = if up { IFF_UP } else { 0 }
     link_header(inout m, index_u32(index)?, f, IFF_UP)
@@ -641,7 +641,7 @@ pub fn set_up_request(index: i32, up: bool) -> Result[Message, stream.Error] {
 }
 
 /// RTM_SETLINK putting link `index` under `master` (a bridge's index; 0: under none).
-pub fn set_master_request(index: i32, master: i32) -> Result[Message, stream.Error] {
+pub fn set_master_request(index: i32, master: i32) -> Result[Message, ioerror.Error] {
     if master < 0 { return Err(bad_input("a link index is a positive number")) }
     let mut m = set_link(index)?
     m.attr_u32(IFLA_MASTER, master as u32)
@@ -649,7 +649,7 @@ pub fn set_master_request(index: i32, master: i32) -> Result[Message, stream.Err
 }
 
 /// RTM_DELLINK for link `index`.
-pub fn delete_link_request(index: i32) -> Result[Message, stream.Error] {
+pub fn delete_link_request(index: i32) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_DELLINK, F_ACK)
     link_header(inout m, index_u32(index)?, 0, 0)
     Ok(m)
@@ -658,7 +658,7 @@ pub fn delete_link_request(index: i32) -> Result[Message, stream.Error] {
 /// RTM_NEWADDR (`add`) or RTM_DELADDR for `addr`/`prefix_len` on link `index` (struct ifaddrmsg:
 /// family, prefix length, flags, scope, index). An IPv4 address in 127.0.0.0/8 gets host scope,
 /// as `ip` gives it.
-pub fn address_request(add: bool, index: i32, addr: net.Addr, prefix_len: i32) -> Result[Message, stream.Error] {
+pub fn address_request(add: bool, index: i32, addr: net.Addr, prefix_len: i32) -> Result[Message, ioerror.Error] {
     let family = family_of(addr)?
     let max: i32 = if family == AF_INET { 32 } else { 128 }
     if prefix_len < 0 || prefix_len > max { return Err(bad_input("the prefix length does not fit the address family")) }
@@ -676,7 +676,7 @@ pub fn address_request(add: bool, index: i32, addr: net.Addr, prefix_len: i32) -
 
 /// RTM_NEWROUTE (`add`) or RTM_DELROUTE in the main table (struct rtmsg: family, destination
 /// and source prefix lengths, tos, table, protocol, scope, type, flags). See `Socket.add_route`.
-pub fn route_request(add: bool, dst: net.Addr, prefix_len: i32, gateway: Option[net.Addr], index: i32) -> Result[Message, stream.Error] {
+pub fn route_request(add: bool, dst: net.Addr, prefix_len: i32, gateway: Option[net.Addr], index: i32) -> Result[Message, ioerror.Error] {
     let family = family_of(dst)?
     let max: i32 = if family == AF_INET { 32 } else { 128 }
     if prefix_len < 0 || prefix_len > max { return Err(bad_input("the prefix length does not fit the address family")) }
@@ -727,18 +727,18 @@ pub type Socket = { fd: i32, seq: u32 }
 const RECV_MAX: i64 = 262144
 
 /// A socket for the network namespace of the caller.
-pub fn open() -> Result[Socket, stream.Error] uses sysadmin {
+pub fn open() -> Result[Socket, ioerror.Error] uses sysadmin {
     let n = osadmin.netlink_open(0, -1)
-    if n < 0 { return Err(stream.os_error("netlink.open", n)) }
+    if n < 0 { return Err(ioerror.from_status("netlink.open", n)) }
     Ok(Socket(n as i32, 0))
 }
 
 /// A socket for the network namespace `ns` (a descriptor from `namespace.open`): every call on it
 /// lists and changes that namespace. Safe from any task (std/namespace, "Threads and tasks").
-pub fn open_in(ns: i32) -> Result[Socket, stream.Error] uses sysadmin {
+pub fn open_in(ns: i32) -> Result[Socket, ioerror.Error] uses sysadmin {
     if ns < 0 { return Err(bad_input("open_in: not a namespace descriptor")) }
     let n = osadmin.netlink_open(0, ns)
-    if n < 0 { return Err(stream.os_error("netlink.open_in", n)) }
+    if n < 0 { return Err(ioerror.from_status("netlink.open_in", n)) }
     Ok(Socket(n as i32, 0))
 }
 
@@ -760,9 +760,9 @@ impl Socket {
     /// The descriptor (to poll it, or to subscribe it to groups by other means).
     fn raw(self) -> i32 { self.fd }
 
-    fn close(self) -> Result[(), stream.Error] uses sysadmin {
+    fn close(self) -> Result[(), ioerror.Error] uses sysadmin {
         let n = osadmin.nl_close(self.fd)
-        if n < 0 { return Err(stream.os_error("netlink close", n)) }
+        if n < 0 { return Err(ioerror.from_status("netlink close", n)) }
         Ok(())
     }
 
@@ -770,22 +770,22 @@ impl Socket {
     /// to NLMSG_DONE, else those before the acknowledgement (`m` must have F_ACK). Err with
     /// `what` as its first words when the kernel refuses. The building block of everything
     /// below, and the way to send a request this module has no function for.
-    fn request(inout self, m: Message, dump: bool, what: String) -> Result[Reply, stream.Error] uses sysadmin {
+    fn request(inout self, m: Message, dump: bool, what: String) -> Result[Reply, ioerror.Error] uses sysadmin {
         self.seq = if self.seq >= 2147483647 { 1 } else { self.seq + 1 }
         sys.send(m.bytes(self.seq))
         let n = osadmin.nl_send(self.fd)
-        if n < 0 { return Err(stream.os_error(what, n)) }
+        if n < 0 { return Err(ioerror.from_status(what, n)) }
         let mut r = reply(self.seq, dump)
         while !r.done {
             let got = osadmin.nl_recv(self.fd, RECV_MAX)
-            if got < 0 { return Err(stream.os_error(what, got)) }
+            if got < 0 { return Err(ioerror.from_status(what, got)) }
             r.feed(sys.take(), what.copy())?
         }
         Ok(r)
     }
 
     /// A dump, asked again (up to 4 times) while the kernel says its tables changed under it.
-    fn dump(inout self, kind: u16, what: str) -> Result[List[Msg], stream.Error] uses sysadmin {
+    fn dump(inout self, kind: u16, what: str) -> Result[List[Msg], ioerror.Error] uses sysadmin {
         let mut tries = 0
         while true {
             let m = if kind == RTM_GETLINK { links_request() } else { dump_request(kind) }
@@ -796,13 +796,13 @@ impl Socket {
         Ok(List.new())
     }
 
-    fn change(inout self, m: Message, what: String) -> Result[(), stream.Error] uses sysadmin {
+    fn change(inout self, m: Message, what: String) -> Result[(), ioerror.Error] uses sysadmin {
         let _ = self.request(m, false, what)?
         Ok(())
     }
 
     /// Every link of the namespace, in the kernel's order (by index).
-    fn links(inout self) -> Result[List[Link], stream.Error] uses sysadmin {
+    fn links(inout self) -> Result[List[Link], ioerror.Error] uses sysadmin {
         let mut out: List[Link] = List.new()
         for m in self.dump(RTM_GETLINK, "list links")? {
             if m.kind == RTM_NEWLINK { out.push(link_of(m)?) }
@@ -811,86 +811,86 @@ impl Socket {
     }
 
     /// The link called `name`. Err of kind NotFound when there is none.
-    fn link_by_name[T: strings.Text](inout self, name: T) -> Result[Link, stream.Error] uses sysadmin {
+    fn link_by_name[T: strings.Text](inout self, name: T) -> Result[Link, ioerror.Error] uses sysadmin {
         let n = name.text()
         let r = self.request(link_by_name_request(n.copy())?, false, words("link", n.copy()))?
         for m in r.msgs {
             if m.kind == RTM_NEWLINK { return link_of(m) }
         }
-        Err(stream.error_text(stream.NotFound, words("no link called", n)))
+        Err(ioerror.new(ioerror.NotFound, words("no link called", n)))
     }
 
     /// The index of the link called `name` (NotFound when there is none).
-    fn index_of[T: strings.Text](inout self, name: T) -> Result[i32, stream.Error] uses sysadmin {
+    fn index_of[T: strings.Text](inout self, name: T) -> Result[i32, ioerror.Error] uses sysadmin {
         Ok(self.link_by_name(name)?.index)
     }
 
     /// The link with this index (NotFound when there is none).
-    fn link(inout self, index: i32) -> Result[Link, stream.Error] uses sysadmin {
+    fn link(inout self, index: i32) -> Result[Link, ioerror.Error] uses sysadmin {
         let mut m = message(RTM_GETLINK, F_ACK)
         link_header(inout m, index_u32(index)?, 0, 0)
         let r = self.request(m, false, words_n("link", index))?
         for x in r.msgs {
             if x.kind == RTM_NEWLINK { return link_of(x) }
         }
-        Err(stream.error_text(stream.NotFound, words_n("no link with index", index)))
+        Err(ioerror.new(ioerror.NotFound, words_n("no link with index", index)))
     }
 
     /// Create a link of `kind` that needs no parameters ("bridge", "dummy", "ifb", ...), down.
     /// AlreadyExists when the name is taken; Unsupported when the kernel has no such kind. Taps
     /// and tuns are not created this way (the kernel refuses): use std/tun.
-    fn add_link[T: strings.Text, K: strings.Text](inout self, name: T, kind: K) -> Result[(), stream.Error] uses sysadmin {
+    fn add_link[T: strings.Text, K: strings.Text](inout self, name: T, kind: K) -> Result[(), ioerror.Error] uses sysadmin {
         let n = name.text()
         self.change(add_link_request(n.copy(), kind.text())?, words("add link", n))
     }
 
     /// Create a bridge called `name` (down, with no ports).
-    fn add_bridge[T: strings.Text](inout self, name: T) -> Result[(), stream.Error] uses sysadmin {
+    fn add_bridge[T: strings.Text](inout self, name: T) -> Result[(), ioerror.Error] uses sysadmin {
         self.add_link(name, "bridge")
     }
 
     /// Create a veth pair: two links, `name` and `peer`, each the other end of the other.
-    fn add_veth[T: strings.Text, P: strings.Text](inout self, name: T, peer: P) -> Result[(), stream.Error] uses sysadmin {
+    fn add_veth[T: strings.Text, P: strings.Text](inout self, name: T, peer: P) -> Result[(), ioerror.Error] uses sysadmin {
         let n = name.text()
         self.change(add_veth_request(n.copy(), peer.text(), -1)?, words("add veth", n))
     }
 
     /// Create a veth pair with `peer` in the network namespace `peer_ns` (a descriptor from
     /// `namespace.open`): the usual link between a host and a namespace.
-    fn add_veth_to[T: strings.Text, P: strings.Text](inout self, name: T, peer: P, peer_ns: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn add_veth_to[T: strings.Text, P: strings.Text](inout self, name: T, peer: P, peer_ns: i32) -> Result[(), ioerror.Error] uses sysadmin {
         if peer_ns < 0 { return Err(bad_input("add_veth_to: not a namespace descriptor")) }
         let n = name.text()
         self.change(add_veth_request(n.copy(), peer.text(), peer_ns)?, words("add veth", n))
     }
 
     /// Delete a link (a veth's peer goes with it, a bridge's ports are released).
-    fn delete_link(inout self, index: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn delete_link(inout self, index: i32) -> Result[(), ioerror.Error] uses sysadmin {
         self.change(delete_link_request(index)?, words_n("delete link", index))
     }
 
-    fn set_up(inout self, index: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn set_up(inout self, index: i32) -> Result[(), ioerror.Error] uses sysadmin {
         self.change(set_up_request(index, true)?, words_n("set up link", index))
     }
 
-    fn set_down(inout self, index: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn set_down(inout self, index: i32) -> Result[(), ioerror.Error] uses sysadmin {
         self.change(set_up_request(index, false)?, words_n("set down link", index))
     }
 
     /// Put link `index` under the bridge (or bond) with index `master`.
-    fn set_master(inout self, index: i32, master: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn set_master(inout self, index: i32, master: i32) -> Result[(), ioerror.Error] uses sysadmin {
         if master <= 0 { return Err(bad_input("set_master: a link index is a positive number (clear_master removes it)")) }
         self.change(set_master_request(index, master)?, words_n("set master of link", index))
     }
 
     /// Take link `index` out of its bridge.
-    fn clear_master(inout self, index: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn clear_master(inout self, index: i32) -> Result[(), ioerror.Error] uses sysadmin {
         self.change(set_master_request(index, 0)?, words_n("clear master of link", index))
     }
 
     /// Move link `index` into the network namespace `ns` (a descriptor from `namespace.open`).
     /// It leaves this namespace (and this socket's view), keeps its name, loses its addresses
     /// and is down there; `open_in(ns)` gives the socket to set it up.
-    fn set_netns(inout self, index: i32, ns: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn set_netns(inout self, index: i32, ns: i32) -> Result[(), ioerror.Error] uses sysadmin {
         if ns < 0 { return Err(bad_input("set_netns: not a namespace descriptor")) }
         let mut m = set_link(index)?
         m.attr_u32(IFLA_NET_NS_FD, ns as u32)
@@ -898,7 +898,7 @@ impl Socket {
     }
 
     /// Move link `index` into the network namespace of process `pid`.
-    fn set_netns_pid(inout self, index: i32, pid: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn set_netns_pid(inout self, index: i32, pid: i32) -> Result[(), ioerror.Error] uses sysadmin {
         if pid <= 0 { return Err(bad_input("set_netns_pid: not a process id")) }
         let mut m = set_link(index)?
         m.attr_u32(IFLA_NET_NS_PID, pid as u32)
@@ -906,20 +906,20 @@ impl Socket {
     }
 
     /// Rename link `index` (it must be down).
-    fn set_name[T: strings.Text](inout self, index: i32, name: T) -> Result[(), stream.Error] uses sysadmin {
+    fn set_name[T: strings.Text](inout self, index: i32, name: T) -> Result[(), ioerror.Error] uses sysadmin {
         let mut m = set_link(index)?
         m.attr_strz(IFLA_IFNAME, name_bytes(name.text())?)
         self.change(m, words_n("rename link", index))
     }
 
-    fn set_mtu(inout self, index: i32, mtu: u32) -> Result[(), stream.Error] uses sysadmin {
+    fn set_mtu(inout self, index: i32, mtu: u32) -> Result[(), ioerror.Error] uses sysadmin {
         let mut m = set_link(index)?
         m.attr_u32(IFLA_MTU, mtu)
         self.change(m, words_n("set mtu of link", index))
     }
 
     /// Set the hardware address of link `index` (6 bytes for Ethernet).
-    fn set_mac(inout self, index: i32, mac: List[u8]) -> Result[(), stream.Error] uses sysadmin {
+    fn set_mac(inout self, index: i32, mac: List[u8]) -> Result[(), ioerror.Error] uses sysadmin {
         let mut m = set_link(index)?
         m.attr(IFLA_ADDRESS, mac)
         self.change(m, words_n("set address of link", index))
@@ -927,17 +927,17 @@ impl Socket {
 
     /// Add `addr`/`prefix_len` to link `index` (`net.ipv4(10, 0, 0, 1, 0)` with 24 is
     /// 10.0.0.1/24; the port is not used). AlreadyExists when the link has it.
-    fn add_address(inout self, index: i32, addr: net.Addr, prefix_len: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn add_address(inout self, index: i32, addr: net.Addr, prefix_len: i32) -> Result[(), ioerror.Error] uses sysadmin {
         self.change(address_request(true, index, addr, prefix_len)?, words_n("add address to link", index))
     }
 
     /// Remove `addr`/`prefix_len` from link `index` (AddrNotAvailable when it has no such address).
-    fn remove_address(inout self, index: i32, addr: net.Addr, prefix_len: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn remove_address(inout self, index: i32, addr: net.Addr, prefix_len: i32) -> Result[(), ioerror.Error] uses sysadmin {
         self.change(address_request(false, index, addr, prefix_len)?, words_n("remove address from link", index))
     }
 
     /// The IPv4 and IPv6 addresses of link `index`, or of every link when `index` is 0.
-    fn addresses(inout self, index: i32) -> Result[List[Address], stream.Error] uses sysadmin {
+    fn addresses(inout self, index: i32) -> Result[List[Address], ioerror.Error] uses sysadmin {
         let mut out: List[Address] = List.new()
         for m in self.dump(RTM_GETADDR, "list addresses")? {
             if m.kind != RTM_NEWADDR { continue }
@@ -954,24 +954,24 @@ impl Socket {
     /// Add a route to `dst`/`prefix_len` in the main table: through `gateway` (out of link
     /// `index`, or the link the kernel finds for the gateway when `index` is 0), or directly on
     /// link `index` when there is no gateway. AlreadyExists when there is such a route.
-    fn add_route(inout self, dst: net.Addr, prefix_len: i32, gateway: Option[net.Addr], index: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn add_route(inout self, dst: net.Addr, prefix_len: i32, gateway: Option[net.Addr], index: i32) -> Result[(), ioerror.Error] uses sysadmin {
         self.change(route_request(true, dst, prefix_len, gateway, index)?, String.from("add route"))
     }
 
     /// The default route (0.0.0.0/0 or ::/0, by the gateway's family) through `gateway`.
-    fn add_default_route(inout self, gateway: net.Addr, index: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn add_default_route(inout self, gateway: net.Addr, index: i32) -> Result[(), ioerror.Error] uses sysadmin {
         let family = family_of(gateway)?
         self.change(route_request(true, zero_addr(family), 0, Some(gateway), index)?, String.from("add default route"))
     }
 
     /// Remove the route `add_route` with the same arguments added (NotFound: kind Other with
     /// "No such process", the kernel's answer for a route that is not there).
-    fn remove_route(inout self, dst: net.Addr, prefix_len: i32, gateway: Option[net.Addr], index: i32) -> Result[(), stream.Error] uses sysadmin {
+    fn remove_route(inout self, dst: net.Addr, prefix_len: i32, gateway: Option[net.Addr], index: i32) -> Result[(), ioerror.Error] uses sysadmin {
         self.change(route_request(false, dst, prefix_len, gateway, index)?, String.from("remove route"))
     }
 
     /// The IPv4 and IPv6 routes of the main table (the routes `ip route` and `ip -6 route` show).
-    fn routes(inout self) -> Result[List[Route], stream.Error] uses sysadmin {
+    fn routes(inout self) -> Result[List[Route], ioerror.Error] uses sysadmin {
         let mut out: List[Route] = List.new()
         for m in self.dump(RTM_GETROUTE, "list routes")? {
             if m.kind != RTM_NEWROUTE { continue }

@@ -132,6 +132,7 @@ eider add json
 ```
 
 ```eider,ignore
+import std.error
 import std.serialization
 import std.utf8
 import json
@@ -151,7 +152,7 @@ fn handle(event: List[u8]) -> Result[List[u8], String] {
     }
 }
 
-fn main() -> Result[(), String] uses io, net, clock, threads {
+fn main() -> Result[(), error.Failure] uses io, net, clock, threads {
     let rt = lambda_runtime.from_env()?
     while true {
         let inv = lambda_runtime.next(rt)?

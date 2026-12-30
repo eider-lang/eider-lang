@@ -207,13 +207,14 @@ handler still runs to its end on its thread. Pass a deadline to whatever it wait
 ```eider,ignore
 import std.config
 import std.env
+import std.error
 
 type Settings = {
     @[config(default = "127.0.0.1")] host: String,
     @[config(default = "8080", help = "the port to listen on")] port: i32,
 }
 
-fn main() -> Result[(), String] uses io, net, clock, threads, fs {
+fn main() -> Result[(), error.Failure] uses io, net, clock, threads, fs {
     let set: Settings = config.load(String.from(""), "NOTES", env.args())?
     let addr = net.parse(set.host.bytes(), set.port)?
     let stats = service.run(addr, app(), service.options())?

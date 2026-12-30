@@ -21,6 +21,7 @@ import std.signal
 import std.fd
 import std.task
 import std.time
+import std.ioerror
 
 /// Exit codes, after BSD's sysexits.h: 0, and the failures a service reports.
 pub const EX_OK: i32 = 0
@@ -43,7 +44,7 @@ pub fn exit_code[T, E](r: Result[T, E], code: i32) -> i32 {
 /// that happens or when `tok` is cancelled some other way (within 50 ms); `join` gives the
 /// signal that cancelled it, or 0 when the token was cancelled by other means. Err if a signal
 /// can't be watched or the signal pipe can't be read.
-pub fn cancel_on(tok: task.Token, sigs: List[i32]) -> Result[Task[i32], String] uses io, clock, threads {
+pub fn cancel_on(tok: task.Token, sigs: List[i32]) -> Result[Task[i32], ioerror.Error] uses io, clock, threads {
     for s in sigs { signal.watch(s)? }
     let sfd = signal.events_fd()?
     Ok(spawn(|| -> i32 {
@@ -74,7 +75,7 @@ pub fn cancel_on(tok: task.Token, sigs: List[i32]) -> Result[Task[i32], String] 
 
 /// `cancel_on` for SIGTERM and SIGINT: the signals that mean "stop" to an init system and to a
 /// terminal's Ctrl-C.
-pub fn cancel_on_term(tok: task.Token) -> Result[Task[i32], String] uses io, clock, threads {
+pub fn cancel_on_term(tok: task.Token) -> Result[Task[i32], ioerror.Error] uses io, clock, threads {
     let mut sigs: List[i32] = List.new()
     sigs.push(signal.TERM)
     sigs.push(signal.INT)

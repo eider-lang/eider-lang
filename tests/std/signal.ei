@@ -1,6 +1,7 @@
 // std/signal: TERM, INT, HUP and CHLD delivered as events on the signal pipe, seen by a
 // poller; blocking holds a signal back until unblocked; a graceful-shutdown loop.
 
+import std.error
 import core.sys
 import std.fd
 import std.io
@@ -10,7 +11,7 @@ import std.signal
 
 /// Wait (about 2 s at most) until the signal pipe has something, then what it holds. A wait
 /// can end with no events (the signal interrupted it), so loop.
-fn next(p: i32) -> Result[List[i32], String] uses io, ffi {
+fn next(p: i32) -> Result[List[i32], error.Failure] uses io, ffi {
     for i in 0..20 {
         let ev = poll.wait(p, 4, 100)?
         if ev.len() > 0 {
@@ -18,14 +19,14 @@ fn next(p: i32) -> Result[List[i32], String] uses io, ffi {
             if got.len() > 0 { return Ok(got) }
         }
     }
-    Err(String.from("no signal arrived"))
+    error.fail("no signal arrived")
 }
 
 fn show(sigs: List[i32]) uses io {
     for s in sigs { print(s) }
 }
 
-fn run() -> Result[bool, String] uses io, fs, net, ffi {
+fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
     let sfd = signal.events_fd()?
     print(sfd == signal.events_fd()?)
     let p = poll.create()?

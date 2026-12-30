@@ -16,6 +16,7 @@
 //!
 //! Nothing here is trusted: install.ei checks every file against the signed SHA256SUMS.
 
+import std.error
 import core.sys
 import core.version
 import std.bytes
@@ -33,7 +34,6 @@ pub type Release = { version: vers.Version, tag: List[u8], assets: List[Asset] }
 /// `kind` is "github" (`place` is owner/repo) or "dir" (`place` is the directory).
 pub type Source = { kind: List[u8], place: List[u8], api: List[u8] }
 
-fn errs(m: str) -> String { String.from(m) }
 fn text(m: List[u8]) -> String { String.from_bytes(m).unwrap_or(String.from("?")) }
 fn is(a: List[u8], s: str) -> bool { bytes.eq(a, s.bytes()) }
 
@@ -45,7 +45,7 @@ fn getenv(n: str) -> List[u8] uses io {
 }
 
 /// The source `EIDER_RELEASES` names, else `configured` (config.toml), else DEFAULT.
-pub fn from_settings(configured: List[u8]) -> Result[Source, String] uses io, fs {
+pub fn from_settings(configured: List[u8]) -> Result[Source, error.Failure] uses io, fs {
     let mut s = getenv("EIDER_RELEASES")
     if s.len() == 0 { s = configured.copy() }
     if s.len() == 0 { s = DEFAULT.bytes() }
@@ -54,7 +54,7 @@ pub fn from_settings(configured: List[u8]) -> Result[Source, String] uses io, fs
     while api.len() > 0 && api[api.len() - 1] == 47 { api = bytes.slice(api, 0, api.len() - 1) }
     if bytes.starts_with(s, "github:".bytes()) {
         let repo = bytes.slice(s, 7, s.len())
-        if bytes.split(repo, 47).len() != 2 { return Err(errs("EIDER_RELEASES: github:<owner>/<repo>")) }
+        if bytes.split(repo, 47).len() != 2 { return error.fail("EIDER_RELEASES: github:<owner>/<repo>") }
         return Ok(Source("github".bytes(), repo, api))
     }
     let mut dir = s.copy()
@@ -69,7 +69,7 @@ pub fn from_settings(configured: List[u8]) -> Result[Source, String] uses io, fs
         let mut m = String.from("EIDER_RELEASES=")
         m.append(text(s))
         m.push_str(": use github:<owner>/<repo>, file:///<directory> or an absolute directory")
-        return Err(m)
+        return error.fail(m)
     }
     Ok(Source("dir".bytes(), fs.normalize(dir), api))
 }
@@ -111,7 +111,7 @@ pub fn token() -> List[u8] uses io, fs, net {
 }
 
 /// A directory for curl's header file that only the user can read.
-fn private_dir(tmp: List[u8]) -> Result[List[u8], String] uses io, fs, net {
+fn private_dir(tmp: List[u8]) -> Result[List[u8], error.Failure] uses io, fs, net {
     let d = fs.join(tmp, ".curl".bytes())
     fs.mkdir_all(d)?
     if sys.OS == "windows" { return Ok(d) } // the user's profile is closed to other users
@@ -120,12 +120,12 @@ fn private_dir(tmp: List[u8]) -> Result[List[u8], String] uses io, fs, net {
     argv.push("700".bytes())
     argv.push(d)
     let o = proc.run_with(argv, proc.captured())?
-    if o.code != 0 { return Err(errs("cannot make the download directory private (chmod 700)")) }
+    if o.code != 0 { return error.fail("cannot make the download directory private (chmod 700)") }
     Ok(d)
 }
 
 /// GET `url` into `out`, with the token when there is one; Ok(the HTTP status). `accept` is the Accept header.
-fn get(src: Source, url: List[u8], accept: str, out: List[u8], tmp: List[u8]) -> Result[i64, String] uses io, fs, net {
+fn get(src: Source, url: List[u8], accept: str, out: List[u8], tmp: List[u8]) -> Result[i64, error.Failure] uses io, fs, net {
     let tok = token()
     let d = private_dir(tmp)?
     let hdr = fs.join(d, "headers".bytes())
@@ -162,8 +162,8 @@ fn get(src: Source, url: List[u8], accept: str, out: List[u8], tmp: List[u8]) ->
         Ok(x) => x
         Err(e) => {
             let mut m = String.from("cannot run curl (needed to download from GitHub): ")
-            m.append(e)
-            return Err(m)
+            m.append(e.message)
+            return error.fail(m)
         }
     }
     if o.code != 0 {
@@ -173,11 +173,11 @@ fn get(src: Source, url: List[u8], accept: str, out: List[u8], tmp: List[u8]) ->
         m.append(text(url))
         m.push_str(": ")
         m.append(text(bytes.trim(o.err)))
-        return Err(m)
+        return error.fail(m)
     }
     match bytes.parse_u64(bytes.trim(o.out)) {
         Some(c) => Ok(c as i64)
-        None => Err(errs("curl did not report an HTTP status"))
+        None => error.fail("curl did not report an HTTP status")
     }
 }
 
@@ -208,16 +208,16 @@ fn str_field(d: json.Doc, id: u32, k: str) -> List[u8] {
     }
 }
 
-fn parse_github(body: List[u8]) -> Result[List[Release], String] {
+fn parse_github(body: List[u8]) -> Result[List[Release], error.Failure] {
     let d = match json.parse(body) {
         Ok(x) => x
         Err(e) => {
             let mut m = String.from("the GitHub API's answer is not JSON: ")
             m.append(text(json.error_text(e)))
-            return Err(m)
+            return error.fail(m)
         }
     }
-    if json.kind(d, d.root) != json.ARRAY { return Err(errs("the GitHub API's list of releases is not an array")) }
+    if json.kind(d, d.root) != json.ARRAY { return error.fail("the GitHub API's list of releases is not an array") }
     let mut out: List[Release] = List.new()
     let mut i: u32 = 0
     while i < json.len(d, d.root) {
@@ -250,12 +250,12 @@ fn parse_github(body: List[u8]) -> Result[List[Release], String] {
     Ok(out)
 }
 
-fn list_dir(src: Source) -> Result[List[Release], String] uses fs {
+fn list_dir(src: Source) -> Result[List[Release], error.Failure] uses fs {
     if !fs.is_dir(src.place) {
         let mut m = String.from("the release directory ")
         m.append(text(src.place))
         m.push_str(" does not exist (EIDER_RELEASES)")
-        return Err(m)
+        return error.fail(m)
     }
     let mut out: List[Release] = List.new()
     for n in fs.sort(fs.list(src.place)?) {
@@ -276,7 +276,7 @@ fn list_dir(src: Source) -> Result[List[Release], String] uses fs {
 }
 
 /// Every release (drafts left out), as the source lists them. `tmp` is a scratch directory.
-pub fn releases(src: Source, tmp: List[u8]) -> Result[List[Release], String] uses io, fs, net {
+pub fn releases(src: Source, tmp: List[u8]) -> Result[List[Release], error.Failure] uses io, fs, net {
     if is(src.kind, "dir") { return list_dir(src) }
     fs.mkdir_all(tmp)?
     let out = fs.join(tmp, "releases.json".bytes())
@@ -289,7 +289,7 @@ pub fn releases(src: Source, tmp: List[u8]) -> Result[List[Release], String] use
         let mut what = "the releases of ".bytes()
         bytes.append(inout what, src.place)
         let _ = fs.remove_all(out)
-        return Err(status_error(code, what, src))
+        return error.fail(status_error(code, what, src))
     }
     let body = fs.read(out)?
     let _ = fs.remove_all(out)
@@ -315,15 +315,15 @@ pub fn asset(r: Release, name: List[u8]) -> Option[Asset] {
 }
 
 /// Download `a` to `dest`.
-pub fn fetch(src: Source, a: Asset, dest: List[u8], tmp: List[u8]) -> Result[bool, String] uses io, fs, net {
+pub fn fetch(src: Source, a: Asset, dest: List[u8], tmp: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     if is(src.kind, "dir") {
         let data = fs.read(a.url)?
-        return fs.write(dest, data)
+        return Ok(fs.write(dest, data)?)
     }
     let code = get(src, a.url, "application/octet-stream", dest, tmp)?
     if code != 200 {
         let _ = fs.remove_all(dest)
-        return Err(status_error(code, a.name, src))
+        return error.fail(status_error(code, a.name, src))
     }
     Ok(true)
 }

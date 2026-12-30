@@ -376,6 +376,15 @@ EC_FN(int32_t, ec_err_kind, (int64_t e)) {
   if (n == EINVAL) return 14;
   if (n == ECHILD) return 15;
   if (n == ENOSYS || n == EAFNOSUPPORT || n == EPROTONOSUPPORT || n == ENOPROTOOPT || n == EOPNOTSUPP) return 16;
+  if (n == ENOTDIR) return 19;
+  if (n == EISDIR) return 20;
+  if (n == ENOTEMPTY) return 21;
+  if (n == EXDEV) return 22;
+  if (n == EMFILE || n == ENFILE) return 23;
+  if (n == ENOSPC) return 24;
+#ifdef EDQUOT
+  if (n == EDQUOT) return 24;
+#endif
   return 0;
 }
 
@@ -719,7 +728,7 @@ static int above_stdio(int fd) {
 // ---- files: the path is in[0]
 
 /* ec_read_file in a task: open, read to the end through the ring, close. The same results as
-   below: the error of the open, -EIO for a failed read. */
+   below. */
 EC_NOINLINE static int64_t read_file_task(void) {
   int64_t fd = open_in_path(O_RDONLY | O_CLOEXEC, 0);
   if (fd < 0) return fd;
@@ -727,12 +736,12 @@ EC_NOINLINE static int64_t read_file_task(void) {
   size_t cap = 65536, len = 0;
   if (fstat((int)fd, &st) == 0 && st.st_size > 0 && (uint64_t)st.st_size < SIZE_MAX / 2) cap = (size_t)st.st_size + 1;
   unsigned char *b = malloc(cap);
-  int64_t r = b ? 0 : -EIO;
+  int64_t r = 0;
   while (b) {
     if (len == cap) { /* the file is longer than it said: twice the room */
       unsigned char *nb = cap > SIZE_MAX / 2 ? NULL : malloc(cap * 2);
       if (!nb) {
-        r = -EIO;
+        r = -ENOMEM;
         break;
       }
       memcpy(nb, b, len);
@@ -747,9 +756,9 @@ EC_NOINLINE static int64_t read_file_task(void) {
   sys_close((int)fd);
   if (!b) {
     out_reset(); /* this thread's: the task may have moved */
-    return -EIO;
+    return -ENOMEM;
   }
-  return out_take(b, r < 0 ? -EIO : (int64_t)len);
+  return out_take(b, r < 0 ? r : (int64_t)len);
 }
 
 EC_FN(int64_t, ec_read_file, (void)) {
@@ -763,16 +772,15 @@ EC_FN(int64_t, ec_read_file, (void)) {
   char buf[65536];
   size_t n;
   while ((n = fread(buf, 1, sizeof buf, f)) > 0) out_put(buf, n);
-  int bad = ferror(f);
+  int64_t bad = ferror(f) ? fail() : 0;
   fclose(f);
-  return bad ? -EIO : (int64_t)out_len;
+  return bad ? bad : (int64_t)out_len;
 #endif
 }
 
-/* ec_write_file and ec_write_file_mode in a task: open, write everything through the ring,
-   close. b is the heap copy of in (path NUL data, n bytes). An error after the open is -EIO
-   for ec_write_file (`exact` 0), the write's own for ec_write_file_mode. */
-EC_NOINLINE static int64_t write_file_task(unsigned char *b, size_t n, int32_t append, int mode, int exact) {
+/* write_file in a task: open, write everything through the ring, close. b is the heap copy of in
+   (path NUL data, n bytes). */
+EC_NOINLINE static int64_t write_file_task(unsigned char *b, size_t n, int32_t append, int mode) {
   size_t at = strlen((const char *)b) + 1;
   if (at > n) at = n; /* no data: only the path */
   int64_t fd = open_in_path(O_WRONLY | O_CREAT | O_CLOEXEC | (append ? O_APPEND : O_TRUNC), mode);
@@ -793,43 +801,22 @@ EC_NOINLINE static int64_t write_file_task(unsigned char *b, size_t n, int32_t a
   }
   heap_done(b, n);
   int64_t c = sys_close((int)fd);
-  if (r < 0) return exact ? r : -EIO;
-  return c < 0 ? -EIO : 0;
+  if (r < 0) return r;
+  return c < 0 ? c : 0;
 }
 
-/* in = path NUL data... ; append != 0 appends instead of replacing. */
-EC_FN(int64_t, ec_write_file, (int32_t append)) {
-#if defined(_WIN32)
-  size_t tn;
-  unsigned char *tb = in_dup(&tn);
-  return tb ? write_file_task(tb, tn, append, 0666, 0) : -ENOMEM;
-#else
-  if (ur_on()) {
-    size_t tn;
-    unsigned char *tb = in_dup(&tn);
-    if (tb) return write_file_task(tb, tn, append, 0666, 0);
-  }
-  const char *path = arg(0);
-  size_t off = strlen(path) + 1, n = in_len > off ? in_len - off : 0;
-  FILE *f = fopen(path, append ? "ab" : "wb");
-  if (!f) return fail();
-  size_t w = n ? fwrite(in_p + off, 1, n, f) : 0;
-  if (fclose(f) != 0 || w != n) return -EIO;
-  return 0;
+static int64_t write_file(int32_t append, int32_t mode) {
+#if !defined(_WIN32)
+  if (ur_on())
 #endif
-}
-
-/* ec_write_file, but a file that is created gets `mode & 07777` (before the umask) in the same
-   open(2), so it is never more permissive than asked; an existing file keeps its mode. */
-EC_FN(int64_t, ec_write_file_mode, (int32_t append, int32_t mode)) {
-  const char *path = arg(0);
-  size_t off = strlen(path) + 1, n = in_len > off ? in_len - off : 0;
-  if (mode < 0 || mode > 07777) return -EINVAL;
-  if (ur_on()) {
+  {
     size_t tn;
     unsigned char *tb = in_dup(&tn);
-    if (tb) return write_file_task(tb, tn, append, mode, 1);
+    return tb ? write_file_task(tb, tn, append, mode) : -ENOMEM;
   }
+#if !defined(_WIN32)
+  const char *path = arg(0);
+  size_t off = strlen(path) + 1, n = in_len > off ? in_len - off : 0;
   int fd;
   do fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC | (append ? O_APPEND : O_TRUNC), (mode_t)mode);
   while (fd < 0 && errno == EINTR);
@@ -846,7 +833,18 @@ EC_FN(int64_t, ec_write_file_mode, (int32_t append, int32_t mode)) {
     p += w;
     n -= (size_t)w;
   }
-  return close(fd) != 0 ? -EIO : 0;
+  return close(fd) == 0 ? 0 : fail();
+#endif
+}
+
+/* in = path NUL data... ; append != 0 appends instead of replacing. */
+EC_FN(int64_t, ec_write_file, (int32_t append)) { return write_file(append, 0666); }
+
+/* ec_write_file, but a file that is created gets `mode & 07777` (before the umask) in the same
+   open(2), so it is never more permissive than asked; an existing file keeps its mode. */
+EC_FN(int64_t, ec_write_file_mode, (int32_t append, int32_t mode)) {
+  if (mode < 0 || mode > 07777) return -EINVAL;
+  return write_file(append, mode);
 }
 
 /* in[0] path: its permission bits set to `mode` (0 to 07777; chmod(2), follows symlinks). */

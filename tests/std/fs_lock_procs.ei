@@ -2,6 +2,7 @@
 // times, a read-modify-write that loses updates without the lock (two processes read the same
 // value) and must end at exactly 200 with it. The parent starts the children with its own path.
 
+import std.error
 import core.sys
 import std.bytes
 import std.child
@@ -17,7 +18,7 @@ fn work(counter: List[u8], lockfile: List[u8]) uses io, fs {
     }
 }
 
-fn parent(me: List[u8]) -> Result[bool, String] uses io, fs, net, ffi {
+fn parent(me: List[u8]) -> Result[bool, error.Failure] uses io, fs, net, ffi {
     let dir = sys.lit("target/tmp/std_fs_lock_procs")
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?
@@ -35,7 +36,7 @@ fn parent(me: List[u8]) -> Result[bool, String] uses io, fs, net, ffi {
     }
     for k in kids {
         let e = child.wait(k.pid)?
-        if e.code != 0 { return Err(String.from("a child failed")) }
+        if e.code != 0 { return error.fail("a child failed") }
     }
     io.out(fs.read(counter)?)
     io.out(sys.lit("\n"))

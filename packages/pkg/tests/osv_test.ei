@@ -37,7 +37,7 @@ fn json(s: str) uses io {
         Ok(v) => io.outln(show(v))
         Err(e) => {
             let mut m = sys.lit("error: ")
-            bytes.append(inout m, e.bytes())
+            bytes.append(inout m, e.to_string().bytes())
             io.outln(m)
         }
     }
@@ -46,7 +46,7 @@ fn json(s: str) uses io {
 fn advisory(s: str) -> osv.Advisory {
     match osv.parse(sys.lit(s)) {
         Ok(a) => a
-        Err(e) => panic(e)
+        Err(e) => panic("{e}")
     }
 }
 

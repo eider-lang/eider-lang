@@ -38,8 +38,9 @@ To run another program, a function needs `io, fs, net`, because the other progra
 
 ```eider,compile_fail=E0201
 import std.fs
+import std.ioerror
 
-fn save(path: str, data: String) -> Result[bool, String] uses fs {
+fn save(path: str, data: String) -> Result[bool, ioerror.Error] uses fs {
     fs.write(path.bytes(), data.bytes())
 }
 
@@ -54,11 +55,11 @@ fn main() uses io {
 
 ```text
 error[E0201]: call to `save` requires capability `fs`
-  --> main.ei:8:5
+  --> main.ei:9:5
   |
-8 |     save("notes.txt", note).is_ok()
+9 |     save("notes.txt", note).is_ok()
   |     ^
-  fix: at 7:34 delete 0 insert " uses fs"
+  fix: at 8:34 delete 0 insert " uses fs"
 ```
 
 There are two ways out:

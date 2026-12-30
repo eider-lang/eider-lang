@@ -16,6 +16,7 @@
 //! project is .vendor/<name> when that exists, else pkg/<name>-<hash16> here, the hash being
 //! the one eider.lock records.
 
+import std.error
 import core.sys
 import std.bytes
 import std.fs
@@ -26,16 +27,16 @@ import pkg.sha256
 
 pub type Export = { dir: List[u8], hash: List[u8] }
 
-pub fn home() -> Result[List[u8], String] uses io, fs {
+pub fn home() -> Result[List[u8], error.Failure] uses io, fs {
     match env.get(sys.lit("EIDER_HOME")) {
-        Some(h) => { return fs.absolute(fs.from_native(h)) }
+        Some(h) => { return Ok(fs.absolute(fs.from_native(h))?) }
         None => {}
     }
     match env.get(sys.lit("HOME")) {
         Some(h) => Ok(fs.join(fs.from_native(h), sys.lit(".eider")))
         None => match env.get("USERPROFILE".bytes()) { // Windows
             Some(h) => Ok(fs.join(fs.from_native(h), ".eider".bytes()))
-            None => Err(String.from("set EIDER_HOME or HOME"))
+            None => error.fail("set EIDER_HOME or HOME")
         }
     }
 }
@@ -50,7 +51,7 @@ pub fn skipped() -> List[List[u8]] {
 }
 
 /// sha256 over every file: `path NUL hex(sha256(content)) LF`, in sorted path order.
-pub fn tree_hash(dir: List[u8]) -> Result[List[u8], String] uses fs {
+pub fn tree_hash(dir: List[u8]) -> Result[List[u8], error.Failure] uses fs {
     let s = sha256.new()
     let mut manifest: List[u8] = List.new()
     for rel in fs.walk(dir, skipped())? {
@@ -67,7 +68,7 @@ pub fn tree_hash(dir: List[u8]) -> Result[List[u8], String] uses fs {
 
 /// A new, empty directory in the store's tmp/ that no other run uses: `<leaf>-<random>`. The caller
 /// renames it into place or removes it.
-pub fn staging(home: List[u8], leaf: List[u8]) -> Result[List[u8], String] uses io, fs {
+pub fn staging(home: List[u8], leaf: List[u8]) -> Result[List[u8], error.Failure] uses io, fs {
     let mut name = leaf.copy()
     name.push(45)
     bytes.append(inout name, bytes.hex(random.bytes(8)?))
@@ -99,7 +100,7 @@ pub fn sweep(home: List[u8], mine: List[u8]) uses fs {
 
 /// Move the finished directory `tmp`, whose content hash is `h`, to `dir` in the store. When another run
 /// put the same content there first, that one stays and `tmp` is removed.
-pub fn put(tmp: List[u8], dir: List[u8], h: List[u8]) -> Result[bool, String] uses fs {
+pub fn put(tmp: List[u8], dir: List[u8], h: List[u8]) -> Result[bool, error.Failure] uses fs {
     fs.mkdir_all(fs.dirname(dir))?
     match fs.rename(tmp, dir) {
         Ok(_) => Ok(true)
@@ -107,19 +108,19 @@ pub fn put(tmp: List[u8], dir: List[u8], h: List[u8]) -> Result[bool, String] us
             let there = fs.is_dir(dir) && bytes.eq(tree_hash(dir)?, h)
             fs.remove_all(tmp)?
             if there { return Ok(false) }
-            Err(e)
+            Err(error.Failure.of(e))
         }
     }
 }
 
 /// Write a file so that a reader sees all of it or none.
-pub fn write_whole(home: List[u8], path: List[u8], data: List[u8]) -> Result[bool, String] uses io, fs {
+pub fn write_whole(home: List[u8], path: List[u8], data: List[u8]) -> Result[bool, error.Failure] uses io, fs {
     let tmp = staging(home, sys.lit("file"))?
     let f = fs.join(tmp, sys.lit("f"))
     fs.write(f, data)?
     fs.mkdir_all(fs.dirname(path))?
     fs.rename(f, path)?
-    fs.remove_all(tmp)
+    Ok(fs.remove_all(tmp)?)
 }
 
 fn mirror_dir(home: List[u8], url: List[u8]) -> List[u8] { fs.join(fs.join(home, sys.lit("git")), url_name(url)) }
@@ -133,11 +134,11 @@ pub fn url_name(url: List[u8]) -> List[u8] {
     name
 }
 
-fn git(args: List[List[u8]]) -> Result[List[u8], String] uses io, fs, net {
+fn git(args: List[List[u8]]) -> Result[List[u8], error.Failure] uses io, fs, net {
     let mut argv: List[List[u8]] = List.new()
     argv.push(sys.lit("git"))
     for a in args { argv.push(a) }
-    proc.check(argv)
+    Ok(proc.check(argv)?)
 }
 
 fn a2(a: List[u8], b: List[u8]) -> List[List[u8]] {
@@ -241,7 +242,7 @@ fn auth_args(url: List[u8]) -> List[List[u8]] uses io, fs, net {
 /// time does this for a mirror: two `git fetch` in one repository fail on each other's ref
 /// locks. A clone is made aside and renamed, so a mirror that exists is complete, also after a
 /// run that was killed.
-fn sync_mirror(home: List[u8], url: List[u8]) -> Result[bool, String] uses io, fs, net {
+fn sync_mirror(home: List[u8], url: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     let m = mirror_dir(home, url)
     let auth = auth_args(url)
     let locks = fs.join(home, sys.lit("lock"))
@@ -279,7 +280,7 @@ fn sync_mirror(home: List[u8], url: List[u8]) -> Result[bool, String] uses io, f
             Err(e) => {
                 // (only without the lock: another run made it meanwhile)
                 fs.remove_all(tmp)?
-                if !fs.exists(m) { return Err(e) }
+                if !fs.exists(m) { return Err(error.Failure.of(e)) }
             }
         }
     }
@@ -290,14 +291,14 @@ fn sync_mirror(home: List[u8], url: List[u8]) -> Result[bool, String] uses io, f
 /// Find the commit for a version (tag `v<version>` or `<version>`) or rev. Clones or updates
 /// the mirror only when the commit isn't already known locally (or when `refresh`, for
 /// `update`, since tags can move), and never when `offline`.
-pub fn resolve_commit(home: List[u8], url: List[u8], want: List[u8], is_rev: bool, offline: bool, refresh: bool) -> Result[List[u8], String] uses io, fs, net {
+pub fn resolve_commit(home: List[u8], url: List[u8], want: List[u8], is_rev: bool, offline: bool, refresh: bool) -> Result[List[u8], error.Failure] uses io, fs, net {
     let m = mirror_dir(home, url)
     if !refresh || offline {
         match find_commit(m, want, is_rev) {
             Some(c) => { return Ok(c) }
             None => {}
         }
-        if offline { return Err(offline_error(url, want)) }
+        if offline { return error.fail(offline_error(url, want)) }
     }
     sync_mirror(home, url)?
     match find_commit(m, want, is_rev) {
@@ -313,13 +314,13 @@ pub fn resolve_commit(home: List[u8], url: List[u8], want: List[u8], is_rev: boo
     }
     e.append(sys.to_string(want))
     e.push_str("`")
-    Err(e)
+    error.fail(e)
 }
 
 /// The store directory for `commit` of `url`, exporting it on first use. A store directory
 /// that no longer matches the hash recorded when it was exported is an error, never reused.
 /// `want` (the version or rev asked for) is only for messages.
-pub fn checkout(home: List[u8], url: List[u8], commit: List[u8], name: List[u8], want: List[u8], offline: bool) -> Result[Export, String] uses io, fs, net {
+pub fn checkout(home: List[u8], url: List[u8], commit: List[u8], name: List[u8], want: List[u8], offline: bool) -> Result[Export, error.Failure] uses io, fs, net {
     let index = fs.join(fs.join(home, sys.lit("index")), commit)
     if fs.exists(index) {
         let h = bytes.trim(fs.read(index)?)
@@ -336,7 +337,7 @@ pub fn checkout(home: List[u8], url: List[u8], commit: List[u8], name: List[u8],
                 e.push_str(", exported as ")
                 e.append(sys.to_string(h))
                 e.push_str("); delete that directory and fetch again")
-                return Err(e)
+                return error.fail(e)
             }
             return Ok(Export(dir, h))
         }
@@ -344,7 +345,7 @@ pub fn checkout(home: List[u8], url: List[u8], commit: List[u8], name: List[u8],
     // the commit may be pinned by eider.lock but missing from a new or deleted mirror
     let m = mirror_dir(home, url)
     if rev_parse(m, commit).is_none() {
-        if offline { return Err(offline_error(url, want)) }
+        if offline { return error.fail(offline_error(url, want)) }
         sync_mirror(home, url)?
         if rev_parse(m, commit).is_none() {
             let mut e = String.from("")
@@ -354,7 +355,7 @@ pub fn checkout(home: List[u8], url: List[u8], commit: List[u8], name: List[u8],
             e.push_str(" (locked for `")
             e.append(sys.to_string(name))
             e.push_str("`); run `eider-pkg update`")
-            return Err(e)
+            return error.fail(e)
         }
     }
     let tmp = staging(home, commit)?
@@ -381,7 +382,7 @@ pub fn checkout(home: List[u8], url: List[u8], commit: List[u8], name: List[u8],
         e.append(sys.to_string(tar))
         e.push_str(": ")
         e.append(sys.to_string(bytes.trim(o.err)))
-        return Err(e)
+        return error.fail(e)
     }
     fs.remove_all(tar)?
     let h = tree_hash(tmp)?

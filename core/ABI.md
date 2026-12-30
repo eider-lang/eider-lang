@@ -213,6 +213,12 @@ acts on:
 | `16` unsupported | `ENOSYS`, `EAFNOSUPPORT`, `EPROTONOSUPPORT`, `ENOPROTOOPT`, `EOPNOTSUPP` |
 | `17` resolver: try again | `EAI_AGAIN` |
 | `18` resolver: other failure | the other resolver statuses |
+| `19` not a directory | `ENOTDIR` |
+| `20` is a directory | `EISDIR` |
+| `21` directory not empty | `ENOTEMPTY` |
+| `22` another file system | `EXDEV` |
+| `23` too many open files | `EMFILE`, `ENFILE` |
+| `24` no space left | `ENOSPC`, `EDQUOT` |
 
 ## File descriptors
 

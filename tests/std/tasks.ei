@@ -3,6 +3,7 @@
 // blocked at once, tasks that wait for each other, sleeping overlaps, a descriptor wait, a trap
 // contained after a park, locks and groups on tasks.
 
+import std.error
 import core.sys
 import std.chan
 import std.event
@@ -146,9 +147,9 @@ fn locks(n: i64, each: i64) -> i64 uses io, threads, clock {
 fn group_of_tasks(n: i64) -> String uses io, threads, clock {
     let mut g: task.Group[i64] = task.group(task.root())
     for i in 0..n {
-        g.spawn(|tok: task.Token| -> Result[i64, String] {
+        g.spawn(|tok: task.Token| -> Result[i64, error.Failure] {
             time.sleep_ms(10)
-            if i == 77 { Err(String.from("seventy-seven")) } else { Ok(i) }
+            if i == 77 { error.fail("seventy-seven") } else { Ok(i) }
         })
     }
     match g.wait() {

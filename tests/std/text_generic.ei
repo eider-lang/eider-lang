@@ -3,6 +3,7 @@
 import std.bytes
 import std.io
 import std.serialization
+import std.ioerror
 import std.stream
 import std.testing
 
@@ -10,10 +11,10 @@ fn main() uses io, fs, clock {
     let k = 3
     let msg = "case {k}"                      // an interpolated literal is a String
     // std/stream: errors, write_str, reader_str
-    print(stream.error(stream.Other, msg).message)
-    print(stream.error(stream.Other, "a literal").message)   // str still works
-    print(stream.timed_out(msg).message)
-    print(stream.os_error(msg, -2).message)
+    print(ioerror.new(ioerror.Other, msg).message)
+    print(ioerror.new(ioerror.Other, "a literal").message)   // str still works
+    print(ioerror.timed_out(msg).message)
+    print(ioerror.from_status(msg, -2).message)
     let r = stream.reader_str(msg)
     print(r.data.len())
     // std/serialization: errors and member lookup

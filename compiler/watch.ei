@@ -190,7 +190,7 @@ pub fn run_program(me: List[u8], file: List[u8], release: bool, flags: List[List
         let built = match proc.run(argv) {
             Ok(n) => n
             Err(e) => {
-                io.errln(e.bytes())
+                io.errln(e.message.bytes())
                 code = 3
                 break
             }
@@ -202,7 +202,7 @@ pub fn run_program(me: List[u8], file: List[u8], release: bool, flags: List[List
             for x in pargs { pv.push(x.copy()) }
             match child.start(pv, child.INHERIT, child.INHERIT, child.INHERIT) {
                 Ok(c) => { running = Some(c) }
-                Err(e) => { io.errln(e.bytes()) }
+                Err(e) => { io.errln(e.message.bytes()) }
             }
         } else {
             say(s("the build failed; waiting for a change"))
@@ -264,7 +264,7 @@ pub fn run_tests(me: List[u8], file: List[u8], args: List[List[u8]]) -> i32 uses
         let code = match proc.run(argv) {
             Ok(n) => n
             Err(e) => {
-                io.errln(e.bytes())
+                io.errln(e.message.bytes())
                 return 3
             }
         }

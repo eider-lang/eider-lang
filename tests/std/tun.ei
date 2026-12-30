@@ -7,22 +7,22 @@
 import std.env
 import std.fd
 import std.netlink
-import std.stream
+import std.ioerror
 import std.tun
 
-fn show[T](r: Result[T, stream.Error]) -> String {
+fn show[T](r: Result[T, ioerror.Error]) -> String {
     match r {
         Ok(_) => String.from("ok")
         Err(e) => "{e.kind}: {e}"
     }
 }
 
-fn real(d: tun.Device) -> Result[(), stream.Error] uses sysadmin, io {
+fn real(d: tun.Device) -> Result[(), ioerror.Error] uses sysadmin, io {
     let mut nl = netlink.open()?
     let l = nl.link_by_name(d.name.copy())?
-    if l.kind != String.from("tun") || l.hw_type != 1 { return Err(stream.error(stream.Other, "the tap is not listed as one")) }
+    if l.kind != String.from("tun") || l.hw_type != 1 { return Err(ioerror.new(ioerror.Other, "the tap is not listed as one")) }
     fd.close(d.fd)?
-    if nl.index_of(d.name.copy()).is_ok() { return Err(stream.error(stream.Other, "the tap outlived its descriptor")) }
+    if nl.index_of(d.name.copy()).is_ok() { return Err(ioerror.new(ioerror.Other, "the tap outlived its descriptor")) }
     nl.close()
 }
 
@@ -45,7 +45,7 @@ fn main() uses io, sysadmin {
             }
         }
         Err(e) => {
-            if e.kind != stream.NotFound && e.kind != stream.PermissionDenied && e.kind != stream.Unsupported {
+            if e.kind != ioerror.NotFound && e.kind != ioerror.PermissionDenied && e.kind != ioerror.Unsupported {
                 print("open: {e.kind}: {e}")
                 env.exit(1)
             }

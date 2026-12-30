@@ -7,6 +7,15 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 ## Unreleased
 
+- **Breaking: the standard library's errors have a kind** (#334). Everything that asks the system for something (`std/fs`, `fd`, `net`, `child`, `proc`,
+  `io`, `stream` and others) fails with an `ioerror.Error` of the new `std/ioerror`: `kind` (`ioerror.NotFound`, `ioerror.PermissionDenied`, ...) to act on,
+  `message` with the same text as before, and `code`, the system's number. To convert a program:
+  - `Result[T, String]` around such calls becomes `Result[T, error.Failure]` (or `ioerror.Error`), and `return Err("text {x}".to_string())` becomes
+    `return error.fail("text {x}")`. `print(e)` and `.context(...)` work as before; the text is `e.message`.
+  - `stream.Error`, `stream.Kind` and its kinds are in `std/ioerror`. `stream.error(kind, text)` and `stream.error_text` are `ioerror.new`,
+    `stream.os_error` is `ioerror.from_status`, and `stream.timed_out` is `ioerror.timed_out`. `child.StartError` is gone.
+  - The functions of a `task.Group` return `Result[T, error.Failure]`.
+  - `read` and `write` on a descriptor report the system's real error instead of "Input/output error".
 - **Intel Macs are no longer supported.** 0.11.5 is the last version for them; `install.sh` and `eider toolchain install` say so there. On macOS,
   Eider needs Apple silicon.
 - **A C or C++ program can pass text and bytes to an Eider library, and keep state in it** (#349). An `export fn` takes and returns `String`, `List[u8]` and

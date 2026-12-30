@@ -18,6 +18,7 @@
 //!     }]
 //!   }
 
+import std.error
 import core.sys
 import std.bytes
 import pkg.semver
@@ -64,8 +65,8 @@ fn word(inout p: P, w: str) -> bool {
     true
 }
 
-fn hex4(inout p: P) -> Result[u32, String] {
-    if p.pos + 4 > p.src.len() { return Err(fail(p, "a \\u escape needs four hex digits")) }
+fn hex4(inout p: P) -> Result[u32, error.Failure] {
+    if p.pos + 4 > p.src.len() { return error.fail(fail(p, "a \\u escape needs four hex digits")) }
     let mut v: u32 = 0
     for i in 0..4 {
         let c = p.src[p.pos + i as usize]
@@ -76,7 +77,7 @@ fn hex4(inout p: P) -> Result[u32, String] {
         } else if c >= 65 && c <= 70 {
             (c - 55) as u32
         } else {
-            return Err(fail(p, "a \\u escape needs four hex digits"))
+            return error.fail(fail(p, "a \\u escape needs four hex digits"))
         }
         v = v * 16 + d
     }
@@ -102,20 +103,20 @@ fn utf8(inout out: List[u8], cp: u32) {
     }
 }
 
-fn string(inout p: P) -> Result[List[u8], String] {
+fn string(inout p: P) -> Result[List[u8], error.Failure] {
     let mut out: List[u8] = List.new()
     p.pos += 1
     while true {
-        if p.pos >= p.src.len() { return Err(fail(p, "a string is not closed")) }
+        if p.pos >= p.src.len() { return error.fail(fail(p, "a string is not closed")) }
         let c = p.src[p.pos]
         p.pos += 1
         if c == 34 { break }
-        if c < 32 { return Err(fail(p, "a control character in a string")) }
+        if c < 32 { return error.fail(fail(p, "a control character in a string")) }
         if c != 92 {
             out.push(c)
             continue
         }
-        if p.pos >= p.src.len() { return Err(fail(p, "a string is not closed")) }
+        if p.pos >= p.src.len() { return error.fail(fail(p, "a string is not closed")) }
         let e = p.src[p.pos]
         p.pos += 1
         if e == 34 || e == 92 || e == 47 {
@@ -136,14 +137,14 @@ fn string(inout p: P) -> Result[List[u8], String] {
             if cp >= 55296 && cp < 56320 && p.pos + 1 < p.src.len() && p.src[p.pos] == 92 && p.src[p.pos + 1] == 117 {
                 p.pos += 2
                 let lo = hex4(inout p)?
-                if lo < 56320 || lo > 57343 { return Err(fail(p, "half of a surrogate pair in a \\u escape")) }
+                if lo < 56320 || lo > 57343 { return error.fail(fail(p, "half of a surrogate pair in a \\u escape")) }
                 cp = 65536 + (cp - 55296) * 1024 + (lo - 56320)
             } else if cp >= 55296 && cp <= 57343 {
-                return Err(fail(p, "half of a surrogate pair in a \\u escape"))
+                return error.fail(fail(p, "half of a surrogate pair in a \\u escape"))
             }
             utf8(inout out, cp)
         } else {
-            return Err(fail(p, "unknown escape in a string"))
+            return error.fail(fail(p, "unknown escape in a string"))
         }
     }
     Ok(out)
@@ -155,24 +156,24 @@ fn digits(inout p: P) -> usize {
     p.pos - start
 }
 
-fn number(inout p: P) -> Result[Json, String] {
+fn number(inout p: P) -> Result[Json, error.Failure] {
     let start = p.pos.copy()
     if peek(p) == 45 { p.pos += 1 }
-    if digits(inout p) == 0 { return Err(fail(p, "expected a value")) }
+    if digits(inout p) == 0 { return error.fail(fail(p, "expected a value")) }
     if peek(p) == 46 {
         p.pos += 1
-        if digits(inout p) == 0 { return Err(fail(p, "a number needs digits after the point")) }
+        if digits(inout p) == 0 { return error.fail(fail(p, "a number needs digits after the point")) }
     }
     if peek(p) == 101 || peek(p) == 69 {
         p.pos += 1
         if peek(p) == 43 || peek(p) == 45 { p.pos += 1 }
-        if digits(inout p) == 0 { return Err(fail(p, "a number needs digits in its exponent")) }
+        if digits(inout p) == 0 { return error.fail(fail(p, "a number needs digits in its exponent")) }
     }
     Ok(Num(bytes.slice(p.src, start, p.pos)))
 }
 
-fn value(inout p: P, depth: u32) -> Result[Json, String] {
-    if depth > MAX_DEPTH { return Err(fail(p, "nested too deeply")) }
+fn value(inout p: P, depth: u32) -> Result[Json, error.Failure] {
+    if depth > MAX_DEPTH { return error.fail(fail(p, "nested too deeply")) }
     space(inout p)
     let c = peek(p)
     if c == 34 { return Ok(Str(string(inout p)?)) }
@@ -187,10 +188,10 @@ fn value(inout p: P, depth: u32) -> Result[Json, String] {
         }
         while true {
             space(inout p)
-            if peek(p) != 34 { return Err(fail(p, "expected a member name in quotes")) }
+            if peek(p) != 34 { return error.fail(fail(p, "expected a member name in quotes")) }
             let k = string(inout p)?
             space(inout p)
-            if peek(p) != 58 { return Err(fail(p, "expected `:` after a member name")) }
+            if peek(p) != 58 { return error.fail(fail(p, "expected `:` after a member name")) }
             p.pos += 1
             let v = value(inout p, depth + 1)?
             keys.push(k)
@@ -204,7 +205,7 @@ fn value(inout p: P, depth: u32) -> Result[Json, String] {
                 p.pos += 1
                 break
             }
-            return Err(fail(p, r"expected `,` or `}` in an object"))
+            return error.fail(fail(p, r"expected `,` or `}` in an object"))
         }
         return Ok(Obj(keys, vals))
     }
@@ -228,7 +229,7 @@ fn value(inout p: P, depth: u32) -> Result[Json, String] {
                 p.pos += 1
                 break
             }
-            return Err(fail(p, "expected `,` or `]` in an array"))
+            return error.fail(fail(p, "expected `,` or `]` in an array"))
         }
         return Ok(Arr(items))
     }
@@ -239,11 +240,11 @@ fn value(inout p: P, depth: u32) -> Result[Json, String] {
 }
 
 /// One JSON document; anything but white space after it is an error.
-pub fn parse_json(src: List[u8]) -> Result[Json, String] {
+pub fn parse_json(src: List[u8]) -> Result[Json, error.Failure] {
     let mut p = P(src, 0)
     let v = value(inout p, 0)?
     space(inout p)
-    if p.pos < p.src.len() { return Err(fail(p, "text after the end of the document")) }
+    if p.pos < p.src.len() { return error.fail(fail(p, "text after the end of the document")) }
     Ok(v)
 }
 
@@ -325,7 +326,7 @@ fn bad(what: str, got: List[u8]) -> String {
     m
 }
 
-fn event(e: Json) -> Result[Option[Event], String] {
+fn event(e: Json) -> Result[Option[Event], error.Failure] {
     let names = ["introduced", "fixed", "last_affected"]
     for k in 0..3 {
         let v = member(e, names[k as usize])
@@ -336,7 +337,7 @@ fn event(e: Json) -> Result[Option[Event], String] {
         if k == 0 && bytes.eq(t, sys.lit("0")) { return Ok(Some(Event(INTRODUCED, semver.Version(0, 0, 0)))) }
         match semver.parse(t) {
             Some(at) => { return Ok(Some(Event(k as u32, at))) }
-            None => { return Err(bad("a SEMVER event needs a MAJOR.MINOR.PATCH version, not", t)) }
+            None => { return error.fail(bad("a SEMVER event needs a MAJOR.MINOR.PATCH version, not", t)) }
         }
     }
     // `limit` and events of later schema versions
@@ -363,11 +364,11 @@ fn sort_events(evs: List[Event]) -> List[Event] {
     out
 }
 
-fn affected(a: Json) -> Result[Option[Affected], String] {
+fn affected(a: Json) -> Result[Option[Affected], error.Failure] {
     let pkg = member(a, "package")
     if !bytes.eq(text_of(member(pkg, "ecosystem")), sys.lit("Eider")) { return Ok(None) }
     let name = text_of(member(pkg, "name"))
-    if name.len() == 0 { return Err(String.from("an affected entry has no package.name")) }
+    if name.len() == 0 { return error.fail("an affected entry has no package.name") }
     let mut ranges: List[List[Event]] = List.new()
     for r in items_of(member(a, "ranges")) {
         if !bytes.eq(text_of(member(r, "type")), sys.lit("SEMVER")) { continue }
@@ -394,14 +395,14 @@ fn affected(a: Json) -> Result[Option[Affected], String] {
 }
 
 /// The advisory in the text of one OSV file.
-pub fn parse(src: List[u8]) -> Result[Advisory, String] {
+pub fn parse(src: List[u8]) -> Result[Advisory, error.Failure] {
     let doc = parse_json(src)?
     match doc {
         Obj(_, _) => {}
-        _ => { return Err(String.from("an advisory is a JSON object")) }
+        _ => { return error.fail("an advisory is a JSON object") }
     }
     let id = text_of(member(doc, "id"))
-    if id.len() == 0 { return Err(String.from("the advisory has no `id`")) }
+    if id.len() == 0 { return error.fail("the advisory has no `id`") }
     let withdrawn = match member(doc, "withdrawn") {
         Str(_) => true
         _ => false

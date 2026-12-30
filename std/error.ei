@@ -24,6 +24,9 @@ pub trait Error {
 /// `outer: inner: root`.
 pub type Failure = { message: String, cause: Option[Box[Failure]] }
 
+/// Fails with a message: `return error.fail("no version {v}")` in a function that returns `Result[T, error.Failure]`.
+pub fn fail[T, M: Show](message: M) -> Result[T, Failure] { Err(Failure(message.to_string(), None)) }
+
 impl Failure {
     /// A Failure with this message and no cause.
     fn new(message: str) -> Failure { Failure(String.from(message), None) }

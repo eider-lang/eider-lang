@@ -15,6 +15,7 @@
 //! <public key> is a .pub file or the key's base64 line. Exit 1 on any failure, 2 on usage.
 //! The files it writes are written with the process's umask: the scripts set 077 first.
 
+import std.error
 import core.version
 import std.bytes
 import std.fs
@@ -41,17 +42,17 @@ fn read(p: List[u8]) -> List[u8] uses io, fs {
     match fs.read(p) {
         Ok(t) => t
         Err(e) => {
-            die(e)
+            die(e.message)
             List.new()
         }
     }
 }
 
-fn ok[T](r: Result[T, String]) -> T uses io {
+fn ok[T](r: Result[T, error.Failure]) -> T uses io {
     match r {
         Ok(x) => x
         Err(e) => {
-            die(e)
+            die(e.to_string())
             panic("unreachable")
         }
     }
@@ -60,7 +61,7 @@ fn ok[T](r: Result[T, String]) -> T uses io {
 fn write(p: List[u8], t: List[u8]) uses io, fs {
     match fs.write(p, t) {
         Ok(_) => {}
-        Err(e) => die(e)
+        Err(e) => die(e.message)
     }
 }
 

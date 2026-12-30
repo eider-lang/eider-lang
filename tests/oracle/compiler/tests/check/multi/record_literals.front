@@ -1,1 +1,1 @@
-{"error":"E0001","span":{"file":"./compiler/tests/check/multi/record_literals.ei","line":3,"col":15},"message":"expected a newline or `;` after statement","help":"a record is made by calling its type, with the fields in the order they are declared: `P(1, 2)`"}
+{"error":"E0001","span":{"file":"./compiler/tests/check/multi/record_literals.ei","line":3,"col":15},"message":"expected a newline or `;` after statement","help":"a record is made by calling its type, with the fields in the order they are declared: `P(1, 2)` or `P(x = 1, y = 2)`"}

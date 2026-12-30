@@ -3,6 +3,7 @@
 // EIDER_IO_URING=off, with EIDER_TASKS=threads and on a system without io_uring they are
 // system calls. The output is the same every way (tests/std/run.sh runs all three).
 
+import std.error
 import core.sys
 import core.os
 import std.fs
@@ -31,32 +32,32 @@ fn same(a: List[u8], b: List[u8]) -> bool {
     true
 }
 
-fn one(dir: List[u8], i: i64) -> Result[bool, String] uses io, fs {
+fn one(dir: List[u8], i: i64) -> Result[bool, error.Failure] uses io, fs {
     let path = name(dir, i)
     let len = 1000 + i * 4099
     let want = body(i, len)
     fs.write(path, want)?
-    if !same(fs.read(path)?, want) { return Err("read differs".to_string()) }
+    if !same(fs.read(path)?, want) { return error.fail("read differs".to_string()) }
     fs.append(path, sys.lit("tail"))?
-    if fs.read(path)?.len() as i64 != len + 4 { return Err("append".to_string()) }
+    if fs.read(path)?.len() as i64 != len + 4 { return error.fail("append".to_string()) }
     let part = fs.read_range(path, len - 2, 100)?
     let n = len as usize
     let mut tail: List[u8] = List[want[n - 2], want[n - 1]]
     for c in sys.lit("tail") { tail.push(c) }
-    if !same(part, tail) { return Err("range".to_string()) }
+    if !same(part, tail) { return error.fail("range".to_string()) }
     let f = fd.open(path, fd.READ_WRITE, 0)?
-    if fd.write_at(f, sys.lit("XYZ"), 10)? != 3 { return Err("write_at".to_string()) }
+    if fd.write_at(f, sys.lit("XYZ"), 10)? != 3 { return error.fail("write_at".to_string()) }
     fd.sync_data(f)?
-    if !same(fd.read_at(f, 5, 9)?, List[want[9], 88 as u8, 89 as u8, 90 as u8, want[13]]) { return Err("read_at".to_string()) }
-    if fd.read_at(f, 10, len + 4)?.len() != 0 { return Err("read past the end".to_string()) }
+    if !same(fd.read_at(f, 5, 9)?, List[want[9], 88 as u8, 89 as u8, 90 as u8, want[13]]) { return error.fail("read_at".to_string()) }
+    if fd.read_at(f, 10, len + 4)?.len() != 0 { return error.fail("read past the end".to_string()) }
     fd.sync(f)?
     fd.close(f)?
     // errors come back as they do from a thread
-    if fs.read(fs.join(path, sys.lit("x"))).is_ok() { return Err("read under a file".to_string()) }
+    if fs.read(fs.join(path, sys.lit("x"))).is_ok() { return error.fail("read under a file".to_string()) }
     let d = fd.open(dir, fd.READ, 0)?
     let r = fd.read_at(d, 1, 0)
     fd.close(d)?
-    if r.is_ok() { return Err("read of a directory".to_string()) }
+    if r.is_ok() { return error.fail("read of a directory".to_string()) }
     Ok(true)
 }
 

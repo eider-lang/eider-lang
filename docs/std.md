@@ -41,11 +41,11 @@ scripts/verify.sh), and each passes under gcc, clang and ASan+UBSan.
 ## Streams (`std/stream`)
 
 ```eider
+import std.ioerror
 import std.stream
-import std.net
 import std.time
 
-fn handle(conn: stream.Fd) -> Result[(), stream.Error] uses io, clock {
+fn handle(conn: stream.Fd) -> Result[(), ioerror.Error] uses io, clock {
     let mut r = stream.buffered(conn)
     let mut w = stream.buffered_writer(conn)
     let dl = time.after_ms(5000)                    // one budget for the whole exchange
@@ -67,28 +67,33 @@ and `read_by(max, dl)`. `Writer` has `write(data)` (the count written, at least 
 (`read_all`, `read_exact`, `read_text`, `write_all`, `write_str`, `copy`, each with a `_by`
 form), because traits have no default methods yet.
 
-**Errors** are values of `stream.Error = { kind: Kind, message: String }`. `Kind` is the
-core's portable error kinds (core/ABI.md "Error kinds": WouldBlock, NotFound,
-ConnectionReset, TimedOut, ...) plus the stream layer's own: UnexpectedEof, InvalidData,
-WriteZero. Code acts on the kind (`e.kind == stream.TimedOut`) and shows the message
-(`print(e)`: "read: Connection reset by peer"); a Kind shows as its name (`TimedOut`).
-`impl From[String] for stream.Error` (kind Other) lets `?` pass on the String errors of `fs`,
-`net`, ... in a function that returns `stream.Error`; going the other way, an application
-gives its own error type an `impl From[stream.Error]` (decision C103). `stream.Error` is an
-`error.Error` too ("Errors and std/error" below), so `.context("...")` and `?` into an
-`error.Failure` work on it.
+## Errors (`std/ioerror`, `std/error`)
 
-## Errors and std/error
+Every function that asks the system for something (`fs`, `fd`, `net`, `child`, `proc`, `io`, `poll`, `event`, `signal`,
+`random`, `stream`, `namespace`, `netlink`, `tun`) fails with an `ioerror.Error` (decision C1010, issue #334):
 
-Every error std returns works with std/error's `.context`, `.with_context` and `?` into an
-`error.Failure` (docs/compiler.md "C8.24"; decision C322, issue #70):
+```eider,ignore
+pub type Error = { kind: Kind, message: String, code: i32 }
+```
+
+- `kind` is what code acts on: `e.kind == ioerror.NotFound`. It is one of the core's portable error kinds (core/ABI.md "Error
+  kinds"), or `UnexpectedEof`, `InvalidData` or `WriteZero` of the stream layer. A Kind shows as its name.
+- `message` is for people: "read: Connection reset by peer". An Error shows as its message.
+- `code` is the system's own number (`errno`), for a program that has to pass it on; 0 when the error is not the system's. The
+  numbers differ between systems.
+
+`ioerror.new(kind, message)` makes one, and `ioerror.of`, `from_status` and `about` make one from a negative status of the core.
+
+A function whose errors come from several places returns `error.Failure` (docs/compiler.md "C8.24"): `?` turns every
+`error.Error` into one, and `.context`, `.with_context` add what the program was doing. `return error.fail("no version {v}")`
+fails with a message of its own. A Failure keeps the text and not the kind, so look at the kind first.
 
 | Error | Where | As an `error.Error` |
 |---|---|---|
-| `String` | `fs`, `io`, `proc`, `fd`, `net`, `poll`, ... (and any `Result[T, String]`) | `impl error.Error for String` in std/error: the message is the String, no source |
-| `stream.Error` | `stream` | its message (the kind stays with the stream.Error) |
+| `ioerror.Error` | the modules above | its message |
 | `strings.ParseError` | `strings.parse_*` | its text (`invalid digit at byte 2`) |
 | `encoding.DecodeError` | `encoding` | its text (`invalid byte at offset 3`) |
+| `String` | any `Result[T, String]` | the String |
 
 ```
 fn config(path: List[u8]) -> Result[List[u8], error.Failure] uses fs {
@@ -97,18 +102,6 @@ fn config(path: List[u8]) -> Result[List[u8], error.Failure] uses fs {
 }
 // Err: reading the config: cannot read app.toml: No such file or directory
 ```
-
-Why an impl for String and not typed `fs.Error`/`io.Error`: the String errors are the
-seed's (std/bytes, fs, io, env and proc are compiled into the seed, and compiler/ uses
-them with their String errors throughout), so typed errors there would change the
-compiler's code and wait for a seed regeneration, while the impl lives in std/error, which
-the seed doesn't compile, and works with the seed and with eiderc as they are. The orphan
-rule (E0604) is about the language's traits; `error.Error` is std's, and std/error is the
-package that defines it, so the impl is std's to give. A program that wants kinds to act on
-already has them: std/stream's typed errors over the same calls (`stream.open`, `Fd`,
-sockets). A program can no longer give String its own `error.Error` impl (E0107, already
-implemented); none in this repository or the sibling repositories did, since the guide said
-to `map_err` instead.
 
 **Deadlines (C5).** Every blocking operation has a `_by(..., dl: time.Deadline)` form, and
 when the deadline passes it returns `Err` with kind `TimedOut`, so it composes with `?`
@@ -353,7 +346,7 @@ Option[u32]` ..., for 16 (in a u32), 32 and 64 bits, unsigned and signed, both b
 ## Text arguments: `str` or `String` (`strings.Text`)
 
 A `str` cannot be made from a `String` (it would be a pointer that could outlive its owner), so a function that only
-reads its text takes `T: strings.Text` and accepts either: `stream.error`, `os_error`, `timed_out`, `write_str`,
+reads its text takes `T: strings.Text` and accepts either: `write_str`,
 `reader_str`; `serialization.error`, `fail`, `expected`, `member`; `testing.suite`, `table`, `bench`, `fuzz`, `temp_dir`, `wait_until`, `listen_local`, `free_port`; `fmt.grouped`;
 `validate.known` and `validate.valid`; the `config.Config` methods `default`, `env`, `has`, `source`, `str`, `int`, `bool` and
 `duration_ms`. `std/error` cannot (it is imported by `std/strings`), so `Failure.new` and `context` keep their `str`. Text built
@@ -362,7 +355,7 @@ at run time (an interpolated literal, a field) can be passed as it is. Every cal
 
 ## Files as text (`std/fs`)
 
-`fs.read_text(path)` is the file as a `String`: `Result[String, String]`, an error when the file is not UTF-8 or holds a NUL
+`fs.read_text(path)` is the file as a `String`: `Result[String, ioerror.Error]`, an error when the file is not UTF-8 or holds a NUL
 byte, with the offset of the first byte that is wrong (`cannot read notes.txt: not UTF-8 text at byte 2`). `fs.write_text(path,
 text)` writes a `str` or a `String` (`fs.write_text(path, "n = {n}\n")`), replacing the file as `fs.write` does. The path is
 bytes, as everywhere in std/fs (`"notes.txt".bytes()`). Tests: tests/std/fs_text.ei.
@@ -471,7 +464,7 @@ around in core.
 |---|---|---|
 | **Capability polymorphism.** A generic body is checked per instance, so it must declare the union of the capabilities of every type it may be given | `BufReader[Bytes]` and `read_all` on memory need `uses io`; a user Reader that needs `net` can't go through std's generic code (so std's own streams use `io` only: sockets are read with read(2)) | capabilities that follow type parameters (`uses io + R`), or checking a generic body against its bounds' declared capabilities |
 | ~~**Default methods in traits**~~ | done (docs/compiler.md "C8.31"): `r.read_all()`, `w.write_str(s)` as well as `stream.read_all(inout r)` | |
-| ~~**Error conversions for `?`**~~ (roadmap P0.6) | done (docs/compiler.md "C8.21"): `impl From[String] for stream.Error`, and applications convert `stream.Error` with their own impl; `stream.plain` is gone (C103) | the `Error` trait with context chains is next |
+| ~~**Error conversions for `?`**~~ (roadmap P0.6) | done (docs/compiler.md "C8.21"): `impl From[...]` for an application's own error type; `error.Failure` takes every error | the `Error` trait with context chains is next |
 | **`Drop` that may do I/O** (E0606 forbids capabilities in `drop`) | `BufWriter` can't flush on drop and `Fd` can't close on drop: call `flush`/`close`, now with `defer w.flush()` right after making it (docs/compiler.md "C8.29") | a drop with checked capabilities, if `defer` isn't enough |
 | ~~**Iterating a Map**~~ | done (docs/compiler.md "C8.20"): eider-http's http/metrics and eider-openapi's examples/todo iterate their Maps; `Set` keeps its List on purpose, for insertion order (C102) | an insertion-ordered Map, if more code wants that order |
 | ~~**In-place List operations**~~ (`insert`/`remove` at an index, `truncate`, `remove_range`, `extend`, `swap`, `slice`, `List.filled`) | done (docs/compiler.md "C8.49"): `BufReader` compacts in place, `tail` and `part` are one `slice` | |
@@ -486,7 +479,7 @@ around in core.
 ### Compiler bugs found (seed eiderc)
 
 All four are fixed (docs/compiler.md, "C8.16") and the seed has the fixes; std no longer
-works around any of them (`stream.Kind` lost its own Show, `stream.plain` is gone).
+works around any of them.
 
 1. **A generic `T` instantiated with `()` inside a match arm produces C that doesn't
    compile** (`'l4' undeclared`):
@@ -503,34 +496,26 @@ works around any of them (`stream.Kind` lost its own Show, `stream.plain` is gon
        print(plain(a).is_ok())
    }
    ```
-   (`stream.plain` couldn't be used on a `Result[(), stream.Error]`.)
 2. **A record name in a generic signature unifies with any type** (the known "a name that
    isn't a type parameter matches any type" quirk, LEARNINGS.md), and the result is C that
    doesn't compile rather than E0401: `plain` above accepts a `Result[i32, String]`.
 3. ~~**A trap in an imported module names the entry file**~~: fixed. A trap names its module's file, and
    `testing.assert_eq`, `assert_ne` and `assert_ok` are `@[track_caller]`, so they report the line of the
    call (#72, docs/compiler.md "C8.96"; tests/std/assert_location.ei pins it).
-4. **A derived Show of another module's enum prints the mangled name** (`stream__TimedOut`);
-   `stream.Kind` had its own Show to print `TimedOut`; it is derived now.
+4. **A derived Show of another module's enum prints the mangled name** (`stream__TimedOut`).
 
 ## Why std/stream and not std/io
 
-std/stream is the canonical place for streams (decision C101). The compiler imports
-`std/bytes`, `fs`, `io`, `env` and `proc`, so their text is compiled into the seed (`seed/eiderc.wasm`):
-any change to them, even an unused type, makes `selfhost.sh --from-seed` fail until the seed
-is regenerated. The earlier plan moved Reader/Writer and `Error` into std/io at a seed
-regeneration; it was dropped, because it would tie every change of the stream layer (large
-and still evolving) to the compiler's bootstrap while giving programs nothing but another
-import path. std/io stays the raw stdout/stderr/stdin calls the compiler uses, fs/io keep
-their String errors, and `impl From[String] for stream.Error` lets `?` bridge the two (and
-String is an `error.Error`, "Errors and std/error" above).
+std/stream is the canonical place for streams (decision C101). The compiler imports `std/bytes`, `fs`, `io`, `env` and `proc`,
+and the last release builds the compiler: what those modules use of the language has to be known to that release. std/io stays
+the raw stdout/stderr/stdin calls, so the stream layer can use what is new. The errors of both are std/ioerror's.
 
 ## Next
 
 - After 8.6 (references): zero-copy reads (`read` into a caller's buffer, views into
   BufReader's buffer).
 - ~~After P0.2 (lightweight tasks): `Fd` waits park the task instead of the thread~~ (done: in a task `ec_fd_wait` parks the task in the reactor, docs/runtime.md; the API stayed).
-- `dyn Error` causes (P0.7), so a Failure can keep a stream.Error's kind.
+- `dyn Error` causes (P0.7), so a Failure can keep an ioerror.Error's kind.
 - `var` is gone from std (and the language, decision C897): the last one, std/sort's
   `var a = xs`, is a List built by pushing the elements, which needs neither a `Copy` bound
   nor a mutable alias of a read-only parameter.

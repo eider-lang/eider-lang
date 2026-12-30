@@ -93,7 +93,7 @@ pub fn build(cfg: Config, api: model.Api) -> List[List[u8]] uses fs {
             Err(e) => {
                 let mut m = cat("cannot write ", p)
                 bytes.append(inout m, ": ".bytes())
-                bytes.append(inout m, e.bytes())
+                bytes.append(inout m, e.message.bytes())
                 cx.errs.push(m)
             }
         }
@@ -113,7 +113,7 @@ fn load_site(inout cx: Cx) uses fs {
     let src = match fs.read(sp.copy()) {
         Ok(t) => t
         Err(e) => {
-            err(inout cx, sp, 1, cat("cannot read: ", e.bytes()))
+            err(inout cx, sp, 1, cat("cannot read: ", e.message.bytes()))
             return
         }
     }
@@ -186,7 +186,7 @@ pub fn pages(dir: List[u8]) -> Result[List[List[u8]], List[List[u8]]] uses fs {
         Err(e) => {
             let mut m = sp.copy()
             bytes.append(inout m, ": cannot read: ".bytes())
-            bytes.append(inout m, e.bytes())
+            bytes.append(inout m, e.message.bytes())
             errs.push(m)
             return Err(errs)
         }
@@ -1050,7 +1050,7 @@ fn source_page(inout cx: Cx, mi: usize) uses fs {
     let src = match fs.read(file.copy()) {
         Ok(t) => t
         Err(e) => {
-            err(inout cx, file, 1, cat("cannot read the source: ", e.bytes()))
+            err(inout cx, file, 1, cat("cannot read the source: ", e.message.bytes()))
             return
         }
     }

@@ -94,7 +94,7 @@ pub fn run_if_asked() uses io, fs, net {
     match proc.run_spec(child, proc.Options(false, false, 0), sp) {
         Ok(o) => env.exit(o.code)
         Err(e) => {
-            io.errln(e.bytes())
+            io.errln(e.message.bytes())
             env.exit(3)
         }
     }

@@ -170,10 +170,11 @@ If a test creates something, remove it with `defer`. It runs when the test is do
 
 ```eider
 import std.fs
+import std.ioerror
 import std.path
 import std.testing
 
-fn save(path: List[u8], note: str) -> Result[bool, String] uses fs { fs.write(path, note.bytes()) }
+fn save(path: List[u8], note: str) -> Result[bool, ioerror.Error] uses fs { fs.write(path, note.bytes()) }
 
 test "save writes the note" {
     let dir = testing.temp_dir("notes").unwrap()
@@ -261,10 +262,11 @@ false
 A connection may accept only a part of what you write. This checks that your code goes on with the rest:
 
 ```eider
+import std.ioerror
 import std.stream
 import std.testing
 
-fn greet[W: stream.Writer](inout w: W, name: str) -> Result[(), stream.Error] uses io {
+fn greet[W: stream.Writer](inout w: W, name: str) -> Result[(), ioerror.Error] uses io {
     stream.write_str(inout w, "hello, {name}")
 }
 

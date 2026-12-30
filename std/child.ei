@@ -7,6 +7,7 @@
 
 import core.sys
 import core.os
+import std.ioerror
 
 /// What a started child's stdin/stdout/stderr is: ours, /dev/null, or a pipe to us.
 pub const INHERIT: i32 = 0
@@ -22,17 +23,11 @@ pub type Child = { pid: i32, stdin: i32, stdout: i32, stderr: i32 }
 pub type Exit = { code: i32, signal: i32 }
 
 /// Start `argv` (searched on PATH) without waiting for it. Err if it could not be started.
-pub fn start(argv: List[List[u8]], stdin: i32, stdout: i32, stderr: i32) -> Result[Child, String] uses io, fs, net {
-    if argv.len() == 0 { return Err(String.from("proc: empty command")) }
+pub fn start(argv: List[List[u8]], stdin: i32, stdout: i32, stderr: i32) -> Result[Child, ioerror.Error] uses io, fs, net {
+    if argv.len() == 0 { return Err(ioerror.new(ioerror.InvalidInput, "proc: empty command")) }
     sys.send_all(argv)
     let n = os.spawn(stdin, stdout, stderr)
-    if n < 0 {
-        let mut m = String.from("cannot run ")
-        m.append(sys.to_string(argv[0]))
-        m.push_str(": ")
-        m.append(sys.error_text(n))
-        return Err(m)
-    }
+    if n < 0 { return Err(ioerror.about("cannot run", argv[0], n)) }
     let r = sys.take()
     Ok(Child(n as i32, os.le_fd(r, 0), os.le_fd(r, 4), os.le_fd(r, 8)))
 }
@@ -103,16 +98,16 @@ fn has_nul(s: List[u8]) -> bool {
     false
 }
 
-fn bad(what: str, why: str) -> String {
+fn bad(what: str, why: str) -> ioerror.Error {
     let mut m = String.from("child: ")
     m.push_str(what)
     m.push_str(": ")
     m.push_str(why)
-    m
+    ioerror.new(ioerror.InvalidInput, m)
 }
 
 /// The core's spec of stream `k` (0 stdin, 1 stdout, 2 stderr); its file path, if any, goes to `files`.
-fn spec_of(s: Stdio, k: i32, inout files: List[List[u8]]) -> Result[i32, String] {
+fn spec_of(s: Stdio, k: i32, inout files: List[List[u8]]) -> Result[i32, ioerror.Error] {
     match s {
         Inherit => Ok(0)
         Null => Ok(1)
@@ -201,8 +196,8 @@ pub fn describe_failure(argv0: List[u8], o: Spawn, stage: u32, status: i64) -> S
 /// strings are environment entries. Used by `start_with` and by `proc.run_spec`; checks them all.
 pub type Plan = { strings: List[List[u8]], flags: i32, envc: i32 }
 
-pub fn plan(argv: List[List[u8]], o: Spawn) -> Result[Plan, String] {
-    if argv.len() == 0 { return Err(String.from("proc: empty command")) }
+pub fn plan(argv: List[List[u8]], o: Spawn) -> Result[Plan, ioerror.Error] {
+    if argv.len() == 0 { return Err(ioerror.new(ioerror.InvalidInput, "proc: empty command")) }
     let mut all: List[List[u8]] = List.new()
     for a in argv {
         if has_nul(a) { return Err(bad("an argument", "has a NUL byte")) }
@@ -236,7 +231,7 @@ pub fn plan(argv: List[List[u8]], o: Spawn) -> Result[Plan, String] {
 ///
 ///     let o = child.options().with_stdout(child.Append(log)).with_stderr(child.Stdout).detached()
 ///     let c = child.start_with(argv, o)?
-pub fn start_with(argv: List[List[u8]], o: Spawn) -> Result[Child, String] uses io, fs, net {
+pub fn start_with(argv: List[List[u8]], o: Spawn) -> Result[Child, ioerror.Error] uses io, fs, net {
     let p = plan(argv, o)?
     let mut all = p.strings.copy()
     let mut flags = p.flags
@@ -251,18 +246,13 @@ pub fn start_with(argv: List[List[u8]], o: Spawn) -> Result[Child, String] uses 
     if n < 0 {
         let r = sys.take()
         let stage = if r.len() >= 4 { os.le_u32(r, 0) } else { 0 }
-        return Err(describe_failure(argv[0], o, stage, n))
+        return Err(ioerror.of(n, describe_failure(argv[0], o, stage, n)))
     }
     let r = sys.take()
     Ok(Child(n as i32, os.le_fd(r, 0), os.le_fd(r, 4), os.le_fd(r, 8)))
 }
 
 // ---- a child in new namespaces (Linux; std/namespace is the front door)
-
-/// Why starting a child in new namespaces failed: the message, the core's status (negative; 0 when
-/// the request itself was wrong and nothing was tried) and the step that failed (core/ABI.md
-/// "Processes"; 24 creating the namespaces, 25 writing the id maps).
-pub type StartError = { message: String, status: i64, stage: u32 }
 
 /// What `ns_prepare` hands to the core's spawn: the three stdio specs, the flags and the number
 /// of environment strings. The strings themselves are already in the core's input.
@@ -275,24 +265,18 @@ pub type NsPlan = { specs: List[i32], flags: i32, envc: i32 }
 /// The spawn itself needs the capability `sysadmin` and is in std/namespace (`namespace.start`),
 /// which calls this, then the core, then `ns_finish`: this module is one the seed compiler
 /// builds, so it can't name a capability newer than the seed.
-pub fn ns_prepare(argv: List[List[u8]], o: Spawn, ns: i32) -> Result[NsPlan, StartError] {
+pub fn ns_prepare(argv: List[List[u8]], o: Spawn, ns: i32) -> Result[NsPlan, ioerror.Error] {
     if ns < 0 || ns > 511 || (ns & 8) != 0 || ((ns & 256) != 0 && (ns & 1) == 0) {
-        return Err(StartError(bad("the namespaces", "unknown kinds, a pid namespace (it would hold the child's children, not the child), or user 0 without a user namespace"), 0, 0))
+        return Err(bad("the namespaces", "unknown kinds, a pid namespace (it would hold the child's children, not the child), or user 0 without a user namespace"))
     }
-    let p = match plan(argv, o) {
-        Ok(x) => x
-        Err(m) => { return Err(StartError(m, 0, 0)) }
-    }
+    let p = plan(argv, o)?
     let mut all = p.strings.copy()
     let mut flags = p.flags
     if o.new_group { flags += 2 }
     let mut files: List[List[u8]] = List.new()
     let mut specs: List[i32] = List.new()
     for k in 0..3 {
-        match spec_of(stdio_of(o, k), k, inout files) {
-            Ok(s) => specs.push(s)
-            Err(m) => { return Err(StartError(m, 0, 0)) }
-        }
+        specs.push(spec_of(stdio_of(o, k), k, inout files)?)
     }
     for f in files { all.push(f) }
     sys.send_all(all)
@@ -301,11 +285,11 @@ pub fn ns_prepare(argv: List[List[u8]], o: Spawn, ns: i32) -> Result[NsPlan, Sta
 
 /// The second half: `n` is what the core's spawn returned; the child and its pipes, or why it
 /// did not start.
-pub fn ns_finish(argv: List[List[u8]], o: Spawn, n: i64) -> Result[Child, StartError] {
+pub fn ns_finish(argv: List[List[u8]], o: Spawn, n: i64) -> Result[Child, ioerror.Error] {
     if n < 0 {
         let r = sys.take()
         let stage = if r.len() >= 4 { os.le_u32(r, 0) } else { 0 }
-        return Err(StartError(describe_failure(argv[0], o, stage, n), n, stage))
+        return Err(ioerror.of(n, describe_failure(argv[0], o, stage, n)))
     }
     let r = sys.take()
     Ok(Child(n as i32, os.le_fd(r, 0), os.le_fd(r, 4), os.le_fd(r, 8)))
@@ -313,19 +297,12 @@ pub fn ns_finish(argv: List[List[u8]], o: Spawn, n: i64) -> Result[Child, StartE
 
 // ---- process groups and sessions
 
-fn status_error(what: str, n: i64) -> String {
-    let mut m = String.from(what)
-    m.push_str(": ")
-    m.append(sys.error_text(n))
-    m
-}
-
 /// Send signal `sig` to every process of group `pgid` (a child started with `with_group()` or
 /// `detached()` leads its own group, named by its pid, along with everything it starts).
-pub fn kill_group(pgid: i32, sig: i32) -> Result[bool, String] uses io, fs, net {
-    if pgid < 2 { return Err(String.from("kill_group: not a process group id")) }
+pub fn kill_group(pgid: i32, sig: i32) -> Result[bool, ioerror.Error] uses io, fs, net {
+    if pgid < 2 { return Err(ioerror.new(ioerror.InvalidInput, "kill_group: not a process group id")) }
     let n = os.kill(0 - pgid, sig)
-    if n < 0 { return Err(status_error("kill_group", n)) }
+    if n < 0 { return Err(ioerror.from_status("kill_group", n)) }
     Ok(true)
 }
 
@@ -333,10 +310,10 @@ pub fn kill_group(pgid: i32, sig: i32) -> Result[bool, String] uses io, fs, net 
 pub type Reaped = { pid: i32, exit: Exit }
 
 /// Wait for any child of ours in group `pgid` to end (blocking), whichever ends first.
-pub fn wait_group(pgid: i32) -> Result[Reaped, String] uses io, fs, net {
-    if pgid < 2 { return Err(String.from("wait_group: not a process group id")) }
+pub fn wait_group(pgid: i32) -> Result[Reaped, ioerror.Error] uses io, fs, net {
+    if pgid < 2 { return Err(ioerror.new(ioerror.InvalidInput, "wait_group: not a process group id")) }
     let n = os.wait(0 - pgid, false)
-    if n < 0 { return Err(status_error("wait", n)) }
+    if n < 0 { return Err(ioerror.from_status("wait", n)) }
     let r = sys.take()
     Ok(Reaped(os.le_u32(r, 0) as i32, exit_of(n)))
 }
@@ -344,23 +321,23 @@ pub fn wait_group(pgid: i32) -> Result[Reaped, String] uses io, fs, net {
 /// This process leaves its session and process group for a new one it leads; the new id (the pid).
 /// Fails when it already leads a group (a daemon calls it after forking away, or starts itself with
 /// `detached()` instead).
-pub fn setsid() -> Result[i32, String] uses io, fs, net {
+pub fn setsid() -> Result[i32, ioerror.Error] uses io, fs, net {
     let n = os.setsid()
-    if n < 0 { return Err(status_error("setsid", n)) }
+    if n < 0 { return Err(ioerror.from_status("setsid", n)) }
     Ok(n as i32)
 }
 
 /// Process `pid` (0: this one) joins process group `pgid` (0: a new group named by `pid`).
-pub fn set_group(pid: i32, pgid: i32) -> Result[bool, String] uses io, fs, net {
+pub fn set_group(pid: i32, pgid: i32) -> Result[bool, ioerror.Error] uses io, fs, net {
     let n = os.setpgid(pid, pgid)
-    if n < 0 { return Err(status_error("set_group", n)) }
+    if n < 0 { return Err(ioerror.from_status("set_group", n)) }
     Ok(true)
 }
 
 /// The process group of `pid` (0: this process).
-pub fn group_of(pid: i32) -> Result[i32, String] uses io, fs, net {
+pub fn group_of(pid: i32) -> Result[i32, ioerror.Error] uses io, fs, net {
     let n = os.getpgid(pid)
-    if n < 0 { return Err(status_error("group_of", n)) }
+    if n < 0 { return Err(ioerror.from_status("group_of", n)) }
     Ok(n as i32)
 }
 
@@ -370,36 +347,26 @@ fn exit_of(n: i64) -> Exit {
 }
 
 /// Wait for child `pid` to end.
-pub fn wait(pid: i32) -> Result[Exit, String] uses io, fs, net {
+pub fn wait(pid: i32) -> Result[Exit, ioerror.Error] uses io, fs, net {
     let n = os.wait(pid, false)
-    if n < 0 {
-        let mut m = String.from("wait: ")
-        m.append(sys.error_text(n))
-        return Err(m)
-    }
+    if n < 0 { return Err(ioerror.from_status("wait", n)) }
     Ok(exit_of(n))
 }
 
 /// None while child `pid` is still running.
-pub fn try_wait(pid: i32) -> Result[Option[Exit], String] uses io, fs, net {
+pub fn try_wait(pid: i32) -> Result[Option[Exit], ioerror.Error] uses io, fs, net {
     let n = os.wait(pid, true)
     if n < 0 {
         if os.err_kind(n) == 1 { return Ok(None) }
-        let mut m = String.from("wait: ")
-        m.append(sys.error_text(n))
-        return Err(m)
+        return Err(ioerror.from_status("wait", n))
     }
     Ok(Some(exit_of(n)))
 }
 
 /// Send signal `sig` (std/signal numbers) to process `pid`.
-pub fn kill(pid: i32, sig: i32) -> Result[bool, String] uses io, fs, net {
+pub fn kill(pid: i32, sig: i32) -> Result[bool, ioerror.Error] uses io, fs, net {
     let n = os.kill(pid, sig)
-    if n < 0 {
-        let mut m = String.from("kill: ")
-        m.append(sys.error_text(n))
-        return Err(m)
-    }
+    if n < 0 { return Err(ioerror.from_status("kill", n)) }
     Ok(true)
 }
 

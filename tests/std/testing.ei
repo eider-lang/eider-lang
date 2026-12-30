@@ -4,13 +4,14 @@
 // pipe, a fake clock), Suite, diff_lines, and failing checks, to pin what they print.
 
 import std.testing
+import std.ioerror
 import std.stream
 import std.time
 
 // The service under test: reads lines (at most 64 bytes) and answers each with its upper
 // case; a line that doesn't arrive in time is answered "timeout" and the service goes on
 // (BufReader keeps the partial line, so nothing is lost); "quit" ends it.
-fn serve[R: stream.Reader, W: stream.Writer](r: R, inout w: W) -> Result[i32, stream.Error] uses io, clock {
+fn serve[R: stream.Reader, W: stream.Writer](r: R, inout w: W) -> Result[i32, ioerror.Error] uses io, clock {
     let mut br = stream.buffered(r)
     let mut bw = stream.buffered_writer(w)
     let mut served = 0
@@ -19,7 +20,7 @@ fn serve[R: stream.Reader, W: stream.Writer](r: R, inout w: W) -> Result[i32, st
             Ok(Some(l)) => l
             Ok(None) => break
             Err(e) => {
-                if e.kind != stream.TimedOut { return Err(e) }
+                if e.kind != ioerror.TimedOut { return Err(e) }
                 stream.write_str(inout bw, "timeout\n")?
                 continue
             }
@@ -61,7 +62,7 @@ fn steps() -> List[testing.Step] {
     s
 }
 
-fn checks(inout t: testing.Suite) -> Result[(), stream.Error] uses io, clock {
+fn checks(inout t: testing.Suite) -> Result[(), ioerror.Error] uses io, clock {
 
     // the service over a script: 2-byte reads, a pause in the middle of a line
     let mut out = testing.sink(3)
@@ -73,20 +74,20 @@ fn checks(inout t: testing.Suite) -> Result[(), stream.Error] uses io, clock {
     // a scripted error reaches the caller with its kind
     let mut fs: List[testing.Step] = List.new()
     fs.push(testing.Data("a\n".bytes()))
-    fs.push(testing.Fail(stream.ConnectionReset))
+    fs.push(testing.Fail(ioerror.ConnectionReset))
     let mut o2 = testing.sink(0)
     match serve(testing.script(fs, 0), inout o2) {
         Ok(_) => t.check("reset reported", false)
-        Err(e) => t.eq("reset kind", e.kind, stream.ConnectionReset)
+        Err(e) => t.eq("reset kind", e.kind, ioerror.ConnectionReset)
     }
 
     // a sink that fails after 4 bytes: write_all reports it, flush keeps the rest
-    let mut bad = testing.failing_sink(0, 4, stream.BrokenPipe)
+    let mut bad = testing.failing_sink(0, 4, ioerror.BrokenPipe)
     let mut bw = stream.buffered_writer(bad)
     stream.write_str(inout bw, "abcdefgh")?
     match bw.flush() {
         Ok(()) => t.check("flush fails", false)
-        Err(e) => t.eq("broken pipe", e.kind, stream.BrokenPipe)
+        Err(e) => t.eq("broken pipe", e.kind, ioerror.BrokenPipe)
     }
     t.eq("kept the rest", bw.pending(), 4)
     let mut healed = bw.inner()
@@ -96,7 +97,7 @@ fn checks(inout t: testing.Suite) -> Result[(), stream.Error] uses io, clock {
     bw2.flush()?
     t.eq("after healing", bw2.inner().text(), String.from("abcdrest"))
     // a deadline write on a failing sink times out
-    let mut slow = testing.failing_sink(0, 0, stream.Other)
+    let mut slow = testing.failing_sink(0, 0, ioerror.Other)
     match stream.write_all_by(inout slow, "x".bytes(), time.never()) {
         Ok(()) => t.check("times out", false)
         Err(e) => t.eq("timed out", e.to_string(), String.from("write: timed out after 0 of 1 bytes"))
@@ -122,11 +123,11 @@ fn checks(inout t: testing.Suite) -> Result[(), stream.Error] uses io, clock {
     t.eq("pipe line", br.read_line(10)?, Some("ping".bytes()))
     match br.read_line_by(10, time.never()) {
         Ok(_) => t.check("empty pipe times out", false)
-        Err(e) => t.eq("empty pipe", e.kind, stream.TimedOut)
+        Err(e) => t.eq("empty pipe", e.kind, ioerror.TimedOut)
     }
     match stream.read_exact(inout p.r, 1) {
         Ok(_) => t.check("empty pipe would block", false)
-        Err(e) => t.eq("would block", e.kind, stream.WouldBlock)
+        Err(e) => t.eq("would block", e.kind, ioerror.WouldBlock)
     }
     p.w.close()
     let none: Option[List[u8]] = None
@@ -135,7 +136,7 @@ fn checks(inout t: testing.Suite) -> Result[(), stream.Error] uses io, clock {
     q.r.close()
     match stream.write_str(inout q.w, "x") {
         Ok(()) => t.check("broken pipe", false)
-        Err(e) => t.eq("reader gone", e.kind, stream.BrokenPipe)
+        Err(e) => t.eq("reader gone", e.kind, ioerror.BrokenPipe)
     }
 
     // the fake clock: shared by copies, moved by advance and sleep

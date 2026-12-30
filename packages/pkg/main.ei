@@ -37,6 +37,7 @@
 //! eider.lock and fills the store, and links nothing: the deps/ link farm of earlier versions
 //! is gone (a deps/ an earlier eider-pkg made, recognisable by its deps/.all, is removed).
 
+import std.error
 import core.sys
 import core.version
 import std.bytes
@@ -106,7 +107,7 @@ fn help() -> List[u8] {
     out
 }
 
-fn parse_cli() -> Result[Cli, String] uses io, fs {
+fn parse_cli() -> Result[Cli, error.Failure] uses io, fs {
     let argv = env.args()
     let mut dir = fs.cwd()?
     let mut cmd: List[u8] = List.new()
@@ -140,14 +141,14 @@ fn parse_cli() -> Result[Cli, String] uses io, fs {
         }
         i += 1
     }
-    if cmd.len() == 0 { return Err(usage()) }
+    if cmd.len() == 0 { return error.fail(usage()) }
     Ok(Cli(dir, cmd, rest, offline))
 }
 
-fn toolchain() -> Result[List[u8], String] uses io, fs {
+fn toolchain() -> Result[List[u8], error.Failure] uses io, fs {
     match env.get(sys.lit("EIDER_ROOT")) {
-        Some(r) => fs.absolute(r)
-        None => Err(String.from("EIDER_ROOT is not set (it should point at the Eider checkout with core/ and std/; scripts/eider-pkg sets it)"))
+        Some(r) => Ok(fs.absolute(r)?)
+        None => error.fail("EIDER_ROOT is not set (it should point at the Eider checkout with core/ and std/; scripts/eider-pkg sets it)")
     }
 }
 
@@ -166,7 +167,7 @@ type Synced = { pkgs: List[lockfile.Pkg], cs: List[resolve.PkgCaps] }
 /// The start of the error a sync stops with when grants would have to grow.
 fn grew_prefix() -> List[u8] { sys.lit("more capabilities than granted") }
 
-fn sync(c: Cli, use_lock: bool, offline: bool, acc: Accept) -> Result[Synced, String] uses io, fs, net {
+fn sync(c: Cli, use_lock: bool, offline: bool, acc: Accept) -> Result[Synced, error.Failure] uses io, fs, net {
     sync_from(c, use_lock, offline, fs.join(c.dir, sys.lit(".vendor")), acc)
 }
 
@@ -178,7 +179,7 @@ fn version_of(pkgs: List[lockfile.Pkg], name: List[u8]) -> List[u8] {
 }
 
 /// Ask on the terminal whether to grant `set` to the package being added.
-fn ask(name: List[u8], ver: List[u8], set: List[List[u8]]) -> Result[bool, String] uses io {
+fn ask(name: List[u8], ver: List[u8], set: List[List[u8]]) -> Result[bool, error.Failure] uses io {
     let mut q = name.copy()
     q.push(32)
     bytes.append(inout q, ver)
@@ -210,7 +211,7 @@ fn note(m: String) uses io { io.errln("eider-pkg: note: {m}".bytes()) }
 /// Compare what no lock vouches for yet with the registry's record of it. Without the index there is
 /// nothing to compare with: a note says so, and the repository is trusted, as for a package that
 /// was never published in the registry.
-fn verify(ps: List[lockfile.Pkg], had: Option[index.Index], home: List[u8], offline: bool) -> Result[bool, String] uses io, fs, net {
+fn verify(ps: List[lockfile.Pkg], had: Option[index.Index], home: List[u8], offline: bool) -> Result[bool, error.Failure] uses io, fs, net {
     if had.is_none() && !index.concerns(ps) { return Ok(true) }
     let ix = match had {
         Some(x) => x
@@ -231,7 +232,7 @@ fn verify(ps: List[lockfile.Pkg], had: Option[index.Index], home: List[u8], offl
     Ok(true)
 }
 
-fn sync_from(c: Cli, use_lock: bool, offline: bool, vendor: List[u8], acc: Accept) -> Result[Synced, String] uses io, fs, net {
+fn sync_from(c: Cli, use_lock: bool, offline: bool, vendor: List[u8], acc: Accept) -> Result[Synced, error.Failure] uses io, fs, net {
     let file = manifest.file_in(c.dir)
     let src = fs.read(file)?
     let root = manifest.parse(src, file, c.dir)?
@@ -245,7 +246,7 @@ fn sync_from(c: Cli, use_lock: bool, offline: bool, vendor: List[u8], acc: Accep
             let mut e = String.from("--grant ")
             e.append(sys.to_string(n))
             e.push_str(": not a dependency in eider.toml")
-            return Err(e)
+            return error.fail(e)
         }
     }
     let locked = lockfile.load(c.dir)?
@@ -281,7 +282,7 @@ fn sync_from(c: Cli, use_lock: bool, offline: bool, vendor: List[u8], acc: Accep
                     e.append(sys.to_string(d.name))
                     e.push_str("` would need ")
                     e.append(grants.list(set))
-                    return Err(e)
+                    return error.fail(e)
                 }
                 ok = true
             }
@@ -340,7 +341,7 @@ fn sync_from(c: Cli, use_lock: bool, offline: bool, vendor: List[u8], acc: Accep
             e.append(sys.to_string(bytes.join(grew_names, sys.lit(","))))
             if !acc.no_grant { e.push_str(" (or --grant-all)") }
         }
-        return Err(e)
+        return error.fail(e)
     }
     resolve.check_grants(g.pkgs, cs)?
     if !bytes.eq(out, src) {
@@ -363,7 +364,7 @@ fn report(pkgs: List[lockfile.Pkg]) uses io {
 }
 
 /// `fetch`/`update` [--grant a,b]... [--grant-all]
-fn fetch(c: Cli, use_lock: bool) -> Result[bool, String] uses io, fs, net {
+fn fetch(c: Cli, use_lock: bool) -> Result[bool, error.Failure] uses io, fs, net {
     let mut acc = accept_none()
     let mut i: usize = 0
     while i < c.args.len() {
@@ -378,7 +379,7 @@ fn fetch(c: Cli, use_lock: bool) -> Result[bool, String] uses io, fs, net {
             }
             i += 2
         } else {
-            return Err(usage())
+            return error.fail(usage())
         }
     }
     let s = sync(c, use_lock, c.offline, acc)?
@@ -386,7 +387,7 @@ fn fetch(c: Cli, use_lock: bool) -> Result[bool, String] uses io, fs, net {
     Ok(true)
 }
 
-fn vendor(c: Cli) -> Result[bool, String] uses io, fs, net {
+fn vendor(c: Cli) -> Result[bool, error.Failure] uses io, fs, net {
     // from the store, so a stale .vendor/ is replaced rather than reported
     let none: List[u8] = List.new()
     let pkgs = sync_from(c, true, c.offline, none, accept_none())?.pkgs
@@ -419,16 +420,16 @@ fn vendor(c: Cli) -> Result[bool, String] uses io, fs, net {
 // ---- manifest editing
 
 /// `search <words>`: the registry's packages that have all the words, best match first.
-fn search(c: Cli) -> Result[bool, String] uses io, fs, net {
+fn search(c: Cli) -> Result[bool, error.Failure] uses io, fs, net {
     for a in c.args {
-        if bytes.starts_with(a, sys.lit("-")) { return Err(usage()) }
+        if bytes.starts_with(a, sys.lit("-")) { return error.fail(usage()) }
     }
     let ix = index.load(store.home()?, c.offline)?
     if ix.note.len() > 0 { note(ix.note) }
     let hits = index.search(ix.entries, c.args)
     if hits.len() == 0 {
         let words = sys.to_string(bytes.join(c.args, sys.lit(" ")))
-        return Err("the registry has no package for `{words}`")
+        return error.fail("the registry has no package for `{words}`")
     }
     for h in hits {
         let (e, fits) = h
@@ -454,8 +455,8 @@ fn has_source(args: List[List[u8]]) -> bool {
 /// `add <name> (--path P | --toolchain | --git URL (--version V | --rev R)) [--uses a,b | --confirm | --no-grant]`:
 /// append the `[deps.<name>]` table, then sync, granting the package what it uses (or what
 /// `--uses` says, which must cover it; or asking first; or nothing).
-fn add(c: Cli) -> Result[bool, String] uses io, fs, net {
-    if c.args.len() < 1 { return Err(usage()) }
+fn add(c: Cli) -> Result[bool, error.Failure] uses io, fs, net {
+    if c.args.len() < 1 { return error.fail(usage()) }
     let name = c.args[0]
     let file = manifest.file_in(c.dir)
     let before = fs.read(file)?
@@ -465,7 +466,7 @@ fn add(c: Cli) -> Result[bool, String] uses io, fs, net {
             let mut e = String.from("`")
             e.append(sys.to_string(name))
             e.push_str("` is already a dependency")
-            return Err(e)
+            return error.fail(e)
         }
     }
     let mut table = sys.lit("\n[deps.")
@@ -479,7 +480,7 @@ fn add(c: Cli) -> Result[bool, String] uses io, fs, net {
     if named && manifest.shipped(name) {
         bytes.append(inout table, sys.lit("toolchain = true\n"))
     } else if named {
-        if !manifest.valid_name(name) { return Err(usage()) }
+        if !manifest.valid_name(name) { return error.fail(usage()) }
         let mut want: List[u8] = List.new()
         for j in 1..c.args.len() {
             if is(c.args[j - 1], "--version") { want = c.args[j] }
@@ -513,7 +514,7 @@ fn add(c: Cli) -> Result[bool, String] uses io, fs, net {
             i += 1
             continue
         }
-        if i + 1 >= c.args.len() { return Err(usage()) }
+        if i + 1 >= c.args.len() { return error.fail(usage()) }
         let v = c.args[i + 1]
         if named && !manifest.shipped(name) && is(flag, "--version") {
             i += 2
@@ -530,7 +531,7 @@ fn add(c: Cli) -> Result[bool, String] uses io, fs, net {
         } else if is(flag, "--uses") {
             sys.lit("uses")
         } else {
-            return Err(usage())
+            return error.fail(usage())
         }
         bytes.append(inout table, k)
         bytes.append(inout table, sys.lit(" = "))
@@ -554,7 +555,7 @@ fn add(c: Cli) -> Result[bool, String] uses io, fs, net {
     if explicit { n_modes += 1 }
     if confirm { n_modes += 1 }
     if acc.no_grant { n_modes += 1 }
-    if n_modes > 1 { return Err(String.from("add takes one of --uses, --confirm and --no-grant")) }
+    if n_modes > 1 { return error.fail("add takes one of --uses, --confirm and --no-grant") }
     if confirm {
         acc.confirm = name
     } else if !explicit && !acc.no_grant {
@@ -588,12 +589,12 @@ fn add(c: Cli) -> Result[bool, String] uses io, fs, net {
         }
         Err(e) => {
             // --no-grant: the dependency stays, ungranted, for `eider grant` or `fetch --grant`
-            if acc.no_grant && bytes.starts_with(e.bytes(), grew_prefix()) {
+            if acc.no_grant && bytes.starts_with(e.to_string().bytes(), grew_prefix()) {
                 let mut m = String.from("added `")
                 m.append(sys.to_string(name))
                 m.push_str("` to eider.toml with no grant; ")
-                m.append(e)
-                return Err(m)
+                m.append(e.to_string())
+                return error.fail(m)
             }
             fs.write(file, before)?
             Err(e)
@@ -604,15 +605,15 @@ fn add(c: Cli) -> Result[bool, String] uses io, fs, net {
 /// `grant <name> <caps>` / `revoke <name> <caps>`: edit the `uses` of `[deps.<name>]`, in
 /// place (grants.set_uses); no resolving, so the next build sees it at once and eider.lock's
 /// record of the grant follows at the next fetch.
-fn edit_grant(c: Cli, give: bool) -> Result[bool, String] uses io, fs {
-    if c.args.len() < 2 { return Err(usage()) }
+fn edit_grant(c: Cli, give: bool) -> Result[bool, error.Failure] uses io, fs {
+    if c.args.len() < 2 { return error.fail(usage()) }
     let name = c.args[0]
     let mut want: List[List[u8]] = List.new()
     for i in 1..c.args.len() {
         for x in grants.parse_caps(c.args[i])? { want.push(x) }
     }
     want = grants.sorted(want)
-    if want.len() == 0 { return Err(usage()) }
+    if want.len() == 0 { return error.fail(usage()) }
     let file = manifest.file_in(c.dir)
     let src = fs.read(file)?
     let m = manifest.parse(src, file, c.dir)?
@@ -626,7 +627,7 @@ fn edit_grant(c: Cli, give: bool) -> Result[bool, String] uses io, fs {
             let mut e = String.from("`")
             e.append(sys.to_string(name))
             e.push_str("` is not a dependency in eider.toml")
-            return Err(e)
+            return error.fail(e)
         }
     }
     let next = if give { grants.union(have, want) } else { grants.sorted(grants.minus(have, want)) }
@@ -669,8 +670,8 @@ fn manifest_quote(s: List[u8]) -> List[u8] {
 }
 
 /// Drop the `[deps.<name>]` table: its header through the line before the next header.
-fn remove(c: Cli) -> Result[bool, String] uses io, fs, net {
-    if c.args.len() != 1 { return Err(usage()) }
+fn remove(c: Cli) -> Result[bool, error.Failure] uses io, fs, net {
+    if c.args.len() != 1 { return error.fail(usage()) }
     let name = c.args[0]
     let file = manifest.file_in(c.dir)
     let before = fs.read(file)?
@@ -693,7 +694,7 @@ fn remove(c: Cli) -> Result[bool, String] uses io, fs, net {
         let mut e = String.from("no [deps.")
         e.append(sys.to_string(name))
         e.push_str(r"] table in eider.toml (inline `name = { ... }` entries must be removed by hand)")
-        return Err(e)
+        return error.fail(e)
     }
     while kept.len() > 0 && kept[kept.len() - 1].len() == 0 { kept.pop() }
     let mut after = bytes.join(kept, sys.lit("\n"))
@@ -705,9 +706,9 @@ fn remove(c: Cli) -> Result[bool, String] uses io, fs, net {
     Ok(true)
 }
 
-fn init(c: Cli) -> Result[bool, String] uses io, fs {
+fn init(c: Cli) -> Result[bool, error.Failure] uses io, fs {
     let file = manifest.file_in(c.dir)
-    if fs.exists(file) { return Err(String.from("eider.toml already exists")) }
+    if fs.exists(file) { return error.fail("eider.toml already exists") }
     // init [name] [--template <name>]
     let mut tmpl = sys.lit("cli")
     let mut given: List[u8] = List.new()
@@ -715,7 +716,7 @@ fn init(c: Cli) -> Result[bool, String] uses io, fs {
     while k < c.args.len() {
         let a = c.args[k]
         if is(a, "--template") {
-            if k + 1 >= c.args.len() { return Err(String.from("--template needs a name (cli, lib, service or wasm)")) }
+            if k + 1 >= c.args.len() { return error.fail("--template needs a name (cli, lib, service or wasm)") }
             tmpl = c.args[k + 1]
             k += 2
             continue
@@ -724,9 +725,9 @@ fn init(c: Cli) -> Result[bool, String] uses io, fs {
             let mut m = String.from("unknown option `")
             m.append(sys.to_string(a))
             m.push_str("` (init [name] [--template cli|lib|service|wasm])")
-            return Err(m)
+            return error.fail(m)
         }
-        if given.len() > 0 { return Err(String.from("init takes one name")) }
+        if given.len() > 0 { return error.fail("init takes one name") }
         given = a
         k += 1
     }
@@ -735,7 +736,7 @@ fn init(c: Cli) -> Result[bool, String] uses io, fs {
         m.append(sys.to_string(tmpl))
         m.push_str("`; the templates are ")
         m.append(sys.to_string(templates.names()))
-        return Err(m)
+        return error.fail(m)
     }
     let mut name = if given.len() > 0 { given } else {
         match bytes.rfind_byte(c.dir, 47) {
@@ -754,7 +755,7 @@ fn init(c: Cli) -> Result[bool, String] uses io, fs {
         }
     }
     if !manifest.valid_name(clean) {
-        return Err(String.from("can't derive a package name from the directory; pass one: eider-pkg init <name>"))
+        return error.fail("can't derive a package name from the directory; pass one: eider-pkg init <name>")
     }
     fs.mkdir_all(c.dir)?
     fs.write(file, templates.manifest(tmpl, clean))?
@@ -773,7 +774,7 @@ fn init(c: Cli) -> Result[bool, String] uses io, fs {
     Ok(true)
 }
 
-fn tree(c: Cli) -> Result[bool, String] uses io, fs {
+fn tree(c: Cli) -> Result[bool, error.Failure] uses io, fs {
     let root = manifest.load(c.dir)?
     let pkgs = lockfile.load(c.dir)?
     let mut l = root.name.copy()
@@ -819,7 +820,7 @@ fn tree_line(pkgs: List[lockfile.Pkg], name: List[u8], depth: usize, inout seen:
     }
 }
 
-fn run(c: Cli) -> Result[bool, String] uses io, fs, net {
+fn run(c: Cli) -> Result[bool, error.Failure] uses io, fs, net {
     if is(c.cmd, "init") { return init(c) }
     if is(c.cmd, "search") { return search(c) }
     if is(c.cmd, "add") { return add(c) }
@@ -830,24 +831,24 @@ fn run(c: Cli) -> Result[bool, String] uses io, fs, net {
     if is(c.cmd, "vendor") { return vendor(c) }
     if is(c.cmd, "tree") { return tree(c) }
     if is(c.cmd, "hash") {
-        if c.args.len() != 1 { return Err(usage()) }
+        if c.args.len() != 1 { return error.fail(usage()) }
         // relative to -C, like every other path the tool takes
         let a = c.args[0]
         let d = if fs.is_absolute(a) { fs.normalize(a) } else { fs.normalize(fs.join(c.dir, a)) }
         io.outln(store.tree_hash(d)?)
         return Ok(true)
     }
-    Err(usage())
+    error.fail(usage())
 }
 
 /// `audit` and `vet` report with the exit code: 0 clean, 1 a finding, 2 an error (usage, a
 /// missing database, a file that does not parse), so a script can tell the last two apart.
-fn finish(r: Result[i32, String]) uses io {
+fn finish(r: Result[i32, error.Failure]) uses io {
     match r {
         Ok(code) => env.exit(code)
         Err(e) => {
             let mut m = String.from("eider-pkg: ")
-            m.append(e)
+            m.append(e.to_string())
             io.errln(m.bytes())
             env.exit(2)
         }
@@ -855,7 +856,7 @@ fn finish(r: Result[i32, String]) uses io {
 }
 
 fn main() uses io, fs, net {
-    let r: Result[bool, String] = match parse_cli() {
+    let r: Result[bool, error.Failure] = match parse_cli() {
         Ok(c) => {
             if is(c.cmd, "audit") { finish(audit.run(c.dir, c.args)) }
             if is(c.cmd, "vet") { finish(vet.run(c.dir, c.args)) }
@@ -869,7 +870,7 @@ fn main() uses io, fs, net {
             // every error (usage, manifest, resolution, fetch) is one line on stderr, exit 1;
             // stdout carries only what a command reports when it succeeds
             let mut m = String.from("eider-pkg: ")
-            m.append(e)
+            m.append(e.to_string())
             io.errln(m.bytes())
             env.exit(1)
         }

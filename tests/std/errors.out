@@ -1,3 +1,10 @@
+true
+NotADirectory true true
+IsADirectory
+AddrInUse
+InvalidData 0 line 3: no value
+reading the reply: timed out
+3 is odd
 reading the config: cannot read /nonexistent/eider/app.toml: No such file or directory
 cannot read /nonexistent/eider/data: No such file or directory
 loading the settings: cannot read /nonexistent/eider/data: No such file or directory

@@ -1,13 +1,14 @@
 // std/net.try_send: a send on a non-blocking socket that says None when the send buffer is full,
 // instead of an error, and works again once the peer has read.
 
+import std.error
 import core.sys
 import std.bytes
 import std.fd
 import std.net
 import std.time
 
-fn run() -> Result[bool, String] uses io, net, clock, ffi {
+fn run() -> Result[bool, error.Failure] uses io, net, clock, ffi {
     let ls = net.listener(net.ipv4(127, 0, 0, 1, 0), false)?
     let port = net.local_addr(ls)?.port
     let c = net.socket(net.IPV4, net.STREAM, false)?
@@ -15,7 +16,7 @@ fn run() -> Result[bool, String] uses io, net, clock, ffi {
     // the sender is the accepted socket, made non-blocking; the reader is the blocking client
     let s = match net.accept(ls, true)? {
         Some(a) => a.fd
-        None => { return Err(String.from("no connection")) }
+        None => { return error.fail("no connection") }
     }
     net.set_option(s, net.SEND_BUFFER, 4096)?
     let chunk: List[u8] = List.filled(120, 4096)

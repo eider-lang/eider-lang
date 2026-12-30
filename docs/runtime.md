@@ -222,7 +222,7 @@ by them.
 
 ```
 let mut g: task.Group[Reply] = task.group_until(tok, time.after_ms(500))
-for b in backends { g.spawn(|t: task.Token| -> Result[Reply, String] { ask(b, t) }) }
+for b in backends { g.spawn(|t: task.Token| -> Result[Reply, error.Failure] { ask(b, t) }) }
 let replies = g.wait()?          // every result in start order, or the first error
 ```
 

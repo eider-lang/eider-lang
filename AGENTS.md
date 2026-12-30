@@ -134,6 +134,7 @@ This program compiles, and shows what other languages do differently. `eider tes
 ```rust
 //! A tour of the parts that differ from other languages.
 import std.fs
+import std.ioerror
 
 /// Records have positional constructors; there is no `new` and no `null`.
 type Item = { name: String, count: i32 }
@@ -153,7 +154,7 @@ fn apply(inout items: List[Item], c: Cmd) {
 }
 
 /// `?` returns the error to the caller; opening a file needs `uses fs`.
-fn size(path: String) -> Result[usize, String] uses fs {
+fn size(path: String) -> Result[usize, ioerror.Error] uses fs {
     let data = fs.read(path.bytes())?
     Ok(data.len())
 }

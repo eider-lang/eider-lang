@@ -30,6 +30,8 @@ import std.sync
 import std.chan
 import std.fd
 import std.time
+import std.error
+import std.ioerror
 
 const NEVER: i64 = 9223372036854775807
 
@@ -98,6 +100,11 @@ impl Token {
         None
     }
 
+    /// Why a wait on this token ended early, as an error: Interrupted when it was cancelled, TimedOut past its deadline.
+    fn stopped(self, reason: String) -> ioerror.Error uses clock {
+        ioerror.new(if self.st.modify(|inout s: TokSt| -> bool s.cancelled) { ioerror.Interrupted } else { ioerror.TimedOut }, reason)
+    }
+
     /// Ok while the token is live, else Err(reason): `tok.check()?` in a loop.
     fn check(self) -> Result[bool, String] uses clock {
         match self.reason() {
@@ -129,9 +136,9 @@ impl Token {
     /// (it is checked first: a cancelled token waits for nothing). A task or thread in this
     /// wait is woken by `cancel` at once, not at its own deadline (decision C841). Cancel-safe:
     /// it only waits.
-    fn wait_fd(self, f: i32, interest: i32, dl: time.Deadline) -> Result[bool, String] uses io, clock {
+    fn wait_fd(self, f: i32, interest: i32, dl: time.Deadline) -> Result[bool, ioerror.Error] uses io, clock {
         match self.reason() {
-            Some(r) => { return Err(r) }
+            Some(r) => { return Err(self.stopped(r)) }
             None => {}
         }
         let me = sync.parker()
@@ -141,9 +148,9 @@ impl Token {
             t.cancelled
         })
         let until = dl.earlier(self.deadline())
-        let mut out: Result[bool, String] = Ok(false)
+        let mut out: Result[bool, ioerror.Error] = Ok(false)
         if c {
-            out = Err(String.from("cancelled"))
+            out = Err(ioerror.new(ioerror.Interrupted, "cancelled"))
         } else {
             while true {
                 let n = os.fd_wait_ev_ns(f, interest, me.h, until.timeout_ns())
@@ -158,7 +165,7 @@ impl Token {
                 if n != 0 || until.expired() {
                     // the unpark (a cancel) or the deadline of the token or of `dl`
                     match self.reason() {
-                        Some(r) => { out = Err(r) }
+                        Some(r) => { out = Err(self.stopped(r)) }
                         None => { out = Ok(false) }
                     }
                     if n != 0 && out.is_ok() { continue }
@@ -218,9 +225,9 @@ pub fn dump() uses io { os.task_dump() }
 pub type Group[T] = {
     parent: Token,
     tok: Token,
-    results: List[chan.Channel[Result[T, String]]],
+    results: List[chan.Channel[Result[T, error.Failure]]],
     threads: List[Task[i32]],
-    errs: sync.Lock[List[String]],
+    errs: sync.Lock[List[error.Failure]],
 }
 
 /// A group whose token is a child of `parent`.
@@ -264,20 +271,20 @@ pub fn spawn_thread[T](f: fn() -> T) -> Task[T] uses threads {
 /// What a child runs: `f` with the token (unless it is cancelled already), recording an
 /// error and cancelling the siblings when it fails. A child that traps fails (its text is
 /// the error).
-fn run_child[T](f: fn(Token) -> Result[T, String], tok: Token, errs: sync.Lock[List[String]], out: chan.Channel[Result[T, String]]) uses io, clock {
-    let r: Result[T, String] = match tok.reason() {
-        Some(why) => Err(why)
+fn run_child[T](f: fn(Token) -> Result[T, error.Failure], tok: Token, errs: sync.Lock[List[error.Failure]], out: chan.Channel[Result[T, error.Failure]]) uses io, clock {
+    let r: Result[T, error.Failure] = match tok.reason() {
+        Some(why) => Err(error.Failure.of(why))
         None => {
-            match Task.catch(|| -> Result[T, String] { f(tok) }) {
+            match Task.catch(|| -> Result[T, error.Failure] { f(tok) }) {
                 Ok(x) => x
-                Err(why) => Err(trapped(why))
+                Err(why) => Err(error.Failure.of(why).wrap(String.from("trapped")))
             }
         }
     }
     match r {
         Ok(v) => {}
         Err(e) => {
-            errs.modify(|inout l: List[String]| -> () { l.push(e) })
+            errs.modify(|inout l: List[error.Failure]| -> () { l.push(e) })
             tok.cancel()
         }
     }
@@ -289,8 +296,8 @@ impl[T] Group[T] {
     fn token(self) -> Token { self.tok }
 
     /// Starts `f(token)` on a thread of its own.
-    fn spawn(inout self, f: fn(Token) -> Result[T, String]) uses threads, io, clock {
-        let out: chan.Channel[Result[T, String]] = chan.bounded(1)
+    fn spawn(inout self, f: fn(Token) -> Result[T, error.Failure]) uses threads, io, clock {
+        let out: chan.Channel[Result[T, error.Failure]] = chan.bounded(1)
         let tok = self.tok
         let errs = self.errs
         let o = out
@@ -304,16 +311,17 @@ impl[T] Group[T] {
     /// Starts `f(token)` as a job on `p`, waiting while its queue is full until the group's
     /// deadline. A child that can't be queued by then (or because the pool is shut down)
     /// fails with "deadline exceeded" / "pool is shut down" and cancels the group.
-    fn spawn_on(inout self, p: Pool, f: fn(Token) -> Result[T, String]) uses io, clock {
-        let out: chan.Channel[Result[T, String]] = chan.bounded(1)
+    fn spawn_on(inout self, p: Pool, f: fn(Token) -> Result[T, error.Failure]) uses io, clock {
+        let out: chan.Channel[Result[T, error.Failure]] = chan.bounded(1)
         let tok = self.tok
         let errs = self.errs
         let o = out
         self.results.push(out)
         match p.submit(|| run_child(f, tok, errs, o), tok.deadline()) {
             Ok(b) => {}
-            Err(e) => {
-                errs.modify(|inout l: List[String]| -> () { l.push(e) })
+            Err(why) => {
+                let e = error.Failure.of(why)
+                errs.modify(|inout l: List[error.Failure]| -> () { l.push(e) })
                 tok.cancel()
                 let _z = out.try_send(Err(e))
             }
@@ -327,7 +335,7 @@ impl[T] Group[T] {
     /// error). Never returns before all children have finished, whatever the deadline: a
     /// child that ignores its token keeps the group waiting (cancellation is cooperative).
     /// Then the group's token is detached from its parent.
-    fn wait(self) -> Result[List[T], String] uses io, clock {
+    fn wait(self) -> Result[List[T], error.Failure] uses io, clock {
         let mut vals: List[T] = List.new()
         for c in self.results {
             match c.recv(time.never()) {
@@ -347,12 +355,6 @@ impl[T] Group[T] {
         if errs.len() > 0 { return Err(errs[0]) }
         Ok(vals)
     }
-}
-
-fn trapped(why: String) -> String {
-    let mut m = String.from("trapped: ")
-    m.append(why)
-    m
 }
 
 // ---- the pool

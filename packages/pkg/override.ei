@@ -15,6 +15,7 @@
 //! current directory. On Windows /c/src is C:/src: Git's shell writes paths so, and corrects them for a
 //! program only where a whole variable is a path. The checkout's version must be at least the one required.
 
+import std.error
 import core.sys
 import std.bytes
 import std.env
@@ -39,7 +40,7 @@ fn native(dir: List[u8]) -> List[u8] {
 }
 
 /// The overrides `EIDER_PKG_OVERRIDE` names (none when it is unset or empty).
-pub fn from_env() -> Result[List[Override], String] uses io, fs {
+pub fn from_env() -> Result[List[Override], error.Failure] uses io, fs {
     let mut out: List[Override] = List.new()
     let v = match env.get(sys.lit("EIDER_PKG_OVERRIDE")) {
         Some(v) => v
@@ -65,7 +66,7 @@ pub fn from_env() -> Result[List[Override], String] uses io, fs {
                 let mut m = String.from("EIDER_PKG_OVERRIDE: `")
                 m.append(text(it))
                 m.push_str("` is not <name>=<dir>")
-                return Err(m)
+                return error.fail(m)
             }
         }
         let name = bytes.slice(it, 0, eq)
@@ -74,7 +75,7 @@ pub fn from_env() -> Result[List[Override], String] uses io, fs {
             let mut m = String.from("EIDER_PKG_OVERRIDE: `")
             m.append(text(it))
             m.push_str("` is not <name>=<dir>")
-            return Err(m)
+            return error.fail(m)
         }
         out.push(Override(name, fs.normalize(fs.absolute(native(dir))?)))
     }
@@ -134,26 +135,26 @@ pub fn head(dir: List[u8]) -> List[u8] uses io, fs, net {
 
 /// The files of the package at `dir`, relative to it: git's, else every file but .git,
 /// deps, .vendor and target.
-fn files(dir: List[u8]) -> Result[List[List[u8]], String] uses io, fs, net {
+fn files(dir: List[u8]) -> Result[List[List[u8]], error.Failure] uses io, fs, net {
     match git_files(dir) {
         Some(listed) => Ok(listed)
         None => {
             let mut skip = store.skipped()
             skip.push(sys.lit("target"))
-            fs.walk(dir, skip)
+            Ok(fs.walk(dir, skip)?)
         }
     }
 }
 
 /// Copy the package at `src` into the store under its content hash.
-pub fn copy_in(home: List[u8], name: List[u8], src: List[u8]) -> Result[store.Export, String] uses io, fs, net {
+pub fn copy_in(home: List[u8], name: List[u8], src: List[u8]) -> Result[store.Export, error.Failure] uses io, fs, net {
     if !fs.is_dir(src) {
         let mut m = String.from("EIDER_PKG_OVERRIDE: `")
         m.append(text(name))
         m.push_str("` points at ")
         m.append(text(src))
         m.push_str(", which is not a directory")
-        return Err(m)
+        return error.fail(m)
     }
     let mut leaf = sys.lit("override-")
     bytes.append(inout leaf, name)

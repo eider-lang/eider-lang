@@ -9,6 +9,7 @@
 //!     config.toml                `default = "<version>"` (`eider toolchain use`),
 //!                                `auto_install = true|false`, `releases = "<source>"`
 
+import std.error
 import core.sys
 import std.bytes
 import std.fs
@@ -20,16 +21,16 @@ import eider.vers
 
 pub type Config = { default: List[u8], auto_install: bool, releases: List[u8] }
 
-pub fn home() -> Result[List[u8], String] uses io, fs {
+pub fn home() -> Result[List[u8], error.Failure] uses io, fs {
     match env.get("EIDER_HOME".bytes()) {
-        Some(h) => { if h.len() > 0 { return fs.absolute(fs.from_native(h)) } }
+        Some(h) => { if h.len() > 0 { return Ok(fs.absolute(fs.from_native(h))?) } }
         None => {}
     }
     match env.get("HOME".bytes()) {
         Some(h) => Ok(fs.join(fs.from_native(h), ".eider".bytes()))
         None => match env.get("USERPROFILE".bytes()) { // Windows
             Some(h) => Ok(fs.join(fs.from_native(h), ".eider".bytes()))
-            None => Err(String.from("set EIDER_HOME or HOME"))
+            None => error.fail("set EIDER_HOME or HOME")
         }
     }
 }
@@ -108,13 +109,13 @@ fn text_of(s: Option[String]) -> List[u8] {
     }
 }
 
-pub fn load_config(h: List[u8]) -> Result[Config, String] uses fs {
+pub fn load_config(h: List[u8]) -> Result[Config, error.Failure] uses fs {
     let f = config_file(h)
     if !fs.exists(f) { return Ok(Config(List.new(), false, List.new())) }
     let src = fs.read(f)?
     let d = match doc.parse(src) {
         Ok(x) => x
-        Err(e) => { return Err(syntax(f, e)) }
+        Err(e) => { return error.fail(syntax(f, e)) }
     }
     let r: Result[ConfigT, serialization.Error] = toml.from_doc(d)
     let c = match r {
@@ -125,7 +126,7 @@ pub fn load_config(h: List[u8]) -> Result[Config, String] uses fs {
     Ok(Config(text_of(c.default), c.auto_install.unwrap_or(false), text_of(c.releases)))
 }
 
-pub fn save_config(h: List[u8], c: Config) -> Result[bool, String] uses fs {
+pub fn save_config(h: List[u8], c: Config) -> Result[bool, error.Failure] uses fs {
     fs.mkdir_all(h)?
     let mut t = "# eider's settings (docs/site/tooling/eider.md). `eider toolchain use <version>` writes `default`.\n".bytes()
     if c.default.len() > 0 {
@@ -146,5 +147,5 @@ pub fn save_config(h: List[u8], c: Config) -> Result[bool, String] uses fs {
     let mut tmp = f.copy()
     bytes.append(inout tmp, ".new".bytes())
     fs.write(tmp, t)?
-    fs.rename(tmp, f)
+    Ok(fs.rename(tmp, f)?)
 }

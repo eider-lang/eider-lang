@@ -1,6 +1,7 @@
 // eider.minisign and eider.sums: parsing and writing the formats (the signatures themselves
 // are checked in tests/eider/run.sh, which links a crypto backend).
 
+import std.error
 import std.bytes
 import std.io
 import eider.minisign
@@ -16,7 +17,7 @@ fn line(label: str, b: List[u8]) uses io {
     io.outln(l)
 }
 
-fn err[T](r: Result[T, String]) uses io {
+fn err[T](r: Result[T, error.Failure]) uses io {
     match r {
         Ok(_) => print("ok?")
         Err(e) => print(e)

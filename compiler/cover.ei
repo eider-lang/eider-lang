@@ -574,7 +574,7 @@ pub fn output(texts: List[List[u8]], lcov_file: List[u8], by_fn: bool, min: u64)
         }
         match fs.write(lcov_file, lcov(files, cwd)) {
             Ok(_) => {}
-            Err(e) => io.errln(bytes.concat(sys.lit("eiderc: coverage: "), e.bytes()))
+            Err(e) => io.errln(bytes.concat(sys.lit("eiderc: coverage: "), e.message.bytes()))
         }
     }
     let got = total_tenths(files)

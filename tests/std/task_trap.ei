@@ -2,6 +2,7 @@
 // worker goes on, the future holds the error, the trap is recorded), a group whose child traps,
 // and what stays usable afterwards (a built-in Mutex whose update trapped). An uncontained
 // trap in the main thread still ends the process (compiler/tests/run/trap_*.ei).
+import std.error
 import std.task
 import std.time
 
@@ -12,10 +13,10 @@ fn boom(n: i64) -> i64 {
 
 fn first(xs: List[i64], i: usize) -> i64 { xs[i] }
 
-fn err_of(r: Result[i64, String]) -> String {
+fn err_of[E: Show](r: Result[i64, E]) -> String {
     match r {
         Ok(v) => String.from_int(v)
-        Err(e) => e
+        Err(e) => e.to_string()
     }
 }
 
@@ -63,8 +64,8 @@ fn main() uses io, clock, threads {
 
     // a group: a child that traps fails the group and cancels the others
     let mut g: task.Group[i64] = task.group(task.root())
-    g.spawn(|tk: task.Token| -> Result[i64, String] { Ok(boom(4)) })
-    g.spawn(|tk: task.Token| -> Result[i64, String] {
+    g.spawn(|tk: task.Token| -> Result[i64, error.Failure] { Ok(boom(4)) })
+    g.spawn(|tk: task.Token| -> Result[i64, error.Failure] {
         tk.wait(time.after_ms(2000))
         Ok(1)
     })

@@ -174,7 +174,7 @@ pub fn run(cases: List[Case], eiderc: List[u8], tmp: List[u8]) -> Outcome uses i
         match fs.mkdir_all(dir.copy()) {
             Ok(_) => {}
             Err(e) => {
-                res.report.push(fail_line(c, "cannot create a directory".bytes(), e.bytes()))
+                res.report.push(fail_line(c, "cannot create a directory".bytes(), e.message.bytes()))
                 res.failed += 1
                 continue
             }
@@ -183,7 +183,7 @@ pub fn run(cases: List[Case], eiderc: List[u8], tmp: List[u8]) -> Outcome uses i
         match fs.write(src.copy(), program(c.code.copy(), m.fragment)) {
             Ok(_) => {}
             Err(e) => {
-                res.report.push(fail_line(c, "cannot write the program".bytes(), e.bytes()))
+                res.report.push(fail_line(c, "cannot write the program".bytes(), e.message.bytes()))
                 res.failed += 1
                 continue
             }
@@ -222,7 +222,7 @@ fn argv5(a: List[u8], b: List[u8], c: List[u8], d: List[u8], e: List[u8]) -> Lis
 fn start(argv: List[List[u8]]) -> Result[proc.Output, List[u8]] uses io, fs, net {
     match proc.run_with(argv, proc.limited(30000)) {
         Ok(o) => Ok(o)
-        Err(e) => Err(e.bytes())
+        Err(e) => Err(e.message.bytes())
     }
 }
 

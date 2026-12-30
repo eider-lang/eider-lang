@@ -155,7 +155,7 @@ fn load_api(dirs: List[List[u8]]) -> model.Api uses io, fs, net {
             Ok(x) => x
             Err(e) => {
                 let mut m = "cannot run the compiler: ".bytes()
-                bytes.append(inout m, e.bytes())
+                bytes.append(inout m, e.message.bytes())
                 bytes.append(inout m, " (set EIDERC)".bytes())
                 die(m)
                 return api

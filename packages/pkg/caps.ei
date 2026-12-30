@@ -22,6 +22,7 @@
 //! compiler checks every import against its grant again when it builds (E0204), for what the
 //! program really loads.
 
+import std.error
 import core.sys
 import std.bytes
 import std.child
@@ -212,7 +213,7 @@ fn parts(dir: List[u8], mods: List[List[u8]]) -> List[List[List[u8]]] uses fs {
 type Probe = { dir: List[u8], pid: i32 }
 
 /// Start `eiderc caps` on a probe package at `probe` whose program imports `mods`.
-fn start(eiderc: List[u8], probe: List[u8], mods: List[List[u8]], entry: List[u8], name: List[u8], dir: List[u8], graph: List[Where]) -> Result[Probe, String] uses io, fs, net {
+fn start(eiderc: List[u8], probe: List[u8], mods: List[List[u8]], entry: List[u8], name: List[u8], dir: List[u8], graph: List[Where]) -> Result[Probe, error.Failure] uses io, fs, net {
     let mut src: List[u8] = List.new()
     let mut n: u64 = 0
     for m in mods {
@@ -261,7 +262,7 @@ fn start(eiderc: List[u8], probe: List[u8], mods: List[List[u8]], entry: List[u8
 
 /// Wait for a probe and add what it says of package `name` to `out`: a capability's first use
 /// is the first one found, so the parts are finished in order.
-fn finish(eiderc: List[u8], pr: Probe, name: List[u8], inout out: List[Use]) -> Result[bool, String] uses io, fs, net {
+fn finish(eiderc: List[u8], pr: Probe, name: List[u8], inout out: List[Use]) -> Result[bool, error.Failure] uses io, fs, net {
     let x = child.wait(pr.pid)?
     if x.code != 0 || x.signal != 0 {
         let mut m = String.from("cannot list the capabilities of package `")
@@ -278,7 +279,7 @@ fn finish(eiderc: List[u8], pr: Probe, name: List[u8], inout out: List[Use]) -> 
         m.push_str("; set EIDERC to an eiderc that has the `caps` command): ")
         m.append(sys.to_string(bytes.trim(fs.read(fs.join(pr.dir, sys.lit("err")))?)))
         fs.remove_all(pr.dir)?
-        return Err(m)
+        return error.fail(m)
     }
     for l in bytes.lines(fs.read(fs.join(pr.dir, sys.lit("out")))?) {
         if !bytes.eq(field(l, "package"), name) { continue }
@@ -307,7 +308,7 @@ fn finish(eiderc: List[u8], pr: Probe, name: List[u8], inout out: List[Use]) -> 
 /// The uses are the same, in the same order, as from one program that imports every module:
 /// a module a later part loads again adds nothing, and one it loads first comes in the order
 /// it would have had.
-pub fn of_package(eiderc: List[u8], dir: List[u8], mods: List[List[u8]], entry: List[u8], name: List[u8], tmp: List[u8], graph: List[Where]) -> Result[List[Use], String] uses io, fs, net {
+pub fn of_package(eiderc: List[u8], dir: List[u8], mods: List[List[u8]], entry: List[u8], name: List[u8], tmp: List[u8], graph: List[Where]) -> Result[List[Use], error.Failure] uses io, fs, net {
     let mut out: List[Use] = List.new()
     if mods.len() == 0 { return Ok(out) }
     let ps = parts(dir, mods)
@@ -329,20 +330,20 @@ pub fn of_package(eiderc: List[u8], dir: List[u8], mods: List[List[u8]], entry: 
                     running.push(p)
                     next += 1
                 }
-                Err(e) => { failed = Some(e) }
+                Err(e) => { failed = Some(e.to_string()) }
             }
         }
         if done >= running.len() { break }
         match finish(eiderc, running[done], name, inout out) {
             Ok(_) => {}
             // the ones already started are waited for before the error is returned
-            Err(e) => { if failed.is_none() { failed = Some(e) } }
+            Err(e) => { if failed.is_none() { failed = Some(e.to_string()) } }
         }
         done += 1
         if failed.is_some() && done >= running.len() { break }
     }
     match failed {
-        Some(e) => Err(e)
+        Some(e) => error.fail(e)
         None => Ok(out)
     }
 }

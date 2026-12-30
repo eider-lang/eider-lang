@@ -32,6 +32,7 @@
 // recompiles what is missing and links again (driver.ei).
 
 import core.sys
+import std.ioerror
 import std.bytes
 import std.fs
 import std.fd
@@ -462,7 +463,7 @@ fn run_jobs_in(cmds: List[List[List[u8]]], dirs: List[List[u8]], jobs: u64, quie
     codes
 }
 
-fn exit_code(r: Result[child.Exit, String]) -> i32 {
+fn exit_code(r: Result[child.Exit, ioerror.Error]) -> i32 {
     match r {
         Ok(e) => if e.signal == 0 { e.code } else { 128 + e.signal }
         Err(_) => 127

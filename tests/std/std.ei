@@ -1,3 +1,5 @@
+import std.ioerror
+import std.error
 import core.sys
 import std.bytes
 import std.fs
@@ -7,7 +9,7 @@ import std.proc
 
 fn show(b: List[u8]) uses io { io.outln(b) }
 
-fn files() -> Result[bool, String] uses io, fs {
+fn files() -> Result[bool, error.Failure] uses io, fs {
     let root = sys.lit("target/tmp/std_test")
     fs.remove_all(root)?
     let d = fs.join(root, sys.lit("a/b"))
@@ -118,7 +120,7 @@ fn sh(script: str) -> List[List[u8]] {
     a
 }
 
-fn show_output(r: Result[proc.Output, String]) uses io {
+fn show_output(r: Result[proc.Output, ioerror.Error]) uses io {
     match r {
         Ok(o) => {
             let mut l: List[List[u8]] = List.new()

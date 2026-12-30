@@ -35,6 +35,7 @@
 //! (e.g. gcc's -Winfinite-recursion) are counted, not failures. Exit status 1 when any
 //! mutant failed.
 
+import std.error
 import core.sys
 import std.bytes
 import std.fs
@@ -70,7 +71,7 @@ fn num(n: u64) -> List[u8] { bytes.from_u64(n) }
 fn int(n: i32) -> List[u8] { bytes.from_i64(n as i64) }
 
 /// The `.ei` files directly in `dir` (leftover fuzz_*.ei mutants excluded), as paths.
-fn ei_files(dir: str, inout out: List[List[u8]]) -> Result[bool, String] uses fs {
+fn ei_files(dir: str, inout out: List[List[u8]]) -> Result[bool, error.Failure] uses fs {
     let d = sys.lit(dir)
     for n in fs.list(d)? {
         if bytes.ends_with(n, sys.lit(".ei")) && !bytes.starts_with(n, sys.lit("fuzz_")) {
@@ -80,7 +81,7 @@ fn ei_files(dir: str, inout out: List[List[u8]]) -> Result[bool, String] uses fs
     Ok(true)
 }
 
-fn default_seeds() -> Result[List[List[u8]], String] uses fs {
+fn default_seeds() -> Result[List[List[u8]], error.Failure] uses fs {
     let mut s: List[List[u8]] = List.new()
     ei_files("compiler/tests/check/pass", inout s)?
     ei_files("compiler/tests/check/fail", inout s)?
@@ -100,7 +101,7 @@ fn env_or(name: str, dflt: str) -> List[u8] uses io {
     }
 }
 
-fn parse_opts() -> Result[Opts, String] uses io, fs {
+fn parse_opts() -> Result[Opts, error.Failure] uses io, fs {
     let argv = env.args()
     let mut count: u64 = 500
     let mut seeds: List[List[u8]] = List.new()
@@ -110,7 +111,7 @@ fn parse_opts() -> Result[Opts, String] uses io, fs {
             None => {
                 let mut m = String.from("count must be a number: ")
                 m.append(sys.to_string(argv[1]))
-                return Err(m)
+                return error.fail(m)
             }
         }
     }
@@ -123,24 +124,24 @@ fn parse_opts() -> Result[Opts, String] uses io, fs {
     let mut seed: u64 = 1
     match bytes.parse_u64(env_or("SEED", "1")) {
         Some(n) => { seed = n }
-        None => { return Err(String.from("SEED must be a number")) }
+        None => { return error.fail("SEED must be a number") }
     }
     let mode = env_or("MODE", "semantic")
-    if !is(mode, "semantic") && !is(mode, "wild") { return Err(String.from("MODE must be semantic or wild")) }
+    if !is(mode, "semantic") && !is(mode, "wild") { return error.fail("MODE must be semantic or wild") }
     let mut reference = env_or("REF", "./target/eiderc")
     if is(reference, "none") { reference = List.new() }
     Ok(Opts(count, seeds, seed, is(mode, "wild"), env_or("EIDERC", "./target/eiderc-next"), reference))
 }
 
 /// Run argv for at most `ms` milliseconds.
-fn exec(argv: List[List[u8]], ms: i64) -> Result[Res, String] uses io, fs, net {
+fn exec(argv: List[List[u8]], ms: i64) -> Result[Res, error.Failure] uses io, fs, net {
     let o = proc.run_with(argv, proc.limited(ms))?
     let code = if o.timed_out { -1 } else { o.code }
     Ok(Res(code, bytes.trim(o.out), bytes.trim(o.err)))
 }
 
 /// `<compiler> <cmd> [--json] <path> [-o <out>]`, killed after 30 s.
-fn compile(compiler: List[u8], cmd: str, json: bool, path: List[u8], out: List[u8]) -> Result[Res, String] uses io, fs, net {
+fn compile(compiler: List[u8], cmd: str, json: bool, path: List[u8], out: List[u8]) -> Result[Res, error.Failure] uses io, fs, net {
     let mut a: List[List[u8]] = List.new()
     a.push(compiler)
     a.push(sys.lit(cmd))
@@ -254,7 +255,7 @@ fn verdict(what: str, r: Res, detail: List[u8]) -> Verdict {
 }
 
 /// Hold mutant `path` to the invariants (top of file); counts what it built and ran in `st`.
-fn judge(o: Opts, path: List[u8], src: List[u8], bin: List[u8], inout st: Stats) -> Result[Verdict, String] uses io, fs, net {
+fn judge(o: Opts, path: List[u8], src: List[u8], bin: List[u8], inout st: Stats) -> Result[Verdict, error.Failure] uses io, fs, net {
     let none: List[u8] = List.new()
     let c = compile(o.eiderc, "check", true, path, none)?
     if c.code == -1 { return Ok(verdict("check (timeout)", c, none)) }
@@ -321,7 +322,7 @@ fn judge(o: Opts, path: List[u8], src: List[u8], bin: List[u8], inout st: Stats)
     Ok(v)
 }
 
-fn campaign(o: Opts) -> Result[bool, String] uses io, fs, net {
+fn campaign(o: Opts) -> Result[bool, error.Failure] uses io, fs, net {
     let t = fuzz.tables()
     let mut r = fuzz.rng(o.seed)
     let mut st = Stats(0, 0, 0, 0, 0, 0, 0, 0, 0)
@@ -388,7 +389,7 @@ fn campaign(o: Opts) -> Result[bool, String] uses io, fs, net {
 }
 
 fn main() uses io, fs, net {
-    let r: Result[bool, String] = match parse_opts() {
+    let r: Result[bool, error.Failure] = match parse_opts() {
         Ok(o) => campaign(o)
         Err(e) => Err(e)
     }
@@ -398,7 +399,7 @@ fn main() uses io, fs, net {
         Err(e) => {
             // TODO(compiler): Strings can't reach stderr until they have byte access.
             let mut m = String.from("fuzz-check: ")
-            m.append(e)
+            m.append(e.to_string())
             print(m)
             env.exit(2)
         }

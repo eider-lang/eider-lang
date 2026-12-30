@@ -174,7 +174,7 @@ Your editor can do this when you save: see [Editors](editors.md).
 
 ```text
 $ eider lint
-warning[unused_result]: the `Result[bool, String]` of this expression is dropped, and an error in it goes unnoticed
+warning[unused_result]: the `Result[bool, ioerror.Error]` of this expression is dropped, and an error in it goes unnoticed
   --> notes.ei:4:5
   |
 4 |     fs.write("notes.txt".bytes(), text.bytes())

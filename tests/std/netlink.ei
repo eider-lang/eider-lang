@@ -7,11 +7,11 @@
 import std.encoding
 import std.net
 import std.netlink
-import std.stream
+import std.ioerror
 
 fn unhex(s: str) -> List[u8] { encoding.unhex(s.bytes()).unwrap() }
 
-fn show[T](r: Result[T, stream.Error]) -> String {
+fn show[T](r: Result[T, ioerror.Error]) -> String {
     match r {
         Ok(_) => String.from("ok")
         Err(e) => "{e.kind}: {e}"

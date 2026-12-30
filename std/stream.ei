@@ -1,5 +1,5 @@
-//! std/stream: byte streams. The `Reader` and `Writer` traits, typed errors (`Error`: a `Kind`
-//! from the core's portable error kinds plus a message), buffered wrappers (`BufReader` with
+//! std/stream: byte streams. The `Reader` and `Writer` traits, errors with a kind
+//! (std/ioerror), buffered wrappers (`BufReader` with
 //! `read_line`/`read_until`/`peek`, `BufWriter` with `flush`), and the streams themselves:
 //! `Fd` for any descriptor (files, pipes, sockets, child streams, stdin/stdout/stderr),
 //! `Bytes` (reading from memory) and `Buffer` (writing to memory). docs/std.md has the
@@ -26,154 +26,56 @@
 //!   compiler": capability polymorphism).
 //!
 //! std/stream is the canonical place for streams; std/io stays the raw stdout/stderr/stdin
-//! calls the compiler itself uses (its text is part of the seed, so it changes only with
-//! a seed regeneration). docs/std.md, "Why std/stream and not std/io"; decision C101.
+//! calls the compiler itself uses. docs/std.md, "Why std/stream and not std/io"; decision C101.
 
 import core.sys
 import core.os
-import std.error
+import std.ioerror
 import std.strings
 import std.time
 import std.net
 import std.task
 
-// ---- errors
-
-/// What went wrong. The first group are the core's portable error kinds (core/ABI.md "Error
-/// kinds", in that order); the rest are the stream layer's own.
-pub type Kind =
-    | Other
-    | WouldBlock
-    | InProgress
-    | Interrupted
-    | NotFound
-    | AlreadyExists
-    | BrokenPipe
-    | ConnectionReset
-    | ConnectionRefused
-    | TimedOut
-    | PermissionDenied
-    | AddrInUse
-    | AddrNotAvailable
-    | NotConnected
-    | InvalidInput
-    | NoChild
-    | Unsupported
-    | ResolverRetry
-    | ResolverFailure
-    | UnexpectedEof
-    | InvalidData
-    | WriteZero
-
-// (Kind shows as its name, "TimedOut": derived.)
-
-/// An I/O error: its kind, to act on (`e.kind == stream.TimedOut`), and a message for people
-/// ("read: Connection reset by peer"). Shows as its message.
-pub type Error = { kind: Kind, message: String }
-
-impl Show for Error {
-    fn show(self, inout out: String) { out.append(self.message) }
-}
-
-/// An I/O error is an `error.Error` (its message, no source): `.context` and `?` into a
-/// Failure. The kind stays with the stream.Error; a Failure keeps the text only.
-impl error.Error for Error {
-    fn message(self) -> String { self.message.copy() }
-    fn source(self) -> Option[error.Failure] { None }
-}
-
-/// The kind for core kind number `k` (core/ABI.md "Error kinds").
-pub fn kind_of(k: i32) -> Kind {
-    match k {
-        1 => WouldBlock
-        2 => InProgress
-        3 => Interrupted
-        4 => NotFound
-        5 => AlreadyExists
-        6 => BrokenPipe
-        7 => ConnectionReset
-        8 => ConnectionRefused
-        9 => TimedOut
-        10 => PermissionDenied
-        11 => AddrInUse
-        12 => AddrNotAvailable
-        13 => NotConnected
-        14 => InvalidInput
-        15 => NoChild
-        16 => Unsupported
-        17 => ResolverRetry
-        18 => ResolverFailure
-        _ => Other
-    }
-}
-
-pub fn error[T: strings.Text](kind: Kind, message: T) -> Error { Error(kind, message.text()) }
-
-pub fn error_text(kind: Kind, message: String) -> Error { Error(kind, message) }
-
-/// The error for a negative core status: its kind, and "<what>: <the system's message>".
-pub fn os_error[T: strings.Text](what: T, status: i64) -> Error {
-    let mut m = what.text()
-    m.push_str(": ")
-    m.append(sys.error_text(status))
-    Error(kind_of(os.err_kind(status)), m)
-}
-
-/// "<what>: timed out", kind TimedOut.
-pub fn timed_out[T: strings.Text](what: T) -> Error {
-    let mut m = what.text()
-    m.push_str(": timed out")
-    Error(TimedOut, m)
-}
-
-/// A String error (std/fs, std/net, ... report errors as Strings) as an Error of kind
-/// Other, so `?` passes it on in a function that returns `stream.Error`. The other way, an
-/// application's own error type converts from `stream.Error` with its own `impl From`
-/// (docs/std.md, "Errors").
-impl From[String] for Error {
-    fn from(value: String) -> Error { Error(Other, value) }
-}
-
-fn bad_max() -> Error { error(InvalidInput, "read: max must be at least 1") }
+fn bad_max() -> ioerror.Error { ioerror.new(ioerror.InvalidInput, "read: max must be at least 1") }
 
 // ---- the traits
 
 /// A source of bytes.
 pub trait Reader {
     /// Between 1 and `max` bytes, or none at end of stream; waits until some are available.
-    fn read(inout self, max: usize) -> Result[List[u8], Error] uses io
+    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io
     /// `read`, or `TimedOut` once `dl` passes with nothing read (nothing is consumed then).
-    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], Error] uses io, clock
+    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock
     /// Everything up to end of stream ([read_all]).
-    fn read_all(inout self) -> Result[List[u8], Error] uses io { read_all(inout self) }
+    fn read_all(inout self) -> Result[List[u8], ioerror.Error] uses io { read_all(inout self) }
     /// All of the stream as text ([read_text]).
-    fn read_text(inout self) -> Result[String, Error] uses io { read_text(inout self) }
+    fn read_text(inout self) -> Result[String, ioerror.Error] uses io { read_text(inout self) }
     /// Exactly `n` bytes ([read_exact]).
-    fn read_exact(inout self, n: usize) -> Result[List[u8], Error] uses io { read_exact(inout self, n) }
+    fn read_exact(inout self, n: usize) -> Result[List[u8], ioerror.Error] uses io { read_exact(inout self, n) }
 }
 
 /// A sink for bytes.
 pub trait Writer {
     /// Writes some of `data` (at least 1 byte of a non-empty `data`); the count written.
-    fn write(inout self, data: List[u8]) -> Result[usize, Error] uses io
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io
     /// `write`, or `TimedOut` once `dl` passes with nothing written.
-    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, Error] uses io, clock
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock
     /// Pushes out anything buffered on the way (a no-op for unbuffered streams).
-    fn flush(inout self) -> Result[(), Error] uses io
+    fn flush(inout self) -> Result[(), ioerror.Error] uses io
     /// `flush`, or `TimedOut` once `dl` passes; what wasn't written stays buffered.
-    fn flush_by(inout self, dl: time.Deadline) -> Result[(), Error] uses io, clock
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock
     /// All of `data` ([write_all]).
-    fn write_all(inout self, data: List[u8]) -> Result[(), Error] uses io { write_all(inout self, data) }
+    fn write_all(inout self, data: List[u8]) -> Result[(), ioerror.Error] uses io { write_all(inout self, data) }
     /// The text's bytes, all of them ([write_str]).
-    fn write_str(inout self, s: str) -> Result[(), Error] uses io { write_str(inout self, s) }
+    fn write_str(inout self, s: str) -> Result[(), ioerror.Error] uses io { write_str(inout self, s) }
     /// A String's bytes, all of them ([write_string]).
-    fn write_string(inout self, s: String) -> Result[(), Error] uses io { write_string(inout self, s) }
+    fn write_string(inout self, s: String) -> Result[(), ioerror.Error] uses io { write_string(inout self, s) }
 }
 
 // ---- operations on any stream
 
 /// Everything up to end of stream.
-pub fn read_all[R: Reader](inout r: R) -> Result[List[u8], Error] uses io {
+pub fn read_all[R: Reader](inout r: R) -> Result[List[u8], ioerror.Error] uses io {
     let mut out: List[u8] = List.new()
     while true {
         let chunk = r.read(65536)?
@@ -185,7 +87,7 @@ pub fn read_all[R: Reader](inout r: R) -> Result[List[u8], Error] uses io {
 
 /// `read_all` with a deadline. Not cancel-safe: on `TimedOut` what was read is lost (wrap
 /// the stream in a BufReader and use `read_to_end_by` to keep it).
-pub fn read_all_by[R: Reader](inout r: R, dl: time.Deadline) -> Result[List[u8], Error] uses io, clock {
+pub fn read_all_by[R: Reader](inout r: R, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
     let mut out: List[u8] = List.new()
     while true {
         let chunk = r.read_by(65536, dl)?
@@ -196,24 +98,24 @@ pub fn read_all_by[R: Reader](inout r: R, dl: time.Deadline) -> Result[List[u8],
 }
 
 /// All of the stream as text: `InvalidData` if it isn't UTF-8 (or holds a NUL byte).
-pub fn read_text[R: Reader](inout r: R) -> Result[String, Error] uses io {
+pub fn read_text[R: Reader](inout r: R) -> Result[String, ioerror.Error] uses io {
     let all = read_all(inout r)?
     text_of(all)
 }
 
-fn text_of(b: List[u8]) -> Result[String, Error] {
+fn text_of(b: List[u8]) -> Result[String, ioerror.Error] {
     match String.from_bytes(b) {
         Ok(s) => Ok(s)
         Err(at) => {
             let mut m = String.from("not UTF-8 text at byte ")
             m.append(at.to_string())
-            Err(Error(InvalidData, m))
+            Err(ioerror.new(ioerror.InvalidData, m))
         }
     }
 }
 
 /// Exactly `n` bytes: `UnexpectedEof` if the stream ends first.
-pub fn read_exact[R: Reader](inout r: R, n: usize) -> Result[List[u8], Error] uses io {
+pub fn read_exact[R: Reader](inout r: R, n: usize) -> Result[List[u8], ioerror.Error] uses io {
     let mut out: List[u8] = List.new()
     while out.len() < n {
         let chunk = r.read(n - out.len())?
@@ -225,7 +127,7 @@ pub fn read_exact[R: Reader](inout r: R, n: usize) -> Result[List[u8], Error] us
 
 /// `read_exact` with a deadline. Not cancel-safe on an unbuffered stream (see `read_all_by`);
 /// `BufReader.read_exact_by` is.
-pub fn read_exact_by[R: Reader](inout r: R, n: usize, dl: time.Deadline) -> Result[List[u8], Error] uses io, clock {
+pub fn read_exact_by[R: Reader](inout r: R, n: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
     let mut out: List[u8] = List.new()
     while out.len() < n {
         let chunk = r.read_by(n - out.len(), dl)?
@@ -235,22 +137,22 @@ pub fn read_exact_by[R: Reader](inout r: R, n: usize, dl: time.Deadline) -> Resu
     Ok(out)
 }
 
-fn eof(want: usize, got: usize) -> Error {
+fn eof(want: usize, got: usize) -> ioerror.Error {
     let mut m = String.from("unexpected end of stream after ")
     m.append(got.to_string())
     m.push_str(" of ")
     m.append(want.to_string())
     m.push_str(" bytes")
-    Error(UnexpectedEof, m)
+    ioerror.new(ioerror.UnexpectedEof, m)
 }
 
 /// All of `data`: `WriteZero` if the stream stops taking bytes.
-pub fn write_all[W: Writer](inout w: W, data: List[u8]) -> Result[(), Error] uses io {
+pub fn write_all[W: Writer](inout w: W, data: List[u8]) -> Result[(), ioerror.Error] uses io {
     let mut at: usize = 0
     while at < data.len() {
         let rest = if at == 0 { data } else { tail(data, at) }
         let n = w.write(rest)?
-        if n == 0 { return Err(error(WriteZero, "write: the stream took no bytes")) }
+        if n == 0 { return Err(ioerror.new(ioerror.WriteZero, "write: the stream took no bytes")) }
         at += n
     }
     Ok(())
@@ -258,23 +160,23 @@ pub fn write_all[W: Writer](inout w: W, data: List[u8]) -> Result[(), Error] use
 
 /// `write_all` with a deadline. On `TimedOut` the message says how many bytes were written
 /// ("write: timed out after 4096 of 10000 bytes"); the rest was not.
-pub fn write_all_by[W: Writer](inout w: W, data: List[u8], dl: time.Deadline) -> Result[(), Error] uses io, clock {
+pub fn write_all_by[W: Writer](inout w: W, data: List[u8], dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock {
     let mut at: usize = 0
     while at < data.len() {
         let rest = if at == 0 { data } else { tail(data, at) }
         match w.write_by(rest, dl) {
             Ok(n) => {
-                if n == 0 { return Err(error(WriteZero, "write: the stream took no bytes")) }
+                if n == 0 { return Err(ioerror.new(ioerror.WriteZero, "write: the stream took no bytes")) }
                 at += n
             }
             Err(e) => {
-                if e.kind == TimedOut {
+                if e.kind == ioerror.TimedOut {
                     let mut m = String.from("write: timed out after ")
                     m.append(at.to_string())
                     m.push_str(" of ")
                     m.append(data.len().to_string())
                     m.push_str(" bytes")
-                    return Err(Error(TimedOut, m))
+                    return Err(ioerror.new(ioerror.TimedOut, m))
                 }
                 return Err(e)
             }
@@ -284,13 +186,13 @@ pub fn write_all_by[W: Writer](inout w: W, data: List[u8], dl: time.Deadline) ->
 }
 
 /// The text's bytes, all of them.
-pub fn write_str[W: Writer, T: strings.Text](inout w: W, s: T) -> Result[(), Error] uses io { write_all(inout w, s.text().bytes()) }
+pub fn write_str[W: Writer, T: strings.Text](inout w: W, s: T) -> Result[(), ioerror.Error] uses io { write_all(inout w, s.text().bytes()) }
 
 /// A String's bytes, all of them.
-pub fn write_string[W: Writer](inout w: W, s: String) -> Result[(), Error] uses io { write_all(inout w, s.bytes()) }
+pub fn write_string[W: Writer](inout w: W, s: String) -> Result[(), ioerror.Error] uses io { write_all(inout w, s.bytes()) }
 
 /// Everything from `r` into `w`, up to end of stream (not flushed): the byte count.
-pub fn copy[R: Reader, W: Writer](inout r: R, inout w: W) -> Result[u64, Error] uses io {
+pub fn copy[R: Reader, W: Writer](inout r: R, inout w: W) -> Result[u64, ioerror.Error] uses io {
     let mut total: u64 = 0
     while true {
         let chunk = r.read(65536)?
@@ -302,7 +204,7 @@ pub fn copy[R: Reader, W: Writer](inout r: R, inout w: W) -> Result[u64, Error] 
 }
 
 /// `copy` with one deadline for the whole transfer.
-pub fn copy_by[R: Reader, W: Writer](inout r: R, inout w: W, dl: time.Deadline) -> Result[u64, Error] uses io, clock {
+pub fn copy_by[R: Reader, W: Writer](inout r: R, inout w: W, dl: time.Deadline) -> Result[u64, ioerror.Error] uses io, clock {
     let mut total: u64 = 0
     while true {
         let chunk = r.read_by(65536, dl)?
@@ -345,7 +247,7 @@ pub fn stderr() -> Fd { Fd(2) }
 
 /// Open `path` with std/fd's flags (`fd.READ`, `fd.WRITE | fd.CREATE | fd.TRUNCATE`, ...) and
 /// permission bits `mode` for a created file.
-pub fn open(path: List[u8], flags: i32, mode: i32) -> Result[Fd, Error] uses fs {
+pub fn open(path: List[u8], flags: i32, mode: i32) -> Result[Fd, ioerror.Error] uses fs {
     let mut p: List[List[u8]] = List.new()
     p.push(path)
     sys.send_all(p)
@@ -355,26 +257,26 @@ pub fn open(path: List[u8], flags: i32, mode: i32) -> Result[Fd, Error] uses fs 
         m.append(sys.to_string(path))
         m.push_str(": ")
         m.append(sys.error_text(n))
-        return Err(Error(kind_of(os.err_kind(n)), m))
+        return Err(ioerror.of(n, m))
     }
     Ok(Fd(n as i32))
 }
 
 /// Open an existing file for reading.
-pub fn open_read(path: List[u8]) -> Result[Fd, Error] uses fs { open(path, 0, 0) }
+pub fn open_read(path: List[u8]) -> Result[Fd, ioerror.Error] uses fs { open(path, 0, 0) }
 
 /// Create a file for writing, or empty an existing one (mode 0644 before the umask).
-pub fn create(path: List[u8]) -> Result[Fd, Error] uses fs { open(path, 1 | 4 | 16, 420) }
+pub fn create(path: List[u8]) -> Result[Fd, ioerror.Error] uses fs { open(path, 1 | 4 | 16, 420) }
 
 /// Open a file for appending, creating it if needed (mode 0644 before the umask).
-pub fn open_append(path: List[u8]) -> Result[Fd, Error] uses fs { open(path, 1 | 4 | 32, 420) }
+pub fn open_append(path: List[u8]) -> Result[Fd, ioerror.Error] uses fs { open(path, 1 | 4 | 32, 420) }
 
 /// Both ends of a pipe: bytes written to `w` are read from `r`.
 pub type Pipe = { r: Fd, w: Fd }
 
-pub fn pipe() -> Result[Pipe, Error] uses io {
+pub fn pipe() -> Result[Pipe, ioerror.Error] uses io {
     let n = os.pipe()
-    if n < 0 { return Err(os_error("pipe", n)) }
+    if n < 0 { return Err(ioerror.from_status("pipe", n)) }
     let raw = sys.take()
     Ok(Pipe(Fd(os.le_fd(raw, 0)), Fd(os.le_fd(raw, 4))))
 }
@@ -386,26 +288,26 @@ impl Fd {
     /// The descriptor number (for std/fd, std/net, std/poll).
     fn raw(self) -> i32 { self.fd }
 
-    fn close(self) -> Result[(), Error] uses io {
+    fn close(self) -> Result[(), ioerror.Error] uses io {
         let n = os.fd_close(self.fd)
-        if n < 0 { return Err(os_error("close", n)) }
+        if n < 0 { return Err(ioerror.from_status("close", n)) }
         Ok(())
     }
 
-    fn set_nonblocking(self, on: bool) -> Result[(), Error] uses io {
+    fn set_nonblocking(self, on: bool) -> Result[(), ioerror.Error] uses io {
         let n = os.fd_nonblock(self.fd, on)
-        if n < 0 { return Err(os_error("set non-blocking", n)) }
+        if n < 0 { return Err(ioerror.from_status("set non-blocking", n)) }
         Ok(())
     }
 
     /// Waits until the descriptor is ready for `interest` (1 read, 2 write) or `dl` passes
     /// (TimedOut).
-    fn wait(self, interest: i32, dl: time.Deadline, what: str) -> Result[(), Error] uses io, clock {
+    fn wait(self, interest: i32, dl: time.Deadline, what: str) -> Result[(), ioerror.Error] uses io, clock {
         while true {
             let n = os.fd_wait_ns(self.fd, interest, dl.timeout_ns())
-            if n < 0 { return Err(os_error(what, n)) }
+            if n < 0 { return Err(ioerror.from_status(what, n)) }
             if n > 0 { return Ok(()) }
-            if dl.expired() { return Err(timed_out(what)) }
+            if dl.expired() { return Err(ioerror.timed_out(what)) }
         }
         Ok(())
     }
@@ -415,35 +317,32 @@ impl Fd {
     /// `wait` that also ends when `tok` is cancelled or expires (decision C841): Err of kind
     /// `Interrupted` ("<what>: cancelled") for a cancelled token, `TimedOut` for an expired
     /// one or for `dl`.
-    fn wait_tok(self, interest: i32, tok: task.Token, dl: time.Deadline, what: str) -> Result[(), Error] uses io, clock {
+    fn wait_tok(self, interest: i32, tok: task.Token, dl: time.Deadline, what: str) -> Result[(), ioerror.Error] uses io, clock {
         match tok.wait_fd(self.fd, interest, dl) {
             Ok(true) => Ok(())
-            Ok(false) => Err(timed_out(what))
-            Err(r) => {
-                if r == String.from("deadline exceeded") { return Err(timed_out(what)) }
-                let mut m = String.from(what)
-                m.push_str(": ")
-                m.append(r)
-                Err(Error(Interrupted, m))
+            Ok(false) => Err(ioerror.timed_out(what))
+            Err(e) => {
+                if e.kind == ioerror.TimedOut { return Err(ioerror.timed_out(what)) }
+                Err(ioerror.Error(e.kind, "{what}: {e.message}", e.code))
             }
         }
     }
 
     /// `read_by` that `tok.cancel()` interrupts: the wait ends at once with `Interrupted`, and
     /// nothing is consumed. The token's own deadline applies too.
-    fn read_tok(inout self, max: usize, tok: task.Token) -> Result[List[u8], Error] uses io, clock {
+    fn read_tok(inout self, max: usize, tok: task.Token) -> Result[List[u8], ioerror.Error] uses io, clock {
         if max == 0 { return Err(bad_max()) }
         while true {
             self.wait_tok(READY_READ, tok, time.never(), "read")?
             let n = sys.read_fd(self.fd, max as i64)
             if n >= 0 { return Ok(sys.take()) }
-            if os.err_kind(n) != 1 { return Err(os_error("read", n)) }
+            if os.err_kind(n) != 1 { return Err(ioerror.from_status("read", n)) }
         }
         Ok(List.new())
     }
 
     /// `write_by` that `tok.cancel()` interrupts: `Interrupted`, and nothing is written.
-    fn write_tok(inout self, data: List[u8], tok: task.Token) -> Result[usize, Error] uses io, clock {
+    fn write_tok(inout self, data: List[u8], tok: task.Token) -> Result[usize, ioerror.Error] uses io, clock {
         if data.len() == 0 { return Ok(0) }
         while true {
             self.wait_tok(READY_WRITE, tok, time.never(), "write")?
@@ -451,53 +350,53 @@ impl Fd {
             sys.send(data)
             let n = os.fd_write(self.fd)
             if n >= 0 { return Ok(n as usize) }
-            if os.err_kind(n) != 1 { return Err(os_error("write", n)) }
+            if os.err_kind(n) != 1 { return Err(ioerror.from_status("write", n)) }
         }
         Ok(0)
     }
 }
 
 impl Reader for Fd {
-    fn read(inout self, max: usize) -> Result[List[u8], Error] uses io {
+    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io {
         if max == 0 { return Err(bad_max()) }
         while true {
             let n = sys.read_fd(self.fd, max as i64)
             if n >= 0 { return Ok(sys.take()) }
-            if os.err_kind(n) != 1 { return Err(os_error("read", n)) }
+            if os.err_kind(n) != 1 { return Err(ioerror.from_status("read", n)) }
             let w = os.fd_wait(self.fd, READY_READ, -1)
-            if w < 0 { return Err(os_error("read", w)) }
+            if w < 0 { return Err(ioerror.from_status("read", w)) }
         }
         Ok(List.new())
     }
 
-    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], Error] uses io, clock {
+    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
         if max == 0 { return Err(bad_max()) }
         while true {
             self.wait(READY_READ, dl, "read")?
             let n = sys.read_fd(self.fd, max as i64)
             if n >= 0 { return Ok(sys.take()) }
-            if os.err_kind(n) != 1 { return Err(os_error("read", n)) }
+            if os.err_kind(n) != 1 { return Err(ioerror.from_status("read", n)) }
         }
         Ok(List.new())
     }
 }
 
 impl Writer for Fd {
-    fn write(inout self, data: List[u8]) -> Result[usize, Error] uses io {
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
         if data.len() == 0 { return Ok(0) }
         if self.fd == 1 || self.fd == 2 { return std_write(self.fd, data) }
         while true {
             sys.send(data)
             let n = os.fd_write(self.fd)
             if n >= 0 { return Ok(n as usize) }
-            if os.err_kind(n) != 1 { return Err(os_error("write", n)) }
+            if os.err_kind(n) != 1 { return Err(ioerror.from_status("write", n)) }
             let w = os.fd_wait(self.fd, READY_WRITE, -1)
-            if w < 0 { return Err(os_error("write", w)) }
+            if w < 0 { return Err(ioerror.from_status("write", w)) }
         }
         Ok(0)
     }
 
-    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, Error] uses io, clock {
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock {
         if data.len() == 0 { return Ok(0) }
         while true {
             self.wait(READY_WRITE, dl, "write")?
@@ -505,21 +404,21 @@ impl Writer for Fd {
             sys.send(data)
             let n = os.fd_write(self.fd)
             if n >= 0 { return Ok(n as usize) }
-            if os.err_kind(n) != 1 { return Err(os_error("write", n)) }
+            if os.err_kind(n) != 1 { return Err(ioerror.from_status("write", n)) }
         }
         Ok(0)
     }
 
-    fn flush(inout self) -> Result[(), Error] uses io { Ok(()) }
+    fn flush(inout self) -> Result[(), ioerror.Error] uses io { Ok(()) }
 
-    fn flush_by(inout self, dl: time.Deadline) -> Result[(), Error] uses io, clock { Ok(()) }
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock { Ok(()) }
 }
 
 // stdout and stderr: through the core's write, which flushes `print` output first.
-fn std_write(f: i32, data: List[u8]) -> Result[usize, Error] uses io {
+fn std_write(f: i32, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
     sys.send(data)
     let n = sys.write_fd(f)
-    if n < 0 { return Err(os_error("write", n)) }
+    if n < 0 { return Err(ioerror.from_status("write", n)) }
     Ok(data.len())
 }
 
@@ -528,9 +427,9 @@ fn std_write(f: i32, data: List[u8]) -> Result[usize, Error] uses io {
 /// A connected TCP (or Unix stream) socket to `a`, connected before `dl` (TimedOut, and the
 /// socket closed, otherwise). The socket is non-blocking, which Fd hides, so every deadline
 /// on it is exact. Close it with `close`; std/net's functions take `.raw()`.
-pub fn connect_by(a: net.Addr, dl: time.Deadline) -> Result[Fd, Error] uses net, io, clock {
+pub fn connect_by(a: net.Addr, dl: time.Deadline) -> Result[Fd, ioerror.Error] uses net, io, clock {
     let n = os.sock_open(a.family, 1, true)
-    if n < 0 { return Err(os_error("socket", n)) }
+    if n < 0 { return Err(ioerror.from_status("socket", n)) }
     let s = Fd(n as i32)
     sys.send(net.encode(a))
     let c = os.sock_connect(s.fd)
@@ -541,7 +440,7 @@ pub fn connect_by(a: net.Addr, dl: time.Deadline) -> Result[Fd, Error] uses net,
             m.append(sys.to_string(net.text(a)))
             m.push_str(": ")
             m.append(sys.error_text(c))
-            return Err(Error(kind_of(os.err_kind(c)), m))
+            return Err(ioerror.of(c, m))
         }
         match s.wait(READY_WRITE, dl, "connect") {
             Ok(()) => {}
@@ -557,7 +456,7 @@ pub fn connect_by(a: net.Addr, dl: time.Deadline) -> Result[Fd, Error] uses net,
             m.append(sys.to_string(net.text(a)))
             m.push_str(": ")
             m.append(sys.error_text(r))
-            return Err(Error(kind_of(os.err_kind(r)), m))
+            return Err(ioerror.of(r, m))
         }
     }
     Ok(s)
@@ -569,7 +468,7 @@ pub type Conn = { fd: Fd, peer: net.Addr }
 /// The next connection on `listener`, waiting until `dl` (TimedOut). The connection is
 /// non-blocking, as from `connect_by`. Works with a blocking or non-blocking listener; a
 /// connection reset before it was accepted is skipped.
-pub fn accept_by(listener: i32, dl: time.Deadline) -> Result[Conn, Error] uses net, io, clock {
+pub fn accept_by(listener: i32, dl: time.Deadline) -> Result[Conn, ioerror.Error] uses net, io, clock {
     let l = Fd(listener)
     while true {
         l.wait(READY_READ, dl, "accept")?
@@ -580,15 +479,15 @@ pub fn accept_by(listener: i32, dl: time.Deadline) -> Result[Conn, Error] uses n
         }
         let k = os.err_kind(n)
         // another thread took it (would block), or it was reset before we got it
-        if k != 1 && k != 7 { return Err(os_error("accept", n)) }
+        if k != 1 && k != 7 { return Err(ioerror.from_status("accept", n)) }
     }
-    Err(timed_out("accept"))
+    Err(ioerror.timed_out("accept"))
 }
 
 /// No more writing on socket `s`: the peer reads end of stream (reading goes on).
-pub fn shutdown_write(s: Fd) -> Result[(), Error] uses net {
+pub fn shutdown_write(s: Fd) -> Result[(), ioerror.Error] uses net {
     let n = os.sock_shutdown(s.fd, 1)
-    if n < 0 { return Err(os_error("shutdown", n)) }
+    if n < 0 { return Err(ioerror.from_status("shutdown", n)) }
     Ok(())
 }
 
@@ -623,7 +522,7 @@ impl Bytes {
 }
 
 impl Reader for Bytes {
-    fn read(inout self, max: usize) -> Result[List[u8], Error] uses io {
+    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io {
         if max == 0 { return Err(bad_max()) }
         let left = self.data.len() - self.pos
         let n = if max < left { max } else { left }
@@ -632,7 +531,7 @@ impl Reader for Bytes {
         Ok(out)
     }
 
-    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], Error] uses io, clock { self.read(max) }
+    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock { self.read(max) }
 }
 
 /// A Writer that keeps everything written to it in memory.
@@ -645,18 +544,18 @@ impl Buffer {
     fn bytes(self) -> List[u8] { self.data }
     fn len(self) -> usize { self.data.len() }
     /// What was written, as text (InvalidData if it isn't UTF-8).
-    fn text(self) -> Result[String, Error] { text_of(self.data) }
+    fn text(self) -> Result[String, ioerror.Error] { text_of(self.data) }
     fn clear(inout self) { self.data.clear() }
 }
 
 impl Writer for Buffer {
-    fn write(inout self, data: List[u8]) -> Result[usize, Error] uses io {
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
         for b in data { self.data.push(b) }
         Ok(data.len())
     }
-    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, Error] uses io, clock { self.write(data) }
-    fn flush(inout self) -> Result[(), Error] uses io { Ok(()) }
-    fn flush_by(inout self, dl: time.Deadline) -> Result[(), Error] uses io, clock { Ok(()) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.write(data) }
+    fn flush(inout self) -> Result[(), ioerror.Error] uses io { Ok(()) }
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock { Ok(()) }
 }
 
 /// A Writer that throws everything away, counting the bytes.
@@ -665,13 +564,13 @@ pub type Discard = { count: u64 }
 pub fn discard() -> Discard { Discard(0) }
 
 impl Writer for Discard {
-    fn write(inout self, data: List[u8]) -> Result[usize, Error] uses io {
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
         self.count += data.len() as u64
         Ok(data.len())
     }
-    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, Error] uses io, clock { self.write(data) }
-    fn flush(inout self) -> Result[(), Error] uses io { Ok(()) }
-    fn flush_by(inout self, dl: time.Deadline) -> Result[(), Error] uses io, clock { Ok(()) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.write(data) }
+    fn flush(inout self) -> Result[(), ioerror.Error] uses io { Ok(()) }
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock { Ok(()) }
 }
 
 fn strip_eol(l: List[u8]) -> List[u8] {
@@ -736,7 +635,7 @@ impl[R: Reader] BufReader[R] {
     }
 
     // One read underneath, appended to the buffer: false at end of stream.
-    fn more(inout self) -> Result[bool, Error] uses io {
+    fn more(inout self) -> Result[bool, ioerror.Error] uses io {
         if self.eof { return Ok(false) }
         self.compact()
         let c = self.cap.copy()
@@ -749,7 +648,7 @@ impl[R: Reader] BufReader[R] {
         Ok(true)
     }
 
-    fn more_by(inout self, dl: time.Deadline) -> Result[bool, Error] uses io, clock {
+    fn more_by(inout self, dl: time.Deadline) -> Result[bool, ioerror.Error] uses io, clock {
         if self.eof { return Ok(false) }
         self.compact()
         let c = self.cap.copy()
@@ -771,7 +670,7 @@ impl[R: Reader] BufReader[R] {
     }
 
     /// Up to `n` bytes without consuming them: fewer only at end of stream.
-    fn peek(inout self, n: usize) -> Result[List[u8], Error] uses io {
+    fn peek(inout self, n: usize) -> Result[List[u8], ioerror.Error] uses io {
         while self.buf.len() - self.pos < n {
             if !self.more()? { break }
         }
@@ -782,7 +681,7 @@ impl[R: Reader] BufReader[R] {
     }
 
     /// `peek` with a deadline (cancel-safe).
-    fn peek_by(inout self, n: usize, dl: time.Deadline) -> Result[List[u8], Error] uses io, clock {
+    fn peek_by(inout self, n: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
         while self.buf.len() - self.pos < n {
             if !self.more_by(dl)? { break }
         }
@@ -793,7 +692,7 @@ impl[R: Reader] BufReader[R] {
     }
 
     /// Exactly `n` bytes: UnexpectedEof if the stream ends first (the bytes stay buffered).
-    fn read_exact(inout self, n: usize) -> Result[List[u8], Error] uses io {
+    fn read_exact(inout self, n: usize) -> Result[List[u8], ioerror.Error] uses io {
         while self.buf.len() - self.pos < n {
             if !self.more()? { return Err(eof(n, self.buf.len() - self.pos)) }
         }
@@ -801,7 +700,7 @@ impl[R: Reader] BufReader[R] {
     }
 
     /// `read_exact` with a deadline (cancel-safe).
-    fn read_exact_by(inout self, n: usize, dl: time.Deadline) -> Result[List[u8], Error] uses io, clock {
+    fn read_exact_by(inout self, n: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
         while self.buf.len() - self.pos < n {
             if !self.more_by(dl)? { return Err(eof(n, self.buf.len() - self.pos)) }
         }
@@ -818,17 +717,17 @@ impl[R: Reader] BufReader[R] {
         None
     }
 
-    fn too_long(self, max: usize) -> Error {
+    fn too_long(self, max: usize) -> ioerror.Error {
         let mut m = String.from("no delimiter within ")
         m.append(max.to_string())
         m.push_str(" bytes")
-        Error(InvalidData, m)
+        ioerror.new(ioerror.InvalidData, m)
     }
 
     /// The bytes up to and including the next `delim`; at end of stream what is left (no
     /// delimiter), and empty when nothing is. InvalidData when `max` bytes pass with no
     /// delimiter (they stay buffered).
-    fn read_until(inout self, delim: u8, max: usize) -> Result[List[u8], Error] uses io {
+    fn read_until(inout self, delim: u8, max: usize) -> Result[List[u8], ioerror.Error] uses io {
         let mut scan = self.pos.copy()
         while true {
             match self.find(delim, scan) {
@@ -851,7 +750,7 @@ impl[R: Reader] BufReader[R] {
     }
 
     /// `read_until` with a deadline (cancel-safe).
-    fn read_until_by(inout self, delim: u8, max: usize, dl: time.Deadline) -> Result[List[u8], Error] uses io, clock {
+    fn read_until_by(inout self, delim: u8, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
         let mut scan = self.pos.copy()
         while true {
             match self.find(delim, scan) {
@@ -875,28 +774,28 @@ impl[R: Reader] BufReader[R] {
 
     /// The next line without its `\n` (or `\r\n`); None at end of stream. A last line
     /// without a newline counts. `max` limits the line, newline included.
-    fn read_line(inout self, max: usize) -> Result[Option[List[u8]], Error] uses io {
+    fn read_line(inout self, max: usize) -> Result[Option[List[u8]], ioerror.Error] uses io {
         let l = self.read_until(10, max)?
         if l.len() == 0 { return Ok(None) }
         Ok(Some(strip_eol(l)))
     }
 
     /// `read_line` with a deadline (cancel-safe).
-    fn read_line_by(inout self, max: usize, dl: time.Deadline) -> Result[Option[List[u8]], Error] uses io, clock {
+    fn read_line_by(inout self, max: usize, dl: time.Deadline) -> Result[Option[List[u8]], ioerror.Error] uses io, clock {
         let l = self.read_until_by(10, max, dl)?
         if l.len() == 0 { return Ok(None) }
         Ok(Some(strip_eol(l)))
     }
 
     /// The rest of the stream, buffered bytes first.
-    fn read_to_end(inout self) -> Result[List[u8], Error] uses io {
+    fn read_to_end(inout self) -> Result[List[u8], ioerror.Error] uses io {
         while self.more()? {}
         let a = self.buf.len() - self.pos
         Ok(self.take(a))
     }
 
     /// `read_to_end` with a deadline (cancel-safe: on TimedOut everything stays buffered).
-    fn read_to_end_by(inout self, dl: time.Deadline) -> Result[List[u8], Error] uses io, clock {
+    fn read_to_end_by(inout self, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
         while self.more_by(dl)? {}
         let a = self.buf.len() - self.pos
         Ok(self.take(a))
@@ -904,7 +803,7 @@ impl[R: Reader] BufReader[R] {
 }
 
 impl[R: Reader] Reader for BufReader[R] {
-    fn read(inout self, max: usize) -> Result[List[u8], Error] uses io {
+    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io {
         if max == 0 { return Err(bad_max()) }
         if self.buf.len() == self.pos {
             // a big read bypasses the buffer
@@ -916,7 +815,7 @@ impl[R: Reader] Reader for BufReader[R] {
         Ok(self.take(k))
     }
 
-    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], Error] uses io, clock {
+    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
         if max == 0 { return Err(bad_max()) }
         if self.buf.len() == self.pos {
             if max >= self.cap && !self.eof { return self.inner.read_by(max, dl) }
@@ -952,7 +851,7 @@ impl[W: Writer] BufWriter[W] {
     fn inner(self) -> W { self.inner }
 
     // Writes the buffer underneath; what isn't written (on an error) stays.
-    fn drain(inout self) -> Result[(), Error] uses io {
+    fn drain(inout self) -> Result[(), ioerror.Error] uses io {
         let mut at: usize = 0
         while at < self.buf.len() {
             let rest = tail(self.buf, at)
@@ -960,7 +859,7 @@ impl[W: Writer] BufWriter[W] {
                 Ok(n) => {
                     if n == 0 {
                         self.buf.remove_range(0, at)
-                        return Err(error(WriteZero, "write: the stream took no bytes"))
+                        return Err(ioerror.new(ioerror.WriteZero, "write: the stream took no bytes"))
                     }
                     at += n
                 }
@@ -974,7 +873,7 @@ impl[W: Writer] BufWriter[W] {
         Ok(())
     }
 
-    fn drain_by(inout self, dl: time.Deadline) -> Result[(), Error] uses io, clock {
+    fn drain_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock {
         let mut at: usize = 0
         while at < self.buf.len() {
             let rest = tail(self.buf, at)
@@ -982,7 +881,7 @@ impl[W: Writer] BufWriter[W] {
                 Ok(n) => {
                     if n == 0 {
                         self.buf.remove_range(0, at)
-                        return Err(error(WriteZero, "write: the stream took no bytes"))
+                        return Err(ioerror.new(ioerror.WriteZero, "write: the stream took no bytes"))
                     }
                     at += n
                 }
@@ -999,7 +898,7 @@ impl[W: Writer] BufWriter[W] {
 
 impl[W: Writer] Writer for BufWriter[W] {
     /// Takes all of `data` (buffered, or written underneath once the buffer is full).
-    fn write(inout self, data: List[u8]) -> Result[usize, Error] uses io {
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
         if self.buf.len() + data.len() > self.cap { self.drain()? }
         if data.len() >= self.cap {
             write_all(inout self.inner, data)?
@@ -1009,7 +908,7 @@ impl[W: Writer] Writer for BufWriter[W] {
         Ok(data.len())
     }
 
-    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, Error] uses io, clock {
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock {
         if self.buf.len() + data.len() > self.cap { self.drain_by(dl)? }
         if data.len() >= self.cap {
             // as much as goes before the deadline; the count says how much that was
@@ -1020,12 +919,12 @@ impl[W: Writer] Writer for BufWriter[W] {
         Ok(data.len())
     }
 
-    fn flush(inout self) -> Result[(), Error] uses io {
+    fn flush(inout self) -> Result[(), ioerror.Error] uses io {
         self.drain()?
         self.inner.flush()
     }
 
-    fn flush_by(inout self, dl: time.Deadline) -> Result[(), Error] uses io, clock {
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock {
         self.drain_by(dl)?
         self.inner.flush_by(dl)
     }

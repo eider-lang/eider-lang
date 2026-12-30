@@ -1,9 +1,10 @@
 // fs.read_text and fs.write_text: a file as text. `write_text` takes a str or a String,
 // `read_text` gives a String or says where the file stops being UTF-8.
+import std.error
 import std.fs
 import std.io
 
-fn run() -> Result[bool, String] uses io, fs {
+fn run() -> Result[bool, error.Failure] uses io, fs {
     let dir = "target/tmp/std_fs_text".bytes()
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?

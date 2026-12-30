@@ -15,6 +15,7 @@
 //! Exit 0: nothing reachable. Exit 1: a reachable advisory. Exit 2: usage, no database, a
 //! file that is not an advisory (main.ei maps the Err).
 
+import std.error
 import core.sys
 import std.bytes
 import std.env
@@ -54,17 +55,17 @@ fn err2(a: str, b: List[u8], c: str) -> String {
 pub fn usage() -> String { String.from("usage: eider-pkg [-C dir] audit [--db <dir>] [--json]") }
 
 /// The database directory and how it was named, for the error when it is not there.
-fn database(dir: List[u8], flag: List[u8]) -> Result[List[u8], String] uses io, fs {
+fn database(dir: List[u8], flag: List[u8]) -> Result[List[u8], error.Failure] uses io, fs {
     if flag.len() > 0 {
         let d = if fs.is_absolute(flag) { fs.normalize(flag) } else { fs.normalize(fs.join(dir, flag)) }
-        if !fs.is_dir(d) { return Err(err2("no advisory database at ", d, " (--db names a directory of OSV .json files)")) }
+        if !fs.is_dir(d) { return error.fail(err2("no advisory database at ", d, " (--db names a directory of OSV .json files)")) }
         return Ok(d)
     }
     match env.get(sys.lit("EIDER_ADVISORIES")) {
         Some(e) => {
             if e.len() > 0 {
                 let d = fs.absolute(e)?
-                if !fs.is_dir(d) { return Err(err2("no advisory database at ", d, " (EIDER_ADVISORIES names a directory of OSV .json files)")) }
+                if !fs.is_dir(d) { return error.fail(err2("no advisory database at ", d, " (EIDER_ADVISORIES names a directory of OSV .json files)")) }
                 return Ok(d)
             }
         }
@@ -72,13 +73,13 @@ fn database(dir: List[u8], flag: List[u8]) -> Result[List[u8], String] uses io, 
     }
     let d = fs.join(store.home()?, sys.lit("advisories"))
     if !fs.is_dir(d) {
-        return Err(err2("no advisory database at ", d, " (put OSV .json files there, or pass --db <dir>, or set EIDER_ADVISORIES; nothing is downloaded)"))
+        return error.fail(err2("no advisory database at ", d, " (put OSV .json files there, or pass --db <dir>, or set EIDER_ADVISORIES; nothing is downloaded)"))
     }
     Ok(d)
 }
 
 /// Every advisory under `db` (files ending in `.json`, in path order), withdrawn ones left out.
-pub fn load(db: List[u8]) -> Result[List[osv.Advisory], String] uses fs {
+pub fn load(db: List[u8]) -> Result[List[osv.Advisory], error.Failure] uses fs {
     let mut out: List[osv.Advisory] = List.new()
     let none: List[List[u8]] = List.new()
     for rel in fs.sort(fs.walk(db, none)?) {
@@ -89,8 +90,8 @@ pub fn load(db: List[u8]) -> Result[List[osv.Advisory], String] uses fs {
             Err(e) => {
                 let mut m = sys.to_string(file)
                 m.push_str(": not an OSV advisory: ")
-                m.append(e)
-                return Err(m)
+                m.append(e.to_string())
+                return error.fail(m)
             }
         }
     }
@@ -114,11 +115,11 @@ pub fn plain(name: List[u8]) -> List[u8] {
 }
 
 /// The functions the program of the package in `dir` reaches, as the compiler reports them.
-fn reach(dir: List[u8]) -> Result[List[List[u8]], String] uses io, fs, net {
+fn reach(dir: List[u8]) -> Result[List[List[u8]], error.Failure] uses io, fs, net {
     let m = manifest.load(dir)?
     let rel = if m.main.len() > 0 { m.main } else { m.entry }
     let file = fs.join(dir, rel)
-    if !fs.exists(file) { return Err(err2("the package has no ", rel, "")) }
+    if !fs.exists(file) { return error.fail(err2("the package has no ", rel, "")) }
     let tc = match env.get(sys.lit("EIDER_ROOT")) {
         Some(r) => fs.absolute(r)?
         None => List.new()
@@ -141,7 +142,7 @@ fn reach(dir: List[u8]) -> Result[List[List[u8]], String] uses io, fs, net {
         e.append(sys.to_string(rel))
         e.push_str("` failed: ")
         e.append(sys.to_string(first))
-        return Err(e)
+        return error.fail(e)
     }
     let mut out: List[List[u8]] = List.new()
     for l in bytes.lines(r.out) {
@@ -242,7 +243,7 @@ fn json(f: Finding) -> List[u8] {
 }
 
 /// `audit [--db <dir>] [--json]` in project `dir`: the exit code (0 or 1).
-pub fn run(dir: List[u8], args: List[List[u8]]) -> Result[i32, String] uses io, fs, net {
+pub fn run(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Failure] uses io, fs, net {
     let mut flag: List[u8] = List.new()
     let mut as_json = false
     let mut i: usize = 0
@@ -254,12 +255,12 @@ pub fn run(dir: List[u8], args: List[List[u8]]) -> Result[i32, String] uses io, 
             flag = args[i + 1]
             i += 2
         } else {
-            return Err(usage())
+            return error.fail(usage())
         }
     }
     let db = database(dir, flag)?
     if !fs.exists(lockfile.file_in(dir)) {
-        return Err(String.from("no eider.lock here: run `eider-pkg fetch` first (audit checks the locked versions)"))
+        return error.fail("no eider.lock here: run `eider-pkg fetch` first (audit checks the locked versions)")
     }
     let pkgs = lockfile.load(dir)?
     let advisories = load(db)?
@@ -282,7 +283,7 @@ pub fn run(dir: List[u8], args: List[List[u8]]) -> Result[i32, String] uses io, 
             }
             Err(e) => {
                 let mut m = String.from("eider-pkg: note: cannot tell what the program reaches (")
-                m.append(e)
+                m.append(e.to_string())
                 m.push_str("); every matching advisory counts as reachable")
                 io.errln(m.bytes())
                 for k in 0..found.len() {

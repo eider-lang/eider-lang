@@ -1,0 +1,128 @@
+//! std/ioerror: what went wrong when the system was asked for something: a file, a socket, a program. Every function of
+//! std/fs, std/fd, std/net, std/child, std/proc, std/io, std/poll, std/signal and std/random that can fail returns an `Error`:
+//! its `kind` to act on, its `message` for people, and the system's own number in `code`.
+//!
+//!     match fs.read_text(path) {
+//!         Ok(text) => parse(text)
+//!         Err(e) => if e.kind == ioerror.NotFound { defaults() } else { return Err(e) }
+//!     }
+//!
+//! The streams of std/stream fail with the same type. docs/std.md, "Errors".
+
+import core.sys
+import core.os
+import std.error
+
+/// What went wrong. The first group are the core's portable error kinds (core/ABI.md "Error
+/// kinds"); the rest are the stream layer's own.
+pub type Kind =
+    | Other
+    | WouldBlock
+    | InProgress
+    | Interrupted
+    | NotFound
+    | AlreadyExists
+    | BrokenPipe
+    | ConnectionReset
+    | ConnectionRefused
+    | TimedOut
+    | PermissionDenied
+    | AddrInUse
+    | AddrNotAvailable
+    | NotConnected
+    | InvalidInput
+    | NoChild
+    | Unsupported
+    | ResolverRetry
+    | ResolverFailure
+    | NotADirectory
+    | IsADirectory
+    | DirectoryNotEmpty
+    | OtherFileSystem
+    | TooManyOpenFiles
+    | NoSpace
+    | UnexpectedEof
+    | InvalidData
+    | WriteZero
+
+// (Kind shows as its name, "TimedOut": derived.)
+
+/// An error of the system: its kind, to act on (`e.kind == ioerror.TimedOut`), a message for people
+/// ("read: Connection reset by peer"), and the system's number for it (`errno`), 0 when the error is not the system's.
+/// The numbers differ between systems, so compare kinds. Shows as its message.
+pub type Error = { kind: Kind, message: String, code: i32 }
+
+impl Show for Error {
+    fn show(self, inout out: String) { out.append(self.message) }
+}
+
+/// It is an `error.Error` (its message, no source): `.context` and `?` into a
+/// Failure. The kind stays with the Error; a Failure keeps the text only.
+impl error.Error for Error {
+    fn message(self) -> String { self.message.copy() }
+    fn source(self) -> Option[error.Failure] { None }
+}
+
+/// The kind for core kind number `k` (core/ABI.md "Error kinds").
+pub fn kind_of(k: i32) -> Kind {
+    match k {
+        1 => WouldBlock
+        2 => InProgress
+        3 => Interrupted
+        4 => NotFound
+        5 => AlreadyExists
+        6 => BrokenPipe
+        7 => ConnectionReset
+        8 => ConnectionRefused
+        9 => TimedOut
+        10 => PermissionDenied
+        11 => AddrInUse
+        12 => AddrNotAvailable
+        13 => NotConnected
+        14 => InvalidInput
+        15 => NoChild
+        16 => Unsupported
+        17 => ResolverRetry
+        18 => ResolverFailure
+        19 => NotADirectory
+        20 => IsADirectory
+        21 => DirectoryNotEmpty
+        22 => OtherFileSystem
+        23 => TooManyOpenFiles
+        24 => NoSpace
+        _ => Other
+    }
+}
+
+/// An error with this message for a negative core status: its kind and its number.
+pub fn of(status: i64, message: String) -> Error {
+    // (a status of the resolver is not a number of the system)
+    let code = if status < 0 && status > -100000 { (0 - status) as i32 } else { 0 }
+    Error(kind_of(os.err_kind(status)), message, code)
+}
+
+/// "<what>: <the system's message>" for a negative core status.
+pub fn from_status[T: Show](what: T, status: i64) -> Error {
+    let mut m = what.to_string()
+    m.push_str(": ")
+    m.append(sys.error_text(status))
+    of(status, m)
+}
+
+/// "<what> <name>: <the system's message>", for a path or another name the call was about.
+pub fn about(what: str, name: List[u8], status: i64) -> Error {
+    let mut m = String.from(what)
+    m.push_str(" ")
+    m.append(sys.to_string(name))
+    from_status(m, status)
+}
+
+/// An error that is not the system's: `ioerror.new(ioerror.InvalidData, "line {n}: no value")`.
+pub fn new[T: Show](kind: Kind, message: T) -> Error { Error(kind, message.to_string(), 0) }
+
+/// "<what>: timed out", kind TimedOut.
+pub fn timed_out[T: Show](what: T) -> Error {
+    let mut m = what.to_string()
+    m.push_str(": timed out")
+    Error(TimedOut, m, 0)
+}

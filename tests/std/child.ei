@@ -1,6 +1,7 @@
 // std/child start/wait/try_wait/kill: a child's stdin, stdout and stderr as pipes; /dev/null;
 // a non-blocking wait on a running child; a child killed by a signal.
 
+import std.error
 import core.sys
 import std.bytes
 import std.fd
@@ -16,7 +17,7 @@ fn sh(script: str) -> List[List[u8]] uses ffi {
     a
 }
 
-fn read_all(f: i32) -> Result[List[u8], String] uses io, ffi {
+fn read_all(f: i32) -> Result[List[u8], error.Failure] uses io, ffi {
     let mut all: List[u8] = List.new()
     while true {
         let b = fd.read(f, 4096)?
@@ -26,7 +27,7 @@ fn read_all(f: i32) -> Result[List[u8], String] uses io, ffi {
     Ok(all)
 }
 
-fn run() -> Result[bool, String] uses io, fs, net, ffi {
+fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
     // all three piped: tr upper-cases stdin; a note on stderr
     let c = child.start(sh("tr a-z A-Z; echo note >&2"), child.PIPE, child.PIPE, child.PIPE)?
     fd.write_all(c.stdin, sys.lit("streams to a child\n"))?

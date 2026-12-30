@@ -27,6 +27,7 @@ import std.fs
 import std.net
 import std.task
 import std.time
+import std.ioerror
 import std.stream
 import std.strings
 
@@ -245,7 +246,7 @@ impl time.Clock for FakeClock {
 /// One event of a scripted Reader: some bytes, a pause (a deadline read times out there; a
 /// plain read goes past it), an error, or the end of the stream (every read after it is
 /// empty).
-pub type Step = | Data(bytes: List[u8]) | Pause | Fail(kind: stream.Kind) | End
+pub type Step = | Data(bytes: List[u8]) | Pause | Fail(kind: ioerror.Kind) | End
 
 /// A Reader that plays back `steps`, giving at most `chunk` bytes per read (short reads on
 /// purpose). After the last step the stream ends.
@@ -265,8 +266,8 @@ impl Script {
     /// Whether every step has been played.
     fn finished(self) -> bool { self.at >= self.steps.len() }
 
-    fn play(inout self, max: usize, timed: bool) -> Result[List[u8], stream.Error] {
-        if max == 0 { return Err(stream.error(stream.InvalidInput, "read: max must be at least 1")) }
+    fn play(inout self, max: usize, timed: bool) -> Result[List[u8], ioerror.Error] {
+        if max == 0 { return Err(ioerror.new(ioerror.InvalidInput, "read: max must be at least 1")) }
         while self.at < self.steps.len() {
             let a = self.at
             match self.steps[a] {
@@ -287,11 +288,11 @@ impl Script {
                 }
                 Pause => {
                     self.at += 1
-                    if timed { return Err(stream.timed_out("read")) }
+                    if timed { return Err(ioerror.timed_out("read")) }
                 }
                 Fail(k) => {
                     self.at += 1
-                    return Err(stream.error(k, "read: scripted failure"))
+                    return Err(ioerror.new(k, "read: scripted failure"))
                 }
                 End => return Ok(List.new())
             }
@@ -301,20 +302,20 @@ impl Script {
 }
 
 impl stream.Reader for Script {
-    fn read(inout self, max: usize) -> Result[List[u8], stream.Error] uses io { self.play(max, false) }
-    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], stream.Error] uses io, clock { self.play(max, true) }
+    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io { self.play(max, false) }
+    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock { self.play(max, true) }
 }
 
 /// A Writer for tests: it keeps what it was given, takes at most `per_write` bytes per write
 /// (0: no limit), and after `fail_at` bytes in total fails every write with `kind` (for a
 /// deadline write: TimedOut), until `heal`.
-pub type Sink = { data: List[u8], per_write: usize, fail_at: usize, kind: stream.Kind, flushes: i32 }
+pub type Sink = { data: List[u8], per_write: usize, fail_at: usize, kind: ioerror.Kind, flushes: i32 }
 
 /// A Sink that never fails.
-pub fn sink(per_write: usize) -> Sink { Sink(List.new(), per_write, 18446744073709551615, stream.Other, 0) }
+pub fn sink(per_write: usize) -> Sink { Sink(List.new(), per_write, 18446744073709551615, ioerror.Other, 0) }
 
 /// A Sink that fails with `kind` once it holds `fail_at` bytes.
-pub fn failing_sink(per_write: usize, fail_at: usize, kind: stream.Kind) -> Sink { Sink(List.new(), per_write, fail_at, kind, 0) }
+pub fn failing_sink(per_write: usize, fail_at: usize, kind: ioerror.Kind) -> Sink { Sink(List.new(), per_write, fail_at, kind, 0) }
 
 impl Sink {
     fn bytes(self) -> List[u8] { self.data }
@@ -329,11 +330,11 @@ impl Sink {
     /// No more failures.
     fn heal(inout self) { self.fail_at = 18446744073709551615 }
 
-    fn take(inout self, data: List[u8], timed: bool) -> Result[usize, stream.Error] {
+    fn take(inout self, data: List[u8], timed: bool) -> Result[usize, ioerror.Error] {
         if data.len() == 0 { return Ok(0) }
         if self.data.len() >= self.fail_at {
-            if timed { return Err(stream.timed_out("write")) }
-            return Err(stream.error(self.kind, "write: scripted failure"))
+            if timed { return Err(ioerror.timed_out("write")) }
+            return Err(ioerror.new(self.kind, "write: scripted failure"))
         }
         let mut n = data.len()
         if self.per_write > 0 && n > self.per_write { n = self.per_write }
@@ -345,13 +346,13 @@ impl Sink {
 }
 
 impl stream.Writer for Sink {
-    fn write(inout self, data: List[u8]) -> Result[usize, stream.Error] uses io { self.take(data, false) }
-    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, stream.Error] uses io, clock { self.take(data, true) }
-    fn flush(inout self) -> Result[(), stream.Error] uses io {
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.take(data, false) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.take(data, true) }
+    fn flush(inout self) -> Result[(), ioerror.Error] uses io {
         self.flushes += 1
         Ok(())
     }
-    fn flush_by(inout self, dl: time.Deadline) -> Result[(), stream.Error] uses io, clock {
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock {
         self.flushes += 1
         Ok(())
     }
@@ -383,13 +384,13 @@ impl PipeReader {
         self.st.update(|s: PipeState| -> PipeState PipeState(s.data, s.closed, true))
     }
 
-    fn pull(self, max: usize, timed: bool) -> Result[List[u8], stream.Error] {
-        if max == 0 { return Err(stream.error(stream.InvalidInput, "read: max must be at least 1")) }
+    fn pull(self, max: usize, timed: bool) -> Result[List[u8], ioerror.Error] {
+        if max == 0 { return Err(ioerror.new(ioerror.InvalidInput, "read: max must be at least 1")) }
         let s = self.st.get()
         if s.data.len() == 0 {
             if s.closed { return Ok(List.new()) }
-            if timed { return Err(stream.timed_out("read")) }
-            return Err(stream.error(stream.WouldBlock, "read: the in-memory pipe is empty"))
+            if timed { return Err(ioerror.timed_out("read")) }
+            return Err(ioerror.new(ioerror.WouldBlock, "read: the in-memory pipe is empty"))
         }
         let n = if max < s.data.len() { max } else { s.data.len() }
         let mut out: List[u8] = List.new()
@@ -403,8 +404,8 @@ impl PipeReader {
 }
 
 impl stream.Reader for PipeReader {
-    fn read(inout self, max: usize) -> Result[List[u8], stream.Error] uses io { self.pull(max, false) }
-    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], stream.Error] uses io, clock { self.pull(max, true) }
+    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io { self.pull(max, false) }
+    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock { self.pull(max, true) }
 }
 
 impl PipeWriter {
@@ -412,10 +413,10 @@ impl PipeWriter {
         self.st.update(|s: PipeState| -> PipeState PipeState(s.data, true, s.reader_gone))
     }
 
-    fn push(self, data: List[u8]) -> Result[usize, stream.Error] {
+    fn push(self, data: List[u8]) -> Result[usize, ioerror.Error] {
         let s = self.st.get()
-        if s.reader_gone { return Err(stream.error(stream.BrokenPipe, "write: the in-memory pipe's reader is closed")) }
-        if s.closed { return Err(stream.error(stream.InvalidInput, "write: the in-memory pipe is closed")) }
+        if s.reader_gone { return Err(ioerror.new(ioerror.BrokenPipe, "write: the in-memory pipe's reader is closed")) }
+        if s.closed { return Err(ioerror.new(ioerror.InvalidInput, "write: the in-memory pipe is closed")) }
         let mut d = s.data.copy()
         for b in data { d.push(b) }
         self.st.set(PipeState(d, false, false))
@@ -424,10 +425,10 @@ impl PipeWriter {
 }
 
 impl stream.Writer for PipeWriter {
-    fn write(inout self, data: List[u8]) -> Result[usize, stream.Error] uses io { self.push(data) }
-    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, stream.Error] uses io, clock { self.push(data) }
-    fn flush(inout self) -> Result[(), stream.Error] uses io { Ok(()) }
-    fn flush_by(inout self, dl: time.Deadline) -> Result[(), stream.Error] uses io, clock { Ok(()) }
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.push(data) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.push(data) }
+    fn flush(inout self) -> Result[(), ioerror.Error] uses io { Ok(()) }
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock { Ok(()) }
 }
 
 // ---- table tests, benchmarks and fuzz targets (`eiderc test --filter`, `--bench`, `--fuzz N`)
@@ -1004,16 +1005,14 @@ pub fn property[T: Arbitrary + Show, N: strings.Text](name: N, seed: u64, runs: 
 /// A fresh directory for a test's files (a fixture), under `$TMPDIR` (which `eiderc test --jobs`
 /// sets to a directory of the test file's own) or /tmp; remove it with `testing.remove_dir(dir)`
 /// (a `defer` right after is the usual way).
-pub fn temp_dir[N: strings.Text](prefix: N) -> Result[List[u8], String] uses fs, clock, io {
+pub fn temp_dir[N: strings.Text](prefix: N) -> Result[List[u8], ioerror.Error] uses fs, clock, io {
     let mut name = env.temp_dir()
     name.push(47)
     bytes.append(inout name, prefix.text().bytes())
     name.push(45)
     bytes.append(inout name, bytes.from_u64(time.mono_ns() as u64))
-    match fs.mkdir_all(name) {
-        Ok(_) => Ok(name)
-        Err(e) => Err(e)
-    }
+    fs.mkdir_all(name)?
+    Ok(name)
 }
 
 pub fn remove_dir(dir: List[u8]) uses fs {
@@ -1048,7 +1047,7 @@ pub type Listening = { fd: i32, port: i32 }
 /// Listens on 127.0.0.1 at a port the system chooses (port 0), so two tests never ask for the
 /// same one and none is taken from the range of outgoing connections by hand. Close `fd` when
 /// done.
-pub fn listen_local(nonblock: bool) -> Result[Listening, String] uses net {
+pub fn listen_local(nonblock: bool) -> Result[Listening, ioerror.Error] uses net {
     let s = net.listener(net.ipv4(127, 0, 0, 1, 0), nonblock)?
     let a = net.local_addr(s)?
     Ok(Listening(s, a.port))
@@ -1057,7 +1056,7 @@ pub fn listen_local(nonblock: bool) -> Result[Listening, String] uses net {
 /// A TCP port on 127.0.0.1 that was free a moment ago: for a server the test starts as another
 /// process, which must be told its port. Another process can take the port before the server
 /// does; prefer `listen_local` when the test owns the listener.
-pub fn free_port() -> Result[i32, String] uses net, io {
+pub fn free_port() -> Result[i32, ioerror.Error] uses net, io {
     let l = listen_local(false)?
     let _ = fd.close(l.fd)
     Ok(l.port)

@@ -26,6 +26,7 @@
 //! Exit 0: every dependency is vetted. Exit 1: one is not. Exit 2: usage, a file that does
 //! not parse (main.ei maps the Err).
 
+import std.error
 import core.sys
 import std.bytes
 import std.env
@@ -85,19 +86,19 @@ fn text_of(s: manifest.Slot[String]) -> List[u8] {
     }
 }
 
-fn parse_text(text: List[u8], file: List[u8]) -> Result[AuditsT, String] {
+fn parse_text(text: List[u8], file: List[u8]) -> Result[AuditsT, error.Failure] {
     let d = match doc.parse(text) {
         Ok(x) => x
-        Err(e) => { return Err(manifest.syntax(file, e)) }
+        Err(e) => { return error.fail(manifest.syntax(file, e)) }
     }
     let r: Result[AuditsT, serialization.Error] = toml.from_doc(d)
     match r {
         Ok(x) => Ok(x)
-        Err(e) => Err(manifest.at(file, doc.line_at(d, e.path), 1, sys.to_string(serialization.error_text(e))))
+        Err(e) => error.fail(manifest.at(file, doc.line_at(d, e.path), 1, sys.to_string(serialization.error_text(e))))
     }
 }
 
-fn parse_doc(file: List[u8]) -> Result[AuditsT, String] uses fs { parse_text(fs.read(file)?, file) }
+fn parse_doc(file: List[u8]) -> Result[AuditsT, error.Failure] uses fs { parse_text(fs.read(file)?, file) }
 
 fn missing(file: List[u8], pkg: List[u8], n: u64, what: str) -> String {
     let mut m = sys.to_string(file)
@@ -112,7 +113,7 @@ fn missing(file: List[u8], pkg: List[u8], n: u64, what: str) -> String {
 }
 
 /// The `[[audits.<package>]]` records of a parsed file, labelled `from`.
-fn records(t: AuditsT, file: List[u8], from: List[u8]) -> Result[List[Record], String] {
+fn records(t: AuditsT, file: List[u8], from: List[u8]) -> Result[List[Record], error.Failure] {
     let mut out: List[Record] = List.new()
     for i in 0..t.audits.keys.len() {
         let pkg = t.audits.keys[i].copy()
@@ -130,9 +131,9 @@ fn records(t: AuditsT, file: List[u8], from: List[u8]) -> Result[List[Record], S
             let version = text_of(a.version)
             let hash = text_of(a.hash)
             let who = text_of(a.who)
-            if version.len() == 0 { return Err(missing(file, pkg, n, "version")) }
-            if hash.len() == 0 { return Err(missing(file, pkg, n, "hash")) }
-            if who.len() == 0 { return Err(missing(file, pkg, n, "who")) }
+            if version.len() == 0 { return error.fail(missing(file, pkg, n, "version")) }
+            if hash.len() == 0 { return error.fail(missing(file, pkg, n, "hash")) }
+            if who.len() == 0 { return error.fail(missing(file, pkg, n, "who")) }
             let caps = match a.caps {
                 manifest.Has(xs) => manifest.byte_lists(xs)
                 _ => List.new()
@@ -146,7 +147,7 @@ fn records(t: AuditsT, file: List[u8], from: List[u8]) -> Result[List[Record], S
 
 /// Every record that counts in project `dir`: its own, then those of each import, in order.
 /// No `supply-chain/audits.toml` means no records.
-pub fn load(dir: List[u8]) -> Result[List[Record], String] uses fs {
+pub fn load(dir: List[u8]) -> Result[List[Record], error.Failure] uses fs {
     let file = file_in(dir)
     let none: List[Record] = List.new()
     if !fs.exists(file) { return Ok(none) }
@@ -165,7 +166,7 @@ pub fn load(dir: List[u8]) -> Result[List[Record], String] uses fs {
             m.push_str(": [imports.")
             m.append(sys.to_string(name))
             m.push_str("] needs `path = \"<file>\"` (another audits.toml on this machine; an import by URL is not provided yet)")
-            return Err(m)
+            return error.fail(m)
         }
         let other = if fs.is_absolute(path) { fs.normalize(path) } else { fs.normalize(fs.join(fs.dirname(file), path)) }
         if !fs.exists(other) {
@@ -174,7 +175,7 @@ pub fn load(dir: List[u8]) -> Result[List[Record], String] uses fs {
             m.append(sys.to_string(name))
             m.push_str("]: no file at ")
             m.append(sys.to_string(other))
-            return Err(m)
+            return error.fail(m)
         }
         for r in records(parse_doc(other)?, other, name)? { out.push(r) }
     }
@@ -183,7 +184,7 @@ pub fn load(dir: List[u8]) -> Result[List[Record], String] uses fs {
 
 /// The content hash a record of `p` must carry: eider.lock's for a git package, else the
 /// hash of its directory (a toolchain package's is under $EIDER_ROOT).
-pub fn hash_of(p: lockfile.Pkg) -> Result[List[u8], String] uses io, fs {
+pub fn hash_of(p: lockfile.Pkg) -> Result[List[u8], error.Failure] uses io, fs {
     if p.git { return Ok(p.hash) }
     if !p.tool { return store.tree_hash(p.dir) }
     match env.get(sys.lit("EIDER_ROOT")) {
@@ -192,7 +193,7 @@ pub fn hash_of(p: lockfile.Pkg) -> Result[List[u8], String] uses io, fs {
             let mut m = String.from("EIDER_ROOT is not set, so the toolchain package `")
             m.append(sys.to_string(p.name))
             m.push_str("` cannot be hashed")
-            Err(m)
+            error.fail(m)
         }
     }
 }
@@ -281,10 +282,10 @@ fn count(inout l: List[u8], n: u64, what: str) {
 }
 
 /// `vet`: one line per unvetted package, then the summary. The exit code (0 or 1).
-fn vet(dir: List[u8]) -> Result[i32, String] uses io, fs {
+fn vet(dir: List[u8]) -> Result[i32, error.Failure] uses io, fs {
     let root = manifest.load(dir)?
     if !fs.exists(lockfile.file_in(dir)) {
-        return Err(String.from("no eider.lock here: run `eider-pkg fetch` first (vet checks the locked versions)"))
+        return error.fail("no eider.lock here: run `eider-pkg fetch` first (vet checks the locked versions)")
     }
     let pkgs = lockfile.load(dir)?
     let recs = load(dir)?
@@ -352,7 +353,7 @@ fn line(inout out: List[u8], k: str, v: List[u8]) {
 
 /// `vet certify <package> --who <text> [--criteria <text>] [--notes <text>]`: append a record
 /// for the locked version, its hash and its grant now.
-fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, String] uses io, fs {
+fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Failure] uses io, fs {
     let mut name: List[u8] = List.new()
     let mut who: List[u8] = List.new()
     let mut criteria = sys.lit("safe-to-deploy")
@@ -361,7 +362,7 @@ fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, String] uses io, 
     while i < args.len() {
         let a = args[i]
         if a.len() > 0 && a[0] == 45 {
-            if i + 1 >= args.len() { return Err(usage()) }
+            if i + 1 >= args.len() { return error.fail(usage()) }
             let v = args[i + 1]
             if is(a, "--who") {
                 who = v
@@ -370,17 +371,17 @@ fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, String] uses io, 
             } else if is(a, "--notes") {
                 notes = v
             } else {
-                return Err(usage())
+                return error.fail(usage())
             }
             i += 2
         } else {
-            if name.len() > 0 { return Err(usage()) }
+            if name.len() > 0 { return error.fail(usage()) }
             name = a
             i += 1
         }
     }
-    if name.len() == 0 { return Err(usage()) }
-    if bytes.trim(who).len() == 0 { return Err(String.from("certify needs --who <text>: the person or team that audited the package")) }
+    if name.len() == 0 { return error.fail(usage()) }
+    if bytes.trim(who).len() == 0 { return error.fail("certify needs --who <text>: the person or team that audited the package") }
     let root = manifest.load(dir)?
     let pkgs = lockfile.load(dir)?
     let p = match lockfile.find(pkgs, name) {
@@ -389,7 +390,7 @@ fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, String] uses io, 
             let mut m = String.from("`")
             m.append(sys.to_string(name))
             m.push_str("` is not in eider.lock (run `eider-pkg fetch`, or check the name with `eider-pkg tree`)")
-            return Err(m)
+            return error.fail(m)
         }
     }
     let hash = hash_of(p)?
@@ -440,12 +441,12 @@ fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, String] uses io, 
 }
 
 /// `vet` or `vet certify ...` in project `dir`: the exit code (0 or 1).
-pub fn run(dir: List[u8], args: List[List[u8]]) -> Result[i32, String] uses io, fs {
+pub fn run(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Failure] uses io, fs {
     if args.len() == 0 { return vet(dir) }
     if is(args[0], "certify") {
         let mut rest: List[List[u8]] = List.new()
         for i in 1..args.len() { rest.push(args[i]) }
         return certify(dir, rest)
     }
-    Err(usage())
+    error.fail(usage())
 }

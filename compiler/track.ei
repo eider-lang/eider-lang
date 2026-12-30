@@ -18,6 +18,7 @@
 // A recorder that is off records nothing and the functions are std/fs's.
 
 import core.sys
+import std.ioerror
 import std.bytes
 import std.fs
 import eiderc.sha256
@@ -72,7 +73,7 @@ fn kind_val(k: fs.Kind) -> List[u8] {
     }
 }
 
-fn canon_val(r: Result[List[u8], String]) -> List[u8] {
+fn canon_val(r: Result[List[u8], ioerror.Error]) -> List[u8] {
     match r {
         Ok(c) => {
             let mut v = sys.lit("=")
@@ -115,7 +116,7 @@ pub fn note(inout r: Rec, kind: u8, path: List[u8], val: List[u8]) {
     r.vals.push(val)
 }
 
-pub fn read(inout r: Rec, path: List[u8]) -> Result[List[u8], String] uses fs {
+pub fn read(inout r: Rec, path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
     let got = fs.read(path)
     if r.on {
         match got {
@@ -144,13 +145,13 @@ pub fn kind(inout r: Rec, path: List[u8]) -> fs.Kind uses fs {
     k
 }
 
-pub fn canonical(inout r: Rec, path: List[u8]) -> Result[List[u8], String] uses fs {
+pub fn canonical(inout r: Rec, path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
     let c = fs.canonical(path)
     if r.on { note(inout r, CANONICAL, path, canon_val(c)) }
     c
 }
 
-pub fn list(inout r: Rec, path: List[u8]) -> Result[List[List[u8]], String] uses fs {
+pub fn list(inout r: Rec, path: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
     let l = fs.list(path)
     if r.on {
         match l {

@@ -20,7 +20,7 @@ fn showp(label: str, rest: str) uses io { show_text(label, bytes.concat(P.bytes(
 fn show_text(label: str, text: List[u8]) uses io {
     io.outln(bytes.concat(sys.lit("-- "), sys.lit(label)))
     match manifest.parse(text, sys.lit("eider.toml"), sys.lit("/p")) {
-        Err(e) => io.outln(e.bytes())
+        Err(e) => io.outln(e.to_string().bytes())
         Ok(m) => {
             let mut l = m.name.copy()
             put(inout l, " ", m.version)

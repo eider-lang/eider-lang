@@ -1,12 +1,12 @@
-// std's own errors and std/error (issue #70, decision C322): the String errors of std/fs,
-// std/io and std/proc take `.context` and `?` into a Failure as they are (String is an
-// error.Error), and so do std/stream's Error, std/strings' ParseError and std/encoding's
-// DecodeError (each implements it); `.with_context`, chains and roots; a String error stays
-// a String where a function returns one.
+// The errors of std (#334, #70): the system modules return std/ioerror's Error, which has a kind to act on, the
+// system's number and the message; std/strings' ParseError, std/encoding's DecodeError and String are errors too. All of
+// them take `.context` and `?` into a Failure; `.with_context`, chains and roots; `error.fail`.
 
 import core.sys
 import std.error
 import std.fs
+import std.ioerror
+import std.net
 import std.proc
 import std.stream
 import std.strings
@@ -35,7 +35,7 @@ fn layered(path: str) -> Result[usize, error.Failure] uses fs {
 }
 
 // a function that returns String errors is unchanged: `?` passes them through
-fn plain(path: str) -> Result[usize, String] uses fs {
+fn plain(path: str) -> Result[usize, error.Failure] uses fs {
     let text = fs.read(sys.lit(path))?
     Ok(text.len())
 }
@@ -47,7 +47,44 @@ fn show[T](r: Result[T, error.Failure]) uses io {
     }
 }
 
+// what a program does with a kind: a missing file is not a failure here, any other error is
+fn optional(path: String) -> Result[Option[List[u8]], ioerror.Error] uses fs {
+    match fs.read(path.bytes()) {
+        Ok(b) => Ok(Some(b))
+        Err(e) => if e.kind == ioerror.NotFound { Ok(None) } else { Err(e) }
+    }
+}
+
+fn even(n: i64) -> Result[i64, error.Failure] {
+    if n % 2 != 0 { return error.fail("{n} is odd") }
+    Ok(n)
+}
+
+fn kinds() -> Result[(), ioerror.Error] uses io, fs, net {
+    print(optional("/nonexistent/eider".to_string())?.is_none())
+    let own = "tests/std/errors.ei"
+    match optional("{own}/x") {
+        Ok(_) => print("read below a file")
+        Err(e) => print("{e.kind} {e.code > 0} {strings.contains(e.message, own)}")
+    }
+    match optional("tests/std".to_string()) {
+        Ok(_) => print("read a directory")
+        Err(e) => print(e.kind)
+    }
+    let s = net.listener(net.ipv4(127, 0, 0, 1, 0), false)?
+    match net.listener(net.local_addr(s)?, false) {
+        Ok(_) => print("listens twice")
+        Err(e) => print(e.kind)
+    }
+    let own_error = ioerror.new(ioerror.InvalidData, "line 3: no value")
+    print("{own_error.kind} {own_error.code} {own_error}")
+    print(ioerror.timed_out("reading the reply"))
+    Ok(())
+}
+
 fn main() uses io, fs, net {
+    kinds().unwrap()
+    show(even(3))
     show(config("/nonexistent/eider/app.toml"))
     show(size("/nonexistent/eider/data"))
     show(layered("/nonexistent/eider/data"))

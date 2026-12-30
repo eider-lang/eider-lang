@@ -43,7 +43,7 @@ fn show(root: List[u8], label: str, text: str) uses io, fs {
         }
         Err(e) => {
             // the message starts with the lock's path
-            let t = e.bytes()
+            let t = e.to_string().bytes()
             io.outln(bytes.slice(t, root.len() + 1, t.len()))
         }
     }

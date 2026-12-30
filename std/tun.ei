@@ -17,7 +17,7 @@
 
 import core.sys
 import core.osadmin
-import std.stream
+import std.ioerror
 import std.strings
 
 /// The two kinds of interface: a tap carries Ethernet frames (what a bridge or a virtual
@@ -59,19 +59,19 @@ fn flags_of(kind: Kind, o: Options) -> i32 {
     f
 }
 
-fn open_at[T: strings.Text](name: T, kind: Kind, o: Options, ns: i32) -> Result[Device, stream.Error] uses sysadmin {
+fn open_at[T: strings.Text](name: T, kind: Kind, o: Options, ns: i32) -> Result[Device, ioerror.Error] uses sysadmin {
     let n = name.text()
     let b = n.bytes()
-    if b.len() > NAME_MAX { return Err(stream.error(stream.InvalidInput, "tun.open: an interface name has at most 15 bytes")) }
+    if b.len() > NAME_MAX { return Err(ioerror.new(ioerror.InvalidInput, "tun.open: an interface name has at most 15 bytes")) }
     for c in b {
-        if c == 0 || c == 47 || c == 32 { return Err(stream.error(stream.InvalidInput, "tun.open: an interface name has no NUL, `/` or space")) }
+        if c == 0 || c == 47 || c == 32 { return Err(ioerror.new(ioerror.InvalidInput, "tun.open: an interface name has no NUL, `/` or space")) }
     }
     sys.send(b)
     let r = osadmin.tun_open(flags_of(kind, o), ns)
     if r < 0 {
         let mut what = String.from("tun.open ")
         what.append(n)
-        return Err(stream.os_error(what, r))
+        return Err(ioerror.from_status(what, r))
     }
     Ok(Device(r as i32, sys.to_string(sys.take())))
 }
@@ -82,20 +82,20 @@ fn open_at[T: strings.Text](name: T, kind: Kind, o: Options, ns: i32) -> Result[
 /// `Device.name` says what it became. Errors: NotFound when the system has no /dev/net/tun,
 /// PermissionDenied without the privilege (the module's header), InvalidInput for a name that
 /// belongs to an interface of another kind.
-pub fn open[T: strings.Text](name: T, kind: Kind, o: Options) -> Result[Device, stream.Error] uses sysadmin {
+pub fn open[T: strings.Text](name: T, kind: Kind, o: Options) -> Result[Device, ioerror.Error] uses sysadmin {
     open_at(name, kind, o, -1)
 }
 
 /// `open` inside the network namespace `ns` (a descriptor from `namespace.open`): the interface
 /// is created there. Safe from any task (std/namespace, "Threads and tasks").
-pub fn open_in[T: strings.Text](ns: i32, name: T, kind: Kind, o: Options) -> Result[Device, stream.Error] uses sysadmin {
-    if ns < 0 { return Err(stream.error(stream.InvalidInput, "tun.open_in: not a namespace descriptor")) }
+pub fn open_in[T: strings.Text](ns: i32, name: T, kind: Kind, o: Options) -> Result[Device, ioerror.Error] uses sysadmin {
+    if ns < 0 { return Err(ioerror.new(ioerror.InvalidInput, "tun.open_in: not a namespace descriptor")) }
     open_at(name, kind, o, ns)
 }
 
 /// Whether the interface of descriptor `fd` (from `open`) stays when its last descriptor is closed.
-pub fn set_persistent(fd: i32, on: bool) -> Result[(), stream.Error] uses sysadmin {
+pub fn set_persistent(fd: i32, on: bool) -> Result[(), ioerror.Error] uses sysadmin {
     let r = osadmin.tun_persist(fd, on)
-    if r < 0 { return Err(stream.os_error("tun.set_persistent", r)) }
+    if r < 0 { return Err(ioerror.from_status("tun.set_persistent", r)) }
     Ok(())
 }

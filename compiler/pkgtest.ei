@@ -6,6 +6,7 @@
 // examples/, bench/, benches/, scripts/, docs/, node_modules/ and nested packages.
 
 import core.sys
+import std.ioerror
 import std.bytes
 import std.fs
 import std.io
@@ -105,7 +106,7 @@ fn start_job(argv: List[List[u8]], tmp: List[u8]) -> Job uses io, fs, net {
     let o = child.options().with_stdin(child.Null).with_stdout(child.File(fs.join(tmp.copy(), s("out")))).with_stderr(child.File(fs.join(tmp.copy(), s("err")))).with_env(s("TMPDIR"), own)
     match child.start_with(argv, o) {
         Ok(c) => Job(c.pid, false, 0, List.new(), tmp)
-        Err(e) => Job(-1, true, 1, e.bytes(), tmp)
+        Err(e) => Job(-1, true, 1, e.message.bytes(), tmp)
     }
 }
 
@@ -171,7 +172,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: b
         if bytes.starts_with(name, s("./")) { name = bytes.slice(name, 2, name.len()) }
         let mut h = s("== ")
         bytes.append(inout h, name.copy())
-        let mut r: Result[proc.Output, String] = Err(String.from(""))
+        let mut r: Result[proc.Output, ioerror.Error] = Err(ioerror.new(ioerror.Other, ""))
         if jobdir.len() > 0 {
             // keep `jobs` files running, started in order, until file `fi` has finished
             while true {
@@ -214,7 +215,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: b
             }
             let j = running[fi]
             if j.pid < 0 {
-                r = Err(String.from_bytes(j.failed_start).unwrap_or(String.from("could not start the test")))
+                r = Err(ioerror.new(ioerror.Other, String.from_bytes(j.failed_start).unwrap_or(String.from("could not start the test"))))
             } else {
                 let o = fs.read(fs.join(j.tmp.copy(), s("out"))).unwrap_or(List.new())
                 let e = fs.read(fs.join(j.tmp.copy(), s("err"))).unwrap_or(List.new())
@@ -262,7 +263,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: b
             }
             Err(e) => {
                 broken += 1
-                io.errln(e.bytes())
+                io.errln(e.message.bytes())
             }
         }
     }
