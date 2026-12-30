@@ -1,0 +1,1 @@
+{"error":"E0823","span":{"file":"tests/checks/fail/e0823_deprecated.ei","line":11,"col":15},"message":"`wide` is deprecated since 0.2: use `width`","help":"its author ended the support for it; the next version may not have it at all","fix":{"at":{"line":11,"col":15},"delete":4,"insert":"width"}}
