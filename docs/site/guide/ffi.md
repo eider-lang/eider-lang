@@ -112,8 +112,9 @@ fn main() uses io, ffi {
 8
 ```
 
-If C writes past the end of the list, by up to 64 bytes, the program stops with an error that names the function. That finds many
-mistakes, but not all of them.
+If C writes past the end of the list, your program stops with an error that names the C function. Even one byte too many is caught.
+
+Eider can't catch every mistake in C code. It misses a write that lands far past the end, or before the start of the list.
 
 ## Link a C library
 
