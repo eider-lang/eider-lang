@@ -165,7 +165,10 @@ import std.ioerror
 fn settings(path: str) -> Result[String, ioerror.Error] uses fs {
     match fs.read_text(path.bytes()) {
         Ok(text) => Ok(text)
-        Err(e) => if e.kind == ioerror.NotFound { Ok("color = auto".to_string()) } else { Err(e) }
+        Err(e) => {
+            if e.kind == ioerror.NotFound { return Ok("color = auto".to_string()) }
+            Err(e)
+        }
     }
 }
 
