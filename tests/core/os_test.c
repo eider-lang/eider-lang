@@ -1381,9 +1381,14 @@ static void test_time(void) {
   sigaction(SIGALRM, &sa, NULL);
   struct itimerval it = {{0, 1000}, {0, 1000}}, off = {{0, 0}, {0, 0}};
   setitimer(ITIMER_REAL, &it, NULL);
-  t0 = ec_time_mono_ns();
-  EQI(ec_sleep_ns(50 * 1000000), 0);
-  dt = ec_time_mono_ns() - t0;
+  /* several times: with another clock than ec_time_mono_ns's, 1 in 75 of these ended early on macOS */
+  dt = INT64_MAX;
+  for (int i = 0; i < 5; i++) {
+    t0 = ec_time_mono_ns();
+    EQI(ec_sleep_ns(50 * 1000000), 0);
+    int64_t d = ec_time_mono_ns() - t0;
+    if (d < dt) dt = d;
+  }
   setitimer(ITIMER_REAL, &off, NULL);
   /* the handler stays: on macOS a last tick can still come, and would end the program */
   sa.sa_flags = SA_RESTART;

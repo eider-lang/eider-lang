@@ -1782,10 +1782,19 @@ _Atomic(const ec_block_ops *) ec_block_hook;
    not the millisecond's). */
 static int64_t ms_to_ns(int64_t ms) { return ms < 0 ? -1 : ms > INT64_MAX / 1000000 ? INT64_MAX : ms * 1000000; }
 
+/* The clock of ec_time_mono_ns and of every deadline here: one clock, or a wait could end early by the
+   other. macOS has two, and they drift apart: CLOCK_MONOTONIC follows the adjustments of the time, and
+   was seen to jump by 13 ms. */
+#if defined(__APPLE__) && defined(CLOCK_UPTIME_RAW)
+#define EC_CLOCK CLOCK_UPTIME_RAW
+#else
+#define EC_CLOCK CLOCK_MONOTONIC
+#endif
+
 /* Nanoseconds on the monotonic clock (for the deadline of a wait that is resumed). */
 static int64_t mono_ns(void) {
   struct timespec t;
-  if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return 0;
+  if (clock_gettime(EC_CLOCK, &t) != 0) return 0;
   return (int64_t)t.tv_sec * 1000000000 + (int64_t)t.tv_nsec;
 }
 
@@ -2398,11 +2407,7 @@ EC_FN(int64_t, ec_io_uring, (int32_t q)) {
    arbitrary start. */
 EC_FN(int64_t, ec_time_mono_ns, (void)) {
   struct timespec t;
-#if defined(__APPLE__) && defined(CLOCK_UPTIME_RAW)
-  if (clock_gettime(CLOCK_UPTIME_RAW, &t) != 0) return fail();
-#else
-  if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return fail();
-#endif
+  if (clock_gettime(EC_CLOCK, &t) != 0) return fail();
   return (int64_t)t.tv_sec * 1000000000 + (int64_t)t.tv_nsec;
 }
 

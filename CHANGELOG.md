@@ -15,6 +15,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - `install.sh` finds a clang whose name has its version, such as `clang-19`, and says how to make Eider use it.
 - **Eider can be installed and updated with [mise](https://mise.jdx.dev)**, now the preferred way: `mise use -g github:eider-lang/eider-lang`. An `eider` that lies in a whole
   toolchain, as mise unpacks it, now uses that toolchain; before, it said that none was installed.
+- **macOS: a sleep never ends early.** It was timed by another of the system's clocks than the one a program reads, and that one jumps
+  when the system adjusts the time, so a sleep or another wait could be over some milliseconds before its time.
 
 ## 0.11.4
 

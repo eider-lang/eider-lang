@@ -324,7 +324,7 @@ brackets each access with the inline functions below (no call when inlined):
 | `ei_print_b(bool)` | `true` / `false`, then `\n` |
 | `ei_print_s(const char *)` | the bytes up to the NUL, then `\n` |
 | `ei_print_f64(double)`, `ei_print_f32(float)` | the shortest decimal text that reads back as the same value, then `\n` (below) |
-| `uint64_t ei_now_ms(void)` | milliseconds on the monotonic clock (`CLOCK_MONOTONIC`) from an arbitrary start; `0` if unavailable |
+| `uint64_t ei_now_ms(void)` | milliseconds on the clock of `ec_time_mono_ns`, from an arbitrary start; `0` if unavailable |
 
 **Float text** (core/eider_float.inc, included by both runtimes; docs/decisions.md C660):
 `ei_str_push_f64` / `ei_str_push_f32` (Show, `print`) append the shortest digits that read back

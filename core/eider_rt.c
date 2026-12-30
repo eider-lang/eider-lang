@@ -612,7 +612,11 @@ void ei_print_s(const char *v) { printf("%s\n", v); }
    wall clock). Until layer/core-os this was processor time (clock()). */
 uint64_t ei_now_ms(void) {
   struct timespec t;
+#if defined(__APPLE__) && defined(CLOCK_UPTIME_RAW)
+  if (clock_gettime(CLOCK_UPTIME_RAW, &t) != 0) return 0; /* the clock of ec_time_mono_ns and of the waits */
+#else
   if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return 0;
+#endif
   return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000;
 }
 
