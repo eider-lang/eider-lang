@@ -23,8 +23,8 @@ parts_of() {
     core) echo "core core-again" ;;        # the C code under it, the same way
     programs) echo "build std export objc" ;;
     compiler) echo "compiler pkg" ;;
-    compiler-[123]) echo "$1" ;;
-    compiler-4) echo "compiler-4 pkg" ;;
+    compiler-2) echo "compiler-2 pkg" ;;   # the shortest of the four
+    compiler-[134]) echo "$1" ;;
     *) return 1 ;;
   esac
 }
