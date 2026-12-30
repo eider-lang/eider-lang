@@ -45,6 +45,7 @@ setup() {
 env_() {
   export HOME=$R/h USER=dev EIDER_SIBLINGS=$R/src PATH=/usr/bin:/bin:/usr/sbin:/opt/lean/bin
   export EIDER_SYSROOT=/opt/sysroots/x86_64-linux-musl EIDER_SYSROOT_AARCH64=/opt/sysroots/aarch64-linux-musl EIDER_GLIBC_SYSROOT_AARCH64=/opt/sysroots/aarch64-linux-gnu
+  export EIDER_TEST_CACHE=$R/test-cache   # outside the checkout: it stays when a new commit is sent (scripts/test-cache.sh)
   export EIDER_CLANG_FETCH=1 VERIFY_JOBS=${VERIFY_JOBS:-4}
 }
 run() { # name command...: log/<name>.log, a line in STATUS; the command's status
@@ -116,6 +117,7 @@ root) # as root: the settings, then the step
   if [ -f $R/boot ] && [ "$(cat $R/boot)" != "$b" ] && [ -d $R/h/.cache ]; then
     mkdir -p "$R/cache-before-$b"
     [ ! -d $R/h/.cache/eider ] || mv $R/h/.cache/eider "$R/cache-before-$b/"
+    [ ! -d $R/test-cache ] || mv $R/test-cache "$R/cache-before-$b/"
     say "the machine was restarted: the build caches are set aside in cache-before-$b"
   fi
   echo "$b" > $R/boot; say "START $*"

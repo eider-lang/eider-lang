@@ -1012,6 +1012,7 @@ fi
 
 fi
 if part cache; then
+unset EIDER_CACHE_MAX   # (the limit of the cache the other parts share)
 # cache: EIDER_CACHE=<dir> (driver.ei "Cache", build.ei; docs/compiler.md "C8.27: incremental
 # builds"): unit objects (obj/), linked programs (bin/), hits and misses, what the keys cover,
 # -j, concurrent builds into one cache, LRU eviction (trim, the automatic trim, clean, size)

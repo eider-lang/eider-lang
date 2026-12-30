@@ -49,11 +49,21 @@ jobs:
         with:
           path: /home/dev/run/h/.cache/eider/clang/*.*.*
           key: ${{ matrix.units }}-${{ hashFiles('scripts/clang-matrix.sh') }}
+      - id: name
+        run: echo "name=$(echo '${{ matrix.name }}' | tr ' ' -)" >> "$GITHUB_OUTPUT"
+      # the compile cache as the last run of this job left it (why: system.yml)
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/dev/run/test-cache
+          key: tests-linux-${{ steps.name.outputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: tests-linux-${{ steps.name.outputs.name }}-
       - name: Qualification
         run: sh scripts/release-env/hm-guest.sh ci-part "$GITHUB_WORKSPACE" records ${{ matrix.units }}
-      - id: name
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() }}
-        run: echo "name=$(echo '${{ matrix.name }}' | tr ' ' -)" >> "$GITHUB_OUTPUT"
+        with:
+          path: /home/dev/run/test-cache
+          key: tests-linux-${{ steps.name.outputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
