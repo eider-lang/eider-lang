@@ -1,5 +1,6 @@
-# One system of a release (release.yml): its compiler first, built from the seed once (.github/actions/compiler keeps it), then its
-# package and its qualification, which take that compiler from the cache. It only reads the repository.
+# One system of a release (release.yml): its package and its qualification, side by side. Each job takes the system's compiler from the
+# cache, or builds it when these sources have none yet (.github/actions/compiler, under a minute): a job of its own for that would make
+# every other one wait for a machine twice, which on macOS takes longer than the tests. It only reads the repository.
 name: System
 on:
   workflow_call:
@@ -14,20 +15,7 @@ on:
 permissions:
   contents: read
 jobs:
-  compiler:
-    name: Compiler
-    runs-on: ${{ inputs.os }}
-    timeout-minutes: 30
-    steps:
-      - run: git config --global core.autocrlf false
-        shell: bash
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ inputs.sha }}
-      - uses: ./.github/actions/compiler
   native:
-    needs: compiler
     if: inputs.package
     name: Package
     runs-on: ${{ inputs.os }}
@@ -57,7 +45,6 @@ jobs:
   # qualification there: memory safety first, then programs, the compiler and the package manager. scripts/ship.sh takes the
   # packages only with these records (scripts/check-platform.sh)
   qualify:
-    needs: compiler
     strategy:
       fail-fast: false
       matrix:
