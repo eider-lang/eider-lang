@@ -455,6 +455,24 @@ edited same "nothing" ''
 # kept units ("C8.141"): main.ei is edited and lib.ei's unit is taken from the last build. An entry that says something
 # else about it shows that it is (EIDER_KEPT=check stops), and is no harm without the check: there is no such object
 nkept=0
+# a default method that a type derives is code of the trait's module, which doesn't know the type
+k=$work/derived; mkdir -p "$k"
+cat > "$k/tr.ei" <<'I'
+@[derive]
+pub trait Fields {
+    fn names(self) -> List[str] {
+        let mut out: List[str] = List.new()
+        comptime for f in fields(Self) { out.push(f.name) }
+        out
+    }
+}
+impl Fields for i64 { fn names(self) -> List[str] { List.new() } }
+I
+printf '@[derive(Fields)]\npub type Pair = { w: i64, h: i64 }\npub fn mk() -> Pair { Pair(3, 4) }\n' > "$k/ty.ei"
+printf 'import "tr.ei" as tr\nimport "ty.ei" as ty\nfn main() uses io { print(ty.mk().names()[0]) }\n' > "$k/main.ei"
+both "$k" build main.ei -o prog; ck miss "a derived method"; ran w "a derived method"
+sed 's/w: i64, h: i64/h: i64, w: i64/' "$k/ty.ei" > "$k/ty.new" && mv "$k/ty.new" "$k/ty.ei"
+both "$k" build main.ei -o prog; ck miss "a derived method, the fields swapped"; ran h "a derived method, the fields swapped"
 # again <what>: main.ei edited and built, with a program to compare
 again() { nkept=$((nkept + 1)); sed "s/twice(4)/twice($((nkept + 10)))/" "$g/main.was" > "$g/main.ei"; both "$g" build main.ei -o prog; ck miss "$1"; }
 again "a unit kept"

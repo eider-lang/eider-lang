@@ -163,15 +163,18 @@ pub fn keys(p: resolve.Program, t: tree.Tree, was: List[Size], made: Map[u32, Li
             types.show_caps_into(inout o, lp.t, lp.names, lp.ir.locals[(g0.lstart + i) as usize].ty)
         }
         parts[u].push(o)
-        if u >= llvm_units.SHARDS as usize { continue }
-        // an instance: the module of the generic function, and what the modules of the types it is made for see
-        parts[u].push(whole[g0.file as usize])
-        parts[u].push(views[g0.file as usize])
+        if u < llvm_units.SHARDS as usize {
+            // an instance: the module of the generic function
+            parts[u].push(whole[g0.file as usize])
+            parts[u].push(views[g0.file as usize])
+        }
+        // a function made for types (an instance, or a default method of a trait that a type derives) depends on what the
+        // modules of these see, which its own module needn't
         let mut root = f as u32
         while !made.contains(root) && lp.ir.fns[root as usize].parent != ir.NONE { root = lp.ir.fns[root as usize].parent }
         let mut ms: List[u32] = List.new()
         for ty in made.get(root).unwrap_or(List.new()) { mods_of(lp.t, by, ty, inout ms) }
-        for m in ms { parts[u].push(views[m as usize]) }
+        for m in ms { if !t.sees[g0.file as usize][m as usize] { parts[u].push(views[m as usize]) } }
     }
     let mut out: List[List[u8]] = List.new()
     for u in 0..parts.len() {

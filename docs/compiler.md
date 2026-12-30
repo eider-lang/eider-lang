@@ -7122,7 +7122,8 @@ A unit's key covers all that decides its text:
 - the source of its functions' modules, whole: line numbers are in the code, for traps;
 - what those modules can see: the node of each module in the hash tree (C8.140), and the values of its `comptime` constants. The body of a
   function elsewhere is not in the unit;
-- for a generic instance, also what the modules of the types it is made for can see;
+- for a function made for types, also what the modules of these can see: a generic instance, and a default method of a trait that a type
+  derives, which is code of the trait's module;
 - which functions the program has in it, with their types: a default method of a trait is there for the types of others.
 
 Kept for each unit: its key, the hash of its text, and which names it gives to and takes from the other units; for each function what it asks
