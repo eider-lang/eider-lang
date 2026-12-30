@@ -121,10 +121,11 @@ Results go to standard output with `print`, and messages to standard error with 
 
 ## Try it
 
-`eider run` passes everything after `--` to your program:
+Build it, and ask it for help:
 
 ```text
-$ eider run main.ei -- --help
+$ eider build -o topwords
+$ ./topwords --help
 Usage: topwords [flags] [files]...
 show the most frequent words of text files
 
@@ -140,7 +141,7 @@ Flags:
   -h, --help                   print this help
 ```
 
-Build it with `eider build -o topwords`, and make some mistakes:
+Now use it, and make some mistakes:
 
 ```text
 $ printf 'one two one' | ./topwords
@@ -156,6 +157,9 @@ $ ./topwords notes.txt missing.txt -n 1
 topwords: cannot read missing.txt: No such file or directory
 2 the
 ```
+
+While you work on it, `eider run main.ei -- notes.txt -n 2` builds and runs it in one step. Everything after `--` goes to your program.
+Its name in the help and in messages is then a long number, the name of a temporary file.
 
 ## Test it
 
