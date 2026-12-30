@@ -84,12 +84,12 @@ what to add to your shell's profile:
 export PATH="$HOME/.eider/bin:$PATH"
 ```
 
-Releases exist for these systems. Elsewhere, build from source: [Getting started](../guide/getting-started.md).
+Releases exist for these systems. Elsewhere, [build from source](build-from-source.md).
 
 | Target | Needs, to build programs | |
 |---|---|---|
 | `linux-x86_64`, `linux-aarch64` | clang 17 or newer | static executables, for any distribution; the aarch64 ones are cross-compiled ([Cross-compiling](cross.md#aarch64) lists what was run natively on arm64) |
-| `macos-aarch64`, `macos-x86_64` | Apple's command line tools (`xcode-select --install`) | macOS 11 or newer; built and tested on macOS 26 and 15. Not notarized: `install.sh` and `eider` check the signature, a browser's download is stopped by Gatekeeper |
+| `macos-aarch64`, `macos-x86_64` | Apple's command line tools (`xcode-select --install`) | macOS 11 or newer; built and tested on macOS 26 and 15. 0.11.5 is the last release for Intel Macs. Not notarized: `install.sh` and `eider` check the signature, a browser's download is stopped by Gatekeeper |
 | `windows-x86_64` | [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw) with the UCRT (`winget install MartinStorsjo.LLVM-MinGW.UCRT`) | Windows 10 or newer. Not signed for Windows, whose Smart App Control may stop it, as it stops programs that you build |
 
 ## Commands

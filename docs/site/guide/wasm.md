@@ -1,6 +1,6 @@
 # WebAssembly
 
-`scripts/ei build --wasm` turns a file's `export fn`s into a WebAssembly module, with
+`eider build --wasm` turns a file's `export fn`s into a WebAssembly module, with
 TypeScript declarations and a small JavaScript loader, for Node or the browser. The module
 is self-contained: Eider's runtime and a tiny freestanding C library are compiled in, and
 it imports only two host functions (writing text, and the time), and the ones the program declares itself ("Host imports").
@@ -51,7 +51,7 @@ export fn div(a: i32, b: i32) -> i32 { a / b }
 programs. It was built and run as shown below.)
 
 ```sh
-scripts/ei build --wasm calc.ei -o calc
+eider build --wasm calc.ei -o calc
 ```
 
 ```text
@@ -158,7 +158,7 @@ const m = await load(wasm, { host_scale: (v) => v * 10 });
 
 ## Rules
 
-Checked by `scripts/ei check --wasm file.ei`:
+Checked by `eider check --wasm file.ei`:
 
 - Exported functions take integers, `f32`, `f64` (JavaScript numbers), `bool`, `String` and
   `List[u8]`, and return one of those or `()` (E0806). An `extern "c"` function with float

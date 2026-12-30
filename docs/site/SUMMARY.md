@@ -73,6 +73,7 @@
 - [Compatibility and migration](tooling/compatibility.md)
 - [The LLVM backend (experimental)](tooling/llvm.md)
 - [Cross-compiling: static executables](tooling/cross.md)
+- [Build Eider from source](tooling/build-from-source.md)
 
 ## Design notes
 

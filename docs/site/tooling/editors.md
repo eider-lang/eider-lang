@@ -225,8 +225,8 @@ covers today.
 
 Tools that want the compiler's view without an editor can call it directly:
 
-- `scripts/ei check --json file.ei`: diagnostics with fixes, one JSON object per line;
-- `scripts/ei ide file.ei`: symbols, references and types (what the analyzer uses);
-- `scripts/ei caps file.ei`: each package's capability use.
+- `eider check --json file.ei`: diagnostics with fixes, one JSON object per line;
+- `eider ide file.ei`: symbols, references and types (what the analyzer uses);
+- `eider caps file.ei`: each package's capability use.
 
 See [the compiler CLI](compiler.md).

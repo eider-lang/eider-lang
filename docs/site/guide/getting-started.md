@@ -1,51 +1,27 @@
 # Getting started
 
-This page takes you from a fresh checkout to a running program and a first package. It
-takes about five minutes, most of which is your C compiler building the Eider compiler once.
+Eider is a fast, memory-safe language built on LLVM, for services, tools and systems programs. This page installs it, runs a first
+program and adds a first library. It takes about five minutes.
 
-## What Eider is
+> **Warning:** Eider is alpha. A new minor version can break your code ([Compatibility](../tooling/compatibility.md)). Do not use it in
+> production yet.
 
-Eider is a compiled, statically typed language for systems, services and everyday programs.
-Its aim is to be as simple to write as Go or Zig while giving the memory-safety and
-correctness guarantees of Rust:
+## Why Eider
 
-- **No garbage collector, no lifetimes, no null.** Values have value semantics; `let` binds
-  a read-only reference, `let mut` a mutable one, and the compiler checks that nothing a
-  reference points into is freed or moved while it is in use ([Memory](memory.md)).
-- **Errors are values.** `Result`, `Option` and `?`, with every `match` checked for
-  exhaustiveness ([Errors](errors.md)).
-- **Side effects are declared.** A function that does I/O says so (`uses io`, `fs`, `net`,
-  `clock`, `threads`), and a dependency can only do what your manifest grants it
+- **Memory-safe, without a garbage collector.** Safe code can't use freed memory, read out of bounds or have a data race, and there are
+  no lifetimes to write ([Memory](memory.md)).
+- **Mistakes stop the program.** Integer overflow, an index out of bounds and division by zero are caught in every build, release builds
+  too. There is no null, and a `match` has to handle every case ([Errors](errors.md)).
+- **Side effects are in the signature.** A function that opens a file says `uses fs`, and a library can do only what you grant it
   ([Capabilities](capabilities.md)).
-- **No silent mistakes at run time.** Integer overflow, out-of-bounds indexing and failed
-  assertions stop the program with a message and exit code 101, in every build.
+- **Concurrency without `async`.** `spawn` starts a task, and tasks share data only through types made for it
+  ([Concurrency](concurrency.md)).
+- **Errors that carry their fix.** The compiler reports every independent error at once, often with an edit that your editor can apply.
+- **One command.** `eider` builds, runs, tests and formats programs, and manages packages and versions of Eider.
 
-The compiler, `eiderc`, is written in Eider and emits LLVM IR, which clang turns into a
-native binary. The compiler itself is committed to the repository as WebAssembly
-(`seed/eiderc.wasm`) with a small translator to C (`seed/wasm2c.c`), so building the
-compiler needs nothing but a C compiler; building programs with it needs clang.
+## Install
 
-## Requirements
-
-- A C11 compiler: `cc`, gcc or clang (set `CC` to choose one).
-- clang 17 or newer, to build programs (`EIDER_LLVM_CC` to choose one): eiderc emits LLVM
-  IR. Without it, eiderc still checks programs (`check`), but can't build them.
-- A POSIX system with threads (`-pthread`). Development happens on x86-64 Linux. AArch64
-  Linux has been tested natively (Ubuntu 24.04, clang 18: `tests/core`, `tests/safety` and
-  the task tests under ThreadSanitizer passed). macOS (Apple silicon and Intel) and x86-64 Windows, with
-  LLVM-MinGW and a shell such as Git's, have releases too; what differs there is in `core/ABI.md`.
-
-Optional:
-
-- For WebAssembly output: clang with the `wasm32` target and `wasm-ld` ([WebAssembly](wasm.md)).
-- For the package manager's git dependencies: `git`.
-
-There is no other dependency: no Python, no make, no third-party C libraries.
-
-## Install with eider
-
-The quickest way in is a published release, with `eider`, the Eider command ([eider](../tooling/eider.md)). The preferred way to
-install it, on Linux, macOS and Windows, is [mise](https://mise.jdx.dev/getting-started.html):
+We recommend [mise](https://mise.jdx.dev/getting-started.html): it installs Eider on Linux, macOS and Windows, and keeps it up to date.
 
 ```sh
 mise use -g github:eider-lang/eider-lang
@@ -53,16 +29,12 @@ mise use -g github:eider-lang/eider-lang
 
 You may need to use `--minimum-release-age 0s` because mise has a 24-hour delay on the latest versions.
 
-`mise upgrade github:eider-lang/eider-lang` updates it later. mise does not look for clang and git, which you need too
-([Installing with mise](../tooling/eider.md#installing-with-mise)).
-
-Without mise, use Eider's own installer. On Linux and macOS:
+Or use the installer for your system, which checks the signature and the checksum of everything it downloads. On Linux and macOS:
 
 ```sh
 curl -fsSLO https://github.com/eider-lang/eider-lang/releases/latest/download/install.sh
-sh install.sh --toolchain        # eider into ~/.eider/bin, then the latest toolchain
+sh install.sh --toolchain
 export PATH="$HOME/.eider/bin:$PATH"
-eider version                    # eider's version, then the toolchain's version and path
 ```
 
 On Windows, in PowerShell:
@@ -73,169 +45,51 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
 $env:Path = "$env:USERPROFILE\.eider\bin;$env:Path"
 ```
 
-The installer looks for the programs that Eider needs (above; on Windows LLVM-MinGW and Git) and offers to install what is missing.
-With `--deps` (`-Deps`) it does that without asking, and where nobody can answer it prints what to install.
+Eider builds programs with the clang of your system. The installer offers to get what is missing; with mise, install it yourself:
 
-The installers and `eider` check every download's SHA-256 against the release's
-`SHA256SUMS` and that file's signature against the release key before installing
-anything. Every command below works the same with `eider` in place of `scripts/ei`
-(`eider run hello.ei`, `eider test`, `eider new`, `eider add`, ...); the rest of this page
-builds the toolchain from a checkout instead, which needs only a C compiler.
+| System | Needs |
+|---|---|
+| Linux, x86-64 or arm64 | clang 17 or newer, git, curl and OpenSSL 3 |
+| macOS 11 or newer, Apple silicon | Apple's command line tools: `xcode-select --install` |
+| Windows 10 or newer, x86-64 | LLVM-MinGW and Git: `winget install MartinStorsjo.LLVM-MinGW.UCRT Git.Git` |
 
-## Build the toolchain
+[The Eider command](../tooling/eider.md) has the details: updates, several versions side by side, and one version per project. To
+change Eider itself, or for a system without a release, [build it from source](../tooling/build-from-source.md).
 
-From the root of an eider-lang checkout:
-
-```sh
-scripts/ei --help
-```
-
-The first run builds the compiler, which is written in Eider, into `target/eiderc`. It starts from the seed: the compiler as
-WebAssembly, translated to C and compiled with your C compiler (about a minute), which then builds the real one with clang
-(about half a minute). With the previous Eider release instead, the whole takes some seconds:
+## A first program
 
 ```sh
-sh scripts/previous.sh fetch    # downloads it and checks its SHA-256
+eider new hello
+cd hello
+eider run
 ```
 
-Without clang, `target/eiderc` is the seed's compiler, which checks programs but can't build them. Afterwards `scripts/ei`
-runs that binary directly, and rebuilds it only when its sources change. Every command on this site is written as
-`scripts/ei <command>`.
-
-If you prefer to see the bootstrap from the seed itself, this is what `scripts/ei` does:
-
-```sh
-mkdir -p target
-cc -std=c11 -O2 -o target/wasm2c seed/wasm2c.c
-target/wasm2c seed/eiderc.wasm -o target/eiderc-stage0.c
-cc -std=c11 -O1 -pthread -o target/eiderc-stage0 target/eiderc-stage0.c core/eider_core.c
-target/eiderc-stage0 build compiler/main.ei -o target/eiderc     # with clang
+```text
+hello from eider
 ```
 
-The compiler finds the toolchain (`core/` and `std/`) in `$EIDER_ROOT` or, when that isn't
-set, in the parent of the directory that holds its binary (`target/eiderc` finds the
-checkout). To call it from anywhere, put the checkout's `scripts/` directory on your `PATH`
-(`export PATH="$PWD/scripts:$PATH"`) and run `ei`.
-
-> **Tip:** `sh scripts/verify.sh` runs the whole test matrix (compile-fail suite, run tests
-> under gcc, clang and the sanitizers, std, packages, the seed, C/C++ export, WebAssembly).
-> It ends with `ALL GREEN` when everything passes; legs whose tools are missing are
-> reported as skipped.
-
-## Hello, world
-
-Save this as `hello.ei`:
-
-```eider
-fn main() uses io {
-    print("Hello, Eider!")
-}
-```
-
-```output
-Hello, Eider!
-```
-
-and run it:
-
-```sh
-scripts/ei run hello.ei
-```
-
-`fn main()` is the entry point. `uses io` declares that `main` writes to standard output:
-`print` needs the `io` capability, and the compiler rejects a call that needs a capability
-its caller hasn't declared (error E0201, with a fix that adds it).
-
-`print` takes any printable value and adds a newline. Records, enums, lists and tuples
-print themselves without any code:
+`eider new` made a package: `eider.toml`, which describes it, and `main.ei`, the program. Replace what is in `main.ei` with this, and
+`eider run` it again:
 
 ```eider
 type Point = { x: i32, y: i32 }
 
 fn main() uses io {
-    let p = Point(3, -4)
-    print(p)
+    let name = "Eider"
+    print("Hello, {name}!")
+    print(Point(3, -4))
     print([1, 2, 3])
-    print((p.x + p.y, "sum"))
 }
 ```
 
 ```output
+Hello, Eider!
 Point { x: 3, y: -4 }
 [1, 2, 3]
-(-1, "sum")
 ```
 
-A string literal puts values into text the same way, in braces, with an optional format
-spec after a colon:
-
-```eider
-fn main() uses io {
-    let name = "Eider"
-    let year = 2026
-    print("Hello from {name}, {year}! [{year:>8}] [{year:#x}]")
-}
-```
-
-```output
-Hello from Eider, 2026! [    2026] [0x7ea]
-```
-
-## Run, build and test
-
-| Command | What it does |
-|---|---|
-| `scripts/ei run file.ei` | compile (clang at `-O0`, fast) and run |
-| `scripts/ei run --release file.ei` | the same at `-O2` |
-| `scripts/ei build file.ei -o name` | a native binary at `-O2` (default name: the file's stem) |
-| `scripts/ei test file.ei` | compile and run the file's `test` blocks |
-| `scripts/ei check file.ei` | type-check only; prints `ok` or the errors (`--json` for tools) |
-
-`run` passes the arguments after the file to the program (`scripts/ei run prog.ei a b`). Compiled binaries are cached (by default under `~/.cache/eider`), so running an
-unchanged program again skips the C compiler. [The compiler CLI](../tooling/compiler.md)
-lists every command and option.
-
-Tests live next to the code they test, in `test` blocks:
-
-```eider
-fn fizz(n: i32) -> String {
-    if n % 15 == 0 { return String.from("FizzBuzz") }
-    if n % 3 == 0 { return String.from("Fizz") }
-    if n % 5 == 0 { return String.from("Buzz") }
-    String.from_int(n as i64)
-}
-
-fn main() uses io {
-    for i in 1..16 { print(fizz(i)) }
-}
-
-test "multiples of three and five" {
-    assert fizz(3) == String.from("Fizz")
-    assert fizz(10) == String.from("Buzz")
-    assert fizz(30) == String.from("FizzBuzz"), "30 is a multiple of both"
-}
-
-test "other numbers" {
-    assert fizz(7) == String.from("7")
-}
-```
-
-`scripts/ei test fizz.ei` runs every test block and reports each one:
-
-```text
-test multiples of three and five ... ok
-test other numbers ... ok
-
-2 tests, 0 failed
-```
-
-A failing `assert` prints its message (or `assertion failed`) with the file and line, a trap
-inside a test fails only that test, and the run exits 1 when any test failed.
-[Testing](testing.md) covers std/testing's assertions and test doubles, and compile-fail
-tests.
-
-When something is wrong, the compiler reports every independent error it finds, each with
-a stable code, the exact position, and often a fix. For this `main.ei`:
+`fn main()` is where the program starts. `print` takes any value, records and lists too, and a string puts values into its text in
+braces. `uses io` says that `main` writes output. Without it, the compiler says what is missing and how to fix it:
 
 ```eider,compile_fail=E0201
 fn greet() {
@@ -257,53 +111,72 @@ error[E0201]: call to `print` requires capability `io`
 error: 1 error
 ```
 
-## A first package
+A file on its own runs too: `eider run hello.ei`.
 
-A package is a directory with an `eider.toml`. The package manager, `eider-pkg`, creates
-one, adds dependencies and writes the lock file. It is itself an Eider program, which
-`scripts/eider-pkg` builds on first use, after fetching the one library it uses, eider-toml,
-into the checkout's `.vendor/toml` (from a checkout of eider-toml next to eider-lang, else
-from GitHub; its hash is checked against `vendor.lock`). The compiler itself needs no
-fetch.
+## Commands you will use
+
+| Command | What it does |
+|---|---|
+| `eider run` | builds the program and runs it (`--release`: optimized); what follows `--` goes to the program |
+| `eider build` | makes an optimized native program |
+| `eider test` | runs the tests |
+| `eider check` | reports the errors without building; the quickest way to see them |
+| `eider fmt` | formats the code |
+
+[The compiler](../tooling/compiler.md) has every command and option.
+
+## Test it
+
+Tests are next to the code, in `test` blocks:
+
+```eider
+fn average(xs: List[i32]) -> i32 {
+    if xs.len() == 0 { return 0 }
+    let mut sum = 0
+    for x in xs { sum += x }
+    sum / (xs.len() as i32)
+}
+
+fn main() uses io {
+    print(average(List[2, 4, 6]))
+}
+
+test "average of a few numbers" {
+    assert average(List[2, 4, 6]) == 4
+}
+
+test "the average of nothing is 0" {
+    assert average(List[]) == 0
+}
+```
+
+`eider test` runs them and names each one:
+
+```text
+test average of a few numbers ... ok
+test the average of nothing is 0 ... ok
+
+2 tests, 0 failed
+```
+
+Without its first line `average` would divide by zero, and the second test would fail with the message and the line.
+[Testing](testing.md) has more: test doubles, tests in files of their own, and tests of what must not compile.
+
+## Add a library
+
+`eider search` looks in the [registry](https://eider-lang.github.io/registry/), and `eider add` adds a package to your project:
 
 ```sh
-scripts/eider-pkg -C greet init
+eider add json
 ```
 
 ```text
-created package `greet`
-```
-
-This makes `greet/eider.toml` and a `greet/main.ei` that prints a line:
-
-```toml
-[package]
-name = "greet"
-version = "0.1.0"
-main = "main.ei"
-eider = "0.11"
-```
-
-Run it like any file: `scripts/ei run greet/main.ei`. (`-C dir` runs eider-pkg in `dir`; you
-can also `cd greet` and leave it out. The examples below run inside `greet/`, with
-`$EIDER` standing for the path of your eider-lang checkout.)
-
-### Add a dependency
-
-Add [eider-json](https://github.com/eider-lang/eider-json) as a git dependency (its release
-0.8.1, the tag `v0.8.1`):
-
-```sh
-$EIDER/scripts/eider-pkg add json --git https://github.com/eider-lang/eider-json.git --version 0.11.1
-```
-
-```text
-added json 0.8.1 — it uses nothing
+found json 0.11.1 at https://github.com/eider-lang/eider-json.git
+added json 0.11.1 — it uses nothing
 locked 1 package(s)
 ```
 
-`add` appends a `[deps.json]` table to `eider.toml`, resolves the graph and writes
-`eider.lock`. Import the package by name and use it:
+Import it by its name:
 
 ```eider,ignore
 import json
@@ -324,72 +197,34 @@ fn main() uses io {
 Eider
 ```
 
-(This block isn't run by the docs' tests, which have no package directory; it was run in
-the `greet` package above.) The compiler finds `json` through `eider.lock`; `import
-"json/a/b"` would load the package's file `a/b.ei`. Git dependencies take a URL and a
-minimum version or a commit (`--rev <commit>`); a local directory is a path dependency,
-`eider-pkg add geom --path ../geom`. Only `add`, `remove`, `fetch`, `update` and `vendor`
-touch the network; to work offline, or on a checkout of a dependency with your own changes,
-name it in `EIDER_PKG_OVERRIDE` (`EIDER_PKG_OVERRIDE=json=../eider-json eider-pkg fetch`;
-[eider-pkg](../tooling/eider-pkg.md#overriding-a-git-dependency)).
+The versions and the content of everything you use are recorded in `eider.lock`: commit it with your code.
 
 ### Capability grants
 
-A dependency can only use the capabilities you grant it. Suppose a package `notes` has a
-function that writes files (`pub fn save(...) uses fs`). Adding it grants it what it uses,
-and says so:
+"It uses nothing" means that this JSON parser can't open a file or a connection. A library that needs more says so when you add it:
 
 ```sh
-$EIDER/scripts/eider-pkg add notes --path ../notes
+eider add http
 ```
 
 ```text
-added notes 0.1.0 — it uses: fs (granted)
-locked 2 package(s)
+added http 0.11.1 — it uses: clock, fs, io, net, threads (granted)
 ```
 
 ```toml
-[deps.notes]
-path = "../notes"
-uses = ["fs"]
+[deps.http]
+git = "https://github.com/eider-lang/eider-http.git"
+version = "0.11.1"
+uses = ["clock", "fs", "io", "net", "threads"]
 ```
 
-Adding is consenting to what the package does today. If a later version uses more,
-`eider-pkg update` stops and shows the difference until you accept it (`update --grant
-notes`); `--confirm` asks before granting, `--no-grant` adds the dependency without a grant
-([Capabilities](capabilities.md)).
-
-The compiler checks the same thing on every build (E0204 if the grant is missing), and your
-own function that calls `notes.save` must still declare `uses fs` itself. So a
-dependency's reach is visible twice: in your manifest and in your signatures.
-[Capabilities](capabilities.md) explains the rules.
-
-### Project layout
-
-```text
-greet/
-  eider.toml        # the manifest: name, version, entry, main, [deps.*] with grants
-  eider.lock        # written by eider-pkg: every package's source, hash and grants
-  main.ei           # `main = "main.ei"`: the program
-  greet.ei          # the library entry, what `import greet` loads (`entry` changes it)
-  util.ei           # other modules, imported by the package's name: `import greet.util`
-  tests/
-    greet_test.ei   # test programs, run with `scripts/ei test` or `run`
-  .vendor/          # optional: `eider-pkg vendor` copies git dependencies here
-```
-
-Inside a package, files import each other by the package's name (`import greet.util`) and
-the toolchain and dependencies by theirs (`import std.fs`, `import json`). Commit
-`eider.lock`. `eider-pkg tree` prints the locked graph with each package's grants.
-[eider-pkg](../tooling/eider-pkg.md) documents every command and manifest field.
+The compiler holds it to that list on every build. If a later version wants more, `eider update` stops and shows the difference until
+you agree. [The package manager](../tooling/eider-pkg.md) has every command, and packages from a Git address or a directory.
 
 ## Next steps
 
-- [A tour of Eider](tour.md): the whole language in small runnable programs.
+- [A tour of Eider](tour.md): the whole language in small programs you can run.
 - [Memory](memory.md): references, `let mut`, `.copy()` and the errors you will meet first.
-- [Errors](errors.md), [Capabilities](capabilities.md), [Concurrency](concurrency.md),
-  [Testing](testing.md).
-- [Building services](services.md): HTTP, JSON-RPC and OpenAPI services with the
-  libraries in their own repositories (eider-http, eider-rpc, eider-openapi).
+- [Building services](services.md): HTTP, JSON-RPC and OpenAPI.
 - [Coming from another language](coming-from.md): Rust, Go, Zig, C and TypeScript.
-- [Editors](../tooling/editors.md): the language server and tree-sitter grammar.
+- [Editors](../tooling/editors.md): the language server and highlighting.

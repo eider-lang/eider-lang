@@ -6,8 +6,8 @@ compile-fail tests, which check that code is *rejected* with the right error.
 
 ## `test` blocks
 
-A `test "name" { ... }` block can sit anywhere among a file's items. `scripts/ei run`
-ignores them; `scripts/ei test file.ei` compiles the file with a test driver and runs each
+A `test "name" { ... }` block can sit anywhere among a file's items. `eider run`
+ignores them; `eider test file.ei` compiles the file with a test driver and runs each
 block in order:
 
 ```eider
@@ -43,7 +43,7 @@ Some(2)
 ```
 
 ```text
-$ scripts/ei test stack.ei
+$ eider test stack.ei
 test pop returns the last value pushed ... ok
 test pop on an empty stack is None ... ok
 
@@ -55,13 +55,13 @@ test pop on an empty stack is None ... ok
   (`assert n == 4, "expected 4, got {n}"`); it is built only when the assertion fails.
 - Any trap fails the test too (an overflow, an index out of bounds, `unwrap` on `None`,
   `panic`), and the other tests still run.
-- A test stops at its first failure. `scripts/ei test` exits 1 when any test failed.
+- A test stops at its first failure. `eider test` exits 1 when any test failed.
 - Test blocks have every capability, so they can print, read files or start threads
   without declaring it.
 - A file with only tests, or a library module with no `main` at all, can be run:
-  `scripts/ei test stack.ei` (and `check stack.ei` type-checks it). Only `build` and `run`
+  `eider test stack.ei` (and `check stack.ei` type-checks it). Only `build` and `run`
   need a `main`.
-- `scripts/ei test` with no file, in a package directory (one with an `eider.toml`), runs the
+- `eider test` with no file, in a package directory (one with an `eider.toml`), runs the
   `test` blocks of every module and of `tests/*.ei` (not `target/`, `deps/`, `examples/`,
   `bench/`, `scripts/`, `docs/`, hidden directories or nested packages) and ends with one
   summary: `2 files, 3 tests, 0 failed`. A module's tests run once for each file that
@@ -255,7 +255,7 @@ fn main() uses io {
 }
 ```
 
-Every file in `pass/` must compile. Run the suite with `scripts/ei test --compile-fail
+Every file in `pass/` must compile. Run the suite with `eider test --compile-fail
 checks`:
 
 ```text
@@ -334,21 +334,21 @@ let url = "http://127.0.0.1:{l.port}/"
 
 ## Running everything
 
-- `scripts/ei test`: every test of the package in this directory (every file that has a `test` block, each run
-  once, one summary); `scripts/ei test dir` does the same for the package in `dir`.
-- `scripts/ei test file.ei`: one file's test blocks.
-- `scripts/ei test --jobs N` (or `test dir --jobs N`): up to N test files of the package run at once. The
+- `eider test`: every test of the package in this directory (every file that has a `test` block, each run
+  once, one summary); `eider test dir` does the same for the package in `dir`.
+- `eider test file.ei`: one file's test blocks.
+- `eider test --jobs N` (or `test dir --jobs N`): up to N test files of the package run at once. The
   output is the same as without it, file by file in the order of the files. Each file's run gets a `TMPDIR`
   of its own (`testing.temp_dir` makes its directories there), removed afterwards. A file that fails with
   "address already in use" gets a note: a test that listens on a port it chose collides with another
   file's (see "Waiting and ports" above). `-j N` is something else: the compile jobs of one build.
-- `scripts/ei test --compile-fail dir`: a compile-fail suite.
+- `eider test --compile-fail dir`: a compile-fail suite.
 - `sh tests/run.sh`, `sh tests/std/run.sh`, `sh tests/packages.sh`: the repository's run
   tests, std and packages, each comparing output with recorded files.
 - `sh scripts/verify.sh`: everything, under gcc, clang, ASan+UBSan and TSan.
 
 Programs built for the sanitizers use `EIDER_CFLAGS`, for example
-`EIDER_CACHE=off EIDER_CFLAGS="-fsanitize=thread -g" scripts/ei build prog.ei`.
+`EIDER_CACHE=off EIDER_CFLAGS="-fsanitize=thread -g" eider build prog.ei`.
 
 ## Filters, tables, benchmarks and fuzz targets
 

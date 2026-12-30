@@ -125,7 +125,7 @@ C functions outside the C library need their library linked: a package's `[ffi] 
 `build --lib`. Extra flags (include or library directories) go in `EIDER_CFLAGS`:
 
 ```sh
-EIDER_CFLAGS="-L/opt/foo/lib" scripts/ei run app.ei -l foo
+EIDER_CFLAGS="-L/opt/foo/lib" eider run app.ei -l foo
 ```
 
 ### Limits
@@ -162,7 +162,7 @@ export fn unit() -> str { "Fahrenheit" }
 ```
 
 ```sh
-scripts/ei build --lib temps.ei -o temps
+eider build --lib temps.ei -o temps
 ```
 
 ```text
@@ -227,8 +227,8 @@ Rules and behaviour:
 
 - Exported functions take and return C-safe types, and records made only of C-safe
   fields (E0803 otherwise); they can't be generic (E0805). A library needs no `main` but
-  at least one `export fn` (E0805). `scripts/ei check --lib file.ei` checks one without
-  building, `scripts/ei emit-header file.ei` prints the header.
+  at least one `export fn` (E0805). `eider check --lib file.ei` checks one without
+  building, `eider emit-header file.ei` prints the header.
 - A trap inside the library (an overflow, a failed bound) ends the whole process with exit
   code 101, as in an Eider program.
 - Strings returned as `str` are string literals; they live as long as the program.
@@ -266,10 +266,10 @@ fn main() uses io, ffi {
 
 ```sh
 cc -c sum.c && ar rcs libsum.a sum.o
-EIDER_CFLAGS="-L." scripts/ei run app.ei -l sum          # 60
+EIDER_CFLAGS="-L." eider run app.ei -l sum          # 60
 ```
 
-`scripts/ei emit-header app.ei` prints the declarations for C. What a callback can and can't do:
+`eider emit-header app.ei` prints the declarations for C. What a callback can and can't do:
 
 - **It sees its arguments and nothing else.** Eider has no globals, so a callback can't reach a
   variable of the function that called C, and there is no way yet to pass a handle to the program's

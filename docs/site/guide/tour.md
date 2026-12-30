@@ -1,7 +1,7 @@
 # A tour of Eider
 
 This tour shows the whole language through small programs. Every program on this page is
-complete: paste it into a file and run it with `scripts/ei run file.ei`. The output under
+complete: paste it into a file and run it with `eider run file.ei`. The output under
 each one is what it prints. The language reference has the precise rules.
 
 ## Values and types
@@ -820,7 +820,7 @@ test "gcd is symmetric" {
 12
 ```
 
-`scripts/ei test file.ei` runs every `test` block (`run` ignores them). Test blocks have
+`eider test file.ei` runs every `test` block (`run` ignores them). Test blocks have
 every capability. [Testing](testing.md) covers std/testing, compile-fail tests and test
 doubles.
 
@@ -829,7 +829,7 @@ doubles.
 An `extern "c" fn` declares a C function (integer, `bool` and `str` parameters and
 results). Calling it needs `uses ffi` and an `unsafe` block, and a package that contains
 one must be granted `ffi` by its users, so unmanaged code is always visible.
-`export fn` goes the other way: `scripts/ei build --lib` makes a static and a shared
+`export fn` goes the other way: `eider build --lib` makes a static and a shared
 library plus a C header for C and C++ callers, and `build --wasm` makes a WebAssembly
 module with TypeScript declarations ([FFI](ffi.md), [WebAssembly](wasm.md)).
 

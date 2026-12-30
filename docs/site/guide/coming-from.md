@@ -87,7 +87,7 @@ What is different:
 ## From C
 
 What carries over: programs link with C (and the small runtime is C11), and the
-generated LLVM IR is readable (`scripts/ei emit-llvm file.ei`); `extern "c"` calls C functions
+generated LLVM IR is readable (`eider emit-llvm file.ei`); `extern "c"` calls C functions
 directly and `export fn` builds `.a`/`.so` libraries with a header ([FFI](ffi.md)).
 
 What is different:

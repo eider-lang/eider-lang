@@ -236,7 +236,7 @@ granted `ffi` can still only use the other capabilities it is granted.
 
 ### Seeing what a program uses
 
-`scripts/ei caps file.ei` prints one JSON line per package and capability, with the first
+`eider caps file.ei` prints one JSON line per package and capability, with the first
 function that uses it:
 
 ```text

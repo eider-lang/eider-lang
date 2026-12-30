@@ -77,7 +77,7 @@ install what is missing (`--deps`, on Windows `-Deps`, does it without asking). 
 | Platform | Needs |
 |---|---|
 | Linux x86-64 and arm64 | clang 17 or newer, git, OpenSSL 3 |
-| macOS 11 or newer, Apple silicon and Intel | Apple's command line tools: `xcode-select --install` |
+| macOS 11 or newer, Apple silicon | Apple's command line tools: `xcode-select --install` |
 | Windows 10 or newer, x86-64 | LLVM-MinGW and Git: `winget install MartinStorsjo.LLVM-MinGW.UCRT Git.Git` |
 
 The Linux arm64 release is cross-compiled and less tested than the others. On macOS and Windows each task is an operating-system
@@ -206,8 +206,7 @@ The `eider` command builds, runs, tests, formats and documents code, manages pac
 | [`examples/`](examples/) | Small programs |
 | [`tests/`](tests/), [`proofs/`](proofs/) | The test suites and the proofs |
 
-Building from source needs only a C compiler, because the compiler is committed as WebAssembly:
-[Getting started](docs/site/guide/getting-started.md#build-the-toolchain). What is implemented, how it is verified and the known limits
+To change Eider itself, [build it from source](docs/site/tooling/build-from-source.md). What is implemented, how it is verified and the known limits
 are in [docs/overview.md](docs/overview.md).
 
 ## Issues and license
