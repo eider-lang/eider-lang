@@ -278,7 +278,7 @@ These help with a question about the code, or with writing a tool.
 | `eider lex`, `parse`, `ir <file>` | the steps inside the compiler: tokens, syntax tree, typed code |
 | `eider interpret <file>` | runs `main` without making a program; only `print` works |
 
-`eider migrate` brings code from an older version up to date: see [Upgrading Eider](compatibility.md).
+How to bring code from an older version up to date: [Upgrading Eider](compatibility.md).
 
 ## Exit codes
 

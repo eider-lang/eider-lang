@@ -105,8 +105,6 @@ pub const GK_UTF8: u32 = 26
 pub const GK_CMP: u32 = 27
 pub const GK_HASH: u32 = 28
 pub const GK_SHOW: u32 = 29
-pub const GK_SHOWQ: u32 = 30
-pub const GK_SHOWN: u32 = 31
 pub const GK_COPY: u32 = 32
 pub const GK_RNEW: u32 = 33
 // Ref[T] (C8.7): `new_R`, a new Ref holding a value
@@ -181,9 +179,9 @@ type G = {
 // Eider programs slow (copy-on-write unshares, `.copy()`, Drop calls, List growth, Map
 // rehashes) with `ei_prof_ev`. Without --profile none of this is emitted.
 
-pub const PROF_CPU: u32 = 1
-pub const PROF_MEM: u32 = 2
-pub const PROF_CONC: u32 = 4
+const PROF_CPU: u32 = 1
+const PROF_MEM: u32 = 2
+const PROF_CONC: u32 = 4
 
 /// What `--profile[=cpu,mem,conc]` asks for (PROF_CPU | PROF_MEM | PROF_CONC); a bare
 /// `--profile` is all three. 0: not a valid selection.
@@ -304,7 +302,7 @@ pub fn is_struct_kind(k: u32) -> bool {
 }
 
 /// Whether type `ty` is concrete (no generic template inside it).
-pub fn usable(p: P, ty: u32) -> bool {
+fn usable(p: P, ty: u32) -> bool {
     let t = types.get(p.t, ty)
     let k = t.kind
     if k == types.T_ENUM || k == types.T_RECORD {
@@ -657,7 +655,6 @@ pub fn c_names(p: P) -> Result[Names, List[u8]] {
     Ok(Names(g.tn, g.fnn))
 }
 
-
 // ---- the library header (docs/compiler.md, "C7: FFI"). It spells types as the recorded
 // header does (`R_<mangled>` records with `f_<field>` members), so it is byte-identical
 // to the header tests/oracle records; the layouts equal the C's `t_` structs, which is all the ABI needs.
@@ -794,7 +791,7 @@ pub fn export_extras(t: types.Types, names: intern.Interner, x: ir.Ir, f: u32) -
 /// The include guard of library `name`'s header: `EIDER_<NAME>_H`, the name upper-cased
 /// with every byte that isn't a letter or digit as `_` (`geo-utils` -> `EIDER_GEO_UTILS_H`),
 /// so the headers of two libraries can be included in one C file.
-pub fn header_guard(name: List[u8]) -> List[u8] {
+fn header_guard(name: List[u8]) -> List[u8] {
     let mut g = sys.lit("EIDER_")
     for b in name {
         if b >= 97 && b <= 122 {

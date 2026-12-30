@@ -39,16 +39,16 @@ import eiderc.lock
 import eiderc.front
 
 /// A link from bytes start..end of a signature to an item (`pkg/path#anchor`).
-pub type Link = { start: u32, end: u32, to: List[u8] }
+type Link = { start: u32, end: u32, to: List[u8] }
 
 /// A type parameter and its bounds, as source text.
-pub type Generic = { name: List[u8], bounds: List[List[u8]] }
+type Generic = { name: List[u8], bounds: List[List[u8]] }
 
 /// An item or a member of one (field, variant, method). `kids` index `Api.items`. `kind`:
 /// fn, record, enum, alias, trait, impl, const, field, variant, method. `extra` holds
 /// kind-specific string fields as (key, value) pairs: impl `trait`, `for`, `for_link`;
 /// const `type`; fn and method `flags` (space-separated extern, unsafe, export).
-pub type Item = {
+type Item = {
     kind: List[u8], name: List[u8], anchor: List[u8], sig: List[u8], links: List[Link],
     doc: List[u8], line: u32, public: bool, generics: List[Generic], caps: List[List[u8]],
     kids: List[u32], keys: List[List[u8]], vals: List[List[u8]],
@@ -57,9 +57,9 @@ pub type Item = {
 /// A documented module: its package, its path in the package (no extension), its file
 /// (relative to the package directory; in no package, as loaded), its doc (from line
 /// `doc_line`, 0 without one) and its items.
-pub type Module = { package: List[u8], path: List[u8], file: List[u8], doc: List[u8], doc_line: u32, items: List[u32] }
+type Module = { package: List[u8], path: List[u8], file: List[u8], doc: List[u8], doc_line: u32, items: List[u32] }
 
-pub type Package = { name: List[u8], dir: List[u8], version: List[u8], description: List[u8] }
+type Package = { name: List[u8], dir: List[u8], version: List[u8], description: List[u8] }
 
 /// `toolchain`: the toolchain's version, the first line of `<toolchain root>/VERSION` (empty without one).
 pub type Api = { toolchain: List[u8], packages: List[Package], modules: List[Module], items: List[Item], warnings: List[diag.Diag] }

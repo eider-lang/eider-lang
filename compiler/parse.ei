@@ -273,7 +273,7 @@ fn qualified(inout p: P, first: u32) -> Option[Name] {
     let at = p.toks[p.i - 1].copy()
     let seg = p.toks[n].val as u32
     let t = p.toks[n + 2].copy()
-    let mut q = intern.name(p.names, first).copy()
+    let mut q = intern.name(p.names, first)
     q.push(46)
     bytes.append(inout q, intern.name(p.names, seg))
     let qs = intern.intern(inout p.names, q, 0, q.len())
@@ -702,7 +702,7 @@ fn import_alias(inout p: P, inout n: ast.Node, last: Name) -> Result[bool, diag.
 
 /// The file's items. An item that fails is recorded, skipped (`sync_item`) and kept as an
 /// IError.
-pub fn program(inout p: P) {
+fn program(inout p: P) {
     let mut items: List[u32] = List.new()
     skip_seps(inout p)
     while !is_eof(p) {
@@ -1150,7 +1150,7 @@ fn upper_name_at(p: P, i: usize) -> bool {
     w.len() > 0 && w[0] >= 65 && w[0] <= 90
 }
 
-pub fn ty(inout p: P) -> Result[u32, diag.Diag] {
+fn ty(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     let in_ret = p.in_ret
     p.in_ret = false
@@ -1419,7 +1419,7 @@ fn gen_decl(inout p: P, pf: u32, ff: u32, inout items: List[u32]) -> Result[bool
     }
     let item_ty = f.g - 1
     // the type: `name__gen[G] = { st: u32 }` (type parameters without their bounds)
-    let mut tn = intern.name(p.names, f.a).copy()
+    let mut tn = intern.name(p.names, f.a)
     bytes.append(inout tn, sys.lit("__gen"))
     let tsym = intern.intern(inout p.names, tn, 0, tn.len())
     let mut tgs: List[u32] = List.new()
@@ -1780,7 +1780,7 @@ fn test_decl(inout p: P) -> Result[u32, diag.Diag] {
 
 // ---- statements
 
-pub fn block(inout p: P) -> Result[u32, diag.Diag] {
+fn block(inout p: P) -> Result[u32, diag.Diag] {
     let open = expect(inout p, lex.LBrace)?
     let mut stmts: List[u32] = List.new()
     while true {
@@ -2110,7 +2110,7 @@ fn stmt(inout p: P) -> Result[u32, diag.Diag] {
 
 // ---- expressions
 
-pub fn expr(inout p: P) -> Result[u32, diag.Diag] { or_expr(inout p) }
+fn expr(inout p: P) -> Result[u32, diag.Diag] { or_expr(inout p) }
 
 /// The kind of the current token, or at the end of a line that of the operator starting the next
 /// one, when that continues the expression (`lex.continues`; docs/compiler.md, "C8.130"). No
@@ -3073,7 +3073,7 @@ fn pat_list(inout p: P) -> Result[List[u32], diag.Diag] {
     Ok(ps)
 }
 
-pub fn pattern(inout p: P) -> Result[u32, diag.Diag] {
+fn pattern(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     if t.kind == lex.Float || (t.kind == lex.Minus && kind_at(p, p.i + 1) == lex.Float) {
         return Err(err(p, "a float can't be a pattern (NaN != NaN, so a match on one would be unsound); compare with `==` or a range check in an `if`"))

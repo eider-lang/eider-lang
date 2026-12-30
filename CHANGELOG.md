@@ -9,14 +9,25 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 - **Breaking: the standard library's errors have a kind** (#334). Everything that asks the system for something (`std/fs`, `fd`, `net`, `child`, `proc`,
   `io`, `stream` and others) fails with an `ioerror.Error` of the new `std/ioerror`: `kind` (`ioerror.NotFound`, `ioerror.PermissionDenied`, ...) to act on,
-  `message` with the same text as before, and `code`, the system's number. To convert a program:
-  - `Result[T, String]` around such calls becomes `Result[T, error.Failure]` (or `ioerror.Error`), and `return Err("text {x}".to_string())` becomes
-    `return error.fail("text {x}")`. `print(e)` and `.context(...)` work as before; the text is `e.message`.
-  - `stream.Error`, `stream.Kind` and its kinds are in `std/ioerror`. `stream.error(kind, text)` and `stream.error_text` are `ioerror.new`,
-    `stream.os_error` is `ioerror.from_status`, and `stream.timed_out` is `ioerror.timed_out`. `child.StartError` is gone.
-  - A text error gets its kind where it is passed on: `.map_err(ioerror.invalid_input)?` or `.map_err(ioerror.invalid_data)?`.
-  - The functions of a `task.Group` return `Result[T, error.Failure]`.
-  - `read` and `write` on a descriptor report the system's real error instead of "Input/output error".
+  `message` with the same text as before, and `code`, the system's number. Compile your program with 0.12:
+  each error says what to write. The changes:
+
+  | 0.11 | 0.12 |
+  |---|---|
+  | `fn load() -> Result[T, String]` around such calls | `fn load() -> Result[T, error.Failure]`, or `ioerror.Error` |
+  | `return Err("text {x}".to_string())` | `return error.fail("text {x}")` |
+  | `Err(e) => show(e)` with a String | `Err(e) => show(e.message)`; `print(e)` and `.context(...)` work as before |
+  | `parse(s)?` with a text error, in a function with `ioerror.Error` | `parse(s).map_err(ioerror.invalid_input)?`, or `ioerror.invalid_data` for what was read |
+  | `stream.Error`, `stream.Kind`, `stream.NotFound` and the other kinds | `ioerror.Error`, `ioerror.Kind`, `ioerror.NotFound`, ... |
+  | `stream.error(kind, text)`, `stream.error_text(kind, text)` | `ioerror.new(kind, text)` |
+  | `stream.os_error(what, status)` | `ioerror.from_status(what, status)` |
+  | `stream.timed_out(what)`, `stream.kind_of(number)` | `ioerror.timed_out(what)`, `ioerror.kind_of(number)` |
+  | `child.StartError` | `ioerror.Error` |
+  | `fd.error(what, status)` gives a String | it gives an `ioerror.Error` |
+  | `impl stream.Reader` and `impl stream.Writer` with `Result[..., stream.Error]` | the same methods with `Result[..., ioerror.Error]` |
+  | functions of a `task.Group` that return `Result[T, String]` | `Result[T, error.Failure]` |
+
+  `read` and `write` on a descriptor report the system's real error instead of "Input/output error".
 - **Intel Macs are no longer supported.** 0.11.5 is the last version for them; `install.sh` and `eider toolchain install` say so there. On macOS,
   Eider needs Apple silicon.
 - **A C or C++ program can pass text and bytes to an Eider library, and keep state in it** (#349). An `export fn` takes and returns `String`, `List[u8]` and
@@ -36,7 +47,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   threads always run. `--all` runs everything.
 - Programs with many `comptime` constants are checked much faster: each constant is computed with only the modules it can use. A service with about
   40 tables, also from its libraries, is checked in 0.6 s instead of 2.1 s.
-- **`eider build` and `eider run` check and generate code only for the modules that changed**, or that use a type or signature that did.
+- **`eider build`, `eider run` and `eider test` check and generate code only for the modules that changed**, or that use a type or signature that
+  did. This is the default. Another version or build of the compiler starts over: nothing in the cache is used by a compiler that didn't make it.
 - A build asks clang for its version once, not up to four times.
 - **`eider test --uses <function>` names the tests that use a function**, directly or through others.
 - **`eider test` runs programs with recorded output.** A program `tests/x.ei` with its expected output in `tests/x.out` is a test. If your package already
@@ -46,6 +58,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   `--slowest N` names the slowest.
 - On macOS, catching a trap (`Task.catch`, a failed test) no longer touches the thread's signal settings. On macOS 15 it could leave them wrong,
   and a program built with `--sanitize` then ended in an error of AddressSanitizer.
+- **Breaking: `eider migrate` is gone**, and with it `migrate-strings`, `migrate-imports` and `migrate-attrs`. The compiler's errors say what to write
+  instead.
 - `eiderc graph <file>` prints what a program is made of: a key for everything it can run, and each function with its hash and what it uses.
   `--tree` prints a hash for every definition and its type, which `eider test` compares to find the tests that a change reaches.
 

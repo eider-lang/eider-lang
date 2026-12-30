@@ -37,7 +37,7 @@
 //       the files on disk with the same canonical path. Never exits and never prints:
 //       every failure is a diagnostic.
 //
-// What analyze does: the passes of `eiderc check` (lex, parse, resolve.load, comptime,
+// What analyze does: the passes of `eiderc check` (lex, parse, resolve.load_from, comptime,
 // check), so `diags` holds exactly the diagnostics `eiderc check` reports (all of them, in
 // the order found, each once and without the `--max-errors` cap: messages and help
 // demangled like the CLI prints them, `file` always set). The passes recover from errors,
@@ -86,28 +86,28 @@ import eiderc.front
 import eiderc.lint
 import eiderc.expsrc
 
-pub type Span = { file: List[u8], line: u32, col: u32, end_line: u32, end_col: u32 }
+type Span = { file: List[u8], line: u32, col: u32, end_line: u32, end_col: u32 }
 
-pub const SK_MODULE: u32 = 1
-pub const SK_TYPE: u32 = 2
-pub const SK_VARIANT: u32 = 3
-pub const SK_FIELD: u32 = 4
-pub const SK_FN: u32 = 5
-pub const SK_METHOD: u32 = 6
-pub const SK_CONST: u32 = 7
-pub const SK_TRAIT: u32 = 8
-pub const SK_PARAM: u32 = 9
-pub const SK_LOCAL: u32 = 10
-pub const SK_TEST: u32 = 11
-pub const SK_LABEL: u32 = 12
+const SK_MODULE: u32 = 1
+const SK_TYPE: u32 = 2
+const SK_VARIANT: u32 = 3
+const SK_FIELD: u32 = 4
+const SK_FN: u32 = 5
+const SK_METHOD: u32 = 6
+const SK_CONST: u32 = 7
+const SK_TRAIT: u32 = 8
+const SK_PARAM: u32 = 9
+const SK_LOCAL: u32 = 10
+const SK_TEST: u32 = 11
+const SK_LABEL: u32 = 12
 
-pub type Symbol = { name: List[u8], kind: u32, span: Span, full: Span, container: u32, detail: List[u8] }
+type Symbol = { name: List[u8], kind: u32, span: Span, full: Span, container: u32, detail: List[u8] }
 
-pub type Ref = { span: Span, target: u32 }
+type Ref = { span: Span, target: u32 }
 
-pub type TypeAt = { span: Span, text: List[u8] }
+type TypeAt = { span: Span, text: List[u8] }
 
-pub type CapAt = { span: Span, text: List[u8] }
+type CapAt = { span: Span, text: List[u8] }
 
 pub type Analysis = { diags: List[diag.Diag], symbols: List[Symbol], refs: List[Ref], types: List[TypeAt], files: List[List[u8]], lints: List[lint.Finding], expansions: List[Expansion], caps: List[CapAt] }
 
@@ -115,7 +115,7 @@ pub type Analysis = { diags: List[diag.Diag], symbols: List[Symbol], refs: List[
 /// reflective generic function for its type arguments): `name` as the typed IR names it, the
 /// position of the declaration it was specialized from (the trait's reflective body), and
 /// the specialized body as `eiderc expand` prints it.
-pub type Expansion = { name: List[u8], file: List[u8], line: u32, col: u32, text: List[u8] }
+type Expansion = { name: List[u8], file: List[u8], line: u32, col: u32, text: List[u8] }
 
 const NONE: u32 = 4294967295
 

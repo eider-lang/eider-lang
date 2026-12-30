@@ -19,11 +19,13 @@ error[E0602]: method `get` doesn't match the signature in trait `Container3`
    |
 37 |     fn get(self) -> str { "x" }
    |        ^
+  help: the trait `Container3` has `fn get(self) -> Self.Item`
 error[E0602]: method `default` doesn't match the signature in trait `Default`
   --> compiler/tests/check/multi/e0602.ei:43:8
    |
 43 |     fn default(self) -> P { P(0) }
    |        ^
+  help: the trait `Default` has `fn default() -> Self`
 error[E0602]: `from` can't declare capabilities
   --> compiler/tests/check/multi/e0602.ei:50:8
    |
@@ -41,16 +43,19 @@ error[E0602]: method `next` doesn't match the signature in trait `Iter`
    |
 66 |     fn next(inout self) -> i32 { self.n }
    |        ^
+  help: the trait `Iter` has `fn next(inout self) -> Option[Item]`
 error[E0602]: impl of `T` is missing method `f`
   --> compiler/tests/check/multi/e0602.ei:75:1
    |
 75 | impl T for A5 {
    | ^
+  help: the trait `T` has `fn f(self) -> i32`
 error[E0602]: method `mk` doesn't match the signature in trait `Mk`
   --> compiler/tests/check/multi/e0602.ei:87:8
    |
 87 |     fn mk(self) -> MySelf { self }
    |        ^
+  help: the trait `Mk` has `fn mk(self) -> Self`
 error[E0602]: trait `Area` has no method `other`
   --> compiler/tests/check/multi/e0602.ei:94:8
    |
@@ -61,19 +66,23 @@ error[E0602]: method `f` doesn't match the signature in trait `T1`
    |
 99 | impl T1 for Sq2 { fn f(self) { } }
    |                      ^
+  help: the trait `T1` has `fn f(inout self)`
 error[E0602]: impl of `Area2` is missing method `name`
   --> compiler/tests/check/multi/e0602.ei:105:1
     |
 105 | impl Area2 for Sq3 { fn area(self) -> u32 { 1 } }
     | ^
+  help: the trait `Area2` has `fn name(self) -> str`
 error[E0602]: method `f` doesn't match the signature in trait `T12`
   --> compiler/tests/check/multi/e0602.ei:110:23
     |
 110 | impl T12 for Sq4 { fn f(self) -> u32 { 1 } }
     |                       ^
+  help: the trait `T12` has `fn f(self, x: u32) -> u32`
 error[E0602]: method `f` doesn't match the signature in trait `T13`
   --> compiler/tests/check/multi/e0602.ei:115:23
     |
 115 | impl T13 for Sq5 { fn f(self, x: i32) -> u32 { 1 } }
     |                       ^
+  help: the trait `T13` has `fn f(self, x: u32) -> u32`
 error: 15 errors

@@ -86,7 +86,7 @@ pub type Module = {
 pub type Pkg = { dir: List[u8], name: List[u8], entry: List[u8], deps: List[List[u8]], err: List[u8], grants: List[List[List[u8]]], eider: List[u8], vchecked: bool, lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool }
 
 /// eider.lock in `dir` (`missing`: there is none; `err`: it doesn't parse).
-pub type Lock = { dir: List[u8], missing: bool, err: List[u8], pkgs: List[lock.Locked] }
+type Lock = { dir: List[u8], missing: bool, err: List[u8], pkgs: List[lock.Locked] }
 
 pub type Program = {
     mods: List[Module],
@@ -173,7 +173,7 @@ pub fn key_text(names: intern.Interner, k: u64) -> List[u8] {
 }
 
 pub fn node(p: Program, m: u32, id: u32) -> ast.Node { p.mods[m as usize].ast.nodes[id as usize] }
-pub fn at(p: Program, m: u32, start: u32, i: u32) -> u32 { p.mods[m as usize].ast.extra[(start + i) as usize] }
+fn at(p: Program, m: u32, start: u32, i: u32) -> u32 { p.mods[m as usize].ast.extra[(start + i) as usize] }
 
 fn owns(p: Program, m: u32, sym: u32) -> bool {
     match p.mods[m as usize].own.get(sym) {
@@ -372,7 +372,7 @@ pub fn overlay(paths: List[List[u8]], texts: List[List[u8]]) -> Files uses fs {
 }
 
 /// The contents of `path` (whose canonical path is `canon`), or None if it can't be read.
-pub fn read_file(fp: Files, path: List[u8], canon: List[u8]) -> Option[List[u8]] uses fs {
+fn read_file(fp: Files, path: List[u8], canon: List[u8]) -> Option[List[u8]] uses fs {
     for i in 0..fp.canon.len() {
         if bytes.eq(fp.canon[i], canon) { return Some(fp.texts[i]) }
     }
@@ -436,7 +436,7 @@ fn parse_file(inout p: Program, path: List[u8], src: List[u8]) -> Result[parse.P
 /// doesn't lex or parse, or holds an import; the diagnostic is at the import and quotes the line.
 pub fn add_generated(inout p: Program, m: u32, id: u32, text: List[u8]) -> Result[u32, diag.Diag] {
     let n = p.mods[m as usize].ast.nodes[id as usize].copy()
-    let name = intern.name(p.names, n.a).copy()
+    let name = intern.name(p.names, n.a)
     let mut path = p.mods[m as usize].path.copy()
     path.push(35)
     bytes.append(inout path, name)
@@ -540,19 +540,11 @@ fn parse_module(inout p: Program, path: List[u8], src: List[u8], inout diags: Li
     r.p
 }
 
-/// Build the program from the parsed entry file `q` (path `file`), loading its imports; the
-/// first diagnostic, if there is one.
-pub fn load(file: List[u8], src: List[u8], q: parse.P) -> Result[Program, diag.Diag] uses io, fs {
-    let l = load_from(file, src, q, disk())
-    if l.diags.len() > 0 { return Err(l.diags[0]) }
-    Ok(l.p)
-}
-
 /// A loaded program and the diagnostics of loading it, in the order found. An import that
 /// can't be loaded (unreadable, unparsable, clashing) is reported and left out, its prefix
 /// in `p.broken`, and loading goes on; `fatal`: the prelude is missing, and the program
 /// can't be checked.
-pub type Loaded = { p: Program, diags: List[diag.Diag], fatal: bool }
+type Loaded = { p: Program, diags: List[diag.Diag], fatal: bool }
 
 /// `load`, reading sources through `fp`.
 pub fn load_from(file: List[u8], src: List[u8], q: parse.P, fp: Files) -> Loaded uses io, fs { load_tracked(file, src, q, fp, track.off()) }
@@ -904,142 +896,6 @@ fn relative(from: List[u8], to: List[u8]) -> List[u8] {
     out
 }
 
-/// Whether `s` is an identifier that isn't a keyword (a segment of a module path).
-fn ident_segment(inout p: Program, s: List[u8]) -> bool {
-    if s.len() == 0 || bytes.is_digit(s[0]) { return false }
-    for c in s {
-        if !bytes.is_ident(c) { return false }
-    }
-    intern.intern(inout p.names, s, 0, s.len()) > intern.LAST_KEYWORD
-}
-
-/// The file a quoted import (node n of module m) loads, canonical, or "" if it can't be found.
-fn quoted_target(inout p: Program, m: u32, n: ast.Node) -> List[u8] uses io, fs {
-    let rel = p.mods[m as usize].strs[n.a as usize].copy()
-    let mut path: List[u8] = List.new()
-    if is_package_import(rel) {
-        match locate(inout p, m, rel, n) {
-            Ok(x) => { path = x }
-            Err(_) => { return List.new() }
-        }
-    } else {
-        path = join(dir_of(p.mods[m as usize].path), rel)
-        if !has_ext(path) { bytes.append(inout path, sys.lit(".ei")) }
-    }
-    if !fs.exists(path) { return List.new() }
-    canonical(path)
-}
-
-/// The dotted spelling (`a/b/c`) of the module at canonical path `want`, as module m would
-/// import it, or "" when it has none (a file outside the importer's package and its
-/// dependencies, a path segment that isn't an identifier, a file in no package that isn't
-/// below the importer).
-fn dotted_of(inout p: Program, m: u32, want: List[u8]) -> List[u8] uses fs {
-    let none: List[u8] = List.new()
-    let tp = package_of(inout p, want)
-    let ip = p.mods[m as usize].pkg
-    let mut spec: List[u8] = List.new()
-    let named = tp != NOPKG && p.pkgs[tp as usize].err.len() == 0 && p.pkgs[tp as usize].name.len() > 0
-    let mut toolchain = false
-    if named { toolchain = bytes.eq(p.pkgs[tp as usize].name, sys.lit("std")) || bytes.eq(p.pkgs[tp as usize].name, sys.lit("core")) }
-    if named && (toolchain || ip != NOPKG) {
-        let k = p.pkgs[tp as usize].copy()
-        let inner = strip_ext(bytes.slice(want, k.dir.len() + 1, want.len()))
-        if !toolchain {
-            if p.pkgs[ip as usize].err.len() > 0 { return none }
-            let own = p.pkgs[ip as usize].copy()
-            if tp != ip && !contains(own.deps, k.name) { return none }
-        }
-        spec = k.name.copy()
-        let entry = strip_ext(k.entry)
-        if toolchain || !bytes.eq(inner, entry) {
-            spec.push(47)
-            bytes.append(inout spec, inner)
-        }
-    } else {
-        // in no package: a file below the importer's directory, by its path from there
-        // (also one that is in a package: `lib.grants.grantee.grantee`)
-        if ip != NOPKG { return none }
-        let mut here = canonical(dir_of(p.mods[m as usize].path))
-        here.push(47)
-        if !bytes.starts_with(want, here) { return none }
-        spec = strip_ext(bytes.slice(want, here.len(), want.len()))
-        let head = bytes.split(spec, 47)[0]
-        if bytes.eq(head, sys.lit("std")) || bytes.eq(head, sys.lit("core")) { return none }
-    }
-    for seg in bytes.split(spec, 47) {
-        if !ident_segment(inout p, seg) { return none }
-    }
-    spec
-}
-
-/// The machine-applicable fixes that rewrite module m's quoted imports in the dotted form
-/// (`import "std/fs"` -> `import std.fs`, `import "lex.ei"` -> `import eiderc.lex` in
-/// package eiderc), keeping each alias (`as <old alias>` where the default would change).
-/// An import is rewritten only when the dotted form loads the same file; others (a file
-/// outside the importer's package and its dependencies, a path that isn't made of
-/// identifiers) are left as they are. The quoted form is deprecated silently: nothing
-/// reports it; `eiderc migrate-imports` applies these.
-pub fn import_fixes(inout p: Program, m: u32) -> List[diag.Fix] uses io, fs {
-    let mut out: List[diag.Fix] = List.new()
-    let a = p.mods[m as usize].ast.copy()
-    for k in 0..a.items_len {
-        let n = a.nodes[ast.at(a, a.items_start, k) as usize].copy()
-        if n.kind != ast.IImport || n.c != parse.IMPORT_QUOTED { continue }
-        let want = quoted_target(inout p, m, n)
-        if want.len() == 0 { continue }
-        let spec = dotted_of(inout p, m, want)
-        if spec.len() == 0 { continue }
-        // the dotted form must load the same file
-        let back: List[u8] = match locate_dotted(inout p, m, spec, n) {
-            Ok(x) => canonical(x)
-            Err(_) => List.new()
-        }
-        if !bytes.eq(back, want) { continue }
-        // the quoted string's token
-        let mut del: u64 = 0
-        for t in p.mods[m as usize].toks {
-            if t.line == n.d && t.col == n.e && t.kind == lex.Str { del = (t.end - t.start) as u64 }
-        }
-        if del == 0 { continue }
-        let mut ins = dots(spec)
-        let rel = p.mods[m as usize].strs[n.a as usize].copy()
-        if n.b == 0 && !bytes.eq(stem(rel), stem(spec)) {
-            bytes.append(inout ins, sys.lit(" as "))
-            bytes.append(inout ins, stem(rel))
-        }
-        out.push(diag.Fix(n.d, n.e, del, ins))
-    }
-    out
-}
-
-/// `eiderc migrate-imports <file>`: the file with its quoted imports in the dotted form
-/// (import_fixes), or with `json`, one JSON line per fix:
-/// `{"deprecated":"quoted-import","span":{...},"message":...,"fix":{...}}`.
-pub fn migrate_imports(file: List[u8], src: List[u8], json: bool) -> List[u8] uses io, fs {
-    let mut names = intern.new()
-    let lx = lex.lex_all(src, inout names)
-    let pr = parse.parse_all(lx.lexed, names)
-    let mut ld = load_from(file, src, pr.p, disk())
-    let fixes = import_fixes(inout ld.p, 0)
-    if !json {
-        let mut out = src.copy()
-        for f in fixes { out = diag.apply_fix(out, f) }
-        return out
-    }
-    let mut out: List[u8] = List.new()
-    for f in fixes {
-        let mut d = diag.new("E0000", f.line, f.col, quoted("the quoted import is deprecated: `import ", f.insert, "`"))
-        d.fix = Some(f)
-        let j = diag.json(d, file)
-        // {"error":"E0000", ... -> {"deprecated":"quoted-import", ...
-        bytes.append(inout out, sys.lit("\x7b\"deprecated\":\"quoted-import\""))
-        bytes.append(inout out, bytes.slice(j, 16, j.len()))
-        out.push(10)
-    }
-    out
-}
-
 // ---- the toolchain a package needs (docs/site/tooling/compatibility.md)
 //
 // A package's eider.toml may say which toolchain it needs, under [package]:
@@ -1060,7 +916,7 @@ pub fn migrate_imports(file: List[u8], src: List[u8], json: bool) -> List[u8] us
 /// What `eider = "..."` asks for: one series (`exact`: `lo`), or every toolchain from `lo`
 /// on, up to but not including `hi` when `capped`. A floor may name a patch (`patched`:
 /// `lo_patch`, else 0): the toolchain's full version is then compared with it.
-pub type Need = { exact: bool, capped: bool, lo_major: u64, lo_minor: u64, hi_major: u64, hi_minor: u64, patched: bool, lo_patch: u64 }
+type Need = { exact: bool, capped: bool, lo_major: u64, lo_minor: u64, hi_major: u64, hi_minor: u64, patched: bool, lo_patch: u64 }
 
 /// MAJOR.MINOR: two runs of digits joined by one `.`.
 fn series_of(v: List[u8]) -> Option[(u64, u64)] {
@@ -1103,7 +959,7 @@ fn floor_of(v: List[u8]) -> Option[Need] {
 /// The value of `eider = "..."`: `X.Y`, `>=X.Y` or `>=X.Y, <A.B` (A.B above X.Y), where the
 /// floor may name a patch (`>=X.Y.Z`, `>=X.Y.Z, <A.B`). Spaces around the parts are allowed.
 /// None for anything else.
-pub fn parse_need(v0: List[u8]) -> Option[Need] {
+fn parse_need(v0: List[u8]) -> Option[Need] {
     let v = bytes.trim(v0)
     if !(v.len() >= 2 && v[0] == 62 && v[1] == 61) {
         return match series_of(v) {
@@ -1139,7 +995,7 @@ fn below_floor(n: Need, major: u64, minor: u64, patch: u64) -> bool {
 }
 
 /// Whether toolchain `major`.`minor`.`patch` is what `n` asks for.
-pub fn need_met(n: Need, major: u64, minor: u64, patch: u64) -> bool {
+fn need_met(n: Need, major: u64, minor: u64, patch: u64) -> bool {
     if n.exact { return n.lo_major == major && n.lo_minor == minor }
     if below_floor(n, major, minor, patch) { return false }
     !n.capped || series_lt(major, minor, n.hi_major, n.hi_minor)
@@ -1339,7 +1195,7 @@ fn clash_diag(p: Program, n: ast.Node, pk: u32, st: List[u8], a: List[u8], b: Li
 // ---- packages (docs/compiler.md, "C8.3: packages and modules")
 
 /// A package import: no `.` anywhere and no leading `/` (`json`, `json/util`, `std/fs`).
-pub fn is_package_import(spec: List[u8]) -> bool {
+fn is_package_import(spec: List[u8]) -> bool {
     if spec.len() == 0 || spec[0] == 47 { return false }
     for c in spec {
         if c == 46 { return false }
@@ -1396,7 +1252,7 @@ fn cannot(file: List[u8], why: List[u8]) -> List[u8] {
 
 /// The package of the file at canonical path `canon`: the nearest directory above it with
 /// an eider.toml, or NOPKG.
-pub fn package_of(inout p: Program, canon: List[u8]) -> u32 uses fs {
+fn package_of(inout p: Program, canon: List[u8]) -> u32 uses fs {
     let mut dir = dir_of(canon)
     let mut walked: List[List[u8]] = List.new()
     let mut found = NOPKG
@@ -1477,7 +1333,7 @@ fn strip_ext(path: List[u8]) -> List[u8] {
 /// The module name of the file at canonical path `canon` in package `pk`, imported with
 /// stem `st`: the stem outside packages; `<stem>__0<package>` for a file at the package's
 /// top whose name is an identifier, else `<stem>__0<package>_s<path>` (escaped; see the top).
-pub fn module_name(p: Program, canon: List[u8], pk: u32, st: List[u8]) -> List[u8] {
+fn module_name(p: Program, canon: List[u8], pk: u32, st: List[u8]) -> List[u8] {
     if pk == NOPKG { return st }
     let pkg = p.pkgs[pk as usize]
     if pkg.name.len() == 0 || canon.len() <= pkg.dir.len() + 1 { return st }
@@ -1583,7 +1439,7 @@ fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[
     }
     if !ok {
         return Err(pkg_diag("E0809", n, quoted("`", spec, "` is not a valid import"),
-            sys.lit("a package import is `<package>` or `<package>/<module path>` (lowercase package name, no `.`); a path import names a file with its extension, like `\"util.ei\"`")))
+                sys.lit("a package import is `<package>` or `<package>/<module path>` (lowercase package name, no `.`); a path import names a file with its extension, like `\"util.ei\"`")))
     }
     let head = parts[0]
     let mut rest: List[u8] = List.new()
@@ -1691,6 +1547,23 @@ fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[
     let dk = p.pkgs[dp as usize]
     if dk.err.len() > 0 { return Err(pkg_diag("E0810", n, dk.err, sys.lit("fix eider.toml (`eider-pkg fetch` checks it)"))) }
     Ok(join(dir, dk.entry))
+}
+
+/// Whether module m has a public type or constant named `sym`, or a variant of a public type.
+pub fn offers(p: Program, m: u32, sym: u32) -> bool {
+    if !owns(p, m, sym) { return false }
+    let a = p.mods[m as usize].ast
+    for k in 0..a.items_len {
+        let n = a.nodes[ast.at(a, a.items_start, k) as usize]
+        if n.kind != ast.IConst && n.kind != ast.IType || n.b == 0 { continue }
+        if n.a == sym { return true }
+        if n.kind == ast.IConst { continue }
+        for v in 0..n.f {
+            let vn = a.nodes[ast.at(a, n.e, v) as usize]
+            if vn.kind == ast.Variant && vn.a == sym { return true }
+        }
+    }
+    false
 }
 
 /// The module's own top-level names: types, variants, consts, traits and fns
@@ -1868,11 +1741,11 @@ fn collect_pat(p: Program, m: u32, pat: u32, inout out: Map[u32, bool]) {
 /// `uses`), USE_EXTERN (an `extern` function, so `ffi`) or USE_UNSAFE (an `unsafe fn` or
 /// block, so `ffi`); the function is `fname` (NOSYM: none), a method of `owner` (the impl's
 /// type or the trait; NOSYM: a free function); (m, line, col) is where.
-pub type CapUse = { pkg: u32, cap: List[u8], kind: u32, owner: u32, fname: u32, m: u32, line: u32, col: u32 }
+type CapUse = { pkg: u32, cap: List[u8], kind: u32, owner: u32, fname: u32, m: u32, line: u32, col: u32 }
 
-pub const USE_CLAUSE: u32 = 0
-pub const USE_EXTERN: u32 = 1
-pub const USE_UNSAFE: u32 = 2
+const USE_CLAUSE: u32 = 0
+const USE_EXTERN: u32 = 1
+const USE_UNSAFE: u32 = 2
 pub const NOSYM: u32 = 4294967295
 
 /// The capabilities a `uses` clause can name, other than `ffi` (check.ei's list).
@@ -1932,7 +1805,7 @@ fn add_use(inout out: List[CapUse], u: CapUse, per_module: bool) {
 /// Every capability each package of the program uses, at its first use: in module load
 /// order, then item order; for an `extern` fn, `ffi` before its own `uses`. The prelude uses
 /// none; the files in no package are package NOPKG.
-pub fn package_caps(p: Program) -> List[CapUse] { caps_of(p, false) }
+fn package_caps(p: Program) -> List[CapUse] { caps_of(p, false) }
 
 /// package_caps, or (`per_module`) every capability each module uses, at its first use there.
 fn caps_of(p: Program, per_module: bool) -> List[CapUse] {
@@ -1975,7 +1848,7 @@ fn caps_of(p: Program, per_module: bool) -> List[CapUse] {
 }
 
 /// How messages name the function of a use: `name`, or `Type.name` for a method.
-pub fn use_name(p: Program, u: CapUse) -> List[u8] {
+fn use_name(p: Program, u: CapUse) -> List[u8] {
     let mut out: List[u8] = List.new()
     if u.owner != NOSYM {
         bytes.append(inout out, intern.name(p.names, u.owner))
@@ -1986,7 +1859,7 @@ pub fn use_name(p: Program, u: CapUse) -> List[u8] {
 }
 
 /// The file of a use, relative to its package's directory (a file in no package: its path).
-pub fn use_file(p: Program, u: CapUse) -> List[u8] uses fs {
+fn use_file(p: Program, u: CapUse) -> List[u8] uses fs {
     let path = p.mods[u.m as usize].path
     if u.pkg == NOPKG { return path }
     let canon = canonical(path)
@@ -2129,7 +2002,7 @@ fn reached(p: Program, d: u32, pk: u32) -> List[bool] {
 /// the pure part of another grants it nothing, whatever else of it the program loads.
 /// Imports from files in no package, within a package, of the entry file's package and of
 /// core and std are not held to grants.
-pub fn grant_diags(p: Program) -> List[diag.Diag] uses fs {
+fn grant_diags(p: Program) -> List[diag.Diag] uses fs {
     let mut out: List[diag.Diag] = List.new()
     let cu = caps_of(p, true)
     let entry = p.mods[0].pkg
@@ -2204,7 +2077,7 @@ fn kind_text(k: u32) -> List[u8] {
 // keep building): the `undeclared_ffi` lint says to add one. core and std, the toolchain's, are not held to it.
 
 /// An `extern "c"` function of a package: its symbol, and where.
-pub type ExternDecl = { m: u32, node: u32, sym: List[u8], line: u32, col: u32 }
+type ExternDecl = { m: u32, node: u32, sym: List[u8], line: u32, col: u32 }
 
 /// The top-level `extern "c"` functions of module m.
 pub fn externs_of(p: Program, m: u32) -> List[ExternDecl] {
@@ -2221,7 +2094,7 @@ pub fn externs_of(p: Program, m: u32) -> List[ExternDecl] {
 }
 
 /// E0814 for every extern of a package with an `[ffi]` table that binds a symbol the table doesn't list.
-pub fn ffi_diags(p: Program) -> List[diag.Diag] {
+fn ffi_diags(p: Program) -> List[diag.Diag] {
     let mut out: List[diag.Diag] = List.new()
     for mi in 0..p.mods.len() {
         let m = mi as u32

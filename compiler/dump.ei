@@ -111,7 +111,7 @@ fn kids(inout out: List[u8], p: parse.P, label: str, start: u32, len: u32, depth
     }
 }
 
-pub fn node(inout out: List[u8], p: parse.P, id: u32, depth: u32) {
+fn node(inout out: List[u8], p: parse.P, id: u32, depth: u32) {
     let n = p.ast.nodes[id as usize]
     let d = depth + 1
     out.push(40)

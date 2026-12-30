@@ -23,7 +23,7 @@ pub const WARN: u32 = 1
 pub const DENY: u32 = 2
 
 /// A lint: `name`, its `group`, the level it has when nothing says otherwise.
-pub type Def = { name: str, group: str, level: u32, doc: str }
+type Def = { name: str, group: str, level: u32, doc: str }
 
 pub fn defs() -> List[Def] {
     let mut out: List[Def] = List.new()
@@ -65,7 +65,7 @@ fn find_def(w: List[u8]) -> Option[Def] {
 pub fn known(w: List[u8]) -> bool { is_group(w) || find_def(w).is_some() }
 
 /// The level a word names (`allow`, `warn`, `deny`), else None.
-pub fn level_named(w: List[u8]) -> Option[u32] {
+fn level_named(w: List[u8]) -> Option[u32] {
     if bytes.eq(w, sys.lit("allow")) { return Some(ALLOW) }
     if bytes.eq(w, sys.lit("warn")) { return Some(WARN) }
     if bytes.eq(w, sys.lit("deny")) { return Some(DENY) }
@@ -81,7 +81,7 @@ pub fn level_text(l: u32) -> str {
 // ---- what the checker records
 
 /// A hit of a lint: `item` is the fn (or test) node of module `m` it was found in, for `@allow`.
-pub type Hit = { lint: str, m: u32, item: u32, d: diag.Diag }
+type Hit = { lint: str, m: u32, item: u32, d: diag.Diag }
 
 /// The capabilities (a mask, `types.cap_name` bits) one instance of the fn node `node` of
 /// module `m` used, closures included.
@@ -119,7 +119,7 @@ fn rank(w: List[u8]) -> u32 {
 
 /// The level of lint `d` under `settings` (earlier settings first; later ones of the same
 /// specificity win).
-pub fn level_of(d: Def, settings: List[Setting]) -> u32 {
+fn level_of(d: Def, settings: List[Setting]) -> u32 {
     let mut level = d.level.copy()
     let mut best: u32 = 0
     for s in settings {
@@ -134,7 +134,7 @@ pub fn level_of(d: Def, settings: List[Setting]) -> u32 {
 }
 
 /// A package's `[lints]` as settings; the errors are messages (an unknown name or level).
-pub fn package_settings(pk: resolve.Pkg, inout errs: List[List[u8]]) -> List[Setting] {
+fn package_settings(pk: resolve.Pkg, inout errs: List[List[u8]]) -> List[Setting] {
     let mut out: List[Setting] = List.new()
     for i in 0..pk.lints.len() {
         let name = pk.lints[i]

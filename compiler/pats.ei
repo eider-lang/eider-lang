@@ -22,9 +22,9 @@ pub const C_SINGLE: u32 = 1
 pub const C_BOOL: u32 = 2
 pub const C_INT: u32 = 3
 pub const C_STR: u32 = 4
-pub const C_RANGE: u32 = 5
+const C_RANGE: u32 = 5
 
-pub type Pat = { wild: bool, ck: u32, ca: u32, cv: u64, start: u32, len: u32, hi: u64 }
+type Pat = { wild: bool, ck: u32, ca: u32, cv: u64, start: u32, len: u32, hi: u64 }
 
 pub type Pats = { ps: List[Pat], args: List[u32] }
 

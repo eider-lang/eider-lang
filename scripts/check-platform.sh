@@ -27,7 +27,7 @@ groups_of() {
     *) echo "safety core programs compiler" ;;
   esac
 }
-C1="run" C2="check export multi profile" C3="migration manifest cache usage"
+C1="run" C2="check export multi profile" C3="manifest cache usage"
 parts_of() {
   case $1 in
     safety) echo "compile-fail safety" ;;   # memory safety, with the sanitizers there are

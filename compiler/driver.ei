@@ -31,9 +31,7 @@
 // source's stem, and the files go next to `-o`'s path (else in the working directory), as
 // tests/oracle expects. The library is self-contained: it carries the runtime and the core.
 //
-// Reusable entry points (comptime evaluation builds and runs IR through them):
-// `try_executable` returns a built program (cached or in a work directory) and `discard`
-// removes its work directory; `build_llvm`, `build_lib_llvm` and `run_llvm` are the commands.
+// The commands are `build_llvm`, `build_lib_llvm` and `run_llvm`.
 //
 // The toolchain root (the directory holding core/) is toolchain.find's (toolchain.ei, shared
 // with resolve): $EIDER_ROOT if set; otherwise the nearest directory above the eiderc binary
@@ -405,7 +403,7 @@ pub fn cross_check(tgt: List[u8]) -> Cross uses io, fs, net, clock {
     let exe = fs.join(dir, s("probe"))
     let why = cross_probe(src, exe, tgt, no_cross())
     if why.len() == 0 {
-        fs.remove_all(dir)
+        build.remove(dir)
         return no_cross()
     }
     let cc = cc_argv(fs.join(root(), s("core")), false, tgt, no_cross())[0]
@@ -414,11 +412,11 @@ pub fn cross_check(tgt: List[u8]) -> Cross uses io, fs, net, clock {
     if found.lib.len() > 0 {
         why2 = cross_probe(src, exe, tgt, found)
         if why2.len() == 0 {
-            fs.remove_all(dir)
+            build.remove(dir)
             return found
         }
     }
-    fs.remove_all(dir)
+    build.remove(dir)
     let mut m = s("eiderc: this machine can't build a program for ")
     bytes.append(inout m, tgt)
     bytes.append(inout m, s(": a C test program does not compile and link for it\n"))
@@ -522,7 +520,7 @@ pub fn build_object(ll: List[u8], file: List[u8], out: List[u8], debug: bool, re
     argv.push(dest)
     argv.push(src)
     tool(argv, "compiling the program's object failed")
-    fs.remove_all(dir)
+    build.remove(dir)
 }
 
 /// The flags a cross build (`tgt` not empty) gives every clang that compiles or links:
@@ -561,7 +559,7 @@ fn target_flags(inout argv: List[List[u8]], tgt: List[u8], x: Cross) uses io {
     }
 }
 
-pub fn cc_argv(core: List[u8], release: bool, tgt: List[u8], x: Cross) -> List[List[u8]] uses io {
+fn cc_argv(core: List[u8], release: bool, tgt: List[u8], x: Cross) -> List[List[u8]] uses io {
     // a cross build needs a clang (--target): $CC, else clang rather than the host's cc
     let mut cc = if tgt.len() > 0 { s("clang") } else { s("cc") }
     match env.get(s("CC")) {
@@ -844,7 +842,7 @@ pub fn key(parts: List[List[u8]]) -> List[u8] { build.key(parts) }
 
 /// The parallel compile jobs: `jobs` when it is set (-j), else $EIDER_JOBS, else 0 (one per
 /// CPU, build.cpus).
-pub fn jobs_or_default(jobs: u64) -> u64 uses io {
+fn jobs_or_default(jobs: u64) -> u64 uses io {
     if jobs > 0 { return jobs }
     match env.get(s("EIDER_JOBS")) {
         Some(v) => {
@@ -960,17 +958,16 @@ fn core_units(cc: List[List[u8]], core: List[u8], tool: List[u8]) -> List[build.
 }
 
 /// Compile `units` (build.compile) and link them with `link_argv` and `post` (build.link)
-/// into `exe`, or the cache. On a compile failure: `quiet` returns "", else exit 3 saying
+/// into `exe`, or the cache. A failure is exit 3, saying
 /// which unit failed (`internal`: the units that are generated code, from the first; the rest
 /// are the C core). A link that fails because a cached object vanished (a concurrent `cache
 /// clean` or trim) compiles again once.
-fn build_units(units: List[build.Unit], internal: usize, extra_keys: List[List[u8]], link_argv: List[List[u8]], nokey: List[List[u8]], post: List[List[u8]], tool: List[u8], dir: List[u8], exe: List[u8], jobs: u64, quiet: bool, inout ukeys: List[List[u8]]) -> List[u8] uses io, fs, net, clock {
+fn build_units(units: List[build.Unit], internal: usize, extra_keys: List[List[u8]], link_argv: List[List[u8]], nokey: List[List[u8]], post: List[List[u8]], tool: List[u8], dir: List[u8], exe: List[u8], jobs: u64, inout ukeys: List[List[u8]]) -> List[u8] uses io, fs, net, clock {
     let cache = cache_dir()
     for attempt in 0..2 {
-        let b = build.compile(units, cache, dir, jobs_or_default(jobs), quiet)
+        let b = build.compile(units, cache, dir, jobs_or_default(jobs))
         ukeys = b.keys.copy()
         if b.failed >= 0 {
-            if quiet { return List.new() }
             if (b.failed as usize) < internal {
                 let mut m = s("internal error: generated code failed to compile (kept at ")
                 bytes.append(inout m, b.failed_src)
@@ -981,7 +978,7 @@ fn build_units(units: List[build.Unit], internal: usize, extra_keys: List[List[u
         }
         let mut keys = b.keys.copy()
         for k in extra_keys { keys.push(k) }
-        let path = build.link(link_argv, nokey, keys, b.objs, post, tool, cache, exe, quiet)
+        let path = build.link(link_argv, nokey, keys, b.objs, post, tool, cache, exe)
         if path.len() > 0 {
             if b.compiled.len() > 0 { build.maybe_trim(cache) }
             return path
@@ -992,7 +989,6 @@ fn build_units(units: List[build.Unit], internal: usize, extra_keys: List[List[u
         }
         if !lost || attempt == 1 { break }
     }
-    if quiet { return List.new() }
     fail(s("linking the program failed"), 3)
     List.new()
 }
@@ -1019,7 +1015,7 @@ fn link_dll(argv: List[List[u8]], file: List[u8]) -> bool uses io, fs, net {
                 io.err(o.err)
                 fail(s("linking the shared library failed"), 3)
             }
-            fs.remove_all(file)
+            build.remove(file)
             let mut m = s("note: no ")
             bytes.append(inout m, file)
             bytes.append(inout m, s(": the library calls functions that it does not have, which a DLL cannot"))
@@ -1060,11 +1056,11 @@ fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8
     if !for_windows() { cc.push(s("-fPIC")) }
     let tl = tool_of(cc)
     let units = core_units(cc, core, tl)
-    let b = build.compile(units, cache_dir(), dir, jobs_or_default(jobs), false)
+    let b = build.compile(units, cache_dir(), dir, jobs_or_default(jobs))
     if b.failed >= 0 { fail(s("compiling the C core failed"), 3) }
     let mut objs = extra.copy()
     for x in b.objs { objs.push(x) }
-    fs.remove_all(afile)
+    build.remove(afile)
     let mut ar: List[List[u8]] = List.new()
     ar.push(s("ar"))
     ar.push(s("rcs"))
@@ -1086,7 +1082,7 @@ fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8
     let mut made = true
     if for_windows() { made = link_dll(so, sofile) } else { tool(so, "linking the shared library failed") }
     write_or_fail(hfile, h)
-    fs.remove_all(dir)
+    build.remove(dir)
     let mut m = s("built ")
     bytes.append(inout m, afile)
     bytes.append(inout m, s(", "))
@@ -1129,7 +1125,7 @@ pub type Said = { asked: bool, ran: bool, out: List[u8] }
 
 pub fn not_asked() -> Said { Said(false, false, List.new()) }
 
-pub fn clang_said() -> Said uses io, fs, net {
+fn clang_said() -> Said uses io, fs, net {
     let mut cc = s("clang")
     match env.get(s("EIDER_LLVM_CC")) {
         Some(x) => { if x.len() > 0 { cc = x } }
@@ -1162,7 +1158,7 @@ pub fn llvm_f0x_of(said: Said) -> bool uses io {
 }
 
 /// clang for the IR; exits 3 when it can't run or is older than LLVM `min`.
-pub fn llvm_cc(min: u64) -> List[u8] uses io, fs, net { llvm_cc_of(clang_said(), min) }
+fn llvm_cc(min: u64) -> List[u8] uses io, fs, net { llvm_cc_of(clang_said(), min) }
 
 /// `llvm_cc` from what clang said.
 fn llvm_cc_of(said: Said, min: u64) -> List[u8] uses io {
@@ -1312,7 +1308,7 @@ fn sanitize_bits(list: List[u8]) -> u32 {
 /// `-fno-sanitize=<list>` takes its own away, in the order they are written (clang's rule).
 /// The others of a list (undefined and its parts, leak) are clang's C front end's or the
 /// runtime library's and change nothing in the IR.
-pub fn sanitize_mask_of(flags: List[u8]) -> u32 {
+fn sanitize_mask_of(flags: List[u8]) -> u32 {
     let mut m: u32 = 0
     for x in bytes.split(flags, 32) {
         if bytes.starts_with(x, s("-fsanitize=")) {
@@ -1334,7 +1330,7 @@ pub fn sanitize_mask_of(flags: List[u8]) -> u32 {
     m
 }
 
-/// The sanitizers the IR is built with (llvm.program_prof's `san`): those of EIDER_CFLAGS, which
+/// The sanitizers the IR is built with (llvm.program's `san`): those of EIDER_CFLAGS, which
 /// is also where `--sanitize` and `--race` put theirs (sanitize.ei). clang gets the same flags
 /// for the IR (llvm_argv), and instruments the functions that carry the attributes (#280).
 pub fn sanitize_mask() -> u32 uses io {
@@ -1417,21 +1413,10 @@ fn thin_lto(cc: List[u8], dir: List[u8]) -> bool uses io, fs, net {
 }
 
 /// Build the LLVM units `lls` (names `lnames`; llvm_units.split, or the whole module as one)
-/// into a program (build.ei; docs/compiler.md "C8.27: incremental builds"), returning its path
-/// (in the cache, else `exe`; "" with `quiet` on a failure, which is otherwise exit 3). Units:
-/// every LLVM unit compiled by clang, the C core's two sources (native, by $CC; with
-/// -DEI_RT_PROFILE for a `--profile` build, `prof`). A release build uses ThinLTO when clang
-/// links with lld (thin_lto): the LLVM units are compiled to bitcode with `-flto=thin`, and
-/// clang links everything with lld, `--thinlto-jobs` the job count and lld's own cache in
-/// <cache>/lto (pruned by lld: a quarter of EIDER_CACHE_MAX, a week). Otherwise, and at -O0
-/// (also when EIDER_CFLAGS ends with -O0), native objects linked by $CC.
-fn compile_llvm(lnames: List[List[u8]], lls: List[List[u8]], dir: List[u8], exe: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, quiet: bool, tgt: List[u8], x: Cross, mf: manifest.Pending, said: Said) -> List[u8] uses io, fs, net, clock {
-    compile_plan(plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, said), lnames, lls, List.new(), dir, exe, jobs, quiet, mf)
-}
-
-/// `compile_llvm` with what it decides decided.
-/// `hashes`: of the units' texts (build.Unit.hash), or empty.
-fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], dir: List[u8], exe: List[u8], jobs: u64, quiet: bool, mf: manifest.Pending) -> List[u8] uses io, fs, net, clock {
+/// into a program (build.ei; docs/compiler.md "C8.27: incremental builds") as `pl` says, returning
+/// its path (in the cache, else `exe`). Units: every LLVM unit compiled by clang, and the C core's
+/// two sources by $CC. `hashes`: of the units' texts (build.Unit.hash), or empty.
+fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], dir: List[u8], exe: List[u8], jobs: u64, mf: manifest.Pending) -> List[u8] uses io, fs, net, clock {
     let mut units: List[build.Unit] = List.new()
     let none: List[List[u8]] = List.new()
     for i in 0..lls.len() {
@@ -1439,7 +1424,7 @@ fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], hashes: L
     }
     for u in pl.core { units.push(u) }
     let mut ukeys: List[List[u8]] = List.new()
-    let path = build_units(units, lls.len(), pl.extra_keys, pl.ld, pl.nokey, pl.post, pl.tool, dir, exe, jobs, quiet, inout ukeys)
+    let path = build_units(units, lls.len(), pl.extra_keys, pl.ld, pl.nokey, pl.post, pl.tool, dir, exe, jobs, inout ukeys)
     // the program is a cache entry: its manifest goes with it (manifest.ei, "C8.118")
     let cache = cache_dir()
     if mf.on && cache.len() > 0 && path.len() > 0 && ukeys.len() == units.len() {
@@ -1448,7 +1433,7 @@ fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], hashes: L
         if bytes.eq(path, build.link_entry(pl.ld, all, pl.post, pl.tool, cache)) {
             let mut lkeys: List[List[u8]] = List.new()
             for i in 0..lls.len() { lkeys.push(ukeys[i]) }
-            manifest.store(cache, dir, mf.key, manifest.encode(mf, lnames, lkeys, units_cmd(pl)))
+            manifest.store(cache, mf.key, manifest.encode(mf, lnames, lkeys, units_cmd(pl)))
         }
     }
     path
@@ -1457,7 +1442,7 @@ fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], hashes: L
 /// What a build of LLVM units is besides the units' texts (`plan_llvm`): clang's command for
 /// them (`la`) and its identity (`ltool`), the C core's units, the link command (`ld`, `nokey`,
 /// `post`), the linker's identity (`tool`) and the keys that go with the units' (`extra_keys`).
-pub type Plan = { la: List[List[u8]], ltool: List[u8], core: List[build.Unit], extra_keys: List[List[u8]], ld: List[List[u8]], nokey: List[List[u8]], post: List[List[u8]], tool: List[u8] }
+type Plan = { la: List[List[u8]], ltool: List[u8], core: List[build.Unit], extra_keys: List[List[u8]], ld: List[List[u8]], nokey: List[List[u8]], post: List[List[u8]], tool: List[u8] }
 
 /// The part of an LLVM unit's key that is not its text (build.unit_key: the compiler's identity
 /// and command): a manifest's unit keys are those of a build with the same one.
@@ -1487,7 +1472,7 @@ fn run_key(pl: Plan) -> List[u8] {
 pub fn test_key(release: bool, libs: List[List[u8]], debug: bool, jobs: u64, prog: Option[Program], said: Said) -> List[u8] uses io, fs, net, clock {
     let dir = work_dir()
     let k = run_key(plan_llvm(dir, release, libs, debug, false, jobs, List.new(), no_cross(), said))
-    fs.remove_all(dir)
+    build.remove(dir)
     result_key(k, prog)
 }
 
@@ -1500,10 +1485,10 @@ fn result_key(run: List[u8], prog: Option[Program]) -> List[u8] {
 }
 
 /// The program of a build whose front end the manifest `st` stands for, from the cache, or ""
-/// when it is not there: every key but the LLVM units' is computed as `compile_llvm` computes
+/// when it is not there: every key but the LLVM units' is computed as `compile_plan` computes
 /// it (the compilers as they are now, the flags, the C core's sources, the libraries), and the
 /// units' keys are the manifest's when the units would be compiled by the same command.
-fn cached_llvm(st: manifest.Stored, pl: Plan) -> List[u8] uses io, fs, net {
+fn cached_llvm(st: manifest.Stored, pl: Plan) -> List[u8] uses io, fs {
     let cache = cache_dir()
     if cache.len() == 0 { return List.new() }
     if !bytes.eq(units_cmd(pl), st.cmd) { return List.new() }
@@ -1546,7 +1531,11 @@ fn lto_flags(inout nokey: List[List[u8]], jobs: u64) uses io, fs, net {
     }
 }
 
-/// Everything `compile_llvm` decides before it has the units (see `Plan`).
+/// How a program is compiled and linked, which is known before its units are (see `Plan`). A release build uses
+/// ThinLTO when clang links with lld (thin_lto): the LLVM units are compiled to bitcode with `-flto=thin`, and
+/// clang links everything with lld, `--thinlto-jobs` the job count and lld's own cache in <cache>/lto (pruned by
+/// lld: a quarter of EIDER_CACHE_MAX, a week). Otherwise, and at -O0 (also when EIDER_CFLAGS ends with -O0),
+/// native objects linked by $CC. `prof`: the C core gets -DEI_RT_PROFILE.
 /// `said`: what clang's `--version` printed when the caller asked already (`clang_said`), so
 /// that it is not asked twice more here; `not_asked()`: ask.
 fn plan_llvm(dir: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, tgt: List[u8], x: Cross, said: Said) -> Plan uses io, fs, net {
@@ -1643,29 +1632,6 @@ fn sysroot_libc_key() -> List[u8] uses io, fs {
     List.new()
 }
 
-/// A compiled program: `path` is the executable (in the cache, or in `dir`); `dir` is the
-/// work directory, removed by `discard`.
-pub type Exe = { path: List[u8], dir: List[u8] }
-
-/// Build the IR `ll` (from source `file`) into a program for the caller to run, at -O0; None
-/// (and the work directory removed) when it doesn't build, the tools' output discarded
-/// (comptime evaluators).
-pub fn try_executable(ll: List[u8], file: List[u8]) -> Option[Exe] uses io, fs, net, clock {
-    let dir = work_dir()
-    let mut names: List[List[u8]] = List.new()
-    names.push(s("prog"))
-    let mut lls: List[List[u8]] = List.new()
-    lls.push(ll)
-    let path = compile_llvm(names, lls, dir, fs.join(dir, exe_name(stem(file))), false, List.new(), false, false, 0, true, List.new(), no_cross(), manifest.none(), not_asked())
-    if path.len() == 0 {
-        fs.remove_all(dir)
-        return None
-    }
-    Some(Exe(path, dir))
-}
-
-pub fn discard(e: Exe) uses fs { fs.remove_all(e.dir) }
-
 fn lcc_argv(lcc: List[u8]) -> List[List[u8]] {
     let mut a: List[List[u8]] = List.new()
     a.push(lcc)
@@ -1695,12 +1661,12 @@ pub fn build_llvm(b: Ready, lnames: List[List[u8]], lls: List[List[u8]], hashes:
     // `-o target/debug/app` in a fresh checkout: the directory is made, as `cargo` and `go build -o` do
     let _ = fs.mkdir_all(fs.dirname(dest))
     if cache_dir().len() == 0 {
-        compile_plan(b.pl, lnames, lls, hashes, b.dir, dest, jobs, false, manifest.none())
+        compile_plan(b.pl, lnames, lls, hashes, b.dir, dest, jobs, manifest.none())
     } else {
-        let path = compile_plan(b.pl, lnames, lls, hashes, b.dir, fs.join(b.dir, exe_name(stem(file))), jobs, false, mf)
+        let path = compile_plan(b.pl, lnames, lls, hashes, b.dir, fs.join(b.dir, exe_name(stem(file))), jobs, mf)
         copy_out(path, dest)
     }
-    fs.remove_all(b.dir)
+    build.remove(b.dir)
 }
 
 /// Copy the program `path` out of the cache to `dest`.
@@ -1709,7 +1675,7 @@ fn copy_out(path: List[u8], dest: List[u8]) uses io, fs, net {
         // a program that is running can be renamed there, not removed
         let mut old = dest.copy()
         bytes.append(inout old, s(".old"))
-        let _ = fs.remove_all(old)
+        build.remove(old)
         let gone = match fs.remove_all(dest) {
             Ok(_) => true
             Err(_) => false
@@ -1723,7 +1689,7 @@ fn copy_out(path: List[u8], dest: List[u8]) uses io, fs, net {
         return
     }
     // a new file rather than a rewrite of the old one, which may be running
-    fs.remove_all(dest)
+    build.remove(dest)
     let mut cp: List[List[u8]] = List.new()
     cp.push(s("cp"))
     cp.push(path)
@@ -1742,7 +1708,7 @@ pub fn build_cached(st: manifest.Stored, file: List[u8], out: List[u8], libs: Li
     let dir = work_dir()
     let path = cached_llvm(st, plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, said))
     if path.len() > 0 { copy_out(path, dest) }
-    fs.remove_all(dir)
+    build.remove(dir)
     path.len() > 0
 }
 
@@ -1757,7 +1723,7 @@ pub type Ran = { code: i32, cov: List[u8], log: List[u8] }
 pub fn run_llvm_ran(b: Ready, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], file: List[u8], args: List[List[u8]], envs: List[List[u8]], jobs: u64, cov: bool, tests: Option[passes.Tests], prog: Option[Program], mf: manifest.Pending) -> Ran uses io, fs, net, clock {
     let dir = b.dir
     let pl = b.pl
-    let exe = compile_plan(pl, lnames, lls, hashes, dir, fs.join(dir, exe_name(stem(file))), jobs, false, mf)
+    let exe = compile_plan(pl, lnames, lls, hashes, dir, fs.join(dir, exe_name(stem(file))), jobs, mf)
     match tests {
         Some(ts) => {
             if cache_dir().len() > 0 {
@@ -1779,7 +1745,7 @@ fn run_tests(exe: List[u8], dir: List[u8], envs: List[List[u8]], run0: List[u8],
         Some(p) => {
             if passes.known(cache_dir(), run, ts).len() > 0 {
                 io.out(bytes.concat(s("test "), bytes.concat(p.name, s(" ... ok (unchanged)\n\n1 tests, 0 failed, 1 unchanged\n"))))
-                fs.remove_all(dir)
+                build.remove(dir)
                 return Ran(0, List.new(), List.new())
             }
         }
@@ -1797,7 +1763,7 @@ pub fn run_cached(st: manifest.Stored, release: bool, libs: List[List[u8]], debu
     let pl = plan_llvm(dir, release, libs, debug, prof, jobs, List.new(), no_cross(), said)
     let exe = cached_llvm(st, pl)
     if exe.len() == 0 {
-        fs.remove_all(dir)
+        build.remove(dir)
         return None
     }
     if !unchanged { return Some(run_exe(exe, dir, args, envs, false, prog)) }
@@ -1805,7 +1771,7 @@ pub fn run_cached(st: manifest.Stored, release: bool, libs: List[List[u8]], debu
 }
 
 /// `sp` with the `NAME=value` setting `x`.
-pub fn with_setting(sp: proc.Spec, x: List[u8]) -> proc.Spec {
+fn with_setting(sp: proc.Spec, x: List[u8]) -> proc.Spec {
     match bytes.find(x, s("="), 0) {
         Some(i) => sp.with_env(bytes.slice(x, 0, i), bytes.slice(x, i + 1, x.len()))
         None => sp
@@ -1902,7 +1868,7 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
     let mut code = match ended {
         Ok(c) => c
         Err(_) => {
-            fs.remove_all(dir)
+            build.remove(dir)
             fail(s("cannot run the compiled program"), 3)
             3
         }
@@ -1930,12 +1896,12 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
         }
         None => {}
     }
-    fs.remove_all(dir)
+    build.remove(dir)
     Ran(code, counts, log)
 }
 
 /// `eiderc build --lib`: the library's IR compiled with -O2 -fPIC, with the C core. `lls` (names `lnames`): the units of a program
-/// (`compile_llvm`), each cached, so an edit compiles what it changed; or the module as one, cached too.
+/// (`compile_plan`), each cached, so an edit compiles what it changed; or the module as one, cached too.
 /// `release`: optimized (`--no-opt`: not).
 pub fn build_lib_llvm(lnames: List[List[u8]], lls: List[List[u8]], h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, jobs: u64, release: bool) uses io, fs, net, clock {
     let dir = work_dir()
@@ -1954,7 +1920,7 @@ pub fn build_lib_llvm(lnames: List[List[u8]], lls: List[List[u8]], h: List[u8], 
     }
     let mut extra: List[List[u8]] = List.new()
     if units.len() == 1 {
-        let b = build.compile(units, cache_dir(), dir, jobs_or_default(jobs), false)
+        let b = build.compile(units, cache_dir(), dir, jobs_or_default(jobs))
         if b.failed >= 0 {
             let mut m = s("internal error: generated LLVM IR failed to compile (kept at ")
             bytes.append(inout m, b.failed_src)
@@ -2006,7 +1972,7 @@ fn one_object(units: List[build.Unit], lcc: List[u8], tool_key: List[u8], lto: b
     }
     let none: List[List[u8]] = List.new()
     let mut ukeys: List[List[u8]] = List.new()
-    let joined = build_units(units, units.len(), none, ld, nokey, none, tool_key, dir, fs.join(dir, s("joined.o")), jobs, false, inout ukeys)
+    let joined = build_units(units, units.len(), none, ld, nokey, none, tool_key, dir, fs.join(dir, s("joined.o")), jobs, inout ukeys)
     if for_macos() { return joined }
     let obj = fs.join(dir, s("prog_ll.o"))
     let mut v: List[List[u8]] = List.new()

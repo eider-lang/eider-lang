@@ -117,8 +117,7 @@ value is a literal or a constant of the key's type, checked like a constant (E04
 value of the wrong type, E0822 for anything that isn't a constant); a [`comptime`](comptime.md) constant
 counts. Leaving out the parentheses (`@[json]`) gives every key its default.
 
-`@` not followed by `[` is a syntax error. If you have old code with bare `@name(...)` attributes,
-`eider migrate-attrs <file>` prints it rewritten.
+`@` not followed by `[` is a syntax error.
 
 An attribute can go on an item, a method of a trait or an impl, a record field, a variant, or one field of a
 variant's payload (the values a variant carries): `| Circle(@[check(above = 0.0)] r: f64)`.

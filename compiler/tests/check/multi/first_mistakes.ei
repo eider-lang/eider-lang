@@ -1,4 +1,8 @@
+import std.error
 import std.fs
+import std.io
+import std.ioerror
+import std.stream
 type P = { x: i32, y: i32 }
 fn show(s: String) uses io { print(s) }
 fn lit(s: str) uses io { print(s) }
@@ -60,4 +64,22 @@ fn others() uses io, threads {
     exit(1)
     let w = strings.trim("a")
     console.log("x")
+}
+
+// Code of version 0.11, where the library's errors were texts: each message says what to write (#334).
+fn as_failure() -> Result[i32, error.Failure] { Err("x") }
+fn as_error() -> Result[i32, ioerror.Error] { Err("x".to_string()) }
+fn passed(p: List[u8]) -> Result[List[u8], String] uses fs { fs.read(p) }
+fn converted(p: List[u8]) -> Result[usize, String] uses fs { Ok(fs.read(p)?.len()) }
+fn given_a_kind() -> Result[i32, ioerror.Error] { Ok(r2()?) }
+fn moved() -> stream.Error { stream.error(stream.TimedOut, "x") }
+fn matched(p: List[u8]) -> String uses fs {
+    match fs.read(p) {
+        Ok(_) => "x".to_string()
+        Err(e) => e
+    }
+}
+type Sink = { n: usize }
+impl stream.Writer for Sink {
+    fn write(inout self, data: List[u8]) -> Result[usize, String] uses io { Ok(data.len()) }
 }

@@ -479,7 +479,7 @@ both "$k" build main.ei -o prog; ck miss "a derived method, the fields swapped";
 again() { nkept=$((nkept + 1)); sed "s/twice(4)/twice($((nkept + 10)))/" "$g/main.was" > "$g/main.ei"; both "$g" build main.ei -o prog; ck miss "$1"; }
 again "a unit kept"
 ENVS=EIDER_KEPT=check; again "a unit kept, checked"; ENVS=
-newest() { find "$C/kept" -type f -exec grep -l "^eiderc $1" {} + | xargs ls -t | head -1; }
+newest() { find "$C/$1" -type f -exec grep -l "^eiderc $1" {} + | xargs ls -t | head -1; }
 keptf=$(newest kept); checksf=$(newest checks)
 cp "$keptf" "$work/kept.good"
 # entry <awk program>: the good entry with its unit lines ("m <module> <key> <object>") changed, and with the hash
@@ -488,7 +488,7 @@ sum256() { if command -v sha256sum > /dev/null; then sha256sum; else shasum -a 2
 entry() {
   sed '$d' "$work/kept.good" | awk "$1" > "$work/kept"
   h=$({ printf '%s:' "$(wc -c < "$work/kept" | tr -d ' ')"; cat "$work/kept"; } | sum256)
-  { cat "$work/kept"; printf '.%s' "$h"; } > "$keptf"
+  { cat "$work/kept"; printf '%s' "$h"; } > "$keptf"
 }
 entry '{ print }'; same "$keptf" "$work/kept.good" || { echo "FAIL manifest: the test does not write a kept entry as eiderc does"; fail=1; }
 # (each unit gets the object of the one before it)

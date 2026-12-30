@@ -16,7 +16,7 @@ import eiderc.unused
 
 /// Definition `node` of module `m` (its place in Program.mods): the hash of all of it.
 /// `ty`: the hash of its type (what is written before its body); `own`: the line of its `fn`; `name`: a test's name.
-pub type Def = { m: u32, line: u32, own: u32, ty: List[u8], hash: List[u8], name: List[u8] }
+type Def = { m: u32, line: u32, own: u32, ty: List[u8], hash: List[u8], name: List[u8] }
 
 /// `mods`: the node of each module, by its place in Program.mods; `start`: where its definitions begin in `defs`; `sees`: the
 /// modules it can see (`seen_from`); `computes`: whether it has a `comptime`

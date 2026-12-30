@@ -176,7 +176,7 @@ seed supports:
 
 ## C3: checking
 
-`eiderc check` runs lex, parse, `resolve.load` (module graph) and `check.check`, and prints
+`eiderc check` runs lex, parse, `resolve.load_from` (module graph) and `check.check`, and prints
 `ok` or the diagnostics exactly as tests/oracle records them (`--json` byte for byte);
 `eiderc ir` dumps the typed IR.
 
@@ -231,7 +231,7 @@ replaced by stubs (and, since "C7: FFI", without stubs).
   E0603), inherent and generic methods, `Self`, `?` (E0406), `if let`, nested patterns.
   Bodies are checked from a stack of pending instances, which fixes which error comes
   first. Option and Result come from **`core/prelude.ei`** (its text fixes the positions
-  tests/oracle records for prelude items), which `resolve.load` reads from the toolchain root:
+  tests/oracle records for prelude items), which `resolve.load_from` reads from the toolchain root:
   `$EIDER_ROOT`, else the parent of the directory holding the eiderc binary (argv[0]),
   else the current directory.
 - **S2.** String, List, Map, Box with their associated functions and methods, `len`,
@@ -402,9 +402,9 @@ capability encapsulation ("Language work" item 5) came with
 
 `const X: T = comptime expr` (`compiler/consteval.ei`, `import eiderc.consteval`; named
 consteval since `comptime` is a keyword and no module path can name a comptime.ei). Comptime constants are evaluated between loading the module
-graph and checking: `consteval.eval`, called by main.ei between
-`resolve.load` and `check.check_mode` (check.ei still answers `unsupported` for a comptime
-constant it is handed, so a caller that skips `eval` finds out).
+graph and checking: `consteval.eval_all`, called by main.ei between
+`resolve.load_from` and checking (check.ei still answers `unsupported` for a comptime
+constant it is handed, so a caller that skips it finds out).
 
 - **Semantics** (as tests/oracle records them). Each comptime constant in item order: if its type isn't
   spelled as an integer type or `bool`, E0807 at the constant's name. Otherwise an
@@ -453,7 +453,7 @@ constant it is handed, so a caller that skips `eval` finds out).
 ## C7: WebAssembly
 
 - **Checking.** `--wasm` (`check`, `emit-llvm`, `emit-header`, `build`, `run`; `test` ignores
-  it like `--lib`) checks the program as a library (`check.check_wasm`: no `main`, E0805)
+  it like `--lib`) checks the program as a library (no `main`, E0805)
   whose exports take only integer, bool, String and List[u8] parameters (E0806 at the
   parameter) and return one of those or `()` (E0806 at the function; `check.wasm_memory_ty`),
   checked before the E0803 rules, which then allow no records. A String or List[u8] crosses as
@@ -462,7 +462,7 @@ constant it is handed, so a caller that skips `eval` finds out).
   the boundary"). A program that uses a thread type (`Task`, `Mutex`, `Chan`, so also
   `spawn`) gets E0806 at 1:1 after everything else is checked (as tests/oracle records:
   the thread type is noted while checking, the error reported at the end). Until eiderc
-  checks threads, `spawn` stops checking with `unsupported`, which `check_wasm` turns into
+  checks threads, `spawn` stops checking with `unsupported`, which becomes
   that E0806. The compile-fail runner reads `// mode: wasm` and
   passes `--wasm` (as `scripts/test-compiler.sh` does).
 - **Lowering** (#126). The LLVM backend for wasm32 (`llvm.program(..., wasm)`): the module
@@ -584,8 +584,8 @@ The rest of the driver, so every command the tests use exists in eiderc.
   eiderc)` before the summary, neither passed nor failed. **WebAssembly mode is not in
   eiderc yet** (being added in parallel as `check --wasm`): until then `// mode: wasm` files
   are checked as programs and any mismatch is reported as `skip` (TODO in suite.ei).
-  The runner runs main.ei's sequence: lex, parse, `resolve.load`, `consteval.eval`
-  (comptime), `check.check_mode`. Results: `compiler/tests/check` is byte-identical to
+  The runner runs main.ei's sequence: lex, parse, `resolve.load_from`,
+  `consteval.eval_all` (comptime), `check.check_all`. Results: `compiler/tests/check` is byte-identical to
   the recorded output (503 passed, 0 failed, coverage 38/42). `tests/checks`: 71 passed, 0
   failed, 3 skipped, coverage 41/42 against the recorded 74 passed and 42/42; the one missing
   code is E0806 (e0806_wasm_str needs WebAssembly mode, e0806_wasm_threads threads), and
@@ -611,16 +611,6 @@ The rest of the driver, so every command the tests use exists in eiderc.
   atomically, one file each (two processes making the same entry both succeed; the files are
   identical). Twelve concurrent `eiderc run`s on an empty cache all succeed with one object
   for the program and one build of the core ("cache" in test-compiler.sh).
-- **Reusable entry points** for C built by the compiler itself (comptime): `driver.executable(c,
-  file, release, libs)` returns an `Exe` (the binary's path, cached or in its work
-  directory) for the caller to run, `driver.try_executable` the same for C that may not
-  compile (output captured, None on failure), `driver.discard(e)` removes the work
-  directory; `build`, `build_lib` and `run` keep their signatures, and `temp_dir` (now a
-  work directory) and `cc_argv` stay public. With the cache on, comptime builds each
-  evaluator through `try_executable`, so it links the cached core objects and an unchanged
-  constant's evaluator is a cache hit: `eiderc check tests/run/comptime.ei` takes 0.29 s
-  with the cache off (the core compiled once per program, as comptime did before), 0.24 s
-  with only the core cached, 0.03 s when nothing changed.
 - **Usage.** `eiderc --help` (also `-h`, `help`) prints every command, option and
   environment variable to stdout and exits 0; no arguments prints it to stderr and exits 2;
   an unknown option, an unknown command, a missing source file, a stray second file, `-o`/`-l`
@@ -870,8 +860,7 @@ first diagnostic, so its output, tests/checks' 74/74 and the 42/42 coverage are 
   constant of the error type, so its uses are silent; the next constants are still
   evaluated. An error elsewhere in the program found by an evaluator is found again by the
   checker; the copy is dropped (`diag.dedup`: same code, file, position and message).
-- **Checking** (check.ei, "Recovery"; `check.check_all` -> `Checked { c, diags }`, with
-  `check_mode`/`check_wasm` giving the first). An error is an `Err` that stops at the
+- **Checking** (check.ei, "Recovery"; `check.check_all` -> `Checked { c, diags }`). An error is an `Err` that stops at the
   nearest recovery point instead of ending the run: there it is recorded (naming the file
   the end of the run would name) and checking resumes with the state from before the
   failed part. Recovery points: every expression (`expr`: the failed expression stands for
@@ -1306,7 +1295,7 @@ large ones):
 | loading (read, lex, parse, resolve: `resolve.load_from`) | 11% | lex.scan and the parser's node pushes; file access is not CPU time |
 | comptime evaluation (`consteval.eval_all`) | 2% | |
 | checking (`check.check_all`) | 35% | flat: `check.call_decl` 8% of a `check` by itself, 30% with the arguments it checks; then `check.expr`, `call_in`, `emit` |
-| LLVM emission (`llvm.program_prof`) | 27% | the text layer (`w`, `wb`, `wd`, `num`, `cat`, `catb`) is about two fifths of it |
+| LLVM emission (`llvm.program`) | 27% | the text layer (`w`, `wb`, `wd`, `num`, `cat`, `catb`) is about two fifths of it |
 | the cut into units (`llvm_units.split`) | 15% | `refs` and `rename` read every name of the 18.5 MB; `hide` searches it once more |
 | unit keys (`build.key`: SHA-256 of every unit's text) | 8% | 18.5 MB hashed by sha256.ei |
 | the rest (cache lookups, the link key, starting the program) | 3% | |
@@ -4258,7 +4247,7 @@ compiler/tests/wasm/floats.ei.
 
 `eiderc build|run|test <file> --profile[=cpu,mem,conc]` (main.ei: `profile`, parsed by
 `lower.prof_what`; a bare `--profile` is all three; with `--lib` or `--wasm` it is a usage
-error) lowers the program through `llvm.program_prof` with `E.prof` set. Everything below is
+error) lowers the program through `llvm.program` with `E.prof` set. Everything below is
 emitted only then (`e.prof > 0`), so without the flag the IR has none of it
 (scripts/test-compiler.sh "profile-off" checks `emit-llvm` of every run test and of the
 compiler). The runtime side, the file format and the overhead are docs/runtime.md
@@ -6220,8 +6209,8 @@ a newline, or one question answered two ways during one build, also marks it unu
 `C_INCLUDE_PATH`, the compilers' `--version`, whether clang links with lld, the C core's
 sources and headers, the `-l` libraries' contents, the crypto backend's archive, a sysroot's
 `libc.a`: the unit and link keys of "C8.27" cover these, and a hit computes those keys with the
-same code as a build (`driver.plan_llvm`, which `compile_llvm` and `cached_llvm` share:
-everything `compile_llvm` decided before it had the units). The manifest stands only for the
+same code as a build (`driver.plan_llvm`: everything that is
+decided before there are units). The manifest stands only for the
 LLVM units' texts: it holds each unit's key and one hash of what the units were compiled with
 (clang's identity and command, `units_cmd`); when the command is the same now, the keys are
 the ones `build.unit_key` would give, the C core's two keys are computed from its files, and
@@ -6632,7 +6621,7 @@ up to 0.10.5).
 **What is emitted.** driver.ei (`sanitize_mask`, `sanitize_mask_of`) reads `EIDER_CFLAGS`, where
 sanitize.ei puts the flags of `--sanitize` and `--race`: each `-fsanitize=<list>` adds its
 `address`, `thread`, `memory` and `hwaddress`, each `-fno-sanitize=<list>` takes its own away,
-in the order written. main.ei gives the mask to `llvm.program_prof` (`san`; 0 for a WebAssembly
+in the order written. main.ei gives the mask to `llvm.program` (`san`; 0 for a WebAssembly
 target, which has no sanitizer). llvm.ei appends `sanitize_address`, `sanitize_thread`,
 `sanitize_memory`, `sanitize_hwaddress` (`san_attr`) to the header of every function it
 defines: there are four places that write a `define` (a program function or closure:
@@ -7112,7 +7101,7 @@ Tests: scripts/test-compiler.sh, `usage` (the package `pk`).
 
 Decision C1016. Code: kept.ei, llvm.ei (`Skip`, `Asks`), llvm_units.ei (`Taken`, `Shared`), main.ei (`keep`).
 
-`eiderc build` and `run` don't generate the code of a unit (llvm_units.ei) that nothing changed for: its object is in the cache, and what the rest
+`eiderc build`, `run` and `test` don't generate the code of a unit (llvm_units.ei) that nothing changed for: its object is in the cache, and what the rest
 of the program needs to know about it is in the cache's `kept/`, under the program's manifest key (C8.118). The whole program is still loaded; its
 functions aren't all checked (C8.142). A unit is a module's functions, or one of the 16 shards of generic instances; the shared helpers and `main` are always generated.
 
@@ -7133,10 +7122,13 @@ numbers are another program's. The entry ends with its own hash.
 A unit is generated after all when its key differs, its object is not in the cache, it asks for a type or function that the program no longer
 has, or another unit now uses a function of it that was private to it before (`Unit.stale`: the units are then cut once more).
 
-Not for `test`, `--lib`, `--wasm`, `--object`, `-g`, `--coverage` and `--profile`, nor without a manifest or units.
+A test program also keeps the names that each function has in its text, from which the tests that a change reaches are found (C8.139); a unit of
+which these are missing is generated, and so is every module with tests.
+
+Not for `--lib`, `--wasm`, `--object`, `-g`, `--coverage` and `--profile`, nor without a manifest or units.
 
 `EIDER_KEPT=0` checks and generates everything. `EIDER_KEPT=check` builds with what is kept, then from nothing, and stops with an internal error when
-a unit differs (C8.142 says what else it does). What a build gives is the same in all three, byte for byte.
+a unit differs, or a test reaches other functions (C8.142 says what else it does). What a build gives is the same in all three, byte for byte.
 
 Tests: tests/manifest/run.sh ("kept units", and each edit of "the graph").
 
@@ -7145,7 +7137,7 @@ Tests: tests/manifest/run.sh ("kept units", and each edit of "the graph").
 Decision C1017. Code: checks.ei (the stored form), check.ei ("Kept checks"), kept.ei (`Seen`, `check_keys`), main.ei (`filled`, `done_again`).
 
 Checking the body of a function does things for the rest of the program: it makes types, asks for instances of generic functions, gives types
-their impls, and declares closures. `eiderc build` and `run` note these steps for each function and test block (`types.Log`), and keep them beside
+their impls, and declares closures. `eiderc build`, `run` and `test` note these steps for each function and test block (`types.Log`), and keep them beside
 the units. The next build does the steps of a function again instead of checking its body (`play`) when its module is as it was with all it sees,
 and so is what the modules of the types it was made for see. The function then has its signature, its closures and no code.
 
@@ -7163,3 +7155,13 @@ program's own checks again, once with all units taken and once with every body c
 for every program in compiler/tests/run and tests/run.
 
 Tests: tests/manifest/run.sh ("kept units", "the graph"); scripts/test-compiler.sh, part `run`.
+
+## C8.143: one store for what the next build can leave out
+
+Decision C1018 for the migration code. build.ei `keep` and `kept` write and read every small entry of the cache (tree, kept, checks, the tests of a
+linked program): the text with its hash after it, written under another name and renamed, and marked used when read. An entry that isn't whole is none.
+`put` is the write alone (graph, man, a passed test). `large` and `small` are the kinds of entries, for `cache size`, `trim` and `clean`: a new
+kind goes in one of them.
+
+Removed: `eiderc migrate` ("C8.103"), `migrate-strings`, `migrate-imports` and `migrate-attrs` with scripts/migrate-*.sh, the test parts `migration` and
+`migrate`, scripts/bootstrap-deps.sh, and the cache's core/ layout from before C8.27. Sections above that name them are history.

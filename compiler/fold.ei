@@ -32,7 +32,7 @@ fn mag_cmp(ah: u64, al: u64, bh: u64, bl: u64) -> i32 {
 }
 
 /// -1, 0 or 1.
-pub fn cmp(a: Wide, b: Wide) -> i32 {
+fn cmp(a: Wide, b: Wide) -> i32 {
     if a.neg != b.neg { return if a.neg { -1 } else { 1 } }
     let m = mag_cmp(a.hi, a.lo, b.hi, b.lo)
     if a.neg { -m } else { m }
@@ -40,7 +40,6 @@ pub fn cmp(a: Wide, b: Wide) -> i32 {
 
 pub fn lt(a: Wide, b: Wide) -> bool { cmp(a, b) < 0 }
 pub fn gt(a: Wide, b: Wide) -> bool { cmp(a, b) > 0 }
-pub fn eq(a: Wide, b: Wide) -> bool { cmp(a, b) == 0 }
 
 /// |a| + |b| with the sign `neg`.
 fn mag_add(neg: bool, a: Wide, b: Wide) -> Wide {

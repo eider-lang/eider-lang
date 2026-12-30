@@ -1,1 +1,1 @@
-{"error":"E0402","span":{"file":"./compiler/tests/check/multi/first_mistakes.ei","line":53,"col":13},"message":"`null` does not exist in Eider; absence is modelled with Option[T]"}
+{"error":"E0402","span":{"file":"./compiler/tests/check/multi/first_mistakes.ei","line":57,"col":13},"message":"`null` does not exist in Eider; absence is modelled with Option[T]"}

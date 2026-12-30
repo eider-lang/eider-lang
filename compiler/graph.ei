@@ -121,7 +121,7 @@ type Read = { m: Module, parts: List[List[u8]], entries: llvm_units.Names, alway
 
 /// Whether a function that is not Eider code gives the same result every time. What is not listed (a file, the clock, the network, a
 /// thread, a C function) makes a program or test one that always runs, and so does what is new, until it is listed here.
-pub fn repeatable(name: List[u8]) -> bool {
+fn repeatable(name: List[u8]) -> bool {
     for x in ["llvm.", "ei_print_", "ei_drop_", "ei_share_", "ei_str_", "ei_buf_", "ei_trace_", "ei_sip13_", "ei_hash_", "ei_list_", "ei_caller_", "ec_in_", "ec_out_"] {
         if bytes.starts_with(name, s(x)) { return true }
     }
@@ -273,9 +273,26 @@ pub fn text(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
 }
 
 /// What some functions reach: each function once, however many of them reach it: its name and the functions it names, by number.
-type Reach = { fns: llvm_units.Names, read: List[bool], named: List[List[u32]], seen: List[usize] }
+/// `known`: what is known of functions whose text isn't there.
+type Reach = { fns: llvm_units.Names, read: List[bool], named: List[List[u32]], seen: List[usize], known: Map[List[u8], List[List[u8]]] }
 
-fn no_reach() -> Reach { Reach(llvm_units.names_new(), List.new(), List.new(), List.new()) }
+/// The names that the text of each function has, by the function's place in the program (ir.Ir.fns).
+pub type Calls = Map[u32, List[List[u8]]]
+
+fn no_reach(known: Map[List[u8], List[List[u8]]]) -> Reach { Reach(llvm_units.names_new(), List.new(), List.new(), List.new(), known) }
+
+/// The names that the text of the function `nm` has.
+fn names_of(inout m: Module, known: Map[List[u8], List[List[u8]]], nm: List[u8]) -> List[List[u8]] {
+    match known.get(nm) {
+        Some(us) => us
+        None => {
+            let own = own_text(m, nm)
+            let mut named = llvm_units.names_new()
+            plain(inout m, own, inout named)
+            named.texts
+        }
+    }
+}
 
 /// The functions that those of `from` reach, themselves first, as numbers in `w.fns`. `round`: another number for each call.
 fn reached(inout m: Module, inout w: Reach, from: List[List[u8]], round: usize) -> List[usize] {
@@ -296,11 +313,8 @@ fn reached(inout m: Module, inout w: Reach, from: List[List[u8]], round: usize) 
         out.push(k)
         if !w.read[k] {
             w.read[k] = true
-            let own = own_text(m, w.fns.texts[k])
-            let mut named = llvm_units.names_new()
-            plain(inout m, own, inout named)
             let mut us: List[u32] = List.new()
-            for u in named.texts { us.push(llvm_units.add(inout w.fns, u)) }
+            for u in names_of(inout m, w.known, w.fns.texts[k]) { us.push(llvm_units.add(inout w.fns, u)) }
             w.named[k] = us
         }
         for u in w.named[k] { work.push(u) }
@@ -336,17 +350,38 @@ fn with_always(from: List[List[u8]], r: Read) -> List[List[u8]] {
     out
 }
 
-/// What each test of the module (`o.tests`) can run; `whole`: the program is one test as a whole.
-pub fn runs(o: llvm.Out, whole: bool) -> List[Runs] {
+/// What each test of the module (`o.tests`) can run, and what each function uses. `whole`: the program is one test as a whole;
+/// `known`: what the functions use whose code was taken from the last build (kept.ei).
+pub fn runs(o: llvm.Out, whole: bool, known: Calls) -> (List[Runs], Calls) {
     let r = read(o, List.new())
     let mut m = r.m.copy()
-    let mut w = no_reach()
+    let mut calls: Calls = Map.new()
+    let mut named: Map[List[u8], List[List[u8]]] = Map.new()
+    for f in o.fns {
+        let ns = match known.get(f.at) {
+            Some(x) => x
+            None => names_of(inout m, named, f.f)
+        }
+        calls.insert(f.at, ns)
+        named.insert(f.f, ns)
+    }
+    let mut w = no_reach(named)
     let mut at: Map[List[u8], u32] = Map.new()
     for f in o.fns { at.insert(f.f, f.at) }
-    if whole { return List[runs_of(inout m, inout w, at, starts(r), 1)] }
+    if whole { return (List[runs_of(inout m, inout w, at, starts(r), 1)], calls) }
     let mut out: List[Runs] = List.new()
     for t in 0..o.tests.len() { out.push(runs_of(inout m, inout w, at, with_always(List[o.tests[t].f], r), t + 1)) }
-    out
+    (out, calls)
+}
+
+/// Whether tests reach the same; `an`, `bn`: the functions' names in each program, where they can have other places.
+pub fn same(a: List[Runs], an: List[List[u8]], b: List[Runs], bn: List[List[u8]]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if a[i].kept != b[i].kept || a[i].lines != b[i].lines || a[i].fns.len() != b[i].fns.len() { return false }
+        for k in 0..a[i].fns.len() { if !bytes.eq(an[a[i].fns[k] as usize], bn[b[i].fns[k] as usize]) { return false } }
+    }
+    true
 }
 
 /// A function's name as one writes it: `module.name`, `Type.method`, without type arguments. `stem`: the module of the entry file,
@@ -394,7 +429,7 @@ pub fn using(o: llvm.Out, what: List[u8], stem: List[u8]) -> Option[List[usize]]
     if want.texts.len() == 0 { return None }
     let r = read(o, List.new())
     let mut m = r.m.copy()
-    let mut w = no_reach()
+    let mut w = no_reach(Map.new())
     let mut out: List[usize] = List.new()
     let whole = o.tests.len() == 0
     let n: usize = if whole { 1 } else { o.tests.len() }
@@ -411,12 +446,9 @@ pub fn using(o: llvm.Out, what: List[u8], stem: List[u8]) -> Option[List[usize]]
 }
 
 /// Keep `g`, the graph of `file` (with its test driver: `tests`), in the cache.
-pub fn keep(cache: List[u8], file: List[u8], tests: bool, g: List[u8]) uses fs {
+pub fn keep(cache: List[u8], file: List[u8], tests: bool, g: List[u8]) uses io, fs {
     if cache.len() == 0 { return }
     let mode = if tests { s("test") } else { s("main") }
-    let p = build.entry(cache, "graph", build.key(List[file, mode]), "")
-    let mut tmp = p.copy()
-    bytes.append(inout tmp, s(".new"))
     // (a graph that can't be kept is made again)
-    if fs.mkdir_all(fs.dirname(p)).is_ok() && fs.write(tmp, g).is_ok() { fs.rename(tmp, p).is_ok() }
+    let _ = build.put(build.entry(cache, "graph", build.key(List[file, mode]), ""), g)
 }

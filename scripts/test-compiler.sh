@@ -56,12 +56,6 @@
 #             node: WebAssembly is optional).
 #   unit:     programs in compiler/tests/unit that drive a compiler module (sha256.ei) must
 #             print their .out.
-#   migration: the staged rewrites (scripts/migrate-imports.sh, migrate-caps.sh,
-#             migrate-imports-dotted.sh) on a copy of core, std, packages and
-#             compiler check, pass the package tests, and give a compiler that emits the same
-#             C (and whose own C, with every import dotted, is compiler/'s);
-#             `eiderc migrate-strings` of compiler/tests/migrate_strings/*.src likewise,
-#             and `eiderc migrate-attrs` of compiler/tests/migrate_attrs/*.src.
 #   meaning:  tests/std, packages/*/tests and examples/*/tests give their .out when built by this
 #             compiler (references by default) as well as by the seed (verify.sh); an
 #             X.next.out is this compiler's expected output where it deliberately differs
@@ -124,7 +118,7 @@
 # (scripts/green.sh); VERIFY_ALL=1 repeats them. BLESS=1 and --only always run.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p target
-PARTS="front dumps recover ir check lowers multi run determinism names export wasm sandbox unit ide packages coverage testopts migration meaning migrate compile-fail compile-fail-checks profile-off profile frontend cache manifest doc usage"
+PARTS="front dumps recover ir check lowers multi run determinism names export wasm sandbox unit ide packages coverage testopts meaning compile-fail compile-fail-checks profile-off profile frontend cache manifest doc usage"
 SHARDED=" front recover check run determinism meaning profile-off "
 part= shard=1 shards=1 only= times=
 while [ $# -gt 0 ]; do
@@ -482,7 +476,7 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
       rsan=$((rsan + 1))
       flags="-Werror -O2 -fsanitize=$s -DEI_RT_CHECK_INVARIANTS"
       [ $s = undefined ] && flags="$flags -fsanitize-undefined-trap-on-error"
-      outcome env EIDER_CFLAGS="$flags" $new $cmd "$f"
+      outcome env EIDER_TEST_ALL=1 EIDER_CFLAGS="$flags" $new $cmd "$f"
       if cmp -s $tmp/got $tmp/out; then
         rsan_ok=$((rsan_ok + 1))
       else
@@ -496,7 +490,7 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
     # no allocation may be left when the program ends normally
     [ "${EIDER_SANITIZERS:-1}" = 0 ] && { passed; continue; }
     rleak=$((rleak + 1))
-    outcome env EIDER_CFLAGS="-Werror -DEI_RT_COUNT_ALLOCS" $new $cmd "$f"
+    outcome env EIDER_TEST_ALL=1 EIDER_CFLAGS="-Werror -DEI_RT_COUNT_ALLOCS" $new $cmd "$f"
     leakline=$(grep '^eider: outstanding allocations: ' $tmp/e)
     grep -v '^eider: outstanding allocations: ' $tmp/out >$tmp/out2
     if ! cmp -s $tmp/got $tmp/out2; then
@@ -751,48 +745,6 @@ cmp -s $tmp/topts compiler/tests/driver/testopts.out || { echo "FAIL test option
 if [ $to_ok = 1 ]; then v="ok  "; else v="FAIL"; fi
 echo "$v test options: test --filter, --bench, --fuzz N, --seed, --replay and --failed give the recorded runs (compiler/tests/driver/testopts.ei)"
 fi
-if part migration; then
-# migration: the staged rewrites to package imports (scripts/migrate-imports.sh) and away
-# from `uses ffi` outside core (scripts/migrate-caps.sh), on a copy of core, std, packages
-# and compiler, give a toolchain this compiler checks, whose package tests pass (what the
-# next seed makes possible in the checkout itself)
-mig=$(pwd)/target/migrate
-rm -rf $mig
-mkdir -p $mig
-if [ -n "$novendor" ]; then echo "skip migration: $novendor"; else
-# .vendor/: the pinned libraries packages/pkg and packages/doc depend on by path
-cp -R core std packages compiler .vendor $mig/
-sh scripts/migrate-imports.sh $mig/core $mig/std $mig/packages $mig/compiler >$tmp/mig 2>&1
-# and the staged removal of `uses ffi` (scripts/migrate-caps.sh, docs/compiler.md "C8.5")
-sh scripts/migrate-caps.sh $mig/core $mig/std $mig/packages $mig/compiler >$tmp/migc 2>&1
-mig_ok=1
-# and every quoted import in the dotted form (scripts/migrate-imports-dotted.sh, docs/compiler.md
-# "C8.26"), compiler/ and what the seed builds included: none is left outside compiler/tests
-# (which keeps the quoted form's own tests), and this compiler's IR for the migrated compiler is
-# byte-identical to its IR for compiler/
-EIDER_ROOT=$mig EIDERC=$new sh scripts/migrate-imports-dotted.sh $mig/core $mig/std $mig/packages $mig/compiler >$tmp/migd 2>$tmp/migde
-grep -h '^kept ' $tmp/migde | grep -v '/compiler/tests/' >$tmp/migdk
-[ -s $tmp/migdk ] && { echo "FAIL migration: quoted imports are left"; sed "s|$mig/||" $tmp/migdk | head -10; mig_ok=0; }
-grep -v '^kept ' $tmp/migde | head -5 | grep . && { echo "FAIL migration: migrate-imports-dotted.sh failed on a file (above)"; mig_ok=0; }
-EIDER_CACHE=off EIDER_ROOT=$mig $new build $mig/compiler/main.ei -o $tmp/eiderc-mig >$tmp/mo 2>&1 || { echo "FAIL migration: build the migrated compiler"; head -10 $tmp/mo; mig_ok=0; }
-$new emit-llvm compiler/main.ei >$tmp/mc1 2>&1
-[ -x $tmp/eiderc-mig ] && EIDER_ROOT=$(pwd) $tmp/eiderc-mig emit-llvm compiler/main.ei >$tmp/mc2 2>&1
-cmp -s $tmp/mc1 $tmp/mc2 || { echo "FAIL migration: the migrated compiler's IR for compiler/ differs"; mig_ok=0; }
-(cd $mig && EIDER_ROOT=$mig $anew emit-llvm compiler/main.ei) >$tmp/mc3 2>&1
-cmp -s $tmp/mc1 $tmp/mc3 || { echo "FAIL migration: the IR of the compiler with dotted imports differs from compiler/'s"; diff $tmp/mc1 $tmp/mc3 | head -10; mig_ok=0; }
-grep -q '^import "\.\./' $mig/compiler/main.ei $mig/packages/pkg/manifest.ei && { echo "FAIL migration: path imports into other packages are left"; mig_ok=0; }
-grep -l '^[[:space:]]*[^/[:space:]][^/]*uses [^/]*ffi' $mig/std/*.ei $mig/compiler/*.ei $mig/packages/*/*.ei >$tmp/migl && { echo "FAIL migration: \`uses ffi\` is left in $(sed "s|$mig/||" $tmp/migl | tr '\n' ' ')"; mig_ok=0; }
-grep -q 'uses .*ffi' $mig/core/sys.ei || { echo "FAIL migration: core/sys.ei lost its \`uses ffi\`"; mig_ok=0; }
-for f in compiler/main.ei packages/pkg/main.ei packages/fuzz/main.ei; do
-  EIDER_ROOT=$mig $new check $mig/$f >$tmp/mo 2>&1 || { echo "FAIL migration: check $f"; head -10 $tmp/mo; mig_ok=0; }
-done
-for f in packages/*/tests/*.ei; do
-  EIDER_ROOT=$mig $new run $mig/$f >$tmp/mo 2>&1
-  cmp -s $tmp/mo "${f%.ei}.out" || { echo "FAIL migration: run $f"; diff "${f%.ei}.out" $tmp/mo | head -10; mig_ok=0; }
-done
-if [ $mig_ok = 1 ]; then echo "ok   migration: $(wc -l <$tmp/mig) files rewritten to package imports, $(grep -c '^migrated' $tmp/migd) to dotted imports (the compiler's IR unchanged), $(wc -l <$tmp/migc) without \`uses ffi\`; they check and pass their package tests; the migrated compiler emits the same IR"; else fail=1; fi
-fi
-fi
 if part meaning; then
 # meaning: std's, the packages' and the examples' tests (run by verify.sh with the seed, where
 # `let` copies) give their .out with this compiler too, where `let` of a place is a reference
@@ -815,29 +767,6 @@ for f in $(for f in tests/std/*.ei packages/*/tests/*.ei examples/*/tests/*.ei; 
   else echo "FAIL meaning: $f"; printf '%s\n' "$got" | diff "$want" - | head -10; fail=1; fi
 done
 tally m_ok m_n m_skip
-fi
-if part migrate; then
-# migrate-strings: `eiderc migrate-strings` of compiler/tests/migrate_strings/*.src gives the
-# hand-checked .out (and the result checks), --portable the .portable, --json the .json
-for f in compiler/tests/migrate_strings/*.src; do
-  g=${f%.src}
-  $new migrate-strings "$f" >$tmp/ms 2>&1
-  $new migrate-strings "$f" --portable >$tmp/msp 2>&1
-  $new migrate-strings "$f" --json >$tmp/msj 2>&1
-  if [ -n "$BLESS" ] && [ ! -f "$g.out" ]; then cp $tmp/ms "$g.out"; cp $tmp/msp "$g.portable"; cp $tmp/msj "$g.json"; fi
-  cp $tmp/ms $tmp/migrated.ei
-  if cmp -s $tmp/ms "$g.out" && cmp -s $tmp/msp "$g.portable" && cmp -s $tmp/msj "$g.json" && $new check $tmp/migrated.ei >/dev/null 2>&1; then echo "ok   migrate-strings $f"; else echo "FAIL migrate-strings $f"; diff "$g.out" $tmp/ms | head -10; fail=1; fi
-done
-# migrate-attrs: `eiderc migrate-attrs` of compiler/tests/migrate_attrs/*.src gives the hand-checked
-# .out (and the result parses), --json the .json
-for f in compiler/tests/migrate_attrs/*.src; do
-  g=${f%.src}
-  $new migrate-attrs "$f" >$tmp/ma 2>&1
-  $new migrate-attrs "$f" --json >$tmp/maj 2>&1
-  if [ -n "$BLESS" ] && [ ! -f "$g.out" ]; then cp $tmp/ma "$g.out"; cp $tmp/maj "$g.json"; fi
-  cp $tmp/ma $tmp/migrated.ei
-  if cmp -s $tmp/ma "$g.out" && cmp -s $tmp/maj "$g.json" && $new check $tmp/migrated.ei >/dev/null 2>&1; then echo "ok   migrate-attrs $f"; else echo "FAIL migrate-attrs $f"; diff "$g.out" $tmp/ma | head -10; fail=1; fi
-done
 fi
 if part compile-fail; then
 # compile-fail: `eiderc test --compile-fail` against the recorded runner output (the oracle's
@@ -1126,10 +1055,8 @@ grep -q "^obj  *$(n obj) files" $tmp/o && grep -q "^bin  *$(n bin) files" $tmp/o
 ago=$(date -d '2 hours ago' +%Y%m%d%H%M 2>/dev/null || date -v-2H +%Y%m%d%H%M)   # (GNU date, or BSD's)
 find $cdir/obj $cdir/bin $cdir/man -type f -exec touch -t "$ago" {} +
 EIDER_CACHE=$cdir $new build tests/run/closures.ei -o $tmp/clo2 || cfail "build before the trim"
-mkdir -p $cdir/core/old && echo x >$cdir/core/old/eider_rt.o
 EIDER_CACHE=$cdir EIDER_CACHE_MAX=1 $new cache trim >$tmp/o 2>&1 || cfail "cache trim: $(cat $tmp/o)"
 [ "$(n obj)" = $C2 ] && [ "$(n bin)" = 1 ] || cfail "trim should keep the $C2 objects and 1 program used recently, not $(n obj) and $(n bin)"
-[ ! -d $cdir/core ] || cfail "trim left the old core/ layout"
 EIDER_CACHE=$cdir $new build tests/run/closures.ei -o $tmp/clo3 && cmp -s $tmp/clo2 $tmp/clo3 || cfail "the build after the trim (a hit) differs"
 [ "$(n obj)" = $C2 ] && [ "$(n bin)" = 1 ] || cfail "the entries kept by trim were not hits"
 # the limit is applied after a build that added entries, at most every 15 minutes (the stamp)
@@ -1300,6 +1227,12 @@ pk_test() { # <what> <exit code> <the last line> [option]
 }
 pk_test "the first run" 0 "5 files, 6 tests, 0 failed"
 pk_test "nothing changed" 0 "5 files, 6 tests, 0 failed, 5 unchanged"
+# what another compiler built and passed says nothing about this one
+if [ "$(uname)" = Linux ]; then
+  was=$newabs; cp "$was" $tmp/other && echo >>$tmp/other; newabs="$(cd $tmp && pwd)/other"
+  pk_test "another compiler" 0 "5 files, 6 tests, 0 failed"
+  newabs=$was
+fi
 pk_test "every test" 0 "5 files, 6 tests, 0 failed" --all
 # a line more above a test changes nothing, but for one that catches a trap, whose text has the line
 printf 'import pk.lib\n\ntest "caught" {\n    let xs: List[i32] = List.new()\n    assert Task.catch(|| -> i32 { xs[lib.double(1) as usize] }).is_err()\n}\n' >$pk/tests/caught_test.ei
@@ -1340,21 +1273,6 @@ pk_test "a new impl elsewhere" 1 "2 tests, 1 failed" tests/sized_test.ei
 [ $? = 2 ] || { echo "FAIL usage: test --jobs 0 is not a usage error"; uok=0; }
 (cd $pk && $newabs check --jobs 2 lib.ei) >/dev/null 2>&1
 [ $? = 2 ] || { echo "FAIL usage: check --jobs is not a usage error"; uok=0; }
-# `migrate` (#120): the rewrites that are safe to repeat, printed, checked and written
-mg=$tmp/migrate_dir
-mkdir -p $mg/sub
-printf 'import "std/bytes"\n\n@allow(unused_uses)\nfn main() uses io {\n    print(bytes.from_u64(3).len())\n}\n' >$mg/a.ei
-cp $mg/a.ei $mg/sub/b.ei
-printf 'fn main() uses io { print(1) }\n' >$mg/current.ei
-$newabs migrate $mg/a.ei >$tmp/migrate_out 2>&1
-[ $? = 0 ] && grep -q '^import std.bytes$' $tmp/migrate_out && grep -q '^@\[allow(unused_uses)\]$' $tmp/migrate_out || { echo "FAIL usage: migrate <file> prints:"; head -8 $tmp/migrate_out; uok=0; }
-$newabs migrate --check $mg >$tmp/migrate_out 2>&1
-[ $? = 1 ] && [ "$(wc -l <$tmp/migrate_out | tr -d ' ')" = 2 ] || { echo "FAIL usage: migrate --check lists:"; cat $tmp/migrate_out; uok=0; }
-$newabs migrate --write $mg >$tmp/migrate_out 2>&1
-[ $? = 0 ] && [ "$(grep -c '^migrated ' $tmp/migrate_out)" = 2 ] && $newabs migrate --check $mg >/dev/null 2>&1 && $newabs run $mg/sub/b.ei >/dev/null 2>&1 || { echo "FAIL usage: migrate --write gives:"; cat $tmp/migrate_out; uok=0; }
-$newabs migrate $mg >/dev/null 2>&1
-[ $? = 2 ] || { echo "FAIL usage: migrate <dir> without --write or --check is not a usage error"; uok=0; }
-rm -rf $mg
 rm -rf $pk
 # build -o into a directory that does not exist yet: it is created
 printf 'fn main() uses io {\n    print("made")\n}\n' >$tmp/outdir.ei
@@ -1434,7 +1352,7 @@ trap 'rm -rf "$R" target/runtest/.objects' EXIT
 rm -rf target/runtest
 mkdir -p target/runtest
 # the parts with the most work first, so the short ones fill in behind them
-for p in migration manifest sandbox run usage cache profile export wasm check meaning determinism profile-off $PARTS; do
+for p in manifest sandbox run usage cache profile export wasm check meaning determinism profile-off $PARTS; do
   case " $want " in *" $p "*) ;; *) continue ;; esac
   case " $queued " in *" $p "*) continue ;; esac
   queued="$queued $p"

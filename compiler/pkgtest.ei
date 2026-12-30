@@ -14,6 +14,7 @@ import std.io
 import std.proc
 import std.child
 import std.time
+import eiderc.build
 import eiderc.cover
 import eiderc.driver
 import eiderc.testlog
@@ -364,7 +365,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: b
                 Err(_) => {}
             }
         }
-        fs.remove_all(covdir)
+        build.remove(covdir)
         if !cover.output(texts, lcov, cov_fns, cov_min) { return 1 }
     }
     if failed > 0 || broken > 0 { return 1 }

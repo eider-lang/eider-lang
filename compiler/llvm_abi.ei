@@ -34,10 +34,10 @@
 import eiderc.types
 import eiderc.lower
 
-pub const C_NONE: u32 = 0
+const C_NONE: u32 = 0
 pub const C_SSE: u32 = 1
-pub const C_INTEGER: u32 = 2
-pub const C_MEMORY: u32 = 3
+const C_INTEGER: u32 = 2
+const C_MEMORY: u32 = 3
 /// Refinements of a piece's class, for the type its register holds: C_SSEV is two floats in
 /// one XMM register (`<2 x float>`; an SSE piece of 32 bits is a `float`, of 64 a `double`),
 /// C_HFA (AArch64) an array of one to four floats or doubles, passed in FP registers
@@ -52,7 +52,7 @@ pub const NOEXT: u32 = 7
 
 /// A parameter type that is a pointer to the type below this bit (an `inout` parameter,
 /// glue's `T *x`); every other parameter type is an Eider type id (str: a C pointer).
-pub const PTR_TO: u32 = 2147483648
+const PTR_TO: u32 = 2147483648
 
 /// How one value crosses: A_DIRECT a scalar in its own register (bool is `i1 zeroext`),
 /// A_COERCE an aggregate in `n` eightbytes (bits of each in b0/b1; class in c0/c1), A_BYVAL
@@ -68,16 +68,16 @@ pub type Arg = { kind: u32, ty: u32, n: u32, b0: u32, b1: u32, c0: u32, c1: u32 
 pub type Sig = { ret: Arg, args: List[Arg] }
 
 /// One scalar leaf of a flattened aggregate.
-pub type Leaf = { off: u64, size: u64, cls: u32 }
+type Leaf = { off: u64, size: u64, cls: u32 }
 
 /// Layout memo: size and alignment per type id (0: not computed yet), and how a value of
 /// the type crosses as an argument and as a result (arg_of; `known` bit 1: as an argument,
 /// bit 2: as a result).
 /// The targets: x86-64 (System V), AArch64 (AAPCS64), wasm32, x86-64 Windows (the Microsoft convention).
 pub const X86_64: u32 = 0
-pub const AARCH64: u32 = 1
+const AARCH64: u32 = 1
 pub const WASM32: u32 = 2
-pub const X86_64_WIN: u32 = 3
+const X86_64_WIN: u32 = 3
 
 /// `ptr`: the size of a pointer (8, or 4 on wasm32), `wasm`: wasm32's C ABI, `a64`: AAPCS64, `win`: x86-64 Windows.
 pub type Lay = { size: List[u64], align: List[u64], arg: List[Arg], res: List[Arg], known: List[u8], ptr: u64, wasm: bool, a64: bool, win: bool }
@@ -249,7 +249,7 @@ pub fn align(inout l: Lay, p: lower.P, ty: u32) -> u64 {
 
 /// The scalar leaves of a value of type ty at byte offset `off` (every leaf is INTEGER:
 /// Eider has no floating point). Union members (an enum's variants) overlap.
-pub fn leaves(inout l: Lay, p: lower.P, ty: u32, off: u64, inout out: List[Leaf]) {
+fn leaves(inout l: Lay, p: lower.P, ty: u32, off: u64, inout out: List[Leaf]) {
     if scalar(p, ty) {
         let cls = if ty < PTR_TO && types.kind(p.t, ty) == types.T_FLOAT { C_SSE } else { C_INTEGER }
         out.push(Leaf(off, size(inout l, p, ty), cls))
@@ -309,7 +309,7 @@ pub fn leaves(inout l: Lay, p: lower.P, ty: u32, off: u64, inout out: List[Leaf]
 }
 
 /// The psABI merge of two classes of one eightbyte.
-pub fn merge(a: u32, b: u32) -> u32 {
+fn merge(a: u32, b: u32) -> u32 {
     if a == b { return a }
     if a == C_NONE { return b }
     if b == C_NONE { return a }
@@ -320,7 +320,7 @@ pub fn merge(a: u32, b: u32) -> u32 {
 
 /// The classes of the eightbytes of an aggregate of `size` bytes with these leaves (one
 /// C_MEMORY entry when it is passed in memory).
-pub fn classify(sz: u64, ls: List[Leaf]) -> List[u32] {
+fn classify(sz: u64, ls: List[Leaf]) -> List[u32] {
     let mut out: List[u32] = List.new()
     if sz > 16 {
         out.push(C_MEMORY)

@@ -120,9 +120,8 @@ std`): name the modules, group them, or import the namespace (E0001, whose help 
 **The quoted form** `import "std/fs"`, `import "lib/geo.ei"` is deprecated but still works: a string with a `.` or a leading `/`
 is a file relative to the importing file;
 anything else is a package path (`"json/stream"`), with the default alias the file's stem.
-`eider migrate-imports <file>` prints the file with each quoted import rewritten in the
-dotted form that loads the same module. An import with no
-dotted form (`"../lib/geo.ei"` from a file in no package) stays quoted.
+Write the dotted form (`import std.fs`); only an import that has none, such as
+`"../lib/geo.ei"` from a file in no package, needs the quoted one.
 
 ## Visibility
 

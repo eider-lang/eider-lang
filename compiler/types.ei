@@ -140,7 +140,7 @@ pub type Def = {
     ty: u32, start: u32, len: u32, payload: bool, filled: bool, tmpl: u32, args: u32,
 }
 
-pub type Span = { start: u32, len: u32 }
+type Span = { start: u32, len: u32 }
 
 pub type Types = {
     tys: List[Ty],
@@ -167,7 +167,7 @@ pub type Types = {
 
 /// While `on`: the types that are asked for, each once (`mark`: the round it was noted in), for check.ei's "Kept checks".
 /// The checker adds steps of its own.
-pub type Log = { on: bool, steps: List[u64], mark: List[u32], round: u32 }
+type Log = { on: bool, steps: List[u64], mark: List[u32], round: u32 }
 
 /// The type of kind k with parts a and b, as `box_of` and the others make them.
 pub fn of_kind(inout t: Types, k: u32, a: u32, b: u32) -> u32 { comp(inout t, k, a, b) }
@@ -187,7 +187,7 @@ pub fn note(inout t: Types, id: u32) {
 /// An inclusive integer range: each bound a sign and a magnitude.
 pub type Rng = { on: bool, lneg: bool, lo: u64, hneg: bool, hi: u64 }
 
-pub fn no_rng() -> Rng { Rng(false, false, 0, false, 0) }
+fn no_rng() -> Rng { Rng(false, false, 0, false, 0) }
 
 pub fn new() -> Types {
     let mut t = Types(List.new(), Map.new(), List.new(), List.new(), List.new(), Map.new(), Map.new(), List.new(), List.new(), List.new(), List.new(), Log(false, List.new(), List.new(), 0))
@@ -342,16 +342,9 @@ pub fn fn_caps(t: Types, id: u32) -> u32 {
     let ty = t.tys[id as usize]
     if ty.kind == T_FN { ty.c } else { 0 }
 }
-/// The fn type `id` without its capabilities.
-pub fn fn_plain(inout t: Types, id: u32) -> u32 {
-    let ty = t.tys[id as usize]
-    let la = ty.a.copy()
-    let rb = ty.b.copy()
-    comp(inout t, T_FN, la, rb)
-}
 /// The type of capability set `mask` (a substitution's value for `uses E`): all 512 are made
 /// by `new`, right after the primitive types.
-pub const CAPS0: u32 = 15
+const CAPS0: u32 = 15
 pub fn caps_of(mask: u32) -> u32 { CAPS0 + mask }
 pub fn dyn_of(inout t: Types, pre: u32, sym: u32) -> u32 { comp(inout t, T_DYN, pre, sym) }
 /// `Task[elem]`; also interns `fn() -> elem`, the closure a Task runs (its layout holds one).
@@ -448,8 +441,6 @@ pub fn get(t: Types, id: u32) -> Ty { t.tys[id as usize] }
 
 pub fn is_int(t: Types, id: u32) -> bool { t.tys[id as usize].kind == T_INT }
 pub fn is_float(t: Types, id: u32) -> bool { t.tys[id as usize].kind == T_FLOAT }
-/// Bits of a float type: 32 or 64.
-pub fn float_bits(t: Types, id: u32) -> u32 { if t.tys[id as usize].a == 0 { 32 } else { 64 } }
 
 pub fn array(inout t: Types, elem: u32, len: u32) -> u32 {
     let k = (elem as u64) * 4294967296 + len as u64

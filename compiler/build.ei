@@ -17,6 +17,9 @@
 //   man/<k2>/<key>     a program manifest (manifest.ei): what a build's front end depended on
 //                      and the keys of the units it made, so that an unchanged program's build
 //                      is only the lookup of its linked program (docs/compiler.md "C8.118")
+//   graph, pass, tree, kept, checks, tests
+//                      what the next build and the next `eiderc test` can leave out (graph.ei,
+//                      passes.ei, links.ei, kept.ei, testlog.ei): small, with their own hash at the end (`keep`)
 //   lto/               the linker's own ThinLTO cache (release builds; the linker prunes it)
 //   tmp/eiderc-*/      work directories (driver.ei), one per process
 //   trimmed            stamp: when the size limit was last applied
@@ -59,18 +62,18 @@ pub type Unit = { name: List[u8], ext: List[u8], text: List[u8], file: List[u8],
 /// What `compile` did: the object of each unit (in the cache, or in the work directory),
 /// each unit's key, the units that were compiled (not in the cache), and `failed`: the first
 /// unit (in order) whose compile failed, -1 when none did, with `failed_src` its source.
-pub type Built = { objs: List[List[u8]], keys: List[List[u8]], compiled: List[usize], failed: i64, failed_src: List[u8] }
+type Built = { objs: List[List[u8]], keys: List[List[u8]], compiled: List[usize], failed: i64, failed_src: List[u8] }
 
 /// Never evict an entry used this recently (a build in progress may be about to link it).
-pub const GRACE_MS: i64 = 600000
+const GRACE_MS: i64 = 600000
 /// How long a graph or a test's pass that no run used stays.
 const KEEP_MS: i64 = 2592000000
 
 /// How often a build applies the size limit (`maybe_trim`).
-pub const TRIM_EVERY_MS: i64 = 900000
+const TRIM_EVERY_MS: i64 = 900000
 
 /// The default size limit: 5 GiB.
-pub const DEFAULT_MAX: u64 = 5368709120
+const DEFAULT_MAX: u64 = 5368709120
 
 /// Lowercase hex SHA-256 of `parts`, each prefixed with its length and `:`, so no two lists of
 /// parts hash the same bytes. Streams the parts (sha256.update): nothing is concatenated.
@@ -150,7 +153,7 @@ fn used(path: List[u8]) uses fs {
 
 /// Install `made` (a file in a work directory) at cache path `dest`, atomically; whether
 /// `dest` now exists.
-pub fn install(made: List[u8], dest: List[u8]) -> bool uses fs {
+fn install(made: List[u8], dest: List[u8]) -> bool uses fs {
     match fs.mkdir_all(fs.dirname(dest)) {
         Ok(_) => {}
         Err(_) => { return false }
@@ -161,11 +164,38 @@ pub fn install(made: List[u8], dest: List[u8]) -> bool uses fs {
     }
 }
 
+/// Write `text` as the cache entry `dest`: under a name of this process's own first, then renamed into place.
+pub fn put(dest: List[u8], text: List[u8]) -> bool uses io, fs {
+    let mut made = dest.copy()
+    made.push(46)
+    bytes.append(inout made, bytes.from_u64(child.id() as u64))
+    if fs.mkdir_all(fs.dirname(dest)).is_err() || fs.write(made, text).is_err() { return false }
+    install(made, dest)
+}
+
+/// Keep `text` in the cache as the `kind` entry of `key`, with its hash after it. What can't be kept is made again.
+pub fn keep(cache: List[u8], kind: str, k: List[u8], text: List[u8]) uses io, fs {
+    if cache.len() == 0 || k.len() == 0 { return }
+    let _ = put(entry(cache, kind, k, ""), bytes.concat(text, key(List[text])))
+}
+
+/// What `keep` kept; None when there is nothing, or not all of it.
+pub fn kept(cache: List[u8], kind: str, k: List[u8]) -> Option[List[u8]] uses fs {
+    if cache.len() == 0 || k.len() == 0 { return None }
+    let path = entry(cache, kind, k, "")
+    let t = fs.read(path).unwrap_or(List.new())
+    if t.len() < 64 { return None }
+    let text = bytes.slice(t, 0, t.len() - 64)
+    if !bytes.eq(key(List[text]), bytes.slice(t, t.len() - 64, t.len())) { return None }
+    used(path)
+    Some(text)
+}
+
 /// Compile `units` into objects: with a cache (`cache` non-empty) each unit whose object is
 /// there is a hit and isn't compiled; the rest are compiled in `dir`, at most `jobs` at a time
-/// (0: `cpus()`), and installed into the cache. `quiet`: the compilers' output is discarded
-/// (else it goes to our stdout and stderr).
-pub fn compile(units: List[Unit], cache: List[u8], dir: List[u8], jobs: u64, quiet: bool) -> Built uses io, fs, net, clock {
+/// (0: `cpus()`), and installed into the cache. The compilers' output goes
+/// to our stdout and stderr.
+pub fn compile(units: List[Unit], cache: List[u8], dir: List[u8], jobs: u64) -> Built uses io, fs, net, clock {
     let mut objs: List[List[u8]] = List.new()
     let mut keys: List[List[u8]] = List.new()
     let mut cmds: List[List[List[u8]]] = List.new()
@@ -237,7 +267,7 @@ pub fn compile(units: List[Unit], cache: List[u8], dir: List[u8], jobs: u64, qui
         made.push(obj)
         srcs.push(src)
     }
-    let codes = run_jobs_in(cmds, dirs, jobs, quiet)
+    let codes = run_jobs(cmds, dirs, jobs)
     for j in 0..cmds.len() {
         if codes[j] != 0 { return Built(objs, keys, which, which[j] as i64, srcs[j]) }
     }
@@ -367,9 +397,9 @@ pub fn linked(argv: List[List[u8]], keys: List[List[u8]], post: List[List[u8]], 
 /// `-o` and inputs), `nokey` (flags that don't change the program, so are not in the key: the
 /// job count, lld's cache directory) and then `post` (-l libraries) into `exe`; with a cache, the program is a
 /// cache entry (bin/, see the top) and `exe` only the scratch name. `tool` is the linker's
-/// tool_id. Returns the program's path, "" if the link failed (`quiet`: its output is then
-/// discarded, else on our stderr).
-pub fn link(argv: List[List[u8]], nokey: List[List[u8]], keys: List[List[u8]], objs: List[List[u8]], post: List[List[u8]], tool: List[u8], cache: List[u8], exe: List[u8], quiet: bool) -> List[u8] uses io, fs, net {
+/// tool_id. Returns the program's path, "" if the link failed (its output is
+/// on our stderr).
+pub fn link(argv: List[List[u8]], nokey: List[List[u8]], keys: List[List[u8]], objs: List[List[u8]], post: List[List[u8]], tool: List[u8], cache: List[u8], exe: List[u8]) -> List[u8] uses io, fs, net {
     let mut bin: List[u8] = List.new()
     if cache.len() > 0 {
         bin = link_entry(argv, keys, post, tool, cache)
@@ -386,7 +416,7 @@ pub fn link(argv: List[List[u8]], nokey: List[List[u8]], keys: List[List[u8]], o
     for p in post { cmd.push(p) }
     let ok = match proc.run_with(cmd, proc.captured()) {
         Ok(o) => {
-            if o.code != 0 && !quiet { io.err(o.err) }
+            if o.code != 0 { io.err(o.err) }
             o.code == 0
         }
         Err(_) => false
@@ -398,22 +428,19 @@ pub fn link(argv: List[List[u8]], nokey: List[List[u8]], keys: List[List[u8]], o
 
 // ------------------------------------------------------------------ the job runner
 
-/// Run `cmds` (each an argv), at most `jobs` at once (0: `cpus()`), each with stdin from
-/// /dev/null and stdout/stderr ours (or /dev/null when `quiet`). Returns each command's exit
-/// code in order: 128 + n when signal n killed it, 127 when it couldn't be started.
-pub fn run_jobs(cmds: List[List[List[u8]]], jobs: u64, quiet: bool) -> List[i32] uses io, fs, net, clock {
-    let none: List[List[u8]] = List.new()
-    run_jobs_in(cmds, none, jobs, quiet)
-}
+/// Remove a work directory or a cache entry; one that can't be removed is left for the next trim.
+pub fn remove(path: List[u8]) uses fs { let _ = fs.remove_all(path) }
 
-/// `run_jobs`, command i in the directory `dirs[i]` ("", or no entry: ours).
-fn run_jobs_in(cmds: List[List[List[u8]]], dirs: List[List[u8]], jobs: u64, quiet: bool) -> List[i32] uses io, fs, net, clock {
+/// Run `cmds` (each an argv), command i in the directory `dirs[i]` ("", or no entry: ours), at
+/// most `jobs` at once (0: `cpus()`), each with stdin from /dev/null and stdout/stderr ours.
+/// Returns each command's exit code in order: 128 + n when signal n killed it, 127 when it
+/// couldn't be started.
+pub fn run_jobs(cmds: List[List[List[u8]]], dirs: List[List[u8]], jobs: u64) -> List[i32] uses io, fs, net, clock {
     let mut codes: List[i32] = List.new()
     for c in cmds { codes.push(127) }
     let mut limit = jobs.copy()
     if limit == 0 { limit = cpus() }
     let mut base = child.options().with_stdin(child.Null)
-    if quiet { base = base.with_stdout(child.Null).with_stderr(child.Null) }
     let mut pids: List[i32] = List.new()
     let mut idx: List[usize] = List.new()
     let mut next: usize = 0
@@ -571,40 +598,36 @@ pub fn count_list(t: List[u8]) -> u64 {
 // ------------------------------------------------------------------ size, trim, clean
 
 /// One file of the cache: its path, size and last use (modification time).
-pub type File = { path: List[u8], size: u64, mtime_ns: i64 }
+type File = { path: List[u8], size: u64, mtime_ns: i64 }
 
-/// The files under <cache>/<kind> (none when it doesn't exist).
-pub fn files(cache: List[u8], kind: str) -> List[File] uses fs {
-    let mut out: List[File] = List.new()
-    let top = fs.join(cache, s(kind))
-    if !fs.is_dir(top) { return out }
-    let none: List[List[u8]] = List.new()
-    match fs.walk(top, none) {
-        Ok(rels) => {
-            for r in rels {
-                let p = fs.join(top, r)
-                match fd.stat_path(p, false) {
-                    Ok(st) => { out.push(File(p, st.size as u64, st.mtime_ns)) }
-                    Err(_) => {}
-                }
-            }
-        }
-        Err(_) => {}
-    }
+/// The kinds of entries (see the top): the large ones, which the size limit is for, and the small ones, which go when
+/// they were not used for KEEP_MS.
+fn large() -> List[str] { List["obj", "bin", "man"] }
+fn small() -> List[str] { List["graph", "pass", "tree", "kept", "checks", "tests"] }
+
+/// All of them, and the linker's own.
+fn kinds() -> List[str] {
+    let mut out = large()
+    for k in small() { out.push(k) }
+    out.push("lto")
     out
 }
 
-/// The kinds of entries the cache holds (see the top), and `core`, the layout before C8.27
-/// (its entries are never used now; `trim` and `clean` remove them).
-pub fn kinds() -> List[List[u8]] {
-    let mut k: List[List[u8]] = List.new()
-    for x in ["obj", "bin", "man", "graph", "pass", "tree", "kept", "lto", "tmp", "core"] { k.push(s(x)) }
-    k
-}
-
-fn ki_kind(i: usize) -> str {
-    let k: [str; 10] = ["obj", "bin", "man", "graph", "pass", "tree", "kept", "lto", "tmp", "core"]
-    k[i]
+/// The files under `p`, or `p` itself (none when it doesn't exist).
+fn files(p: List[u8]) -> List[File] uses fs {
+    let mut out: List[File] = List.new()
+    let mut paths = List[p]
+    if fs.is_dir(p) {
+        let none: List[List[u8]] = List.new()
+        paths = fs.walk(p, none).unwrap_or(List.new()).map(|r: List[u8]| -> List[u8] fs.join(p, r))
+    }
+    for x in paths {
+        match fd.stat_path(x, false) {
+            Ok(st) => { out.push(File(x, st.size as u64, st.mtime_ns)) }
+            Err(_) => {}
+        }
+    }
+    out
 }
 
 /// `t` right-aligned in `w` columns.
@@ -682,46 +705,25 @@ pub fn human(n: u64) -> List[u8] {
 pub type Trimmed = { files: u64, bytes: u64, left: u64 }
 
 /// Apply the size limit `max` (0: none) now: remove the least recently used objects, programs
-/// and manifests (and anything under the old core/ layout) until the cache is under 90% of `max`,
-/// never an entry used in the last GRACE_MS; and work directories left by processes that died
+/// and manifests until the cache is under 90% of `max`, never an entry used in the last GRACE_MS;
+/// what is small by its age; and work directories left by processes that died
 /// (older than a day). lto/ counts toward the size but is the linker's to prune.
 pub fn trim(cache: List[u8], max: u64) -> Trimmed uses fs, clock {
     let now = time.wall_ns()
     let stale = trim_tmp_only(cache)
     let mut removed = stale.files.copy()
     let mut freed = stale.bytes.copy()
-    let mut all: List[File] = List.new()
-    for f in files(cache, "core") { all.push(f) }
-    let core_n = all.len()
     let mut size: u64 = 0
-    for k in ["obj", "bin", "man"] {
-        for f in files(cache, k) {
-            size += f.size
-            all.push(f)
-        }
-    }
-    for k in ["lto", "tmp"] { size += total(files(cache, k)) }
-    for i in 0..core_n { size += all[i].size }
-    // the old layout goes first, whatever the limit
     let mut cands: List[File] = List.new()
-    for i in 0..all.len() {
-        if i < core_n {
-            match fs.remove_all(all[i].path) {
-                Ok(_) => {
-                    removed += 1
-                    freed += all[i].size
-                    size -= all[i].size
-                }
-                Err(_) => {}
-            }
-        } else {
-            cands.push(all[i])
+    for k in large() {
+        for f in files(fs.join(cache, s(k))) {
+            size += f.size
+            cands.push(f)
         }
     }
-    if core_n > 0 { fs.remove_all(fs.join(cache, s("core"))) }
-    // small and many: by age, not size
-    for k in ["graph", "pass", "tree", "kept"] {
-        for f in files(cache, k) {
+    for k in ["lto", "tmp"] { size += total(files(fs.join(cache, s(k)))) }
+    for k in small() {
+        for f in files(fs.join(cache, s(k))) {
             if now - f.mtime_ns > KEEP_MS * 1000000 && fs.remove_all(f.path).is_ok() {
                 removed += 1
                 freed += f.size
@@ -753,30 +755,6 @@ pub fn trim(cache: List[u8], max: u64) -> Trimmed uses fs, clock {
     Trimmed(removed, freed, size)
 }
 
-fn files_at(p: List[u8]) -> List[File] uses fs {
-    let mut out: List[File] = List.new()
-    if !fs.is_dir(p) {
-        match fd.stat_path(p, false) {
-            Ok(st) => { out.push(File(p, st.size as u64, st.mtime_ns)) }
-            Err(_) => {}
-        }
-        return out
-    }
-    let none: List[List[u8]] = List.new()
-    match fs.walk(p, none) {
-        Ok(rels) => {
-            for r in rels {
-                match fd.stat_path(fs.join(p, r), false) {
-                    Ok(st) => { out.push(File(fs.join(p, r), st.size as u64, st.mtime_ns)) }
-                    Err(_) => {}
-                }
-            }
-        }
-        Err(_) => {}
-    }
-    out
-}
-
 /// After a build that added entries: `trim` with the limit when the last trim (the stamp
 /// <cache>/trimmed) is more than TRIM_EVERY_MS old or missing. The stamp is touched first,
 /// so concurrent builds don't all walk the cache.
@@ -800,22 +778,22 @@ pub fn maybe_trim(cache: List[u8]) uses io, fs, clock {
     trim(cache, max)
 }
 
-/// `eiderc cache clean`: remove every entry (obj, bin, man, graph, pass, lto, core) and the work directories
+/// `eiderc cache clean`: remove every entry and the work directories
 /// of processes that are gone (older than a day); returns the files and bytes removed.
 pub fn clean(cache: List[u8]) -> Trimmed uses fs, clock {
     let mut removed: u64 = 0
     let mut freed: u64 = 0
-    for k in ["obj", "bin", "man", "graph", "pass", "tree", "kept", "lto", "core", "tests"] {
-        let fl = files(cache, k)
+    for k in kinds() {
+        let fl = files(fs.join(cache, s(k)))
         removed += fl.len() as u64
         freed += total(fl)
-        fs.remove_all(fs.join(cache, s(k)))
+        remove(fs.join(cache, s(k)))
     }
     // work directories of running builds stay
     let t = trim_tmp_only(cache)
     removed += t.files
     freed += t.bytes
-    fs.remove_all(fs.join(cache, s("trimmed")))
+    remove(fs.join(cache, s("trimmed")))
     Trimmed(removed, freed, 0)
 }
 
@@ -831,7 +809,7 @@ fn trim_tmp_only(cache: List[u8]) -> Trimmed uses fs, clock {
                 match fd.stat_path(p, false) {
                     Ok(st) => {
                         if now - st.mtime_ns > 86400000000000 {
-                            let sz = total(files_at(p))
+                            let sz = total(files(p))
                             match fs.remove_all(p) {
                                 Ok(_) => {
                                     removed += 1
@@ -857,14 +835,14 @@ pub fn size_report(cache: List[u8]) -> List[u8] uses io, fs {
     out.push(10)
     let mut sum: u64 = 0
     let mut nsum: u64 = 0
-    let ks = kinds()
-    for ki in 0..ks.len() {
-        let fl = files(cache, ki_kind(ki))
-        if ki == 5 && fl.len() == 0 { continue }
+    let mut ks = kinds()
+    ks.push("tmp")
+    for k in ks {
+        let fl = files(fs.join(cache, s(k)))
         let b = total(fl)
         sum += b
         nsum += fl.len() as u64
-        let mut l = ks[ki].copy()
+        let mut l = s(k)
         while l.len() < 6 { l.push(32) }
         bytes.append(inout l, pad(bytes.from_u64(fl.len() as u64), 8))
         bytes.append(inout l, s(" files  "))

@@ -34,7 +34,7 @@
 // callers in another package (`needs_cap`; grants: resolve.ei). `export fn`s (E0805: not
 // generic) take C-safe parameters, records of them included; a library (`lib`) needs at
 // least one and no `main`. Both are recorded in the IR (ir.ei, Externs and Exports).
-// Checking for WebAssembly (`wasm`, check_wasm) is checking a library whose exports take and
+// Checking for WebAssembly (`wasm`) is checking a library whose exports take and
 // return only integers and bool, with no thread types anywhere (E0806).
 //
 // Threads (Task/Mutex/Chan, spawn): `spawn` needs the `threads`
@@ -567,10 +567,79 @@ fn name_habit(w: List[u8]) -> str {
     ""
 }
 
+/// Where the page is that says what to write for code of an earlier version.
+const CHANGES: str = "https://github.com/eider-lang/eider-lang/blob/main/CHANGELOG.md"
+
+/// The method `tm` of the trait `tk` in module m, as the trait declares it.
+fn trait_help(c: C, tk: u64, m: u32, tm: ast.Node) -> List[u8] {
+    let line = resolve.line_of(c.p.mods[m as usize].src, tm.line)
+    let start = bytes.find(line, q("fn ", nm(c, tm.a), ""), 0).unwrap_or(0)
+    let mut end = start
+    while end < line.len() && line[end] != 123 && line[end] != 125 { end += 1 }
+    q2("the trait `", kt(c, tk), "` has `", bytes.trim(bytes.slice(line, start, end)), "`")
+}
+
+/// What to write for `k`, a name that the module it is asked of doesn't have: the type, variant or constant of that name in the
+/// one other module of the package that has it; for a module of the toolchain also where its changes are written down. "" for
+/// a plain name.
+fn moved_help(c: C, k: u64) -> List[u8] {
+    let pre = resolve.key_pre(k)
+    let mut home = resolve.NOMOD
+    for m in 0..c.p.mods.len() { if pre != 0 && c.p.mods[m].pre == pre { home = m as u32 } }
+    if home == resolve.NOMOD || c.p.mods[home as usize].pkg == resolve.NOPKG { return List.new() }
+    let pkg = c.p.mods[home as usize].pkg
+    let mut there: List[u32] = List.new()
+    for m in 0..c.p.mods.len() { if m as u32 != home && c.p.mods[m].pkg == pkg && resolve.offers(c.p, m as u32, resolve.key_sym(k)) { there.push(m as u32) } }
+    let mut h: List[u8] = List.new()
+    if there.len() == 1 { h = q2("module `", mod_shown(c, there[0]), "` has one: `", kt(c, resolve.item_key(c.p, there[0], resolve.key_sym(k))), "`") }
+    if !resolve.toolchain_pkg(c.p, pkg) { return h }
+    if h.len() > 0 { bytes.append(inout h, s("; ")) }
+    bytes.append(inout h, q2("if `", mod_shown(c, home), "` had it in an earlier version, ", s(CHANGES), " says what to write now"))
+    h
+}
+
+/// Whether `ty` is the record `name` of the module `path` of std.
+fn is_std(c: C, ty: u32, path: str, name: str) -> bool {
+    if types.kind(c.t, ty) != types.T_RECORD { return false }
+    let k = c.t.defs[types.def_of(c.t, ty).tmpl as usize].key
+    if !bytes.eq(nm(c, resolve.key_sym(k)), s(name)) { return false }
+    for m in 0..c.p.mods.len() { if c.p.mods[m].pre == resolve.key_pre(k) { return bytes.eq(mod_shown(c, m as u32), s(path)) } }
+    false
+}
+
+/// Whether `ty` is a record that has its text in a field `message`.
+fn has_message(c: C, ty: u32) -> bool {
+    if types.kind(c.t, ty) != types.T_RECORD { return false }
+    let d = types.def_of(c.t, ty)
+    for i in 0..d.len {
+        let f = types.field(c.t, d.start, i)
+        if bytes.eq(nm(c, f.name), s("message")) && types.kind(c.t, f.ty) == types.T_STRING { return true }
+    }
+    false
+}
+
+/// What to write where an error of type `found` meets the error type `expected`: of the function (`tail`: "?"), or of a Result.
+fn error_help(c: C, expected: u32, found: u32, tail: str) -> List[u8] {
+    if poisoned(c, expected) || poisoned(c, found) { return List.new() }
+    let to = types.kind(c.t, expected)
+    let e = ts(c, found)
+    if to == types.T_STRING && has_message(c, found) {
+        let mut h = q("return `Result[..., ", e, "]` from the function, or `Result[..., error.Failure]`, which takes any error (`import std.error`); for a String error, `")
+        bytes.append(inout h, q2(".map_err(|e: ", e, "| -> String e.message)", s(tail), "`"))
+        return h
+    }
+    if types.kind(c.t, found) == types.T_STRING && is_std(c, expected, "std.ioerror", "Error") {
+        return q("give the text a kind: `.map_err(ioerror.invalid_input)", s(tail), "`, or `ioerror.invalid_data` for what was read")
+    }
+    if to == types.T_RECORD || to == types.T_ENUM { return q2("implement `From[", e, "]` for ", ts(c, expected), " (in its package), or convert with `match`") }
+    List.new()
+}
+
 /// "unknown type": a built-in or prelude type written through a module (`strings.String`) is
 /// named, with the fix that removes the qualifier (#123).
 fn unknown_ty(c: C, n: ast.Node, k: u64) -> diag.Diag {
     let mut d = err("E0111", n.line, n.col, q("unknown type `", kt(c, k), "`"))
+    d.help = moved_help(c, k)
     let builtin = has_sym(c.w.ints, n.a) || has_sym(c.w.heap, n.a) || n.a == c.w.option || n.a == c.w.result
     if n.b > 0 && builtin {
         d.help = q2("`", nm(c, n.a), "` is a built-in type, never qualified: write `", nm(c, n.a), "`")
@@ -605,9 +674,12 @@ fn convert_help(c: C, expected: u32, found: u32) -> List[u8] {
     let fk = types.kind(c.t, found)
     if ek == types.T_STRING {
         if fk == types.T_STR { return s(r"a `str` is constant text; make a String of it with `String.from(...)`") }
+        if has_message(c, found) { return s("its text is the field `message`") }
         if is_byte_list(c, found) { return s(r"`String.from_bytes(...)` makes text of bytes: a Result, an Err when they are not valid UTF-8") }
         if fk == types.T_INT || fk == types.T_FLOAT || fk == types.T_BOOL { return s("interpolation makes text of a value: `\"{{value}}\"`") }
     }
+    if is_text(c, found) && is_std(c, expected, "std.error", "Failure") { return s(r"`error.fail(...)` makes a failure of a text, in place of `Err(...)`") }
+    if is_text(c, found) && is_std(c, expected, "std.ioerror", "Error") { return s(r"`ioerror.new(ioerror.InvalidInput, ...)` makes an error of a text; the first argument is its kind") }
     if ek == types.T_STR && fk == types.T_STRING { return s(r"a `str` is constant text, known when the program is built; take a `String` for text made while it runs") }
     if is_text(c, found) && is_byte_list(c, expected) { return s("`.bytes()` gives the bytes of a text: `\"...\".bytes()`") }
     if is_text(c, found) && (ek == types.T_INT || ek == types.T_FLOAT) { return s(r"std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result") }
@@ -618,6 +690,11 @@ fn convert_help(c: C, expected: u32, found: u32) -> List[u8] {
         let args = types.def_of(c.t, expected).args
         if types.list_at(c.t, args, 0) == found { return s(r"wrap the value: `Ok(...)`") }
         if types.list_at(c.t, args, 1) == found { return s(r"wrap the error: `Err(...)`") }
+    }
+    if is_result_ty(c, expected) && is_result_ty(c, found) {
+        let want = types.def_of(c.t, expected).args
+        let have = types.def_of(c.t, found).args
+        if types.list_at(c.t, want, 0) == types.list_at(c.t, have, 0) { return error_help(c, types.list_at(c.t, want, 1), types.list_at(c.t, have, 1), "") }
     }
     if fk == types.T_ENUM && is_option(c, found) && !is_option(c, expected) && types.list_at(c.t, types.def_of(c.t, found).args, 0) == expected {
         return s(r"the value may be absent: take it out with `match`, `unwrap_or(default)`, or `?` in a function that returns an Option")
@@ -5227,7 +5304,7 @@ pub fn fill(inout c: C, need: List[bool]) -> bool {
     c.kc.tfns = fs
     if some { protect(inout c) }
     c.kc.fill = false
-    c.diags.len() == 0 && c.ir.fns.len() == nf && c.insts.len() == ni
+    !has_errors(c.diags) && c.ir.fns.len() == nf && c.insts.len() == ni
 }
 
 // -- for the next build
@@ -5381,7 +5458,7 @@ pub fn check_kept(p: resolve.Program, now: checks.Saved, old: Option[checks.Save
     let mut c = new_checker(p, false)
     keep_checks(inout c, now, old)
     let mut k = finish(inout c)
-    if k.c.kc.bad || k.diags.len() > 0 && k.c.kc.has {
+    if k.c.kc.bad || has_errors(k.diags) && k.c.kc.has {
         let bad = k.c.kc.bad
         c = new_checker(p, false)
         keep_checks(inout c, now, None)
@@ -5770,6 +5847,14 @@ fn sym(inout names: intern.Interner, w: str) -> u32 {
     intern.intern(inout names, b, 0, b.len())
 }
 
+/// Whether `d` says that the program has no `main`: no error for a module that is checked, tested or linted.
+pub fn is_no_main(d: diag.Diag) -> bool { bytes.eq(s(d.code), s("E0112")) && d.line == 1 && d.col == 1 && bytes.eq(d.msg, s("no `main` function")) }
+
+fn has_errors(ds: List[diag.Diag]) -> bool {
+    for d in ds { if !is_no_main(d) { return true } }
+    false
+}
+
 fn new_checker(p: resolve.Program, lib: bool) -> C {
     let mut p2 = p.copy()
     let w = well_known(inout p2.names)
@@ -5826,28 +5911,17 @@ pub fn instance_types(c: C) -> Map[u32, List[u32]] {
     out
 }
 
-/// Check the whole program; on success `c.ir` holds the typed IR.
-pub fn check(p: resolve.Program) -> Result[C, diag.Diag] { check_mode(p, false) }
-
-/// Check the program as a program (`lib` = false) or as a library of `export fn`s: the
-/// first diagnostic of check_all, if any.
-pub fn check_mode(p: resolve.Program, lib: bool) -> Result[C, diag.Diag] {
-    let mut c = new_checker(p, lib)
-    first(finish(inout c))
-}
-
-/// Check the program as a WebAssembly module (`--wasm`): a library
-/// whose exports cross the boundary as integers and bool only, without threads (E0806).
-pub fn check_wasm(p: resolve.Program) -> Result[C, diag.Diag] { first(check_all(p, true, true)) }
-
-fn first(k: Checked) -> Result[C, diag.Diag] {
+/// Check the program; `c.ir` holds the typed IR. The first diagnostic, if there is one.
+pub fn check(p: resolve.Program) -> Result[C, diag.Diag] {
+    let mut c = new_checker(p, false)
+    let k = finish(inout c)
     if k.diags.len() > 0 { return Err(k.diags[0]) }
     Ok(k.c)
 }
 
 /// What check_all found: the checker (its IR is complete when there are no diagnostics) and
 /// every diagnostic, in the order found (the first is the one a first-error checker reports).
-pub type Checked = { c: C, diags: List[diag.Diag] }
+type Checked = { c: C, diags: List[diag.Diag] }
 
 /// Check the program (as a library with `lib`, as a WebAssembly module with `wasm`),
 /// recovering from errors (see "Recovery").
@@ -5891,7 +5965,7 @@ fn finish(inout c: C) -> Checked {
 
 /// What check_ide gathered: the checker as far as it got (its recording in `c.rec`), and
 /// every diagnostic `check` reports.
-pub type Recorded = { c: C, diags: List[diag.Diag] }
+type Recorded = { c: C, diags: List[diag.Diag] }
 
 /// `check` with the IDE recording on (ide.ei). The diagnostics are check's; the recording
 /// holds everything noted, also after an error.
@@ -6822,7 +6896,7 @@ fn ffi_safe(c: C, ty: u32, is_ret: bool, records: bool) -> bool {
 
 /// Whether type ty crosses a WebAssembly export as memory (the loader copies it in or out;
 /// docs/compiler.md, "Backends"): a String, or a List[u8].
-pub fn wasm_memory_ty(c: C, ty: u32) -> bool {
+fn wasm_memory_ty(c: C, ty: u32) -> bool {
     let k = types.kind(c.t, ty)
     if k == types.T_STRING { return true }
     k == types.T_LIST && types.get(c.t, ty).a == types.U8
@@ -7198,7 +7272,8 @@ fn register_impl(inout c: C, m: u32, id: u32, inout concrete: List[u32]) -> Resu
                     continue
                 }
                 if mid == NONE {
-                    let rd = err("E0602", im.line, im.col, q2("impl of `", kt(c, tk), "` is missing method `", nm(c, tm.a), "`"))
+                    let mut rd = err("E0602", im.line, im.col, q2("impl of `", kt(c, tk), "` is missing method `", nm(c, tm.a), "`"))
+                    rd.help = trait_help(c, tk, tr.m, tm)
                     record(inout c, rd)
                     continue
                 }
@@ -7225,7 +7300,8 @@ fn register_impl(inout c: C, m: u32, id: u32, inout concrete: List[u32]) -> Resu
                 }
                 if assoc_missing { differs = false }
                 if differs {
-                    let rd = err("E0602", mn.line, mn.col, q2("method `", nm(c, mn.a), "` doesn't match the signature in trait `", kt(c, tk), "`"))
+                    let mut rd = err("E0602", mn.line, mn.col, q2("method `", nm(c, mn.a), "` doesn't match the signature in trait `", kt(c, tk), "`"))
+                    rd.help = trait_help(c, tk, tr.m, tm)
                     record(inout c, rd)
                 }
             }
@@ -10281,7 +10357,7 @@ fn ident_value(inout c: C, n: ast.Node, k: u64, exp: u32) -> Result[V, diag.Diag
         return Err(err("E0110", n.line, n.col, q2("`", kt(c, k), "` is a function; call it with `", kt(c, k), "(...)`")))
     }
     let mut ud = err("E0110", n.line, n.col, q("unknown name `", kt(c, k), "`"))
-    ud.help = s(name_habit(kt(c, k)))
+    ud.help = if resolve.key_pre(k) > 0 { moved_help(c, k) } else { s(name_habit(kt(c, k))) }
     if among(kt(c, k), List["bytes", "chan", "env", "fs", "io", "iter", "math", "net", "path", "proc", "random", "regex", "set", "sort", "strings", "sync", "task", "time", "utf8"]) {
         ud.help = q("a module is imported first: `import std.", kt(c, k), "`")
     }
@@ -10838,8 +10914,7 @@ fn try_op(inout c: C, n: ast.Node, exp: u32) -> Result[V, diag.Diag] {
             let hit = find_from(c, 0, rargs[1], args[1])
             if hit.ix == NONE {
                 let mut cd = err("E0401", n.line, n.col, q2("`?` can't convert the error type ", ts(c, args[1]), " into ", ts(c, rargs[1]), ""))
-                let rk = types.kind(c.t, rargs[1])
-                if rk == types.T_RECORD || rk == types.T_ENUM { cd.help = q2("implement `From[", ts(c, args[1]), "]` for ", ts(c, rargs[1]), " (in its package), or convert with `match`") }
+                cd.help = error_help(c, rargs[1], args[1], "?")
                 return Err(cd)
             }
             conv = from_instance(inout c, hit, n.line, n.col)?
@@ -11119,7 +11194,7 @@ fn call_in(inout c: C, n: ast.Node, exp: u32) -> Result[V, diag.Diag] {
     let fi = mget(c.fns, k)
     if fi == NONE {
         let mut fd = err("E0112", n.line, n.col, q("unknown function `", kt(c, k), "`"))
-        fd.help = s(fn_habit(kt(c, k)))
+        fd.help = if resolve.key_pre(k) > 0 { moved_help(c, k) } else { s(fn_habit(kt(c, k))) }
         return fail_call(inout c, fd, n.c, n.d)
     }
     let f = c.fdefs[fi as usize]
@@ -14612,7 +14687,7 @@ fn check_attrs(inout c: C) {
             done[best] = true
             c.err_mod = m
             c.seen = List.new()
-            check_attr_uses(inout c, m, owners[best])
+            let _ = check_attr_uses(inout c, m, owners[best])
         }
     }
     c.cur_all = true

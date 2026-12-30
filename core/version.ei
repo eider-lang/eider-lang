@@ -13,11 +13,10 @@
 // and `scripts/version.sh bump` rewrites both; a bump is then a seed regeneration. Programs
 // can use them too:
 //
-//     import "core/version"
+//     import core.version
 //     print(version.VERSION)
 
-// Constants only: a function here would need `uses ffi` to turn a `str` into bytes
-// (core/sys), which scripts/migrate-caps.sh would strip. A toolchain program's `--version`
+// Constants only. A toolchain program's `--version`
 // line is `<tool> <VERSION>` (`eiderc 0.1.0`): `sys.lit("eiderc ")` + `sys.lit(VERSION)`.
 
 /// The toolchain version, MAJOR.MINOR.PATCH.

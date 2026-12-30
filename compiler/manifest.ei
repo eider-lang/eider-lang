@@ -43,7 +43,7 @@ pub const TAG: str = "eiderc manifest 1"
 /// After this long without it, a hit marks the manifest and the units' objects used (the cache
 /// evicts the least recently used; five minutes, under build.GRACE_MS, so the objects of a
 /// program that was just served are never the ones a trim may remove).
-pub const TOUCH_MS: i64 = 300000
+const TOUCH_MS: i64 = 300000
 
 /// What a build in progress will record: `on` (a manifest is wanted), its `key`, and what main
 /// fills in as it goes: the recorder (track.ei), the tools' answers, the libraries.
@@ -128,7 +128,7 @@ pub fn encode(m: Pending, names: List[List[u8]], keys: List[List[u8]], cmd: List
 fn is_flag(t: List[u8]) -> bool { t.len() == 1 && (t[0] == 48 || t[0] == 49) }
 
 /// The manifest in `text`, or None when it is not one, whole and unchanged.
-pub fn decode(text: List[u8]) -> Option[Stored] {
+fn decode(text: List[u8]) -> Option[Stored] {
     // the last line: `end`, a tab, 64 hex digits, a newline; it sums everything before it
     let tail: usize = 3 + 1 + 64 + 1
     if text.len() < tail + s(TAG).len() + 1 { return None }
@@ -225,16 +225,10 @@ pub fn holds(st: Stored) -> bool uses fs {
     true
 }
 
-/// Write the manifest `text` (encode) as the one with key `key`: made in the work directory
-/// `dir` and renamed into place, like every cache entry (build.install).
-pub fn store(cache: List[u8], dir: List[u8], key: List[u8], text: List[u8]) -> bool uses fs {
-    if text.len() == 0 || cache.len() == 0 || key.len() != 64 { return false }
-    let made = fs.join(dir, s("manifest"))
-    match fs.write(made, text) {
-        Ok(_) => {}
-        Err(_) => { return false }
-    }
-    build.install(made, build.entry(cache, "man", key, ""))
+/// Keep the manifest `text` (encode) as the one with key `key`.
+pub fn store(cache: List[u8], key: List[u8], text: List[u8]) uses io, fs {
+    if text.len() == 0 || cache.len() == 0 || key.len() != 64 { return }
+    let _ = build.put(build.entry(cache, "man", key, ""), text)
 }
 
 /// A hit: when the manifest was last marked used more than TOUCH_MS ago, mark it and the

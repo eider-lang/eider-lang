@@ -14,7 +14,7 @@ import eiderc.dump
 /// first the lexer's, then the parser's, each in the order found, so the first is the one
 /// `eiderc check` reports today. A parser error that a lexer error explains is left out
 /// (`explained`).
-pub type Front = { parsed: parse.Parsed, diags: List[diag.Diag] }
+type Front = { parsed: parse.Parsed, diags: List[diag.Diag] }
 
 pub fn analyze(src: List[u8]) -> Front {
     let mut names = intern.new()

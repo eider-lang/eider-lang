@@ -411,8 +411,8 @@ pub fn builtin_name(b: u32) -> str {
 }
 
 pub type Local = { name: u32, ty: u32, kind: u32, line: u32 }
-pub type Op = { kind: u32, ty: u32, a: u32, v: u64 }
-pub type Place = { kind: u32, ty: u32, a: u32, b: u32, c: u32, line: u32 }
+type Op = { kind: u32, ty: u32, a: u32, v: u64 }
+type Place = { kind: u32, ty: u32, a: u32, b: u32, c: u32, line: u32 }
 pub type Stmt = { kind: u32, dst: u32, a: u32, b: u32, c: u32, ty: u32, line: u32 }
 pub type Block = { start: u32, len: u32 }
 pub type Fn = {
@@ -427,10 +427,10 @@ pub type Fn = {
     line: u32,
     parent: u32,
 }
-pub type Const = { name: List[u8], ty: u32, op: u32 }
+type Const = { name: List[u8], ty: u32, op: u32 }
 /// `foreign`: declared outside core and std, so the compiler guards its `inout List[u8]` buffers (docs/design/memory-safety.md S12).
 pub type Extern = { f: u32, symbol: List[u8], params: List[u32], foreign: bool }
-pub type Export = { f: u32, name: List[u8] }
+type Export = { f: u32, name: List[u8] }
 
 pub type Ir = {
     fns: List[Fn],

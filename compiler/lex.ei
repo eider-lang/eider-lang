@@ -33,7 +33,7 @@ pub type Tok = { kind: Kind, start: u32, end: u32, line: u32, col: u32, end_col:
 /// `src` is the source text, for fixes that quote it (parse.ei, E0002).
 pub type Lexed = { toks: List[Tok], strs: List[List[u8]], src: List[u8] }
 
-pub type LexError = { line: u32, col: u32, msg: str }
+type LexError = { line: u32, col: u32, msg: str }
 
 /// Whether an operator of kind `k` that starts a line continues the expression of the line
 /// above (docs/compiler.md, "C8.130"): the binary operators that begin no expression, pattern
@@ -111,35 +111,35 @@ fn tok(k: Kind, start: L, l: L, val: u64) -> Tok {
 
 /// Three-byte symbols: `<<=` and `>>=`.
 fn sym3(a: u8, b: u8, c: u8) -> Option[Kind] {
-    if a == 60 && b == 60 && c == 61 { return Some(ShlEq) }     // <<=
-    if a == 62 && b == 62 && c == 61 { return Some(ShrEq) }     // >>=
+    if a == 60 && b == 60 && c == 61 { return Some(ShlEq) } // <<=
+    if a == 62 && b == 62 && c == 61 { return Some(ShrEq) } // >>=
     None
 }
 
 /// Two-byte symbols, longest first.
 fn sym2(a: u8, b: u8) -> Option[Kind] {
-    if a == 45 && b == 62 { return Some(Arrow) }        // ->
-    if a == 61 && b == 62 { return Some(FatArrow) }     // =>
-    if a == 61 && b == 61 { return Some(EqEq) }         // ==
-    if a == 33 && b == 61 { return Some(NotEq) }        // !=
-    if a == 60 && b == 61 { return Some(LtEq) }         // <=
-    if a == 62 && b == 61 { return Some(GtEq) }         // >=
-    if a == 38 && b == 38 { return Some(AndAnd) }       // &&
-    if a == 124 && b == 124 { return Some(OrOr) }       // ||
-    if a == 43 && b == 37 { return Some(WAdd) }         // +%
-    if a == 45 && b == 37 { return Some(WSub) }         // -%
-    if a == 42 && b == 37 { return Some(WMul) }         // *%
-    if a == 43 && b == 61 { return Some(PlusEq) }       // +=
-    if a == 45 && b == 61 { return Some(MinusEq) }      // -=
-    if a == 42 && b == 61 { return Some(StarEq) }       // *=
-    if a == 47 && b == 61 { return Some(SlashEq) }      // /=
-    if a == 37 && b == 61 { return Some(PercentEq) }    // %=
-    if a == 46 && b == 46 { return Some(DotDot) }       // ..
-    if a == 60 && b == 60 { return Some(Shl) }          // <<
-    if a == 62 && b == 62 { return Some(Shr) }          // >>
-    if a == 38 && b == 61 { return Some(AmpEq) }        // &=
-    if a == 124 && b == 61 { return Some(PipeEq) }      // |=
-    if a == 94 && b == 61 { return Some(CaretEq) }      // ^=
+    if a == 45 && b == 62 { return Some(Arrow) } // ->
+    if a == 61 && b == 62 { return Some(FatArrow) } // =>
+    if a == 61 && b == 61 { return Some(EqEq) } // ==
+    if a == 33 && b == 61 { return Some(NotEq) } // !=
+    if a == 60 && b == 61 { return Some(LtEq) } // <=
+    if a == 62 && b == 61 { return Some(GtEq) } // >=
+    if a == 38 && b == 38 { return Some(AndAnd) } // &&
+    if a == 124 && b == 124 { return Some(OrOr) } // ||
+    if a == 43 && b == 37 { return Some(WAdd) } // +%
+    if a == 45 && b == 37 { return Some(WSub) } // -%
+    if a == 42 && b == 37 { return Some(WMul) } // *%
+    if a == 43 && b == 61 { return Some(PlusEq) } // +=
+    if a == 45 && b == 61 { return Some(MinusEq) } // -=
+    if a == 42 && b == 61 { return Some(StarEq) } // *=
+    if a == 47 && b == 61 { return Some(SlashEq) } // /=
+    if a == 37 && b == 61 { return Some(PercentEq) } // %=
+    if a == 46 && b == 46 { return Some(DotDot) } // ..
+    if a == 60 && b == 60 { return Some(Shl) } // <<
+    if a == 62 && b == 62 { return Some(Shr) } // >>
+    if a == 38 && b == 61 { return Some(AmpEq) } // &=
+    if a == 124 && b == 61 { return Some(PipeEq) } // |=
+    if a == 94 && b == 61 { return Some(CaretEq) } // ^=
     None
 }
 
@@ -371,7 +371,7 @@ pub type Lex = | Done(lexed: Lexed) | Failed(error: LexError) | BadChar(line: u3
 /// skipped, an unterminated string ended at the end of its line, an unterminated block
 /// comment run to the end of the file, a too-large literal lexed as 0 with `big` set) and
 /// every error in source order, the first being the one `lex` reports.
-pub type Lexed2 = { lexed: Lexed, diags: List[diag.Diag] }
+type Lexed2 = { lexed: Lexed, diags: List[diag.Diag] }
 
 /// A lexing error: `msg`, or with `ch` set an unexpected character.
 type Bad = { line: u32, col: u32, msg: str, ch: List[u8] }

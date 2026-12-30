@@ -21,7 +21,7 @@ import std.bytes
 ///
 /// `sandbox`: `sandbox = true` under [package], which builds the package's programs as `--sandbox` does
 /// (docs/design/runtime-sandbox.md).
-pub type Manifest = { name: List[u8], entry: List[u8], main: List[u8], deps: List[List[u8]], grants: List[List[List[u8]]], eider: List[u8], lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool }
+type Manifest = { name: List[u8], entry: List[u8], main: List[u8], deps: List[List[u8]], grants: List[List[List[u8]]], eider: List[u8], lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool }
 
 /// One `[[package]]` of eider.lock: `path` is the directory of a `path+<dir>` source
 /// (relative to the lock's directory unless absolute) or of a `toolchain+<dir>` one (`tool`:
@@ -348,7 +348,7 @@ pub fn text_at(doc: List[Entry], k: List[u8]) -> List[u8] {
 }
 
 /// The strings of the array at key `k` (none when absent).
-pub fn items_at(doc: List[Entry], k: List[u8]) -> List[List[u8]] {
+fn items_at(doc: List[Entry], k: List[u8]) -> List[List[u8]] {
     for e in doc {
         if bytes.eq(e.key, k) { return e.items }
     }
@@ -356,7 +356,7 @@ pub fn items_at(doc: List[Entry], k: List[u8]) -> List[List[u8]] {
 }
 
 /// Distinct next segments of keys under `prefix.` (dependency names under `deps`).
-pub fn children(doc: List[Entry], prefix: List[u8]) -> List[List[u8]] {
+fn children(doc: List[Entry], prefix: List[u8]) -> List[List[u8]] {
     let mut want = prefix.copy()
     want.push(46)
     let mut out: List[List[u8]] = List.new()

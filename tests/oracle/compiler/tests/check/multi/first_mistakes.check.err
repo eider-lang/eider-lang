@@ -1,297 +1,381 @@
 error[E0402]: `null` does not exist in Eider; absence is modelled with Option[T]
-  --> compiler/tests/check/multi/first_mistakes.ei:53:13
+  --> compiler/tests/check/multi/first_mistakes.ei:57:13
    |
-53 |     let n = null
+57 |     let n = null
    |             ^
-error[E0111]: unknown type `int`
-  --> compiler/tests/check/multi/first_mistakes.ei:38:10
+error[E0602]: method `write` doesn't match the signature in trait `stream.Writer`
+  --> compiler/tests/check/multi/first_mistakes.ei:84:8
    |
-38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+84 |     fn write(inout self, data: List[u8]) -> Result[usize, String] uses io { Ok(data.len()) }
+   |        ^
+  help: the trait `stream.Writer` has `fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io`
+error[E0602]: impl of `stream.Writer` is missing method `write_by`
+  --> compiler/tests/check/multi/first_mistakes.ei:83:1
+   |
+83 | impl stream.Writer for Sink {
+   | ^
+  help: the trait `stream.Writer` has `fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock`
+error[E0602]: impl of `stream.Writer` is missing method `flush`
+  --> compiler/tests/check/multi/first_mistakes.ei:83:1
+   |
+83 | impl stream.Writer for Sink {
+   | ^
+  help: the trait `stream.Writer` has `fn flush(inout self) -> Result[(), ioerror.Error] uses io`
+error[E0602]: impl of `stream.Writer` is missing method `flush_by`
+  --> compiler/tests/check/multi/first_mistakes.ei:83:1
+   |
+83 | impl stream.Writer for Sink {
+   | ^
+  help: the trait `stream.Writer` has `fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock`
+error[E0111]: unknown type `int`
+  --> compiler/tests/check/multi/first_mistakes.ei:42:10
+   |
+42 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
    |          ^
   help: did you mean `i32`?
-  fix: at 38:10 delete 3 insert "i32"
+  fix: at 42:10 delete 3 insert "i32"
 error[E0111]: unknown type `string`
-  --> compiler/tests/check/multi/first_mistakes.ei:38:18
+  --> compiler/tests/check/multi/first_mistakes.ei:42:18
    |
-38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+42 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
    |                  ^
   help: did you mean `String`?
-  fix: at 38:18 delete 6 insert "String"
+  fix: at 42:18 delete 6 insert "String"
 error[E0111]: unknown type `Vec`
-  --> compiler/tests/check/multi/first_mistakes.ei:38:29
+  --> compiler/tests/check/multi/first_mistakes.ei:42:29
    |
-38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+42 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
    |                             ^
   help: did you mean `List`?
-  fix: at 38:29 delete 3 insert "List"
+  fix: at 42:29 delete 3 insert "List"
 error[E0111]: unknown type `HashMap`
-  --> compiler/tests/check/multi/first_mistakes.ei:38:42
+  --> compiler/tests/check/multi/first_mistakes.ei:42:42
    |
-38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+42 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
    |                                          ^
   help: did you mean `Map`?
-  fix: at 38:42 delete 7 insert "Map"
+  fix: at 42:42 delete 7 insert "Map"
 error[E0111]: unknown type `char`
-  --> compiler/tests/check/multi/first_mistakes.ei:38:67
+  --> compiler/tests/check/multi/first_mistakes.ei:42:67
    |
-38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+42 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
    |                                                                   ^
   help: there is no type for one character: a `u8` is a byte, a `u32` the number of a character, and text is a String
 error[E0111]: unknown type `double`
-  --> compiler/tests/check/multi/first_mistakes.ei:38:76
+  --> compiler/tests/check/multi/first_mistakes.ei:42:76
    |
-38 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
+42 | fn t1(a: int, b: string, c: Vec[i32], d: HashMap[String, i32], e: char, f: double) { }
    |                                                                            ^
   help: did you mean `f64`?
-  fix: at 38:76 delete 6 insert "f64"
+  fix: at 42:76 delete 6 insert "f64"
 error[E0111]: unknown type `void`
-  --> compiler/tests/check/multi/first_mistakes.ei:39:12
+  --> compiler/tests/check/multi/first_mistakes.ei:43:12
    |
-39 | fn t2() -> void { }
+43 | fn t2() -> void { }
    |            ^
   help: a function that returns nothing is written without `->`
-error[E0112]: unknown function `println`
-  --> compiler/tests/check/multi/first_mistakes.ei:43:5
+error[E0111]: unknown type `stream.Error`
+  --> compiler/tests/check/multi/first_mistakes.ei:75:15
    |
-43 |     println("x")
+75 | fn moved() -> stream.Error { stream.error(stream.TimedOut, "x") }
+   |               ^
+  help: module `std.ioerror` has one: `ioerror.Error`; if `std.stream` had it in an earlier version, https://github.com/eider-lang/eider-lang/blob/main/CHANGELOG.md says what to write now
+error[E0401]: `?` can't convert the error type String into ioerror.Error
+  --> <root>/std/stream.ei:154:30
+    |
+154 |         let n = w.write(rest)?
+    |                              ^
+  help: give the text a kind: `.map_err(ioerror.invalid_input)?`, or `ioerror.invalid_data` for what was read
+error[E0401]: expected String, found ioerror.Error
+  --> compiler/tests/check/multi/first_mistakes.ei:79:19
+   |
+79 |         Err(e) => e
+   |                   ^
+  help: its text is the field `message`
+error[E0112]: unknown function `stream.error`
+  --> compiler/tests/check/multi/first_mistakes.ei:75:30
+   |
+75 | fn moved() -> stream.Error { stream.error(stream.TimedOut, "x") }
+   |                              ^
+  help: if `std.stream` had it in an earlier version, https://github.com/eider-lang/eider-lang/blob/main/CHANGELOG.md says what to write now
+error[E0110]: unknown name `stream.TimedOut`
+  --> compiler/tests/check/multi/first_mistakes.ei:75:43
+   |
+75 | fn moved() -> stream.Error { stream.error(stream.TimedOut, "x") }
+   |                                           ^
+  help: module `std.ioerror` has one: `ioerror.TimedOut`; if `std.stream` had it in an earlier version, https://github.com/eider-lang/eider-lang/blob/main/CHANGELOG.md says what to write now
+error[E0401]: `?` can't convert the error type String into ioerror.Error
+  --> compiler/tests/check/multi/first_mistakes.ei:74:58
+   |
+74 | fn given_a_kind() -> Result[i32, ioerror.Error] { Ok(r2()?) }
+   |                                                          ^
+  help: give the text a kind: `.map_err(ioerror.invalid_input)?`, or `ioerror.invalid_data` for what was read
+error[E0401]: `?` can't convert the error type ioerror.Error into String
+  --> compiler/tests/check/multi/first_mistakes.ei:73:75
+   |
+73 | fn converted(p: List[u8]) -> Result[usize, String] uses fs { Ok(fs.read(p)?.len()) }
+   |                                                                           ^
+  help: return `Result[..., ioerror.Error]` from the function, or `Result[..., error.Failure]`, which takes any error (`import std.error`); for a String error, `.map_err(|e: ioerror.Error| -> String e.message)?`
+error[E0401]: expected Result[List[u8], String], found Result[List[u8], ioerror.Error]
+  --> compiler/tests/check/multi/first_mistakes.ei:72:62
+   |
+72 | fn passed(p: List[u8]) -> Result[List[u8], String] uses fs { fs.read(p) }
+   |                                                              ^
+  help: return `Result[..., ioerror.Error]` from the function, or `Result[..., error.Failure]`, which takes any error (`import std.error`); for a String error, `.map_err(|e: ioerror.Error| -> String e.message)`
+error[E0401]: expected ioerror.Error, found String
+  --> compiler/tests/check/multi/first_mistakes.ei:71:55
+   |
+71 | fn as_error() -> Result[i32, ioerror.Error] { Err("x".to_string()) }
+   |                                                       ^
+  help: `ioerror.new(ioerror.InvalidInput, ...)` makes an error of a text; the first argument is its kind
+error[E0401]: expected error.Failure, found str
+  --> compiler/tests/check/multi/first_mistakes.ei:70:53
+   |
+70 | fn as_failure() -> Result[i32, error.Failure] { Err("x") }
+   |                                                     ^
+  help: `error.fail(...)` makes a failure of a text, in place of `Err(...)`
+error[E0112]: unknown function `println`
+  --> compiler/tests/check/multi/first_mistakes.ei:47:5
+   |
+47 |     println("x")
    |     ^
   help: `print` writes a line: `print("{x}")`
 error[E0401]: cannot index a value of type Map[String, i32]
-  --> compiler/tests/check/multi/first_mistakes.ei:44:14
+  --> compiler/tests/check/multi/first_mistakes.ei:48:14
    |
-44 |     let a = m["a"]
+48 |     let a = m["a"]
    |              ^
   help: `m.get(key)` gives an Option of the value, `m.insert(key, value)` sets it
 error[E0401]: cannot index a value of type str
-  --> compiler/tests/check/multi/first_mistakes.ei:45:14
+  --> compiler/tests/check/multi/first_mistakes.ei:49:14
    |
-45 |     let b = s[0]
+49 |     let b = s[0]
    |              ^
   help: `s.byte(0)` gives a byte, `s.slice(0, 1)` a part, and `utf8.chars(s.bytes())` of std.utf8 the characters
 error[E0115]: type str has no method `replace`
-  --> compiler/tests/check/multi/first_mistakes.ei:46:15
+  --> compiler/tests/check/multi/first_mistakes.ei:50:15
    |
-46 |     let c = s.replace("a", "b")
+50 |     let c = s.replace("a", "b")
    |               ^
   help: std.strings does this: `import std.strings`, then `strings.replace(text, ...)`
 error[E0401]: expected i32, found f64
-  --> compiler/tests/check/multi/first_mistakes.ei:47:17
+  --> compiler/tests/check/multi/first_mistakes.ei:51:17
    |
-47 |     let d = 5 * 2.5
+51 |     let d = 5 * 2.5
    |                 ^
   help: integers and floats don't mix implicitly; convert the integer with `value as f64`, or drop the fraction with `value as i32`
 error[E0401]: expected i32, found f64
-  --> compiler/tests/check/multi/first_mistakes.ei:48:18
+  --> compiler/tests/check/multi/first_mistakes.ei:52:18
    |
-48 |     let e: i32 = 2.5
+52 |     let e: i32 = 2.5
    |                  ^
   help: integers and floats don't mix implicitly; convert the integer with `value as f64`, or drop the fraction with `value as i32`
 error[E0401]: expected String, found str
-  --> compiler/tests/check/multi/first_mistakes.ei:49:19
+  --> compiler/tests/check/multi/first_mistakes.ei:53:19
    |
-49 |     let r = m.get("a").unwrap_or_else(|x| 0)
+53 |     let r = m.get("a").unwrap_or_else(|x| 0)
    |                   ^
   help: a `str` is constant text; make a String of it with `String.from(...)`
 error[E0401]: `spawn` needs a closure with no parameters, found i32
-  --> compiler/tests/check/multi/first_mistakes.ei:50:19
+  --> compiler/tests/check/multi/first_mistakes.ei:54:19
    |
-50 |     let t = spawn(work(3))
+54 |     let t = spawn(work(3))
    |                   ^
   help: the closure is what the task runs: `spawn(|| f(x))`
 error[E0115]: type str has no method `parse`
-  --> compiler/tests/check/multi/first_mistakes.ei:51:18
+  --> compiler/tests/check/multi/first_mistakes.ei:55:18
    |
-51 |     let u = "12".parse()
+55 |     let u = "12".parse()
    |                  ^
   help: std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result
 error[E0103]: `unsafe` can only be used as a statement, a function's final expression, a call argument, or the right side of `let`, `=` or `return`
-  --> compiler/tests/check/multi/first_mistakes.ei:52:8
+  --> compiler/tests/check/multi/first_mistakes.ei:56:8
    |
-52 |     if unsafe { abs(-1) } == 1 { print("one") }
+56 |     if unsafe { abs(-1) } == 1 { print("one") }
    |        ^
   help: bind the result first: `let r = unsafe { f() }`, then use `r`
 error[E0110]: unknown name `nope`
-  --> compiler/tests/check/multi/first_mistakes.ei:54:13
+  --> compiler/tests/check/multi/first_mistakes.ei:58:13
    |
-54 |     let z = nope // `null` hides no other error
+58 |     let z = nope // `null` hides no other error
    |             ^
 error[E0110]: unknown name `nil`
-  --> compiler/tests/check/multi/first_mistakes.ei:55:13
+  --> compiler/tests/check/multi/first_mistakes.ei:59:13
    |
-55 |     let y = nil
+59 |     let y = nil
    |             ^
   help: absence is modelled with Option[T]: `None`
 error[E0110]: unknown name `this`
-  --> compiler/tests/check/multi/first_mistakes.ei:56:13
+  --> compiler/tests/check/multi/first_mistakes.ei:60:13
    |
-56 |     let v = this
+60 |     let v = this
    |             ^
   help: a method takes `self`
 error[E0112]: unknown function `str`
-  --> compiler/tests/check/multi/first_mistakes.ei:57:13
+  --> compiler/tests/check/multi/first_mistakes.ei:61:13
    |
-57 |     let q = str(3)
+61 |     let q = str(3)
    |             ^
   help: interpolation makes text of a value: `"{x}"`
 error[E0112]: unknown function `parseInt`
-  --> compiler/tests/check/multi/first_mistakes.ei:58:13
+  --> compiler/tests/check/multi/first_mistakes.ei:62:13
    |
-58 |     let j = parseInt("3")
+62 |     let j = parseInt("3")
    |             ^
   help: a number is converted with `x as i32`; std.strings reads one from text: `strings.parse_i64(...)`
 error[E0112]: unknown function `assert_eq`
-  --> compiler/tests/check/multi/first_mistakes.ei:59:5
+  --> compiler/tests/check/multi/first_mistakes.ei:63:5
    |
-59 |     assert_eq(1, 1)
+63 |     assert_eq(1, 1)
    |     ^
   help: `assert a == b` is a statement; when it fails it shows both
 error[E0112]: unknown function `exit`
-  --> compiler/tests/check/multi/first_mistakes.ei:60:5
+  --> compiler/tests/check/multi/first_mistakes.ei:64:5
    |
-60 |     exit(1)
+64 |     exit(1)
    |     ^
   help: `import std.env`, then `env.exit(1)`
 error[E0110]: unknown name `strings`
-  --> compiler/tests/check/multi/first_mistakes.ei:61:13
+  --> compiler/tests/check/multi/first_mistakes.ei:65:13
    |
-61 |     let w = strings.trim("a")
+65 |     let w = strings.trim("a")
    |             ^
   help: a module is imported first: `import std.strings`
 error[E0110]: unknown name `console`
-  --> compiler/tests/check/multi/first_mistakes.ei:62:5
+  --> compiler/tests/check/multi/first_mistakes.ei:66:5
    |
-62 |     console.log("x")
+66 |     console.log("x")
    |     ^
   help: `print` writes a line: `print("{x}")`
 error[E0401]: expected List[u8], found str
-  --> compiler/tests/check/multi/first_mistakes.ei:10:26
+  --> compiler/tests/check/multi/first_mistakes.ei:14:26
    |
-10 |     let a = fs.read_text("/etc/hostname")
+14 |     let a = fs.read_text("/etc/hostname")
    |                          ^
   help: `.bytes()` gives the bytes of a text: `"...".bytes()`
 error[E0401]: expected String, found str
-  --> compiler/tests/check/multi/first_mistakes.ei:11:10
+  --> compiler/tests/check/multi/first_mistakes.ei:15:10
    |
-11 |     show("abc")
+15 |     show("abc")
    |          ^
   help: a `str` is constant text; make a String of it with `String.from(...)`
 error[E0401]: expected String, found List[u8]
-  --> compiler/tests/check/multi/first_mistakes.ei:12:16
+  --> compiler/tests/check/multi/first_mistakes.ei:16:16
    |
-12 |     show("abc".bytes())
+16 |     show("abc".bytes())
    |                ^
   help: `String.from_bytes(...)` makes text of bytes: a Result, an Err when they are not valid UTF-8
 error[E0401]: expected String, found i32
-  --> compiler/tests/check/multi/first_mistakes.ei:13:10
+  --> compiler/tests/check/multi/first_mistakes.ei:17:10
    |
-13 |     show(5)
+17 |     show(5)
    |          ^
   help: interpolation makes text of a value: `"{value}"`
 error[E0401]: expected str, found String
-  --> compiler/tests/check/multi/first_mistakes.ei:14:16
+  --> compiler/tests/check/multi/first_mistakes.ei:18:16
    |
-14 |     lit(String.from("x"))
+18 |     lit(String.from("x"))
    |                ^
   help: a `str` is constant text, known when the program is built; take a `String` for text made while it runs
 error[E0401]: expected Option[i32], found i32
-  --> compiler/tests/check/multi/first_mistakes.ei:15:9
+  --> compiler/tests/check/multi/first_mistakes.ei:19:9
    |
-15 |     opt(3)
+19 |     opt(3)
    |         ^
   help: wrap the value: `Some(...)`
 error[E0401]: expected i32, found Result[i32, String]
-  --> compiler/tests/check/multi/first_mistakes.ei:17:9
+  --> compiler/tests/check/multi/first_mistakes.ei:21:9
    |
-17 |     num(r1())
+21 |     num(r1())
    |         ^
   help: the call may have failed: take the value out with `match`, `unwrap_or(default)`, or `?` in a function that returns a Result
 error[E0401]: expected i32, found str
-  --> compiler/tests/check/multi/first_mistakes.ei:18:9
+  --> compiler/tests/check/multi/first_mistakes.ei:22:9
    |
-18 |     num("5")
+22 |     num("5")
    |         ^
   help: std.strings reads numbers from text: `strings.parse_i64(...)`, `strings.parse_f64(...)` and others, each a Result
 error[E0401]: operator + needs integers, found str
-  --> compiler/tests/check/multi/first_mistakes.ei:19:17
+  --> compiler/tests/check/multi/first_mistakes.ei:23:17
    |
-19 |     let j = "a" + "b"
+23 |     let j = "a" + "b"
    |                 ^
   help: text is joined by interpolation: `"{a}{b}"`; a String also has `append` and `push_str`
 error[E0401]: expected String, found str
-  --> compiler/tests/check/multi/first_mistakes.ei:20:32
+  --> compiler/tests/check/multi/first_mistakes.ei:24:32
    |
-20 |     let k = String.from("a") + "b"
+24 |     let k = String.from("a") + "b"
    |                                ^
   help: text is joined by interpolation: `"{a}{b}"`; a String also has `append` and `push_str`
 error[E0401]: operator + needs integers, found List[i32]
-  --> compiler/tests/check/multi/first_mistakes.ei:21:21
+  --> compiler/tests/check/multi/first_mistakes.ei:25:21
    |
-21 |     let l = List[1] + List[2]
+25 |     let l = List[1] + List[2]
    |                     ^
   help: `xs.extend(ys)` adds a List's elements to another
 error[E0115]: type Map[String, i32] has no method `set`
-  --> compiler/tests/check/multi/first_mistakes.ei:23:7
+  --> compiler/tests/check/multi/first_mistakes.ei:27:7
    |
-23 |     m.set(String.from("a"), 1)
+27 |     m.set(String.from("a"), 1)
    |       ^
   help: did you mean `insert`?
-  fix: at 23:7 delete 3 insert "insert"
+  fix: at 27:7 delete 3 insert "insert"
 error[E0115]: type List[i32] has no method `enumerate`
-  --> compiler/tests/check/multi/first_mistakes.ei:25:16
+  --> compiler/tests/check/multi/first_mistakes.ei:29:16
    |
-25 |     let e = xs.enumerate()
+29 |     let e = xs.enumerate()
    |                ^
   help: to have the positions, loop over them: `for i in 0..xs.len() { ... xs[i] ... }`
 error[E0115]: type List[i32] has no method `sort`
-  --> compiler/tests/check/multi/first_mistakes.ei:26:16
+  --> compiler/tests/check/multi/first_mistakes.ei:30:16
    |
-26 |     let f = xs.sort()
+30 |     let f = xs.sort()
    |                ^
   help: std.sort does this: `import std.sort`, then `sort.sort(xs)`
 error[E0115]: type List[i32] has no method `lenght`
-  --> compiler/tests/check/multi/first_mistakes.ei:27:16
+  --> compiler/tests/check/multi/first_mistakes.ei:31:16
    |
-27 |     let g = xs.lenght()
+31 |     let g = xs.lenght()
    |                ^
 error[E0115]: type [i32; 3] has no method `len`
-  --> compiler/tests/check/multi/first_mistakes.ei:28:23
+  --> compiler/tests/check/multi/first_mistakes.ei:32:23
    |
-28 |     let h = [1, 2, 3].len()
+32 |     let h = [1, 2, 3].len()
    |                       ^
   help: an array has a fixed length and no methods of its own; `List[1, 2, 3]` makes a List, which has `len`, `push`, `contains` and others
 error[E0115]: type str has no method `split`
-  --> compiler/tests/check/multi/first_mistakes.ei:29:19
+  --> compiler/tests/check/multi/first_mistakes.ei:33:19
    |
-29 |     let i = "a b".split(" ")
+33 |     let i = "a b".split(" ")
    |                   ^
   help: std.strings does this: `import std.strings`, then `strings.split(text, ...)`
 error[E0115]: type P has no method `foo`
-  --> compiler/tests/check/multi/first_mistakes.ei:30:21
+  --> compiler/tests/check/multi/first_mistakes.ei:34:21
    |
-30 |     let o = P(1, 2).foo()
+34 |     let o = P(1, 2).foo()
    |                     ^
 error[E0115]: type List[i32] has no method `append`
-  --> compiler/tests/check/multi/first_mistakes.ei:31:16
+  --> compiler/tests/check/multi/first_mistakes.ei:35:16
    |
-31 |     let p = xs.append(3)
+35 |     let p = xs.append(3)
    |                ^
   help: did you mean `push`?
-  fix: at 31:16 delete 6 insert "push"
+  fix: at 35:16 delete 6 insert "push"
 error[E0115]: type i32 has no method `len`
-  --> compiler/tests/check/multi/first_mistakes.ei:32:23
+  --> compiler/tests/check/multi/first_mistakes.ei:36:23
    |
-32 |     let q = xs.get(0).len()
+36 |     let q = xs.get(0).len()
    |                       ^
 error[E0401]: expected String, found str
-  --> compiler/tests/check/multi/first_mistakes.ei:8:38
-  |
-8 | fn r2() -> Result[i32, String] { Err("no") }
-  |                                      ^
+  --> compiler/tests/check/multi/first_mistakes.ei:12:38
+   |
+12 | fn r2() -> Result[i32, String] { Err("no") }
+   |                                      ^
   help: a `str` is constant text; make a String of it with `String.from(...)`
 error[E0401]: expected Result[i32, String], found i32
-  --> compiler/tests/check/multi/first_mistakes.ei:7:34
-  |
-7 | fn r1() -> Result[i32, String] { 3 }
-  |                                  ^
+  --> compiler/tests/check/multi/first_mistakes.ei:11:34
+   |
+11 | fn r1() -> Result[i32, String] { 3 }
+   |                                  ^
   help: wrap the value: `Ok(...)`
-error: 49 errors
+error: 63 errors

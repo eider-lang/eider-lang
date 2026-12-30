@@ -24,6 +24,7 @@ import std.time
 import std.proc
 import std.child
 import std.signal
+import eiderc.build
 import eiderc.intern
 import eiderc.lex
 import eiderc.parse
@@ -245,7 +246,7 @@ pub fn run_program(me: List[u8], file: List[u8], release: bool, flags: List[List
         }
         say(bytes.concat(cause, s(" changed; rebuilding")))
     }
-    fs.remove_all(dir)
+    build.remove(dir)
     code
 }
 

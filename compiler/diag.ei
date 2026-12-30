@@ -25,7 +25,7 @@ pub const MAX_ERRORS: u64 = 100
 
 /// Whether two diagnostics report the same error: code, place and message (the help and
 /// the fix can differ: a comptime evaluator reports a missing capability without its fix).
-pub fn same(a: Diag, b: Diag) -> bool {
+fn same(a: Diag, b: Diag) -> bool {
     a.line == b.line && a.col == b.col && bytes.eq(sys.lit(a.code), sys.lit(b.code)) && bytes.eq(a.file, b.file) &&
         bytes.eq(a.msg, b.msg)
 }

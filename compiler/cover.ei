@@ -27,16 +27,16 @@ import eiderc.ir
 import eiderc.diag
 
 /// The runtime has room for this many probes; a program with more leaves the rest unmeasured.
-pub const MAX_PROBES: usize = 262144
+const MAX_PROBES: usize = 262144
 
 /// One probe: the module it is in, the lines a hit covers, and the function it is in (an index into
 /// the plan's `fns`; `ir.NONE` for a closure written in a `test` block).
-pub type Probe = { file: u32, lines: List[u32], func: u32 }
+type Probe = { file: u32, lines: List[u32], func: u32 }
 
 /// One function with probes: its module, its name as the IR has it (one per instance of a generic
 /// function), the line of its declaration (0: not known) and the probe at the start of its body
 /// (`ir.NONE`: the body's first segment has no line).
-pub type Func = { file: u32, name: List[u8], line: u32, entry: u32 }
+type Func = { file: u32, name: List[u8], line: u32, entry: u32 }
 
 /// The probes of an instrumented program.
 pub type Plan = { probes: List[Probe], paths: List[List[u8]], fns: List[Func] }
@@ -307,14 +307,14 @@ fn parse_line(k: List[u8], from: usize) -> u64 {
 
 /// One function of a merged report: its name, the line of its declaration, how often it was
 /// called, and how many of its lines (with those of the closures written in it) there are and ran.
-pub type FnCov = { name: List[u8], line: u32, calls: u64, total: u64, ran: u64 }
+type FnCov = { name: List[u8], line: u32, calls: u64, total: u64, ran: u64 }
 
 /// One file of a merged report: its lines in order with their counts, and its functions in line order.
-pub type Cov = { path: List[u8], lines: List[u32], counts: List[u64], fns: List[FnCov] }
+type Cov = { path: List[u8], lines: List[u32], counts: List[u64], fns: List[FnCov] }
 
 /// The files of one or more `data` texts, summing the counts of a line that is in several, in
 /// path order.
-pub fn merge(texts: List[List[u8]]) -> List[Cov] {
+fn merge(texts: List[List[u8]]) -> List[Cov] {
     let mut total: Map[List[u8], u64] = Map.new()
     let mut keys: List[List[u8]] = List.new()
     // a function is its path, line and name: its calls are summed and its lines joined
@@ -442,7 +442,7 @@ fn missed(c: Cov) -> List[u8] {
 }
 
 /// The per-file table and a total line.
-pub fn report(files: List[Cov]) -> List[u8] {
+fn report(files: List[Cov]) -> List[u8] {
     let mut width: usize = 5
     for c in files {
         if c.path.len() > width { width = c.path.len() }
@@ -485,7 +485,7 @@ pub fn report(files: List[Cov]) -> List[u8] {
 
 /// The per-function table (`--coverage-functions`): `path:line`, the name, the lines run of the
 /// function's lines, and `never called` for a function no test reached.
-pub fn report_fns(files: List[Cov]) -> List[u8] {
+fn report_fns(files: List[Cov]) -> List[u8] {
     let mut wpos: usize = 0
     let mut wname: usize = 0
     for c in files {
@@ -533,7 +533,7 @@ pub fn parse_min(a: List[u8]) -> Option[u64] {
 }
 
 /// The total of a report in tenths of a percent, rounded down as `report` prints it (0 with no lines).
-pub fn total_tenths(files: List[Cov]) -> u64 {
+fn total_tenths(files: List[Cov]) -> u64 {
     let mut hit: u64 = 0
     let mut all: u64 = 0
     for c in files {
@@ -594,7 +594,7 @@ pub fn output(texts: List[List[u8]], lcov_file: List[u8], by_fn: bool, min: u64)
 /// `FNDA:<calls>,<name>`, `FNF`, `FNH`), `DA:<line>,<count>`, `LF`, `LH`. A relative path is made
 /// absolute against `cwd`. A name that two functions of a file share (the same method for two
 /// types of one generic type) gets `@<line>`, since lcov tells a file's functions apart by name.
-pub fn lcov(files: List[Cov], cwd: List[u8]) -> List[u8] {
+fn lcov(files: List[Cov], cwd: List[u8]) -> List[u8] {
     let mut o: List[u8] = List.new()
     for c in files {
         bytes.append(inout o, sys.lit("TN:\nSF:"))

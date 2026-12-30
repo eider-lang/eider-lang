@@ -7,7 +7,6 @@
 
 import core.sys
 import std.bytes
-import eiderc.intern
 import eiderc.resolve
 import eiderc.types
 
@@ -141,7 +140,7 @@ pub fn parse(t: List[u8]) -> Option[Saved] {
 
 // ---- modules of types
 
-pub const NOMOD: u32 = 4294967295
+const NOMOD: u32 = 4294967295
 
 /// The modules by the prefix of their names (the entry file and the prelude have none).
 pub fn by_prefix(p: resolve.Program) -> Map[u32, List[u32]] {

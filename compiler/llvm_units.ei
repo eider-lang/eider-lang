@@ -212,7 +212,7 @@ pub fn def_name(line: List[u8]) -> List[u8] {
 }
 
 /// The first line of `t` (without the newline).
-pub fn first_line(t: List[u8]) -> List[u8] {
+fn first_line(t: List[u8]) -> List[u8] {
     match bytes.find_byte(t, 10, 0) {
         Some(i) => bytes.slice(t, 0, i)
         None => t

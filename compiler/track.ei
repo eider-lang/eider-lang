@@ -24,11 +24,11 @@ import std.fs
 import eiderc.sha256
 
 pub const READ: u8 = 82
-pub const EXISTS: u8 = 69
-pub const IS_DIR: u8 = 68
-pub const KIND: u8 = 75
-pub const CANONICAL: u8 = 67
-pub const LIST: u8 = 76
+const EXISTS: u8 = 69
+const IS_DIR: u8 = 68
+const KIND: u8 = 75
+const CANONICAL: u8 = 67
+const LIST: u8 = 76
 
 /// The questions asked so far (`kinds`, `paths`, `vals`, parallel), each once (`seen`: kind byte
 /// and path -> index). `bad`: something that can't be recorded faithfully happened (a path with a
@@ -40,7 +40,7 @@ pub fn off() -> Rec { Rec(false, false, List.new(), List.new(), List.new(), Map.
 pub fn new() -> Rec { Rec(true, false, List.new(), List.new(), List.new(), Map.new()) }
 
 /// `<length>:<SHA-256>` of `data`.
-pub fn sig(data: List[u8]) -> List[u8] {
+fn sig(data: List[u8]) -> List[u8] {
     let mut v = bytes.from_u64(data.len() as u64)
     v.push(58)
     bytes.append(inout v, bytes.hex(sha256.digest(sha256.new(), data)))

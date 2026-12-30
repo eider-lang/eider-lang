@@ -35,12 +35,13 @@ fn main() uses io, fs, net, clock {
     cmds.push(missing)
     cmds.push(sh("kill -9 $$"))
     cmds.push(sh("sleep 0.02"))
+    let here: List[List[u8]] = List.new()
     for j in [1, 2, 3, 8] {
-        show(build.run_jobs(cmds, j as u64, true))
+        show(build.run_jobs(cmds, here, j as u64))
     }
     // no commands
     let none: List[List[List[u8]]] = List.new()
-    print(build.run_jobs(none, 4, true).len())
+    print(build.run_jobs(none, here, 4).len())
     print(build.cpus() >= 1)
     print(build.count_list(sys.lit("0-3,8,10-11\n")))
     print(build.count_list(sys.lit("0")))

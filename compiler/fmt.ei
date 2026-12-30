@@ -27,7 +27,7 @@ import eiderc.lex
 fn s(x: str) -> List[u8] { sys.lit(x) }
 
 /// The result of `format`: the text, or why there is none.
-pub type Fmt = { ok: bool, text: List[u8], why: List[u8] }
+type Fmt = { ok: bool, text: List[u8], why: List[u8] }
 
 fn failed(why: str) -> Fmt { Fmt(false, List.new(), s(why)) }
 

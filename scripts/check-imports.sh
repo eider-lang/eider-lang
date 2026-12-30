@@ -8,7 +8,7 @@
 #   sh scripts/check-imports.sh
 #
 # A quoted import outside the list is a FAIL (rewrite it with
-# scripts/migrate-imports-dotted.sh <file>), and so is a listed file that has none left (drop
+# write `import std.fs`), and so is a listed file that has none left (drop
 # it from the list). Searched: every .ei and .md file but target/, .vendor/ (the
 # pinned releases, scripts/vendor.sh), .git/, .claude/ and node_modules/.
 cd "$(dirname "$0")/.." || exit 1
@@ -55,7 +55,7 @@ tests/crypto/wycheproof.ei
 EOF
 # Why: compiler/tests/** and tests/checks/fail/** are the compiler's tests of the quoted form
 # (its parse, its diagnostics E0204/E0804/E0809/E0810/E0811 through it, IDE spans, and package
-# imports the migration can't rewrite: undeclared, unlocked or malformed names); errors.md's
+# imports that have no dotted form: undeclared, unlocked or malformed names); errors.md's
 # E0809 example is the quoted form's own error; tests/crypto/*.ei are files in no package that
 # import upward (`"../../packages/crypto/crypto.ei"`, `"../../.vendor/json/json.ei"`), which
 # no dotted path can name (C280).
@@ -71,7 +71,7 @@ fail=0
 LC_ALL=C comm -23 "$T/found" "$T/allowed" > "$T/new"
 LC_ALL=C comm -13 "$T/found" "$T/allowed" > "$T/stale"
 if [ -s "$T/new" ]; then
-  echo "FAIL imports: quoted imports (deprecated; sh scripts/migrate-imports-dotted.sh <file> rewrites them):"
+  echo "FAIL imports: quoted imports (deprecated: write `import std.fs`):"
   while IFS= read -r f; do grep -n '^[[:space:]]*import[[:space:]]*"' "$f" | sed "s|^|  $f:|"; done < "$T/new" | head -20
   fail=1
 fi

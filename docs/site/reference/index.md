@@ -75,4 +75,4 @@ Eider is alpha, and these are missing today:
 
 The examples in this reference are tested: programs are compiled and run and their output compared, and examples that must
 not compile are checked to fail with the code shown. The version you have may differ from the one described here:
-`eider version` shows yours, and [Compatibility and migration](../tooling/compatibility.md) lists what changed.
+`eider version` shows yours, and [Upgrading Eider](../tooling/compatibility.md) lists what changed.

@@ -43,7 +43,7 @@ const NONE: u32 = 4294967295
 
 /// Value kinds. K_UNDEF: a local not assigned yet (it reads as its type's zero, like the
 /// zeroed alloca the backend gives it).
-pub const K_UNDEF: u32 = 0
+const K_UNDEF: u32 = 0
 pub const K_INT: u32 = 1
 pub const K_BOOL: u32 = 2
 /// str and String: `b` holds the bytes (never a NUL)
@@ -58,11 +58,11 @@ pub const K_LIST: u32 = 7
 /// `n` the count, `b` the slot states (0 empty, 1 used, 2 removed; its length is the
 /// capacity), xs[0] the keys and xs[1] the values by slot, xs[2] the used slot count; a
 /// `Map.deterministic()` has an xs[3] (see key_hash)
-pub const K_MAP: u32 = 8
+const K_MAP: u32 = 8
 /// a fn value: `n` the IR function, `xs` the captured values
-pub const K_FN: u32 = 9
+const K_FN: u32 = 9
 /// a Ref, Mutex or Chan: `n` the cell in St.heap
-pub const K_HEAP: u32 = 10
+const K_HEAP: u32 = 10
 
 pub type Val = { k: u32, n: u64, b: List[u8], xs: List[Val] }
 
@@ -95,7 +95,7 @@ type Flow = { k: u32, n: u32, v: Val }
 
 /// Why evaluation stopped: the line the program would have written to stderr (a trap is
 /// `eider: runtime error: <message> (<file>:<line>)`), or a construct comptime can't run.
-pub type Trap = { msg: List[u8] }
+type Trap = { msg: List[u8] }
 
 /// The result of a call: its value, and its parameters' final values (`inout` copy-out).
 type Called = { v: Val, params: List[Val] }
@@ -112,11 +112,11 @@ pub fn new() -> St { St(List.new(), List.new(), List.new(), List.new(), 0, 0, Ma
 // ---- values
 
 fn mk(k: u32, n: u64) -> Val { Val(k, n, List.new(), List.new()) }
-pub fn vint(n: u64) -> Val { mk(K_INT, n) }
-pub fn vbool(b: bool) -> Val { if b { mk(K_BOOL, 1) } else { mk(K_BOOL, 0) } }
-pub fn vunit() -> Val { mk(K_UNIT, 0) }
+fn vint(n: u64) -> Val { mk(K_INT, n) }
+fn vbool(b: bool) -> Val { if b { mk(K_BOOL, 1) } else { mk(K_BOOL, 0) } }
+fn vunit() -> Val { mk(K_UNIT, 0) }
 fn undef() -> Val { mk(K_UNDEF, 0) }
-pub fn vstr(b: List[u8]) -> Val { Val(K_STR, 0, b, List.new()) }
+fn vstr(b: List[u8]) -> Val { Val(K_STR, 0, b, List.new()) }
 fn agg(xs: List[Val]) -> Val { Val(K_AGG, 0, List.new(), xs) }
 fn venum(tag: u32, xs: List[Val]) -> Val { Val(K_ENUM, tag as u64, List.new(), xs) }
 fn vlist(xs: List[Val]) -> Val { Val(K_LIST, 0, List.new(), xs) }

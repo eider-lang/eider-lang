@@ -5,8 +5,7 @@
 // variable; an unknown option or command, a missing source file or a stray argument is a
 // usage error (exit 2). `lex` dumps tokens (one per line: line:col kind [value]), `parse`
 // the AST (dump.ei), `ir` the typed IR (ir.ei); `build`, `run` and `test` go through
-// driver.ei, `test --compile-fail` through suite.ei, `caps` through resolve.caps_json ("C8.5"),
-// `migrate-imports` through resolve.import_fixes ("C8.26").
+// driver.ei, `test --compile-fail` through suite.ei, `caps` through resolve.caps_json ("C8.5").
 // `--lib` checks (and emits) the file as a library: no `main`, at least one `export fn`.
 // `-l <lib>` (repeatable) links a C library into build, run, test and build --lib.
 // `--wasm` checks (and emits) the file as a WebAssembly module (a library whose exports take
@@ -51,7 +50,6 @@ import eiderc.testlog
 import eiderc.ide
 import eiderc.front
 import eiderc.doc
-import eiderc.migrate
 import eiderc.lint
 import eiderc.lock
 import eiderc.graph
@@ -71,8 +69,6 @@ type Args = {
     debug: bool,
     /// `--crypto <backend>`: the crypto backend a program that imports core/crypto links (driver.crypto_libs)
     crypto: List[u8],
-    /// `migrate-strings --portable` (migrate.ei)
-    portable: bool,
     /// the word after the file: `expand`'s filter, `test`'s `--filter`
     filter: List[u8],
     /// `test --bench`, `test --fuzz N` (std/testing)
@@ -202,17 +198,6 @@ fn usage_text() -> List[u8] {
         "                                             capability, no floats, no `Drop`)",
         "  eiderc reach <file.ei>                     every function the program can reach from `main`, one per line",
         "  eiderc graph <file.ei> [--test]            what the program is made of: a key for all of it, and each function with what it uses",
-        "  eiderc migrate <file.ei>                   print the file brought up to this toolchain: every rewrite that is safe to",
-        "                                             repeat (quoted imports, bare `@name(...)` attributes; docs/site/tooling/compatibility.md)",
-        "  eiderc migrate --write|--check <file|dir>  rewrite the files in place / list the files that would change",
-        "  eiderc migrate-imports <file.ei> [--json]  print the file with its quoted imports in the dotted form",
-        "                                             (--json: the fixes, one JSON line each)",
-        "  eiderc migrate-strings <file> [--json] [--portable]  print the file (.ei, or a .md's eider blocks) with",
-        "                                             each literal with braces meaning what it meant before",
-        "                                             literals interpolated: a raw string, or braces doubled",
-        "                                             (--portable: written as escapes)",
-        "  eiderc migrate-attrs <file> [--json]       print the file (.ei, or a .md's eider blocks) with each bare `@name(...)`",
-        "                                             attribute written `@[name(...)]` (the only form)",
         "  eiderc ide <file.ei> [--overlay <path> <text>]  print the IDE analysis (ide.ei): symbols, refs, types;",
         "                                             --overlay (repeatable) reads <path> from the file <text>",
         "  eiderc doc <file.ei | dir> [--json] [--private]  the API of a package directory or a program's package:",
@@ -252,69 +237,6 @@ fn usage_text() -> List[u8] {
 }
 
 /// A usage error: the message and a pointer to --help on stderr, exit 2.
-/// `eiderc migrate` (docs/site/tooling/compatibility.md): each file through the rewrites that are safe to
-/// repeat, in a fixed order: bare attributes (migrate.ei), then quoted imports (resolve.ei). Printed for one
-/// file; with `--write` rewritten in place (`migrated <path>`), with `--check` the files that would change are
-/// listed and the exit code is 1.
-fn migrate_all(path: List[u8], write: bool, check: bool) -> i32 uses io, fs {
-    if write && check {
-        io.errln(sys.lit("eiderc: migrate: `--write` and `--check` exclude each other"))
-        return 2
-    }
-    if fs.is_dir(path) && !write && !check {
-        io.errln(sys.lit("eiderc: migrate: a directory needs `--write` or `--check`"))
-        return 2
-    }
-    let files = match fmtcmd.files_of(path) {
-        Ok(f) => f
-        Err(e) => {
-            let mut m = sys.lit("eiderc: migrate: ")
-            bytes.append(inout m, e.message.bytes())
-            io.errln(m)
-            return 2
-        }
-    }
-    let mut code: i32 = 0
-    for f in files {
-        let src = match fs.read(f) {
-            Ok(s) => s
-            Err(e) => {
-                let mut m = sys.lit("eiderc: migrate: ")
-                bytes.append(inout m, e.message.bytes())
-                io.errln(m)
-                code = 1
-                continue
-            }
-        }
-        let mut text = migrate.run_attrs(f, src, false)
-        if bytes.ends_with(f, sys.lit(".ei")) { text = resolve.migrate_imports(f, text, false) }
-        if !write && !check {
-            io.out(text)
-            continue
-        }
-        if bytes.eq(src, text) { continue }
-        if check {
-            io.outln(f)
-            code = 1
-            continue
-        }
-        match fs.write(f, text) {
-            Ok(_) => {
-                let mut m = sys.lit("migrated ")
-                bytes.append(inout m, f)
-                io.outln(m)
-            }
-            Err(e) => {
-                let mut m = sys.lit("eiderc: migrate: ")
-                bytes.append(inout m, e.message.bytes())
-                io.errln(m)
-                code = 1
-            }
-        }
-    }
-    code
-}
-
 fn usage_error(msg: List[u8]) uses io {
     let mut m = sys.lit("eiderc: ")
     bytes.append(inout m, msg)
@@ -338,7 +260,7 @@ fn quoted(pre: str, a: List[u8]) -> List[u8] {
 }
 
 fn known_cmd(c: List[u8]) -> bool {
-    is(c, "lex") || is(c, "parse") || is(c, "check") || is(c, "ir") || is(c, "interpret") || is(c, "emit-header") || is(c, "build") || is(c, "run") || is(c, "test") || is(c, "ide") || is(c, "caps") || is(c, "migrate") || is(c, "migrate-imports") || is(c, "migrate-strings") || is(c, "migrate-attrs") || is(c, "doc") || is(c, "fmt") || is(c, "emit-llvm") || is(c, "cache") || is(c, "lint") || is(c, "expand") || is(c, "reach") || is(c, "graph")
+    is(c, "lex") || is(c, "parse") || is(c, "check") || is(c, "ir") || is(c, "interpret") || is(c, "emit-header") || is(c, "build") || is(c, "run") || is(c, "test") || is(c, "ide") || is(c, "caps") || is(c, "doc") || is(c, "fmt") || is(c, "emit-llvm") || is(c, "cache") || is(c, "lint") || is(c, "expand") || is(c, "reach") || is(c, "graph")
 }
 
 /// The file of the package in the current directory that a command with no file takes: its entry
@@ -408,7 +330,6 @@ fn parse_args() -> Args uses io, fs {
     let mut overlay: List[List[u8]] = List.new()
     let mut max_errors = diag.MAX_ERRORS
     let mut all_errors = false
-    let mut portable = false
     let mut sandbox: u32 = 0
     let mut private = false
     let mut profile: u32 = 0
@@ -622,8 +543,6 @@ fn parse_args() -> Args uses io, fs {
             private = true
         } else if is(a, "--all-errors") {
             all_errors = true
-        } else if is(a, "--portable") {
-            portable = true
         } else if is(a, "--sandbox") {
             sandbox = 1
         } else if is(a, "--no-sandbox") {
@@ -699,7 +618,7 @@ fn parse_args() -> Args uses io, fs {
     if rerun.replay.len() > 0 && (rerun.failed || rerun.seeds.len() > 0) { usage_error(sys.lit("`--replay` runs one test on one value: not with `--failed` or `--seed`")) }
     if filter.len() > 0 && !(is(cmd, "test") || is(cmd, "expand")) { usage_error(sys.lit("`--filter` goes with `test`")) }
     if (lints.len() > 0 || list || lint_deps) && !is(cmd, "lint") { usage_error(sys.lit("`--deny`, `--warn`, `--allow`, `--deps` and `--list` go with `lint`")) }
-    if (write || check) && !(is(cmd, "fmt") || is(cmd, "migrate")) { usage_error(sys.lit("`--write` and `--check` go with `fmt` and `migrate`")) }
+    if (write || check) && !is(cmd, "fmt") { usage_error(sys.lit("`--write` and `--check` go with `fmt`")) }
     if ir_text && !is(cmd, "expand") { usage_error(sys.lit("`--ir` goes with `expand`")) }
     if generated && !is(cmd, "expand") { usage_error(sys.lit("`--generated` goes with `expand`")) }
     if watch && !(is(cmd, "run") || is(cmd, "test")) { usage_error(sys.lit("`--watch` goes with `run` and `test`")) }
@@ -724,7 +643,7 @@ fn parse_args() -> Args uses io, fs {
     if coverage && (profile > 0) { usage_error(sys.lit("`--coverage` and `--profile` don't go together")) }
     if sandbox > 0 && (tests || lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "emit-llvm"))) { usage_error(sys.lit("`--sandbox` and `--no-sandbox` go with build, run or emit-llvm of a program (not a test driver, --lib or --wasm)")) }
     if sandbox == 1 && profile > 0 { usage_error(sys.lit("`--sandbox` and `--profile` don't go together: the profiler writes its file when the program ends")) }
-    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, portable, filter, bench, strict, all, uses_fn, tree_only, None, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
+    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, filter, bench, strict, all, uses_fn, tree_only, None, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
 }
 
 /// Print `d` as tests/oracle records: JSON on stdout, or the rendered form (against the source of
@@ -914,7 +833,8 @@ fn libs_of(a: Args, p: resolve.Program) -> List[List[u8]] uses io, fs, net {
     out
 }
 
-fn before(a: Args, p: resolve.Program, key: List[u8], inout said: driver.Said) -> Before uses io, fs, net, clock {
+/// What is known of the last test run of the program `p`. `key`: the program's in the cache; `me`: the hash of this compiler.
+fn before(a: Args, p: resolve.Program, key: List[u8], me: List[u8], inout said: driver.Said) -> Before uses io, fs, net, clock {
     let t = tree.of(p)
     let mut paths: List[List[u8]] = List.new()
     for m in p.mods { paths.push(m.path) }
@@ -926,7 +846,7 @@ fn before(a: Args, p: resolve.Program, key: List[u8], inout said: driver.Said) -
             if a.filter.len() == 0 && !a.strict && l.names.len() > 0 && links.holds(l) {
                 driver.ask(inout said)
                 let run = driver.test_key(a.release, libs_of(a, p), a.debug, a.jobs, a.prog, said)
-                let ts = links.tests(l, t, links.base(paths[0], p.rec, l.asked))
+                let ts = links.tests(l, t, links.base(me, paths[0], p.rec, l.asked))
                 same = ts.keys.len() == l.names.len() && passes.all_known(cache, run, ts)
             }
         }
@@ -1283,8 +1203,7 @@ fn key_env(inout parts: List[List[u8]], name: str) uses io {
 /// What the driver reads (CC, EIDER_CFLAGS, EIDER_SYSROOT, EIDER_CRYPTO, the compilers' versions,
 /// the libraries' contents) is not here: a hit computes the link key from them as a build does
 /// (driver.cached_llvm). "" when this compiler can't identify itself: no manifest then.
-fn manifest_key(a: Args) -> List[u8] uses io, fs {
-    let me = driver.self_id()
+fn manifest_key(a: Args, me: List[u8]) -> List[u8] uses io, fs {
     if me.len() == 0 { return List.new() }
     let mut parts: List[List[u8]] = List.new()
     parts.push(sys.lit(manifest.TAG))
@@ -1348,9 +1267,9 @@ fn done_again(c: check.C, p: resolve.Program, seen: kept.Seen, out: llvm.Out, te
     for i in 0..llvm_units.SHARDS as usize + p.mods.len() { keys.push(bytes.from_u64(i as u64)) }
     let lp1 = lower.P(c3.ir, c3.t, c3.p.names)
     let cn1 = lower.c_names(lp1).unwrap()
-    match kept.parse(kept.text(kept.of(keys, full, out, lp0), lp0, out.names), keys.len(), lp1, cn1.fns) {
+    match kept.parse(kept.text(kept.of(keys, full, out, lp0, Map.new()), lp0, out.names), keys.len(), lp1, cn1.fns) {
         Some(k) => {
-            let skip = kept.take(k, keys, lp1, cn1.fns)
+            let skip = kept.take(k, keys, lp1, cn1.fns, false)
             let m = kept.unlike(llvm_units.split(gen(lp1, cn1, skip).unwrap(), lp1, llvm_units.Taken(skip.on, k.hashes, k.shared)), full)
             if m.len() > 0 && !tests { internal[()](bytes.concat(sys.lit("with no body checked, "), m)) }
         }
@@ -1468,11 +1387,6 @@ fn main() uses io, fs, net, clock {
         env.exit(fmtcmd.run(a.file, a.write, a.check))
         return
     }
-    if is(a.cmd, "migrate") {
-        // docs/site/tooling/compatibility.md, "eiderc migrate"
-        env.exit(migrate_all(a.file, a.write, a.check))
-        return
-    }
     // a cross build that this machine can't link says so now, not after the front end (#263)
     let mut cross = driver.no_cross()
     if is(a.cmd, "build") && a.target.len() > 0 && !a.object { cross = driver.cross_check(a.target) }
@@ -1480,8 +1394,10 @@ fn main() uses io, fs, net, clock {
     // what it reads (`mf.rec`) and leaves a manifest with the program it makes
     let mut mf = manifest.none()
     let mut said = driver.not_asked()
+    // the hash of this compiler: nothing in the cache is another one's
+    let me = if manifest_cmd(a) { driver.self_id() } else { List.new() }
     if manifest_cmd(a) && driver.manifest_on() {
-        let mkey = manifest_key(a)
+        let mkey = manifest_key(a, me)
         if mkey.len() > 0 {
             if serve_cached(a, mkey, cross, inout said) { return }
             mf.on = true
@@ -1492,7 +1408,7 @@ fn main() uses io, fs, net, clock {
     // (the links are kept under the same name, also when no manifest is)
     let mut lkey = mf.key.copy()
     if !mf.on && manifest_cmd(a) && only_changed(a) && driver.cache_dir().len() > 0 {
-        lkey = manifest_key(a)
+        lkey = manifest_key(a, me)
         mf.rec = track.new()
     }
     let src = match track.read(inout mf.rec, a.file) {
@@ -1504,21 +1420,6 @@ fn main() uses io, fs, net, clock {
             env.exit(2)
             return
         }
-    }
-    if is(a.cmd, "migrate-strings") {
-        // docs/compiler.md, "C8.28: string literals"
-        io.out(migrate.run(a.file, src, a.json, a.portable))
-        return
-    }
-    if is(a.cmd, "migrate-attrs") {
-        // docs/compiler.md, "C8.60: grouped attributes"
-        io.out(migrate.run_attrs(a.file, src, a.json))
-        return
-    }
-    if is(a.cmd, "migrate-imports") {
-        // docs/compiler.md, "C8.26: dotted imports"
-        io.out(resolve.migrate_imports(a.file, src, a.json))
-        return
     }
     if is(a.cmd, "parse") && a.all_errors {
         // every syntax error as JSON lines, then the tree with its error nodes
@@ -1570,7 +1471,7 @@ fn main() uses io, fs, net, clock {
     // a test program whose tests all passed as they are isn't compiled, and isn't even checked when nothing in it changed (links.ei)
     let mut bef: Option[Before] = None
     if lkey.len() > 0 && only_changed(a) && diags.len() == 0 {
-        let b = before(a, ld.p, lkey, inout said)
+        let b = before(a, ld.p, lkey, me, inout said)
         if b.same {
             let l = b.links.unwrap()
             if bytes.eq(l.sum, driver.key(List[b.text])) {
@@ -1584,7 +1485,7 @@ fn main() uses io, fs, net, clock {
     // what `sys.ARCH` and `sys.OS` are in this program: the target's
     let (t_arch, t_os) = driver.target_names(a.target, a.wasm || a.wasm_core)
     // the code of modules that nothing changed for is taken from the last build (kept.ei)
-    let keep = mf.key.len() > 0 && (is(a.cmd, "build") && !a.object || is(a.cmd, "run")) && !a.tests && !a.lib && !a.wasm && !a.wasm_core && !a.debug && !a.coverage && a.profile == 0 && driver.llvm_units_on() && !kept_is("0")
+    let keep = mf.key.len() > 0 && (is(a.cmd, "build") && !a.object || is(a.cmd, "run") || is(a.cmd, "test") && a.uses_fn.len() == 0) && !a.tests && !a.lib && !a.wasm && !a.wasm_core && !a.debug && !a.coverage && a.profile == 0 && driver.llvm_units_on() && !kept_is("0")
     let was = if keep { kept.sizes(ld.p) } else { List.new() }
     let ev = consteval.eval_all(resolve.with_target(ld.p, t_arch, t_os))
     for d in ev.diags { diags.push(d) }
@@ -1596,7 +1497,7 @@ fn main() uses io, fs, net, clock {
         // a module with no `main` can be checked, tested and linted (`check`, `test`, `lint`): it is only a
         // program that needs one (docs/compiler.md, "Library modules")
         let module_ok = (is(a.cmd, "check") || is(a.cmd, "test") && a.prog.is_none() || is(a.cmd, "lint") || is(a.cmd, "graph") && a.tests) && !a.lib && !a.wasm && !a.wasm_core
-        if module_ok && bytes.eq(sys.lit(d.code), sys.lit("E0112")) && d.line == 1 && d.col == 1 && bytes.eq(d.msg, sys.lit("no `main` function")) { continue }
+        if module_ok && check.is_no_main(d) { continue }
         diags.push(d)
     }
     // nothing is lowered after an error
@@ -1715,7 +1616,7 @@ fn main() uses io, fs, net, clock {
             old = kept.load(driver.cache_dir(), mf.key, keys.len(), lp, cn.fns)
             match old {
                 Some(o) => {
-                    skip = kept.take(o, keys, lp, cn.fns)
+                    skip = kept.take(o, keys, lp, cn.fns, is(a.cmd, "test"))
                     let r = b.unwrap()
                     for m in 0..skip.on.len() {
                         if skip.on[m] && !driver.has_unit(r, llvm_units.unit_name(m as u32), o.hashes[m]) { skip.on[m] = false }
@@ -1741,7 +1642,7 @@ fn main() uses io, fs, net, clock {
             lp.ir = c.ir
             lp.t = c.t
         }
-        let gen = |lp: lower.P, cn: lower.Names, x: llvm.Skip| -> Result[llvm.Out, List[u8]] llvm.program_prof(lp, cn, x, a.file, tests, a.lib, paths, here, a.debug && !wt, arch, a.profile, ver, f0x, sandbox, san)
+        let gen = |lp: lower.P, cn: lower.Names, x: llvm.Skip| -> Result[llvm.Out, List[u8]] llvm.program(lp, cn, x, a.file, tests, a.lib, paths, here, a.debug && !wt, arch, a.profile, ver, f0x, sandbox, san)
         let mut out = match gen(lp, cn, skip) {
             Ok(o) => o
             Err(m) => { internal(m) }
@@ -1784,9 +1685,12 @@ fn main() uses io, fs, net, clock {
             let mut lnames: List[List[u8]] = List.new()
             let mut lls: List[List[u8]] = List.new()
             let mut lhashes: List[List[u8]] = List.new()
+            // for a test program: what each test reaches
+            let mut runs: List[graph.Runs] = List.new()
             if a.debug || !driver.llvm_units_on() {
                 lnames.push(sys.lit("prog"))
                 lls.push(llvm.whole(out))
+                if is(a.cmd, "test") && !a.coverage { runs = graph.runs(out, a.prog.is_some(), Map.new()).0 }
             } else {
                 let mut us = llvm_units.split(out, lp, taken)
                 // other units now use other functions of a kept one: it is generated after all
@@ -1808,6 +1712,12 @@ fn main() uses io, fs, net, clock {
                     }
                     us = llvm_units.split(out, lp, taken)
                 }
+                let mut calls: graph.Calls = Map.new()
+                if is(a.cmd, "test") && !a.coverage {
+                    let (r, x) = graph.runs(out, a.prog.is_some(), kept.calls_of(old, skip, cn.fns))
+                    runs = r
+                    calls = x
+                }
                 if keep && keys.len() > 0 {
                     if kept_is("check") {
                         // the same from nothing
@@ -1818,9 +1728,13 @@ fn main() uses io, fs, net, clock {
                         let full = llvm_units.split(out2, lp2, llvm_units.taken_none())
                         let m = kept.unlike(us, full)
                         if m.len() > 0 { internal[()](m) }
-                        done_again(c2, ev.p, seen, out2, false, gen)
+                        if is(a.cmd, "test") {
+                            let (runs2, _) = graph.runs(out2, a.prog.is_some(), Map.new())
+                            if !graph.same(runs, cn.fns, runs2, cn2.fns) { internal[()](sys.lit("a test doesn't reach what it does without kept code")) }
+                        }
+                        done_again(c2, ev.p, seen, out2, tests, gen)
                     }
-                    kept.store(driver.cache_dir(), mf.key, kept.of(keys, us, out, lp), lp, cn.fns)
+                    kept.store(driver.cache_dir(), mf.key, kept.of(keys, us, out, lp, calls), lp, cn.fns)
                     match check.saved(c) {
                         Some(x) => kept.store_checks(driver.cache_dir(), mf.key, x)
                         None => {}
@@ -1853,9 +1767,9 @@ fn main() uses io, fs, net, clock {
                                 Some(p) => names.push(p.name)
                                 None => { for t in out.tests { names.push(t.name) } }
                             }
-                            let l = links.of(b.t, b.paths, names, graph.runs(out, a.prog.is_some()), lp.ir, a.prog.is_some(), asked, driver.key(List[b.text]))
+                            let l = links.of(b.t, b.paths, names, runs, lp.ir, a.prog.is_some(), asked, driver.key(List[b.text]))
                             links.store(driver.cache_dir(), lkey, l, b.t, b.text)
-                            ts = Some(links.tests(l, b.t, links.base(b.paths[0], b.loaded, asked)))
+                            ts = Some(links.tests(l, b.t, links.base(me, b.paths[0], b.loaded, asked)))
                         }
                     }
                     None => {}

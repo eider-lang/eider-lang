@@ -8,8 +8,7 @@ In short:
 ```sh
 eider toolchain install          # the new version, beside the old one
 # set eider = "0.12" in eider.toml, and move the libraries to their releases for it
-eider migrate --write .   # the changes that can be made for you
-eider check                      # what is left, with what to write instead
+eider check                      # what to change, with what to write instead
 eider test
 ```
 
@@ -26,8 +25,7 @@ A version is `MAJOR.MINOR.PATCH`. The first two numbers together, such as `0.12`
 Before 1.0, a breaking change keeps to these rules:
 
 - **It is in the [changelog](https://github.com/eider-lang/eider-lang/blob/main/CHANGELOG.md)**, with what to write instead.
-- **The compiler tells you.** Code that the change breaks gets an error that names the new form. Where the rewrite is mechanical,
-  `eider migrate` makes it.
+- **The compiler tells you.** Code that the change breaks gets an error that names the new form.
 - **Old and new overlap when they can.** If both forms can be accepted at once, the old one works for at least one more minor version.
 - **Nothing changes silently.** A program that compiles with both versions means the same with both. If you find one that doesn't, it is a
   bug: please [report it](https://github.com/eider-lang/eider-lang/issues).
@@ -47,21 +45,10 @@ With mise: `mise upgrade github:eider-lang/eider-lang`. Projects that say `eider
 2. **Change `eider = "..."`** in your `eider.toml` to the new series. Until you do, `eider` keeps using the old one.
 3. **Update the libraries.** Before 1.0, the libraries of the eider-lang organization have the minor version of the Eider they are for:
    use their 0.12 releases with Eider 0.12. [Update a dependency](eider-pkg.md#update-a-dependency) says how.
-4. **Rewrite what can be rewritten:**
-
-   ```sh
-   eider migrate --check .     # list the files that would change; exits 1 if there are any
-   eider migrate --write .     # change them
-   ```
-
-   It is safe to run again: a file that is up to date stays as it is. Today it writes `import "std/bytes"` as `import std.bytes`, and
-   `@name(...)` as `@[name(...)]`.
-5. **Run `eider check`** and fix the errors that are left, then `eider test`.
+4. **Run `eider check`** and change what it points at, then `eider test`. In an editor with Eider's extension, many of these errors have a
+   quick fix.
 
 If the upgrade has to wait, go back to the `eider.toml`, the `eider.lock` and the code you had: the old version is still installed.
-
-> **Note:** code from before Eider 0.5 needs one more step, once: `eider migrate-strings file.ei` prints the file with braces in
-> string literals written so that they keep their old meaning. Run it a single time per file.
 
 ### From 0.11 to 0.12
 

@@ -51,17 +51,9 @@ fn sym(inout p: resolve.Program, w: str) -> u32 {
     intern.intern(inout p.names, b, 0, b.len())
 }
 
-/// Evaluate every comptime constant of `p`; the result has each replaced by its value as a
-/// literal. The first diagnostic, if there is one (see eval_all).
-pub fn eval(p: resolve.Program) -> Result[resolve.Program, diag.Diag] uses fs {
-    let ev = eval_all(p)
-    if ev.diags.len() > 0 { return Err(ev.diags[0]) }
-    Ok(ev.p)
-}
-
 /// The program with its comptime constants evaluated, and the diagnostics of evaluating
 /// them (one per constant that failed), in item order.
-pub type Evaluated = { p: resolve.Program, diags: List[diag.Diag] }
+type Evaluated = { p: resolve.Program, diags: List[diag.Diag] }
 
 /// A comptime constant: module, IConst node, its position in item order, its key.
 type Pend = { m: u32, id: u32, ord: u32, key: u64 }
@@ -1025,7 +1017,7 @@ fn evaluator(inout p: resolve.Program, ment: Ment, sees: List[bool], m: u32, id:
 /// that a missing capability can't be fixed by adding it (the evaluator has none).
 fn checked(ev: resolve.Program) -> Result[check.C, diag.Diag] {
     // the first diagnostic: the rest of the program's are found again when it is checked
-    match check.check_mode(ev, false) {
+    match check.check(ev) {
         Ok(c) => Ok(c)
         Err(d) => {
             let mut d2 = d.copy()

@@ -7,8 +7,6 @@
 
 import core.sys
 import std.bytes
-import std.fd
-import std.fs
 import eiderc.build
 import eiderc.graph
 import eiderc.ir
@@ -84,16 +82,14 @@ pub fn tests(l: Links, t: tree.Tree, base: List[u8]) -> passes.Tests {
     passes.of_names(l.names, keys)
 }
 
-fn path(cache: List[u8], key: List[u8]) -> List[u8] { build.entry(cache, "tree", key, "") }
-
 fn word(inout out: List[u8], n: u32) {
     out.push(32)
     bytes.append(inout out, bytes.from_u64(n as u64))
 }
 
 /// Keeps the links and the tree (`text`: tree.text) for the program with manifest key `key`.
-pub fn store(cache: List[u8], key: List[u8], l: Links, t: tree.Tree, text: List[u8]) uses fs {
-    if cache.len() == 0 || key.len() == 0 || l.asked.bad { return }
+pub fn store(cache: List[u8], key: List[u8], l: Links, t: tree.Tree, text: List[u8]) uses io, fs {
+    if l.asked.bad { return }
     let mut out = s("eiderc links 1\n")
     bytes.append(inout out, l.mods)
     out.push(10)
@@ -133,22 +129,14 @@ pub fn store(cache: List[u8], key: List[u8], l: Links, t: tree.Tree, text: List[
     }
     bytes.append(inout out, s("tree\n"))
     bytes.append(inout out, text)
-    out.push(46)
-    let p = path(cache, key)
-    // (what can't be kept is made again)
-    if fs.mkdir_all(fs.dirname(p)).is_ok() { fs.write(p, out).is_ok() }
+    build.keep(cache, "tree", key, out)
 }
 
 /// The links kept under `key`, for the tree `t` of the sources as they are now. None: there are none, or the program has other
 /// modules, or a definition is gone.
 pub fn load(cache: List[u8], key: List[u8], t: tree.Tree, paths: List[List[u8]]) -> Option[Links] uses fs {
-    if cache.len() == 0 || key.len() == 0 { return None }
-    let p = path(cache, key)
-    let text = fs.read(p).unwrap_or(List.new())
-    if text.len() == 0 || text[text.len() - 1] != 46 { return None }
-    let ls = bytes.split(text, 10)
+    let ls = bytes.split(build.kept(cache, "tree", key)?, 10)
     if ls.len() < 4 || !bytes.eq(ls[0], s("eiderc links 1")) || !bytes.eq(ls[1], mods_of(paths)) { return None }
-    fd.touch(p).is_ok()
     let mut out = Links(ls[1], List.new(), List.new(), track.new(), ls[2])
     let mut i: usize = 3
     while i < ls.len() && !bytes.eq(ls[i], s("tree")) {
@@ -201,10 +189,10 @@ pub fn same(a: track.Rec, b: track.Rec) -> bool {
     true
 }
 
-/// What decides the result of every test of a program besides its definitions: `entry` (its file: a module's tests count
+/// What decides the result of every test of a program besides its definitions: the compiler (its hash), `entry` (its file: a module's tests count
 /// once for each file that imports it), what its files other than sources say (eider.toml, eider.lock), and what comptime code read.
-pub fn base(entry: List[u8], loaded: track.Rec, asked: track.Rec) -> List[u8] {
-    let mut parts = List[entry]
+pub fn base(compiler: List[u8], entry: List[u8], loaded: track.Rec, asked: track.Rec) -> List[u8] {
+    let mut parts = List[compiler, entry]
     for i in 0..loaded.kinds.len() {
         if loaded.kinds[i] != track.READ || bytes.ends_with(loaded.paths[i], s(".ei")) { continue }
         parts.push(loaded.paths[i])

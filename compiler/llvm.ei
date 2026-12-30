@@ -67,10 +67,10 @@ pub type Skip = { on: List[bool], unit: List[u32], asks: Map[u32, Asks] }
 pub fn skip_none() -> Skip { Skip(List.new(), List.new(), Map.new()) }
 
 /// Whether function f belongs to a unit of `s` that is taken.
-pub fn skips(s: Skip, f: usize) -> bool { f < s.unit.len() && (s.unit[f] as usize) < s.on.len() && s.on[s.unit[f] as usize] }
+fn skips(s: Skip, f: usize) -> bool { f < s.unit.len() && (s.unit[f] as usize) < s.on.len() && s.on[s.unit[f] as usize] }
 
 /// `at`: its place in the program's functions (ir.Ir.fns).
-pub type Test = { name: List[u8], f: List[u8], at: u32 }
+type Test = { name: List[u8], f: List[u8], at: u32 }
 
 /// The owner of the glue's and the entry points' parts (one unit of their own).
 pub const GLUE: u32 = 4294967295
@@ -7536,7 +7536,7 @@ fn probe_attr(e: E) -> List[u8] {
 }
 
 /// The sanitizers of `-fsanitize=` that instrument LLVM IR (#280, docs/compiler.md "C8.122"), as
-/// bits of the `san` of program_prof. clang's passes instrument a function only when it carries
+/// bits of the `san` of `program`. clang's passes instrument a function only when it carries
 /// the attribute its front end gives every C function; without it the flag checks the C core and
 /// the intercepted libc calls and nothing the program itself loads or stores.
 pub const SAN_ADDRESS: u32 = 1
@@ -7819,24 +7819,17 @@ fn binds(p: lower.P, name: List[u8]) -> bool {
 
 // ---- the program
 
-/// The LLVM version this backend's IR needs (opaque pointers, `poison`, the overflow
-/// intrinsics' current names): clang's major version must be at least this.
-pub const MIN_LLVM: u64 = 17
-
 /// The program as one LLVM module (see the top of the file). `paths`: the module files by
 /// index (debug info), `dir` the working directory, `debug` whether to emit debug info, `arch`
 /// the target (llvm_abi.ei: X86_64, AARCH64, WASM32 for `--wasm`/`--wasm-core`, whose module
 /// names its triple and exports `eider_<name>`; no debug info there). A function this
-/// backend can't lower is an internal error naming it and the construct.
-pub fn program(p: lower.P, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32) -> Result[Out, List[u8]] { program_prof(p, lower.c_names(p)?, skip_none(), file, tests, lib, paths, dir, debug, arch, 0, List.new(), false, 0, 0) }
-
-/// `program` with the profiler (`what`: lower.prof_what's bits, 0 for none; `version`: the
-/// toolchain's, recorded in the profile): every function that calls or loops (lower.framed)
-/// keeps a frame on the runtime's shadow stack (eider_rt.h ei_prof_*, inline here), stores
-/// the line of each statement that calls, allocates or drops (lower.prof_marks), and the glue
-/// reports copy-on-write, growth, rehash, Drop, `.copy()` and Ref events. `names`: lower.c_names; `skip`: the modules
-/// whose code the last build has.
-pub fn program_prof(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32, what: u32, version: List[u8], fx: bool, sandbox: u32, san: u32) -> Result[Out, List[u8]] {
+/// backend can't lower is an internal error naming it and the construct. `names`: lower.c_names; `skip`: the
+/// modules whose code the last build has.
+/// `what` (lower.prof_what's bits, 0: no profiler; `version`: the toolchain's, recorded in the profile): every
+/// function that calls or loops (lower.framed) keeps a frame on the runtime's shadow stack (eider_rt.h
+/// ei_prof_*, inline here), stores the line of each statement that calls, allocates or drops (lower.prof_marks),
+/// and the glue reports copy-on-write, growth, rehash, Drop, `.copy()` and Ref events.
+pub fn program(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32, what: u32, version: List[u8], fx: bool, sandbox: u32, san: u32) -> Result[Out, List[u8]] {
     let wasm = arch == abi.WASM32
     let mut e = E(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), abi.new_lay(p, arch), List.new(), names.tys, names.fns, List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Map.new(), 0, 0, 0, false, List.new(), 0, 0, 0, List.new(), List.new(), false, abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new(), debug, false, List.new(), List.new(), List.new(), 4, 0, 0, Map.new(), Map.new(), paths, dir, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Asks(List.new(), false, false), List.new(), Map.new(), List.new(), Map.new(), what, version, false, List.new(), 0, fx, List.new(), sandbox, Map.new(),List.new(), san)
     let nosig = abi.Sig(abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new())
@@ -7963,7 +7956,7 @@ pub fn program_prof(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], 
     for f in 0..p.ir.fns.len() {
         let fd = p.ir.fns[f]
         if fd.body == 0 { continue }
-        let x = Test(fd.name, iname(e, f as u32), f as u32)
+        let x = Test(fd.name, if internal_fn(e, p, f as u32) { iname(e, f as u32) } else { e.fnn[f].copy() }, f as u32)
         if !fd.is_test { others.push(x) } else if tests { ts.push(x) }
     }
     Ok(Out(head, e.fns, owner, ts, others, e.fnn, asks))

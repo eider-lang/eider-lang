@@ -15,11 +15,11 @@
 
 import core.sys
 import std.bytes
-import std.fd
 import std.fs
 import eiderc.ast
 import eiderc.build
 import eiderc.checks
+import eiderc.graph
 import eiderc.llvm
 import eiderc.llvm_units
 import eiderc.lower
@@ -33,9 +33,10 @@ fn s(x: str) -> List[u8] { sys.lit(x) }
 
 /// The units of a program in a build: for unit u (llvm_units.unit_of) its key, the hash of its text ("": the program has no
 /// such unit) and the names it shares with other units (llvm_units.Shared), and for each function what it asked for (llvm.Asks).
-pub type Kept = { keys: List[List[u8]], hashes: List[List[u8]], shared: List[llvm_units.Shared], asks: Map[u64, llvm.Asks], names: Map[u64, u32] }
+/// `calls`: for a test program, the names each function has in its text, by which the tests to run are chosen (graph.ei).
+pub type Kept = { keys: List[List[u8]], hashes: List[List[u8]], shared: List[llvm_units.Shared], asks: Map[u64, llvm.Asks], names: Map[u64, u32], calls: Map[u64, List[List[u8]]] }
 
-fn none() -> Kept { Kept(List.new(), List.new(), List.new(), Map.new(), Map.new()) }
+fn none() -> Kept { Kept(List.new(), List.new(), List.new(), Map.new(), Map.new(), Map.new()) }
 
 fn word(inout out: List[u8], n: u64) {
     out.push(32)
@@ -177,7 +178,7 @@ pub fn keys(p: resolve.Program, x: Seen, made: Map[u32, List[u32]], lp: lower.P,
     }
     let mut out: List[List[u8]] = List.new()
     for u in 0..parts.len() {
-        let mut k = List[s("eiderc kept 2"), base, bytes.from_u64(u as u64)]
+        let mut k = List[s("eiderc kept 4"), base, bytes.from_u64(u as u64)]
         if u >= llvm_units.SHARDS as usize {
             let m = u - llvm_units.SHARDS as usize
             k.push(p.mods[m].path)
@@ -191,22 +192,43 @@ pub fn keys(p: resolve.Program, x: Seen, made: Map[u32, List[u32]], lp: lower.P,
 }
 
 /// Which units can be taken from the build that left `old`: their keys are the same, and all they ask for is in this
-/// program. (Their objects must be in the cache too.)
-pub fn take(old: Kept, keys: List[List[u8]], lp: lower.P, cnames: List[List[u8]]) -> llvm.Skip {
+/// program. (Their objects must be in the cache too.) `tests`: the program is a test program; a module with tests is generated.
+pub fn take(old: Kept, keys: List[List[u8]], lp: lower.P, cnames: List[List[u8]], tests: bool) -> llvm.Skip {
     let mut on: List[bool] = List.new()
     for m in 0..keys.len() { on.push(old.hashes[m].len() > 0 && bytes.eq(old.keys[m], keys[m])) }
     let mut asks: Map[u32, llvm.Asks] = Map.new()
     let mut unit: List[u32] = List.new()
     for f in 0..lp.ir.fns.len() {
-        let u = if has_code(lp.ir.fns[f]) { llvm_units.unit_of(lp, f as u32) } else { llvm_units.NONE }
+        let g0 = lp.ir.fns[f]
+        let u = if has_code(g0) { llvm_units.unit_of(lp, f as u32) } else { llvm_units.NONE }
         unit.push(u)
+        if tests && g0.is_test && g0.body > 0 { on[llvm_units.unit_of(lp, f as u32) as usize] = false }
         if u as usize >= on.len() || !on[u as usize] { continue }
+        if tests && !old.calls.contains(llvm_units.h64(cnames[f])) { on[u as usize] = false }
         match old.asks.get(llvm_units.h64(cnames[f])) {
             Some(a) => { if a.gone { on[u as usize] = false } else { asks.insert(f as u32, a) } }
             None => {}
         }
     }
     llvm.Skip(on, unit, asks)
+}
+
+/// What `old` says of the functions whose code is taken from it.
+pub fn calls_of(old: Option[Kept], skip: llvm.Skip, cnames: List[List[u8]]) -> graph.Calls {
+    let mut out: graph.Calls = Map.new()
+    let o = match old {
+        Some(x) => x
+        None => { return out }
+    }
+    for f in 0..skip.unit.len() {
+        let u = skip.unit[f] as usize
+        if u >= skip.on.len() || !skip.on[u] { continue }
+        match o.calls.get(llvm_units.h64(cnames[f])) {
+            Some(us) => out.insert(f as u32, us)
+            None => {}
+        }
+    }
+    out
 }
 
 /// EIDER_KEPT=check: how the units of a build that took some from the last one differ from those `b` made from nothing, or empty.
@@ -240,7 +262,7 @@ pub fn unlike(a: List[llvm_units.Unit], b: List[llvm_units.Unit]) -> List[u8] {
 }
 
 /// What the next build can take from this one.
-pub fn of(keys: List[List[u8]], us: List[llvm_units.Unit], o: llvm.Out, lp: lower.P) -> Kept {
+pub fn of(keys: List[List[u8]], us: List[llvm_units.Unit], o: llvm.Out, lp: lower.P, calls: graph.Calls) -> Kept {
     let mut out = none()
     out.keys = keys
     for _ in keys {
@@ -256,25 +278,24 @@ pub fn of(keys: List[List[u8]], us: List[llvm_units.Unit], o: llvm.Out, lp: lowe
         if !has_code(lp.ir.fns[f]) { continue }
         out.asks.insert(llvm_units.h64(o.names[f]), o.asks[f])
         out.names.insert(llvm_units.h64(o.names[f]), f as u32)
+        match calls.get(f as u32) {
+            Some(us) => out.calls.insert(llvm_units.h64(o.names[f]), us)
+            None => {}
+        }
     }
     out
 }
 
-fn path(cache: List[u8], key: List[u8]) -> List[u8] { build.entry(cache, "kept", key, "") }
-
 fn is_fn_kind(k: u64) -> bool { k == lower.GK_ENV as u64 || k == lower.GK_THUNK as u64 }
 
 /// Keeps `k` for the program with manifest key `key`.
-pub fn store(cache: List[u8], key: List[u8], k: Kept, lp: lower.P, cnames: List[List[u8]]) uses fs {
-    if cache.len() == 0 || key.len() == 0 { return }
-    let p = path(cache, key)
-    // (what can't be kept is made again)
-    if fs.mkdir_all(fs.dirname(p)).is_ok() { fs.write(p, text(k, lp, cnames)).is_ok() }
+pub fn store(cache: List[u8], key: List[u8], k: Kept, lp: lower.P, cnames: List[List[u8]]) uses io, fs {
+    build.keep(cache, "kept", key, text(k, lp, cnames))
 }
 
 /// `k` as it is stored.
 pub fn text(k: Kept, lp: lower.P, cnames: List[List[u8]]) -> List[u8] {
-    let mut out = s("eiderc kept 2\n")
+    let mut out = s("eiderc kept 4\n")
     for m in 0..k.keys.len() {
         if k.hashes[m].len() == 0 { continue }
         out.push(109)
@@ -325,10 +346,21 @@ pub fn text(k: Kept, lp: lower.P, cnames: List[List[u8]]) -> List[u8] {
         fs2.push(10)
     }
     bytes.append(inout out, fs2)
-    // the end: the hash of all before it
-    let sum = build.key(List[out])
-    out.push(46)
-    bytes.append(inout out, sum)
+    for f in 0..lp.ir.fns.len() {
+        if !has_code(lp.ir.fns[f]) { continue }
+        match k.calls.get(llvm_units.h64(cnames[f])) {
+            Some(us) => {
+                out.push(117)
+                bytes.append(inout out, cnames[f])
+                for u in us {
+                    out.push(32)
+                    bytes.append(inout out, u)
+                }
+                out.push(10)
+            }
+            None => {}
+        }
+    }
     out
 }
 
@@ -341,19 +373,13 @@ fn names_in(l: List[u8]) -> List[List[u8]] {
 /// What was kept under `key`, with the types and functions of this program (a function that asked for something of a type
 /// that is gone: `Asks.gone`); None when there is nothing.
 pub fn load(cache: List[u8], key: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> Option[Kept] uses fs {
-    if cache.len() == 0 || key.len() == 0 { return None }
-    let p = path(cache, key)
-    let k = parse(fs.read(p).unwrap_or(List.new()), nmods, lp, cnames)?
-    fd.touch(p).is_ok()
-    Some(k)
+    parse(build.kept(cache, "kept", key)?, nmods, lp, cnames)
 }
 
 /// What `text` wrote, for this program.
 pub fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> Option[Kept] {
-    if text.len() < 65 || text[text.len() - 65] != 46 { return None }
-    if !bytes.eq(build.key(List[bytes.slice(text, 0, text.len() - 65)]), bytes.slice(text, text.len() - 64, text.len())) { return None }
     let ls = bytes.split(text, 10)
-    if !bytes.eq(ls[0], s("eiderc kept 2")) { return None }
+    if !bytes.eq(ls[0], s("eiderc kept 4")) { return None }
     let mut out = none()
     for _ in 0..nmods {
         out.keys.push(List.new())
@@ -367,8 +393,8 @@ pub fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) 
     while i < ls.len() {
         let l = ls[i]
         i += 1
-        if l.len() == 0 { return None }
-        if l[0] == 46 { return Some(out) }
+        // (the last line's end)
+        if l.len() == 0 { break }
         if l[0] == 109 {
             let w = bytes.split(l, 32)
             if w.len() != 4 || i + 1 >= ls.len() { return None }
@@ -399,6 +425,13 @@ pub fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) 
             }
             continue
         }
+        if l[0] == 117 {
+            let us = names_in(l)
+            let mut named: List[List[u8]] = List.new()
+            for k in 1..us.len() { named.push(us[k]) }
+            out.calls.insert(llvm_units.h64(bytes.slice(us[0], 1, us[0].len())), named)
+            continue
+        }
         if l[0] != 102 { return None }
         let w = bytes.split(l, 32)
         if w.len() < 2 { return None }
@@ -415,30 +448,16 @@ pub fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) 
         }
         out.asks.insert(llvm_units.h64(bytes.slice(w[0], 1, w[0].len())), a)
     }
-    None
+    Some(out)
 }
 
 // ---- kept checks (check.ei)
 
-fn checks_path(cache: List[u8], key: List[u8]) -> List[u8] { path(cache, build.key(List[s("checks"), key])) }
-
 /// Keeps what the checks of the program with manifest key `key` did.
-pub fn store_checks(cache: List[u8], key: List[u8], x: checks.Saved) uses fs {
-    if cache.len() == 0 || key.len() == 0 { return }
-    let mut out = checks.text(x)
-    let sum = build.key(List[out])
-    bytes.append(inout out, sum)
-    let p = checks_path(cache, key)
-    if fs.mkdir_all(fs.dirname(p)).is_ok() { fs.write(p, out).is_ok() }
+pub fn store_checks(cache: List[u8], key: List[u8], x: checks.Saved) uses io, fs {
+    build.keep(cache, "checks", key, checks.text(x))
 }
 
 pub fn load_checks(cache: List[u8], key: List[u8]) -> Option[checks.Saved] uses fs {
-    if cache.len() == 0 || key.len() == 0 { return None }
-    let p = checks_path(cache, key)
-    let t = fs.read(p).unwrap_or(List.new())
-    if t.len() < 64 { return None }
-    let e = t.len() - 64
-    if !bytes.eq(build.key(List[bytes.slice(t, 0, e)]), bytes.slice(t, e, t.len())) { return None }
-    fd.touch(p).is_ok()
-    checks.parse(bytes.slice(t, 0, e))
+    checks.parse(build.kept(cache, "checks", key)?)
 }

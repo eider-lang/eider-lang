@@ -14,7 +14,6 @@
 import core.sys
 import std.bytes
 import std.fd
-import std.fs
 import eiderc.build
 
 fn s(x: str) -> List[u8] { sys.lit(x) }
@@ -80,13 +79,8 @@ pub fn all_known(cache: List[u8], run: List[u8], ts: Tests) -> bool uses fs {
     true
 }
 
-fn make(p: List[u8], text: List[u8]) uses fs {
-    // (what can't be kept runs again)
-    if fs.mkdir_all(fs.dirname(p)).is_ok() { fs.write(p, text).is_ok() }
-}
-
 /// Keeps the passes of a run that ended with 0 and left `log` (testlog.ei).
-pub fn keep(cache: List[u8], run: List[u8], ts: Tests, log: List[u8]) uses fs {
+pub fn keep(cache: List[u8], run: List[u8], ts: Tests, log: List[u8]) uses io, fs {
     let mut at: Map[List[u8], usize] = Map.new()
     for i in 0..ts.hashes.len() { at.insert(ts.hashes[i], i) }
     let mut cur: List[u8] = List.new()
@@ -94,16 +88,17 @@ pub fn keep(cache: List[u8], run: List[u8], ts: Tests, log: List[u8]) uses fs {
         if bytes.starts_with(l, s("test ")) && l.len() >= 13 { cur = bytes.slice(l, 5, 13) }
         if !bytes.starts_with(l, s("ok ")) { continue }
         match at.get(cur) {
-            Some(i) => make(pass(cache, run, ts.keys[i]), List.new())
+            // (one that can't be kept runs again)
+            Some(i) => { let _ = build.put(pass(cache, run, ts.keys[i]), List.new()) }
             None => {}
         }
     }
 }
 
-fn list_of(cache: List[u8], exe: List[u8]) -> List[u8] { build.entry(cache, "pass", build.key(List[s("tests of"), exe]), "") }
+fn list_key(exe: List[u8]) -> List[u8] { build.key(List[s("tests of"), exe]) }
 
 /// Keeps `ts` for the linked program `exe` (a path in the cache, which its contents name).
-pub fn store(cache: List[u8], exe: List[u8], ts: Tests) uses fs {
+pub fn store(cache: List[u8], exe: List[u8], ts: Tests) uses io, fs {
     let mut out: List[u8] = List.new()
     for i in 0..ts.keys.len() {
         bytes.append(inout out, ts.hashes[i])
@@ -111,18 +106,13 @@ pub fn store(cache: List[u8], exe: List[u8], ts: Tests) uses fs {
         bytes.append(inout out, ts.keys[i])
         out.push(10)
     }
-    out.push(46)
-    make(list_of(cache, exe), out)
+    build.keep(cache, "pass", list_key(exe), out)
 }
 
 /// What `store` kept for `exe`; none when there is nothing, or not all of it.
 pub fn load(cache: List[u8], exe: List[u8]) -> Tests uses fs {
-    let p = list_of(cache, exe)
-    let t = fs.read(p).unwrap_or(List.new())
     let mut out = none()
-    if t.len() == 0 || t[t.len() - 1] != 46 { return out }
-    fd.touch(p).is_ok()
-    for l in bytes.split(t, 10) {
+    for l in bytes.split(build.kept(cache, "pass", list_key(exe)).unwrap_or(List.new()), 10) {
         if l.len() != 73 { continue }
         out.hashes.push(bytes.slice(l, 0, 8))
         out.keys.push(bytes.slice(l, 9, 73))
