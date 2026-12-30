@@ -1,11 +1,11 @@
 {"package":"app","dir":"<root>/compiler/tests/pkgs/app","cap":"fs","kind":"uses","fn":"main","file":"dotted_caps.ei","line":6,"col":16}
-{"package":"std","dir":"<root>/std","cap":"fs","kind":"uses","fn":"read","file":"fs.ei","line":45,"col":62}
-{"package":"std","dir":"<root>/std","cap":"io","kind":"uses","fn":"read_range","file":"fs.ei","line":100,"col":91}
-{"package":"std","dir":"<root>/std","cap":"clock","kind":"uses","fn":"lock_until","file":"fs.ei","line":263,"col":112}
+{"package":"std","dir":"<root>/std","cap":"fs","kind":"uses","fn":"read","file":"fs.ei","line":39,"col":69}
+{"package":"std","dir":"<root>/std","cap":"io","kind":"uses","fn":"read_range","file":"fs.ei","line":94,"col":98}
+{"package":"std","dir":"<root>/std","cap":"clock","kind":"uses","fn":"lock_until","file":"fs.ei","line":257,"col":119}
 {"package":"core","dir":"<root>/core","cap":"ffi","kind":"extern","fn":"ec_in_clear","file":"sys.ei","line":11,"col":15}
 {"package":"core","dir":"<root>/core","cap":"fs","kind":"uses","fn":"read_file","file":"sys.ei","line":117,"col":32}
 {"package":"core","dir":"<root>/core","cap":"io","kind":"uses","fn":"getenv","file":"sys.ei","line":133,"col":30}
 {"package":"core","dir":"<root>/core","cap":"net","kind":"uses","fn":"run","file":"sys.ei","line":143,"col":87}
-{"package":"core","dir":"<root>/core","cap":"clock","kind":"uses","fn":"time_mono_ns","file":"os.ei","line":215,"col":35}
+{"package":"core","dir":"<root>/core","cap":"clock","kind":"uses","fn":"time_mono_ns","file":"os.ei","line":218,"col":35}
 --- stderr
 --- exit 0

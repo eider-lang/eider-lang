@@ -29,7 +29,7 @@ compile-fail tests (tests/checks/fail)
   ok   e0119_ambiguous_method.ei    E0119 at 9:13
   ok   e0120_let_else_falls_through.ei E0120 at 5:31
   ok   e0121_named_closure.ei       E0121 at 4:7
-  ok   e0121_named_constructor.ei   E0121 at 4:15
+  ok   e0121_named_constructor.ei   E0121 at 4:22
   ok   e0121_named_out_of_order.ei  E0121 at 4:17
   ok   e0121_named_twice.ei         E0121 at 4:13
   ok   e0121_named_unknown.ei       E0121 at 4:18
@@ -255,6 +255,7 @@ compile-fail tests (tests/checks/fail)
   ok   e0822_key_on_value.ei        E0822 at 2:25
   ok   e0822_names_module_not_str.ei E0822 at 4:31
   ok   e0822_track_caller_not_fn.ei E0822 at 3:3
+  ok   e0823_deprecated.ei          E0823 at 11:15 (fix compiles)
   ok   e0830_reflect_kind.ei        E0830 at 4:30
   ok   e0831_comptime_only_value.ei E0831 at 5:17
   ok   e0832_comptime_condition.ei  E0832 at 3:17
@@ -292,5 +293,5 @@ compile-pass tests (tests/checks/pass)
   ok   pass_value_forms.ei
   ok   pass_wrapping_and_cast.ei
 
-290 passed, 0 failed; error-code coverage 80/80
+291 passed, 0 failed; error-code coverage 81/81
 --- exit 0

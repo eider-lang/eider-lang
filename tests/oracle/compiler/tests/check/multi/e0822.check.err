@@ -14,4 +14,30 @@ error[E0822]: `derive` goes on a trait, alone, or on a record or enum, naming tr
    |
 13 | @[derive(Enc)]
    |   ^
-error: 3 errors
+error[E0822]: `deprecated` needs a text that tells what to do instead
+  --> compiler/tests/check/multi/e0822.ei:16:3
+   |
+16 | @[deprecated]
+   |   ^
+  help: write `@[deprecated("use `sum`")]`
+error[E0822]: `deprecated` has the text twice
+  --> compiler/tests/check/multi/e0822.ei:18:21
+   |
+18 | @[deprecated("one", "two")]
+   |                     ^
+error[E0822]: `deprecated`: `since` must be a string literal
+  --> compiler/tests/check/multi/e0822.ei:20:30
+   |
+20 | @[deprecated("text", since = 3)]
+   |                              ^
+error[E0822]: `deprecated`: `error` must be `true` or `false`
+  --> compiler/tests/check/multi/e0822.ei:22:30
+   |
+22 | @[deprecated("text", error = "yes")]
+   |                              ^
+error[E0822]: `deprecated` goes on a function, method, type, trait, constant, field or variant
+  --> compiler/tests/check/multi/e0822.ei:25:3
+   |
+25 | @[deprecated("text")]
+   |   ^
+error: 8 errors

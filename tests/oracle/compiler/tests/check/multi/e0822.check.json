@@ -1,3 +1,8 @@
 {"error":"E0822","span":{"file":"compiler/tests/check/multi/e0822.ei","line":9,"col":18},"message":"attribute keys are integers, f64, bool or str, not f32"}
 {"error":"E0822","span":{"file":"compiler/tests/check/multi/e0822.ei","line":5,"col":8},"message":"key `name` needs a value (str)","help":"write `name = ...`"}
 {"error":"E0822","span":{"file":"compiler/tests/check/multi/e0822.ei","line":13,"col":3},"message":"`derive` goes on a trait, alone, or on a record or enum, naming traits"}
+{"error":"E0822","span":{"file":"compiler/tests/check/multi/e0822.ei","line":16,"col":3},"message":"`deprecated` needs a text that tells what to do instead","help":"write `@[deprecated(\"use `sum`\")]`"}
+{"error":"E0822","span":{"file":"compiler/tests/check/multi/e0822.ei","line":18,"col":21},"message":"`deprecated` has the text twice"}
+{"error":"E0822","span":{"file":"compiler/tests/check/multi/e0822.ei","line":20,"col":30},"message":"`deprecated`: `since` must be a string literal"}
+{"error":"E0822","span":{"file":"compiler/tests/check/multi/e0822.ei","line":22,"col":30},"message":"`deprecated`: `error` must be `true` or `false`"}
+{"error":"E0822","span":{"file":"compiler/tests/check/multi/e0822.ei","line":25,"col":3},"message":"`deprecated` goes on a function, method, type, trait, constant, field or variant"}

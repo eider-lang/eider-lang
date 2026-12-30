@@ -11,7 +11,7 @@ lints
 symbols
   0 module lint compiler/tests/ide/lint.ei:1:1-1:1 full 1:1-16:1 :: compiler/tests/ide/lint.ei
   1 fn quiet compiler/tests/ide/lint.ei:3:4-3:9 full 3:1-3:39 :: fn quiet() uses io, clock
-  2 fn r compiler/tests/ide/lint.ei:5:4-5:5 full 5:1-5:40 :: fn r() -> Result[i32, String]
+  2 fn r compiler/tests/ide/lint.ei:5:4-5:5 full 5:1-7:27 :: fn r() -> Result[i32, String]
   3 fn older compiler/tests/ide/lint.ei:8:4-8:9 full 8:1-8:24 :: fn older() -> i32
   4 fn newer compiler/tests/ide/lint.ei:9:4-9:9 full 9:1-9:24 :: fn newer() -> i32
   5 fn main compiler/tests/ide/lint.ei:11:4-11:8 full 11:1-15:2 :: fn main() uses io, clock

@@ -78,23 +78,23 @@ warning[deprecated]: `old` is deprecated: use `m.sum`
 warning[deprecated]: `add` is deprecated: use `sum`
   --> compiler/tests/pkgs/lints/unused.ei:69:13
    |
-69 |     print(m.add(1, 2) + m.scale(2, 3) + m.fine() + m.MAX)
+69 |     print(m.add(1, 2) + m.scale(2, 3) + m.MAX)
    |             ^
   help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
   fix: at 69:13 delete 3 insert "sum"
 warning[deprecated]: `scale` is deprecated: use `scaled`, which takes the factor first
   --> compiler/tests/pkgs/lints/unused.ei:69:27
    |
-69 |     print(m.add(1, 2) + m.scale(2, 3) + m.fine() + m.MAX)
+69 |     print(m.add(1, 2) + m.scale(2, 3) + m.MAX)
    |                           ^
   help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
-warning[deprecated]: `MAX` is deprecated: use LIMIT
-  --> compiler/tests/pkgs/lints/unused.ei:69:54
+warning[deprecated]: `MAX` is deprecated since 0.3: use LIMIT
+  --> compiler/tests/pkgs/lints/unused.ei:69:43
    |
-69 |     print(m.add(1, 2) + m.scale(2, 3) + m.fine() + m.MAX)
-   |                                                      ^
+69 |     print(m.add(1, 2) + m.scale(2, 3) + m.MAX)
+   |                                           ^
   help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
-  fix: at 69:54 delete 3 insert "LIMIT"
+  fix: at 69:43 delete 3 insert "LIMIT"
 warning[deprecated]: `Extent` is deprecated: use Size
   --> compiler/tests/pkgs/lints/unused.ei:70:14
    |
@@ -109,5 +109,23 @@ warning[deprecated]: `surface` is deprecated: use area
    |             ^
   help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
   fix: at 71:13 delete 7 insert "area"
-0 denied, 17 warnings
+warning[deprecated]: `Circle` is deprecated: use Round
+  --> compiler/tests/pkgs/lints/unused.ei:72:15
+   |
+72 |     let c = m.Circle(1)
+   |               ^
+  help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
+warning[deprecated]: `Circle` is deprecated: use Round
+  --> compiler/tests/pkgs/lints/unused.ei:74:11
+   |
+74 |         m.Circle(r) => print(r)
+   |           ^
+  help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
+warning[deprecated]: `left` is deprecated: use x
+  --> compiler/tests/pkgs/lints/unused.ei:77:25
+   |
+77 |     print(m.Point(1, 2).left)
+   |                         ^
+  help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
+0 denied, 20 warnings
 --- exit 0
