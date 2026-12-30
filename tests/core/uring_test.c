@@ -170,7 +170,7 @@ static void work(int id, size_t big) {
   set_path_data(path, d, 5);
   EQI(ec_write_file_mode(0, 0644), -ENOENT);
   set_path(dir);
-  EQI(ec_read_file(), -EIO); /* a directory opens and cannot be read */
+  EQI(ec_read_file(), -EISDIR); /* a directory opens and cannot be read */
   ec_in_set(d, 4);
   EQI(ec_fd_pwrite(-1, 0), -EBADF);
   EQI(ec_fd_pread(1000000, 10, 0), -EBADF);
