@@ -32,7 +32,7 @@ parts_of() {
   case $1 in
     safety) echo "compile-fail safety" ;;   # memory safety, with the sanitizers there are
     core) echo "core core-again" ;;        # the C code under it, the same way
-    programs) echo "build std export objc" ;;
+    programs) echo "build std export objc$([ $os = linux ] || echo " install")" ;;   # (Linux: scripts/ship.sh)
     compiler) echo "compiler pkg" ;;
     compiler-2) echo "compiler-2 pkg" ;;   # the shortest of the four
     compiler-[134]) echo "$1" ;;
@@ -132,6 +132,9 @@ int main(void) { @autoreleasepool { NSLog(@"sum %lld main %d", (long long)eider_
 I
       if scripts/ei build --lib "$T/app.ei" -o "$T/app" && clang -fobjc-arc -I"$T" -o "$T/prog" "$T/main.m" "$T/libapp.a" -framework Foundation -lm && timeout 30 "$T/prog"
       then echo "ok   objc"; else echo "FAIL objc"; cat "$T/app.h"; return 1; fi ;;
+    install) # the release's package, made here and installed as a user does it. It stays in target/release/native for the release
+      sh scripts/release-native.sh || { echo "FAIL install: the package"; return 1; }
+      sh scripts/test-install.sh target/release/native ;;
     compiler) TC_NO_STD=1 sh scripts/test-compiler.sh --times ;;   # tests/run too; tests/std is the part std
     compiler-1) TC_NO_STD=1 sh scripts/test-compiler.sh --times --only "$C1" ;;
     compiler-2) TC_NO_STD=1 sh scripts/test-compiler.sh --times --only "$C2" ;;
@@ -155,7 +158,8 @@ for p in $parts; do
   echo "== $p"
   s=$(date +%s)
   k=$(sh scripts/green.sh key "platform-$p")
-  if sh scripts/green.sh show "$k" > "$T/out"; then echo 0 > "$T/rc"; cat "$T/out"; rm -f "$T/key.$p"
+  # (`install` always runs: the release needs its package, and not only the record that it passed)
+  if [ "$p" != install ] && sh scripts/green.sh show "$k" > "$T/out"; then echo 0 > "$T/rc"; cat "$T/out"; rm -f "$T/key.$p"
   else echo "$k" > "$T/key.$p"; { part "$p" 2>&1; echo $? > "$T/rc"; } | clean | tee "$T/out"; fi
   { echo "== $p"; cat "$T/out"; } >> "$dir/$target.$group.log"
   rc=$(cat "$T/rc"); n=$(grep -c '^ok ' "$T/out"); f=$(grep -c '^FAIL' "$T/out")
@@ -186,7 +190,7 @@ while IFS= read -r line; do
 done < "$T/differ" > "$T/judged"
 result=qualified; [ -s "$T/new" ] && result=failed
 for p in $parts; do
-  [ -f "$T/key.$p" ] || continue
+  [ -f "$T/key.$p" ] && [ "$p" != install ] || continue
   sed 's/^NEW   //' "$T/new" | grep -qxFf - "$T/lines.$p" || GREEN_JUDGED=1 sh scripts/green.sh write "$(cat "$T/key.$p")" "platform-$p" < "$T/lines.$p"
 done
 [ "$(git rev-parse HEAD)" = "$commit" ] || result=failed

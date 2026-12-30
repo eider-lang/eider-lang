@@ -1,5 +1,5 @@
-# One system of a release (release.yml): its package and its qualification, side by side. Each job takes the system's compiler from the
-# cache, or builds it when these sources have none yet (.github/actions/compiler, under a minute): a job of its own for that would make
+# One system of a release (release.yml): its qualification, which also makes its package and installs it as a user does. Each job takes
+# the system's compiler from the cache, or builds it when these sources have none yet (.github/actions/compiler, under a minute): a job of its own for that would make
 # every other one wait for a machine twice, which on macOS takes longer than the tests. It only reads the repository.
 name: System
 on:
@@ -7,7 +7,7 @@ on:
     inputs:
       os: { type: string, required: true }
       target: { type: string, required: true }
-      package: { type: boolean, default: true }   # false: only qualify there
+      package: { type: boolean, default: true }   # false: only qualify there, and keep no package
       sha: { type: string, required: true }
       # the groups of scripts/check-platform.sh, which refuses a release that lacks one. Each entry is a job; `a+b` is two groups in one
       # job, one after the other: short ones share a machine on macOS, where a job can wait longer for a machine than it runs
@@ -15,35 +15,8 @@ on:
 permissions:
   contents: read
 jobs:
-  native:
-    if: inputs.package
-    name: Package
-    runs-on: ${{ inputs.os }}
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Keep line ends
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ inputs.sha }}
-      - uses: ./.github/actions/compiler
-      - name: Sources
-        run: sh scripts/fetch-awslc.sh && sh scripts/vendor.sh fetch
-      - name: The package
-        run: sh scripts/release-native.sh
-      - name: Install it as a user does
-        run: sh scripts/test-install.sh target/release/native
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: native-${{ inputs.target }}
-          path: target/release/native/
-          if-no-files-found: error
-  # qualification there: memory safety first, then programs, the compiler and the package manager. scripts/ship.sh takes the
-  # packages only with these records (scripts/check-platform.sh)
+  # memory safety, the C core, programs with the package and its installer, the compiler and the package manager. scripts/ship.sh takes
+  # the package only with all these records (scripts/check-platform.sh)
   qualify:
     strategy:
       fail-fast: false
@@ -64,8 +37,11 @@ jobs:
           ref: ${{ inputs.sha }}
       - uses: ./.github/actions/compiler
       - name: Sources
-        if: startsWith(matrix.group, 'compiler')
+        if: contains(matrix.group, 'compiler') || contains(matrix.group, 'programs')
         run: sh scripts/vendor.sh fetch
+      - name: The package's AWS-LC
+        if: contains(matrix.group, 'programs')
+        run: sh scripts/fetch-awslc.sh
       # the compile cache, with the graphs, the passes and the records of the parts (scripts/green.sh) in it (docs/compiler.md, "C8.138"), as the last run of this group left it. Its entries
       # are found by content, so an old one is only one that is not used. Kept whatever failed: only what passed is in it as passed
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -90,4 +66,10 @@ jobs:
         with:
           name: qualification-${{ inputs.os }}-${{ matrix.group }}
           path: ${{ runner.temp }}/records/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.package && contains(matrix.group, 'programs')
+        with:
+          name: native-${{ inputs.target }}
+          path: target/release/native/
           if-no-files-found: error

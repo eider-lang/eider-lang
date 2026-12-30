@@ -214,7 +214,7 @@ Everything is built, tested, signed and published on GitHub's machines. No other
    |---|---|
    | Bootstrap | builds the compiler from the seed and from the previous release (`seed/previous.txt`), and requires the same one from both. Only when the seed can't build these sources, it makes a new one and puts it on the branch, as a commit of its own; `git pull` then |
    | Linux | the qualification and the libraries' own tests, side by side in Fedora 44 containers (`linux.yml`) |
-   | macOS 15 and 27, Windows | the package, installed as a user does, and the qualification there (`system.yml`) |
+   | macOS 15 and 27, Windows | the qualification there, which also makes the package and installs it as a user does (`system.yml`) |
    | Release files | the Linux packages, and all files of the release with the record of everything that passed (`scripts/ship.sh`): the artifact `release-assets` |
 
    A run repeats only what changed since the last one ([below](#what-a-test-run-repeats)). A failure stops the release: fix it, and push
@@ -355,10 +355,11 @@ system calls of `core/platform/windows/`, `core/platform/macos/` and `core/platf
 |---|---|
 | `safety` | the compile-fail suite, and all of `tests/safety`: the rules of the memory-safety specification, C overruns through FFI, the compile-time interpreter against compiled code, and AddressSanitizer and ThreadSanitizer on generated code |
 | `core` | the C runtime and core: strict warnings, hardened builds, UBSan, ASan, TSan, and the system-call test 30 times |
-| `programs` | an optimized build, the run tests, std's tests, libraries for C, C++ and Objective-C |
+| `programs` | an optimized build, the run tests, std's tests, libraries for C, C++ and Objective-C; and `install`: the release's package is made there and installed as a user does it, with `install.sh` or `install.ps1` |
 | `compiler` | `scripts/test-compiler.sh` and eider-pkg's tests. On Windows, where they take 24 minutes, four groups, `compiler-1` to `compiler-4`: the last has every part that the others don't name |
 
-macOS is qualified on two versions, 15 and 27, and a release needs both. The package is built on 15. There the first three
+macOS is qualified on two versions, 15 and 27, and a release needs both. Both make the package and
+install it; the one of the release is from 15. There the first three
 groups share one job (`safety+core+programs`), because a job can wait longer for a macOS machine than it runs.
 
 A group writes a record, `<target>.<group>.txt` (on macOS with the version: `macos-aarch64.15-safety.txt`), for its commit: `result: qualified` or `result: failed`, and every ok, FAIL and

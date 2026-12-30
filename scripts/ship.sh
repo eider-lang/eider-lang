@@ -7,7 +7,7 @@
 #    the commit, the siblings, the toolchain) that says `result: qualified` is accepted as it is; otherwise qualify.sh runs, which
 #    repeats nothing that passed on the same inputs. `failed` or `incomplete` stops here, with the lines that failed or were skipped.
 # 2. scripts/release.sh: the release tests, then every file, to target/release/assets/v<version>, with the qualification record as
-#    QUALIFICATION.txt; and the release's notes, target/release/notes-<version>.md, from CHANGELOG.md.
+#    QUALIFICATION.txt, once the packages were installed here as a user does it (scripts/test-install.sh); and the release's notes, target/release/notes-<version>.md, from CHANGELOG.md.
 # --native=<directory>: the macOS and Windows packages with their systems' records (no spaces in it).
 # scripts/publish.sh signs and publishes what this made.
 cd "$(dirname "$0")/.." || exit 1
@@ -69,7 +69,10 @@ sh scripts/release.sh ${native:+"--native=$native"} || die "scripts/release.sh f
 A=target/release/assets/v$V
 [ -f "$A/SHA256SUMS" ] || die "release.sh wrote no $A/SHA256SUMS"
 grep -q "^verified = true" "$A/RELEASE.toml" && grep -q '^qualification = "qualified"' "$A/RELEASE.toml" || die "RELEASE.toml does not say verified and qualified"
-cp "$rec" "$A/QUALIFICATION.txt" || exit 1
+# the Linux packages, installed as a user does it; the other systems did that with theirs (scripts/check-platform.sh, `install`)
+sh scripts/test-install.sh "$A" > target/release/install.log 2>&1 || { cat target/release/install.log >&2; die "the packages do not install"; }
+grep '^skip' target/release/install.log >&2 && die "a check of the installer was skipped"
+{ cat "$rec"; echo; echo "installed on $(uname -srm)"; grep '^ok' target/release/install.log; } > "$A/QUALIFICATION.txt" || exit 1
 notes=target/release/notes-$V.md
 { awk -v v="## $V" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md
   echo; echo "**Qualified.** Besides its unit and functional tests, this commit passed qualification (proofs and memory-safety testing, \`scripts/qualify.sh\`): the record is QUALIFICATION.txt, signed with the release key (QUALIFICATION.txt.minisig)."

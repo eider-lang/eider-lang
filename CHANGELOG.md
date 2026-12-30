@@ -9,6 +9,7 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 - Releases are built, tested and published on GitHub's machines from start to end, and the tests of the database libraries always run
   against a real PostgreSQL.
+- Every package of a release is installed with its installer, as you would do it, before the release: on Linux, macOS 15 and 27, and Windows.
 
 ## 0.12.0
 
