@@ -37,6 +37,13 @@ fn put(inout out: List[u8], x: resolve.Module, from: usize, to: usize) {
 }
 
 pub fn of(p: resolve.Program) -> Tree {
+    make(p, true)
+}
+
+/// The tree without its definitions: the nodes of the modules, and what each sees.
+pub fn nodes(p: resolve.Program) -> Tree { make(p, false) }
+
+fn make(p: resolve.Program, defs: bool) -> Tree {
     let mut out = Tree(List.new(), List.new(), List.new(), seen_from(p), List.new())
     for m in 0..p.mods.len() {
         let x = p.mods[m]
@@ -49,10 +56,18 @@ pub fn of(p: resolve.Program) -> Tree {
             let sp = spans[i]
             let from = unused.tok_at(x.toks, sp.line, sp.col)
             let to = if i + 1 < spans.len() { unused.tok_at(x.toks, spans[i + 1].line, spans[i + 1].col) } else { x.toks.len() }
-            let mut text: List[u8] = List.new()
-            put(inout text, x, from, to)
             let n = x.ast.nodes[sp.node as usize]
             let body = if n.kind == ast.IFn && n.h > 0 { n.h } else if n.kind == ast.ITest { n.b + 1 } else { 0 }
+            if !defs {
+                if body > 0 {
+                    let b = x.ast.nodes[(body - 1) as usize]
+                    put(inout face, x, at, unused.tok_at(x.toks, b.line, b.col))
+                    at = to
+                }
+                continue
+            }
+            let mut text: List[u8] = List.new()
+            put(inout text, x, from, to)
             let hash = build.key(List[text])
             let name = if n.kind == ast.ITest { x.strs[n.a as usize].copy() } else { List.new() }
             if body == 0 {
@@ -166,6 +181,13 @@ pub fn seen_from(p: resolve.Program) -> List[List[bool]] {
         }
         out.push(on)
     }
+    out
+}
+
+/// For each module whether it has a `comptime` constant (before they are computed: then they are ordinary ones).
+pub fn all_computes(p: resolve.Program) -> List[bool] {
+    let mut out: List[bool] = List.new()
+    for x in p.mods { out.push(computes(x)) }
     out
 }
 

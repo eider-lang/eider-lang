@@ -57,6 +57,7 @@ import eiderc.graph
 import eiderc.reach
 import eiderc.interp
 import eiderc.manifest
+import eiderc.kept
 import eiderc.links
 import eiderc.track
 import eiderc.tree
@@ -1315,6 +1316,21 @@ fn manifest_key(a: Args) -> List[u8] uses io, fs {
     build.key(parts)
 }
 
+/// Stops with an error of the compiler itself.
+fn internal[T](m: List[u8]) -> T uses io {
+    io.errln(bytes.concat(sys.lit("eiderc: internal error: "), m))
+    env.exit(3)
+    panic("exit")
+}
+
+/// Whether EIDER_KEPT is `v` (kept.ei).
+fn kept_is(v: str) -> bool uses io {
+    match env.get(sys.lit("EIDER_KEPT")) {
+        Some(x) => bytes.eq(x, sys.lit(v))
+        None => false
+    }
+}
+
 /// The build `a` asks for, from the cache, when the manifest with key `key` says it is there
 /// (manifest.ei): every question loading asked the file system has its recorded answer, the tools
 /// answer as they did, and the linked program of those units, with the compilers, flags, C core
@@ -1523,6 +1539,9 @@ fn main() uses io, fs, net, clock {
     // `comptime` constants are evaluated between loading and checking, as tests/oracle expects
     // what `sys.ARCH` and `sys.OS` are in this program: the target's
     let (t_arch, t_os) = driver.target_names(a.target, a.wasm || a.wasm_core)
+    // the code of modules that nothing changed for is taken from the last build (kept.ei)
+    let keep = mf.key.len() > 0 && (is(a.cmd, "build") && !a.object || is(a.cmd, "run")) && !a.tests && !a.lib && !a.wasm && !a.wasm_core && !a.debug && !a.coverage && a.profile == 0 && driver.llvm_units_on() && !kept_is("0")
+    let computes = if keep { tree.all_computes(ld.p) } else { List.new() }
     let ev = consteval.eval_all(resolve.with_target(ld.p, t_arch, t_os))
     for d in ev.diags { diags.push(d) }
     let k = if is(a.cmd, "lint") { check.check_lint(ev.p, a.lib, a.wasm) } else { check.check_all(ev.p, a.lib, a.wasm) }
@@ -1634,15 +1653,39 @@ fn main() uses io, fs, net, clock {
             mf.any_libs = libs.len() > 0
             mf.sandbox = sandbox
         }
-        let out = match llvm.program_prof(lp, a.file, tests, a.lib, paths, here, a.debug && !wt, arch, a.profile, ver, f0x, sandbox, if wt { 0 } else { driver.sanitize_mask() }) {
-            Ok(o) => o
-            Err(m) => {
-                let mut msg = sys.lit("eiderc: internal error: ")
-                bytes.append(inout msg, m)
-                io.errln(msg)
-                env.exit(3)
-                return
+        let cn = match lower.c_names(lp) {
+            Ok(x) => x
+            Err(m) => { internal(m) }
+        }
+        let san: u32 = if wt { 0 } else { driver.sanitize_mask() }
+        let b = if is(a.cmd, "build") && !a.lib && !wt && !a.object { Some(driver.ready(!a.no_opt, libs, a.debug, a.profile > 0, a.jobs, a.target, cross, said)) } else if (is(a.cmd, "run") || is(a.cmd, "test")) && !a.lib && !wt { Some(driver.ready(a.release, libs, a.debug, a.profile > 0, a.jobs, List.new(), driver.no_cross(), said)) } else { None }
+        let mut skip = llvm.skip_none()
+        let mut taken = llvm_units.taken_none()
+        let mut keys: List[List[u8]] = List.new()
+        let mut old: Option[kept.Kept] = None
+        if keep {
+            let mut t = tree.nodes(c.p)
+            t.computes = computes.copy()
+            while t.computes.len() < c.p.mods.len() { t.computes.push(false) }
+            keys = kept.keys(c.p, t, lp, cn.fns, List[mf.key, bytes.from_u64(arch as u64), bytes.from_u64(if f0x { 1 } else { 0 }), t_arch, t_os, bytes.from_u64(sandbox as u64), bytes.from_u64(san as u64)])
+            old = kept.load(driver.cache_dir(), mf.key, c.p.mods.len(), lp, cn.fns)
+            match old {
+                Some(o) => {
+                    skip = kept.take(o, keys, lp, cn.fns)
+                    let r = b.unwrap()
+                    for m in 0..skip.on.len() {
+                        if skip.on[m] && !driver.has_unit(r, bytes.concat(sys.lit("mod."), bytes.from_u64(m as u64)), o.hashes[m]) { skip.on[m] = false }
+                    }
+                    taken = llvm_units.Taken(skip.on, o.hashes, o.shared)
+                }
+                None => {}
             }
+        }
+        let checking = kept_is("check")
+        let gen = |x: llvm.Skip| -> Result[llvm.Out, List[u8]] llvm.program_prof(lp, cn, x, a.file, tests, a.lib, paths, here, a.debug && !wt, arch, a.profile, ver, f0x, sandbox, san)
+        let mut out = match gen(if checking { llvm.skip_none() } else { skip }) {
+            Ok(o) => o
+            Err(m) => { internal(m) }
         }
         if a.uses_fn.len() > 0 {
             name_tests(a, out)
@@ -1669,7 +1712,7 @@ fn main() uses io, fs, net, clock {
                 lnames.push(sys.lit("prog"))
                 lls.push(llvm.whole(out))
             } else {
-                for u in llvm_units.split(out, lp) {
+                for u in llvm_units.split(out, lp, llvm_units.taken_none()) {
                     lnames.push(u.name)
                     lls.push(u.text)
                 }
@@ -1680,21 +1723,48 @@ fn main() uses io, fs, net, clock {
             // or EIDER_LLVM_UNITS=0 as one
             let mut lnames: List[List[u8]] = List.new()
             let mut lls: List[List[u8]] = List.new()
+            let mut lhashes: List[List[u8]] = List.new()
             if a.debug || !driver.llvm_units_on() {
                 lnames.push(sys.lit("prog"))
                 lls.push(llvm.whole(out))
             } else {
-                for u in llvm_units.split(out, lp) {
+                let mut us = llvm_units.split(out, lp, if checking { llvm_units.taken_none() } else { taken })
+                // other modules now use other functions of a kept one: it is generated after all
+                let mut again = false
+                for u in us {
+                    if u.stale {
+                        skip.on[u.m as usize] = false
+                        taken.on[u.m as usize] = false
+                        again = true
+                    }
+                }
+                if again {
+                    out = match gen(skip) {
+                        Ok(o) => o
+                        Err(m) => { internal(m) }
+                    }
+                    us = llvm_units.split(out, lp, taken)
+                }
+                if keep {
+                    let now = kept.of(keys, us, out, lp)
+                    if checking {
+                        let m = kept.differs(old, skip, now, lp, cn.fns)
+                        if m.len() > 0 { internal[()](m) }
+                    }
+                    kept.store(driver.cache_dir(), mf.key, now, lp, cn.fns)
+                }
+                for u in us {
                     lnames.push(u.name)
                     lls.push(u.text)
+                    lhashes.push(u.hash)
                 }
             }
             if is(a.cmd, "build") && a.object {
                 driver.build_object(llvm.whole(out), a.file, a.out, a.debug, !a.no_opt, a.target)
             } else if is(a.cmd, "build") {
-                driver.build_llvm(lnames, lls, a.file, a.out, libs, a.debug, a.profile > 0, a.jobs, !a.no_opt, a.target, cross, mf, said)
+                driver.build_llvm(b.unwrap(), lnames, lls, lhashes, a.file, a.out, a.jobs, a.target, mf)
             } else if a.coverage {
-                let r = driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, true, None, a.prog, manifest.none(), said)
+                let r = driver.run_llvm_ran(b.unwrap(), lnames, lls, lhashes, a.file, a.pargs, test_env(a), a.jobs, true, None, a.prog, manifest.none())
                 let enough = finish_coverage(a, plan, r.cov)
                 // below `--coverage-min`: a failure of its own when the tests passed
                 ran(a, driver.Ran(if r.code == 0 && !enough { 1 } else { r.code }, List.new(), r.log))
@@ -1717,7 +1787,7 @@ fn main() uses io, fs, net, clock {
                     }
                     None => {}
                 }
-                ran(a, driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, false, ts, a.prog, mf, said))
+                ran(a, driver.run_llvm_ran(b.unwrap(), lnames, lls, lhashes, a.file, a.pargs, test_env(a), a.jobs, false, ts, a.prog, mf))
             }
         }
     } else if is(a.cmd, "ir") {

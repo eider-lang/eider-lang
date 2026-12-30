@@ -3431,17 +3431,18 @@ bitwise operators (C8.2, which the seed has): 4.7 ms per MB instead of 52 ms (C3
   obj/<k2>/<key>.o           a unit's object
   bin/<k2>/<key>             a linked program
   man/<k2>/<key>             a program manifest ("C8.118: the program manifest")
+  kept/<k2>/<key>            what the next build of a program can take from this one ("C8.141: kept units")
   lto/                       lld's ThinLTO cache (release builds; lld prunes it)
   tmp/eiderc-<ms>-<n>/       one work directory per process
   trimmed                    stamp: when the size limit was last applied
 ```
 
 `<k2>` is the key's first two hex digits, so no directory grows past a few hundred entries
-(fs.list sorts its listing). The unit key covers, in order: the format tag `eiderc unit 2`,
+(fs.list sorts its listing). The unit key covers, in order: the format tag `eiderc unit 3`,
 the compiler's identity (`build.tool_id`: `<cc> --version` and `LIBRARY_PATH`, `CPATH`,
 `C_INCLUDE_PATH`), the whole compile command (compiler, every flag, `EIDER_CFLAGS`, `-I`
 path, target and `-O` level), the unit's extra parts (the bytes of every file it includes with
-`#include "..."`, found in the text: driver.ei `core_includes`), its extension and its text.
+`#include "..."`, found in the text: driver.ei `core_includes`), its extension and the hash of its text.
 The text already holds everything else the object depends on (the target triple and data
 layout in LLVM IR; file names for traps), so the eiderc version is not a part: two eiderc
 versions that emit the same text share the object. The link key covers `eiderc link 3`, the
@@ -7106,3 +7107,34 @@ is the same it has the same definitions in the same order, so a link names a def
 that comptime code made keeps no links: its tests run every time.
 
 Tests: scripts/test-compiler.sh, `usage` (the package `pk`).
+
+## C8.141: kept units
+
+Decision C1016. Code: kept.ei, llvm.ei (`Skip`, `Asks`), llvm_units.ei (`Taken`, `Shared`), main.ei (`keep`).
+
+`eiderc build` and `run` don't generate the code of a module that nothing changed for: its object is in the cache, and what the rest of the
+program needs to know about it is in the cache's `kept/`, under the program's manifest key (C8.118). The whole program is still loaded and
+checked. A module's functions are one unit (llvm_units.ei); instances of generics and shared helpers are in units of their own, which are
+always generated.
+
+A module's key covers all that decides the text of its unit:
+
+- its source, whole: line numbers are in the code, for traps;
+- the nodes, in the hash tree (C8.140), of every module it can see. The body of a function elsewhere is not in its unit;
+- for a module with a `comptime` constant that it can see, the whole source of all that this one can see, because the value is in the code;
+- the functions the program has of it, with their types as the program has them: a default method of a trait is there for the types of others;
+- the manifest key, the target, the sandbox, and every file read that is no module (eider.toml, eider.lock, embedded files).
+
+Kept for each unit: its key, the hash of its text, and which names it gives to and takes from the other units; for each function what it asks
+the generator for (helpers that print, copy or drop a type). Types are kept by their text and functions by their name in C, because their
+numbers are another program's. The entry ends with its own hash.
+
+A module is generated after all when its key differs, its object is not in the cache, it asks for a type or function that the program no longer
+has, or another unit now uses a function of it that was private to it before (`Unit.stale`: the units are then cut once more).
+
+Not for `test`, `--lib`, `--wasm`, `--object`, `-g`, `--coverage` and `--profile`, nor without a manifest or units.
+
+`EIDER_KEPT=0` generates everything. `EIDER_KEPT=check` does too, and stops with an internal error when a unit that would have been taken is not
+the one generated. What a build gives is the same in all three, byte for byte.
+
+Tests: tests/manifest/run.sh ("kept units", and each edit of "the graph").

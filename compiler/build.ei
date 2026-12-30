@@ -6,7 +6,7 @@
 //
 // Cache layout, under driver.cache_dir() (keys: `key`, SHA-256 over length-prefixed parts):
 //
-//   obj/<k2>/<key>.o   one unit's object; key over "eiderc unit 2", the compiler's identity
+//   obj/<k2>/<key>.o   one unit's object; key over "eiderc unit 3", the compiler's identity
 //                      (`tool_id`: `<cc> --version` and the variables that change what it
 //                      finds), the compile command, the unit's extra parts (the headers it
 //                      includes), its extension and its text
@@ -52,8 +52,9 @@ fn s(x: str) -> List[u8] { sys.lit(x) }
 /// compiled from `u<n>/` by relative names (so the object is the same whatever the work
 /// directory; argv's paths must then be absolute). `tool`
 /// identifies the compiler (`tool_id`); `deps` are further key parts (the bytes of headers
-/// the text includes).
-pub type Unit = { name: List[u8], ext: List[u8], text: List[u8], file: List[u8], argv: List[List[u8]], tool: List[u8], deps: List[List[u8]] }
+/// the text includes). `hash`: `key` of the text when the caller has it (else empty); a unit with a hash and no text has its
+/// object in the cache already (kept.ei).
+pub type Unit = { name: List[u8], ext: List[u8], text: List[u8], file: List[u8], argv: List[List[u8]], tool: List[u8], deps: List[List[u8]], hash: List[u8] }
 
 /// What `compile` did: the object of each unit (in the cache, or in the work directory),
 /// each unit's key, the units that were compiled (not in the cache), and `failed`: the first
@@ -120,15 +121,23 @@ pub fn tool_id_of(said: List[u8]) -> List[u8] uses io {
 /// The key of unit `u` (see the top of this file).
 pub fn unit_key(u: Unit) -> List[u8] {
     let mut parts: List[List[u8]] = List.new()
-    parts.push(s("eiderc unit 2"))
+    parts.push(s("eiderc unit 3"))
     parts.push(u.tool)
     parts.push(bytes.from_u64(u.argv.len() as u64))
     for a in u.argv { parts.push(a) }
     parts.push(bytes.from_u64(u.deps.len() as u64))
     for d in u.deps { parts.push(d) }
     parts.push(u.ext)
-    parts.push(u.text)
+    parts.push(if u.hash.len() > 0 { u.hash } else { key(List[u.text]) })
     key(parts)
+}
+
+/// Whether the object of a unit with key `k` is in the cache (then it counts as used, so that a trim leaves it).
+pub fn has_object(cache: List[u8], k: List[u8]) -> bool uses fs {
+    let path = entry(cache, "obj", k, ".o")
+    if !fs.exists(path) { return false }
+    used(path)
+    true
 }
 
 /// Mark a cache entry used (eviction removes the least recently used first).
@@ -589,12 +598,12 @@ pub fn files(cache: List[u8], kind: str) -> List[File] uses fs {
 /// (its entries are never used now; `trim` and `clean` remove them).
 pub fn kinds() -> List[List[u8]] {
     let mut k: List[List[u8]] = List.new()
-    for x in ["obj", "bin", "man", "graph", "pass", "tree", "lto", "tmp", "core"] { k.push(s(x)) }
+    for x in ["obj", "bin", "man", "graph", "pass", "tree", "kept", "lto", "tmp", "core"] { k.push(s(x)) }
     k
 }
 
 fn ki_kind(i: usize) -> str {
-    let k: [str; 9] = ["obj", "bin", "man", "graph", "pass", "tree", "lto", "tmp", "core"]
+    let k: [str; 10] = ["obj", "bin", "man", "graph", "pass", "tree", "kept", "lto", "tmp", "core"]
     k[i]
 }
 
@@ -711,7 +720,7 @@ pub fn trim(cache: List[u8], max: u64) -> Trimmed uses fs, clock {
     }
     if core_n > 0 { fs.remove_all(fs.join(cache, s("core"))) }
     // small and many: by age, not size
-    for k in ["graph", "pass", "tree"] {
+    for k in ["graph", "pass", "tree", "kept"] {
         for f in files(cache, k) {
             if now - f.mtime_ns > KEEP_MS * 1000000 && fs.remove_all(f.path).is_ok() {
                 removed += 1
@@ -796,7 +805,7 @@ pub fn maybe_trim(cache: List[u8]) uses io, fs, clock {
 pub fn clean(cache: List[u8]) -> Trimmed uses fs, clock {
     let mut removed: u64 = 0
     let mut freed: u64 = 0
-    for k in ["obj", "bin", "man", "graph", "pass", "tree", "lto", "core", "tests"] {
+    for k in ["obj", "bin", "man", "graph", "pass", "tree", "kept", "lto", "core", "tests"] {
         let fl = files(cache, k)
         removed += fl.len() as u64
         freed += total(fl)

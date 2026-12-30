@@ -954,7 +954,7 @@ fn core_units(cc: List[List[u8]], core: List[u8], tool: List[u8]) -> List[build.
         let mut seen: List[List[u8]] = List.new()
         let mut deps: List[List[u8]] = List.new()
         core_includes(core, text, inout seen, inout deps)
-        units.push(build.Unit(name, s(".c"), text, path, cc, tool, deps))
+        units.push(build.Unit(name, s(".c"), text, path, cc, tool, deps, List.new()))
     }
     units
 }
@@ -1426,15 +1426,16 @@ fn thin_lto(cc: List[u8], dir: List[u8]) -> bool uses io, fs, net {
 /// <cache>/lto (pruned by lld: a quarter of EIDER_CACHE_MAX, a week). Otherwise, and at -O0
 /// (also when EIDER_CFLAGS ends with -O0), native objects linked by $CC.
 fn compile_llvm(lnames: List[List[u8]], lls: List[List[u8]], dir: List[u8], exe: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, quiet: bool, tgt: List[u8], x: Cross, mf: manifest.Pending, said: Said) -> List[u8] uses io, fs, net, clock {
-    compile_plan(plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, said), lnames, lls, dir, exe, jobs, quiet, mf)
+    compile_plan(plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, said), lnames, lls, List.new(), dir, exe, jobs, quiet, mf)
 }
 
 /// `compile_llvm` with what it decides decided.
-fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], dir: List[u8], exe: List[u8], jobs: u64, quiet: bool, mf: manifest.Pending) -> List[u8] uses io, fs, net, clock {
+/// `hashes`: of the units' texts (build.Unit.hash), or empty.
+fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], dir: List[u8], exe: List[u8], jobs: u64, quiet: bool, mf: manifest.Pending) -> List[u8] uses io, fs, net, clock {
     let mut units: List[build.Unit] = List.new()
     let none: List[List[u8]] = List.new()
     for i in 0..lls.len() {
-        units.push(build.Unit(lnames[i], s(".ll"), lls[i], List.new(), pl.la, pl.ltool, none))
+        units.push(build.Unit(lnames[i], s(".ll"), lls[i], List.new(), pl.la, pl.ltool, none, if i < hashes.len() { hashes[i] } else { List.new() }))
     }
     for u in pl.core { units.push(u) }
     let mut ukeys: List[List[u8]] = List.new()
@@ -1456,7 +1457,7 @@ fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], dir: List
 /// What a build of LLVM units is besides the units' texts (`plan_llvm`): clang's command for
 /// them (`la`) and its identity (`ltool`), the C core's units, the link command (`ld`, `nokey`,
 /// `post`), the linker's identity (`tool`) and the keys that go with the units' (`extra_keys`).
-type Plan = { la: List[List[u8]], ltool: List[u8], core: List[build.Unit], extra_keys: List[List[u8]], ld: List[List[u8]], nokey: List[List[u8]], post: List[List[u8]], tool: List[u8] }
+pub type Plan = { la: List[List[u8]], ltool: List[u8], core: List[build.Unit], extra_keys: List[List[u8]], ld: List[List[u8]], nokey: List[List[u8]], post: List[List[u8]], tool: List[u8] }
 
 /// The part of an LLVM unit's key that is not its text (build.unit_key: the compiler's identity
 /// and command): a manifest's unit keys are those of a build with the same one.
@@ -1671,22 +1672,35 @@ fn lcc_argv(lcc: List[u8]) -> List[List[u8]] {
     a
 }
 
-/// `eiderc build`: an -O2 executable at `out` (default: the source file's stem). `mf`: the
+/// A build that is planned but has no units yet: its work directory and its plan.
+pub type Ready = { dir: List[u8], pl: Plan }
+
+pub fn ready(release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, tgt: List[u8], x: Cross, said: Said) -> Ready uses io, fs, net, clock {
+    let dir = work_dir()
+    Ready(dir, plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, said))
+}
+
+/// Whether the cache has the object of the LLVM unit `name` whose text has the hash `hash`.
+pub fn has_unit(b: Ready, name: List[u8], hash: List[u8]) -> bool uses io, fs {
+    let none: List[List[u8]] = List.new()
+    build.has_object(cache_dir(), build.unit_key(build.Unit(name, s(".ll"), List.new(), List.new(), b.pl.la, b.pl.ltool, none, hash)))
+}
+
+/// `eiderc build`: the executable of the planned build `b` at `out` (default: the source file's stem). `mf`: the
 /// manifest to record with the program (manifest.none(): none).
-pub fn build_llvm(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, release: bool, tgt: List[u8], x: Cross, mf: manifest.Pending, said: Said) uses io, fs, net, clock {
+pub fn build_llvm(b: Ready, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], file: List[u8], out: List[u8], jobs: u64, tgt: List[u8], mf: manifest.Pending) uses io, fs, net, clock {
     let mut dest = out.copy()
     if dest.len() == 0 { dest = stem(file) }
     if tgt.len() == 0 { dest = exe_name(dest) }
     // `-o target/debug/app` in a fresh checkout: the directory is made, as `cargo` and `go build -o` do
     let _ = fs.mkdir_all(fs.dirname(dest))
-    let dir = work_dir()
     if cache_dir().len() == 0 {
-        compile_llvm(lnames, lls, dir, dest, release, libs, debug, prof, jobs, false, tgt, x, manifest.none(), said)
+        compile_plan(b.pl, lnames, lls, hashes, b.dir, dest, jobs, false, manifest.none())
     } else {
-        let path = compile_llvm(lnames, lls, dir, fs.join(dir, exe_name(stem(file))), release, libs, debug, prof, jobs, false, tgt, x, mf, said)
+        let path = compile_plan(b.pl, lnames, lls, hashes, b.dir, fs.join(b.dir, exe_name(stem(file))), jobs, false, mf)
         copy_out(path, dest)
     }
-    fs.remove_all(dir)
+    fs.remove_all(b.dir)
 }
 
 /// Copy the program `path` out of the cache to `dest`.
@@ -1740,10 +1754,10 @@ pub type Ran = { code: i32, cov: List[u8], log: List[u8] }
 /// settings the program starts with. With `cov`, the program is started with
 /// EIDER_COVERAGE naming a file in the work directory (the runtime's ei_cov_hit writes its
 /// counters there at exit) and `Ran.cov` is that file's text. `tests`: a test program of which only what changed is run.
-pub fn run_llvm_ran(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, cov: bool, tests: Option[passes.Tests], prog: Option[Program], mf: manifest.Pending, said: Said) -> Ran uses io, fs, net, clock {
-    let dir = work_dir()
-    let pl = plan_llvm(dir, release, libs, debug, prof, jobs, List.new(), no_cross(), said)
-    let exe = compile_plan(pl, lnames, lls, dir, fs.join(dir, exe_name(stem(file))), jobs, false, mf)
+pub fn run_llvm_ran(b: Ready, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], file: List[u8], args: List[List[u8]], envs: List[List[u8]], jobs: u64, cov: bool, tests: Option[passes.Tests], prog: Option[Program], mf: manifest.Pending) -> Ran uses io, fs, net, clock {
+    let dir = b.dir
+    let pl = b.pl
+    let exe = compile_plan(pl, lnames, lls, hashes, dir, fs.join(dir, exe_name(stem(file))), jobs, false, mf)
     match tests {
         Some(ts) => {
             if cache_dir().len() > 0 {
@@ -1936,7 +1950,7 @@ pub fn build_lib_llvm(lnames: List[List[u8]], lls: List[List[u8]], h: List[u8], 
         let mut text = lls[i].copy()
         // lld takes from the module, not from -fPIC, whether the object it makes of bitcode may go into a shared library
         if lto { bytes.append(inout text, s("\n!llvm.module.flags = !\x7b!2147483000\x7d\n!2147483000 = !\x7bi32 8, !\"PIC Level\", i32 2\x7d\n")) }
-        units.push(build.Unit(lnames[i], s(".ll"), text, List.new(), la, tl, none))
+        units.push(build.Unit(lnames[i], s(".ll"), text, List.new(), la, tl, none, List.new()))
     }
     let mut extra: List[List[u8]] = List.new()
     if units.len() == 1 {

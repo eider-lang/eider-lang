@@ -36,6 +36,7 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   threads always run. `--all` runs everything.
 - Programs with many `comptime` constants are checked much faster: each constant is computed with only the modules it can use. A service with about
   40 tables, also from its libraries, is checked in 0.6 s instead of 2.1 s.
+- **`eider build` and `eider run` generate code only for the modules that changed**, or that use a type or signature that did.
 - A build asks clang for its version once, not up to four times.
 - **`eider test --uses <function>` names the tests that use a function**, directly or through others.
 - **`eider test` runs programs with recorded output.** A program `tests/x.ei` with its expected output in `tests/x.out` is a test. If your package already

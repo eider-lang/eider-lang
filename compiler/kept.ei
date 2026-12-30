@@ -1,0 +1,325 @@
+// kept: the code of modules that nothing changed for, taken from the last build (docs/compiler.md, "C8.141: kept units").
+//
+// A module's functions are one unit of the program (llvm_units.ei). Its text is a function of what `key_of` hashes: the
+// module's source, the nodes of all it can see in the hash tree (tree.ei), the functions the program has of it, and how
+// the program is built. While that is the same and its object is in the cache, `eiderc build` and `run` don't generate
+// the unit: they need only what it leaves for the rest of the program, which is kept here.
+//
+//   <cache>/kept/<k2>/<key>   the units of the program that the manifest key names (manifest.ei)
+//
+// EIDER_KEPT=0 generates everything; EIDER_KEPT=check does too, and stops when a unit that would have been taken from
+// the last build differs (the tests run with it).
+
+import core.sys
+import std.bytes
+import std.fd
+import std.fs
+import eiderc.build
+import eiderc.llvm
+import eiderc.llvm_units
+import eiderc.lower
+import eiderc.ir
+import eiderc.resolve
+import eiderc.track
+import eiderc.tree
+import eiderc.types
+
+fn s(x: str) -> List[u8] { sys.lit(x) }
+
+/// The units of a program's modules in a build: for module m its key, the hash of its text ("": the program has no such
+/// unit) and the names it shares with other units (llvm_units.Shared), and for each function what it asked for (llvm.Asks).
+pub type Kept = { keys: List[List[u8]], hashes: List[List[u8]], shared: List[llvm_units.Shared], asks: Map[u64, llvm.Asks], names: Map[u64, u32] }
+
+fn none() -> Kept { Kept(List.new(), List.new(), List.new(), Map.new(), Map.new()) }
+
+fn word(inout out: List[u8], n: u64) {
+    out.push(32)
+    bytes.append(inout out, bytes.from_u64(n))
+}
+
+/// Whether function f belongs to the unit of its module (llvm_units.unit_of).
+fn of_module(g0: ir.Fn) -> bool { g0.body > 0 && !g0.is_test && bytes.find_byte(g0.name, 91, 0).is_none() }
+
+/// The key of each module's unit. `t`: the tree of all modules, with `computes` as it was before the constants were
+/// computed; `how`: what else decides the code of every module (the options, the compiler, the target).
+pub fn keys(p: resolve.Program, t: tree.Tree, lp: lower.P, cnames: List[List[u8]], how: List[List[u8]]) -> List[List[u8]] {
+    let mut all = how.copy()
+    all.push(s("read"))
+    let mut own: Map[u64, u32] = Map.new()
+    for m in 0..p.mods.len() { own.insert(llvm_units.h64(p.mods[m].path), m as u32) }
+    // all of a module: the hash its file was read with
+    let mut whole: List[List[u8]] = List.new()
+    for _ in p.mods { whole.push(List.new()) }
+    for i in 0..p.rec.kinds.len() {
+        // what is no module: eider.toml, eider.lock, an embedded file
+        if p.rec.kinds[i] != track.READ { continue }
+        match own.get(llvm_units.h64(p.rec.paths[i])) {
+            Some(m) => {
+                if bytes.eq(p.mods[m as usize].path, p.rec.paths[i]) {
+                    whole[m as usize] = p.rec.vals[i]
+                    continue
+                }
+            }
+            None => {}
+        }
+        all.push(p.rec.paths[i])
+        all.push(p.rec.vals[i])
+    }
+    for m in 0..whole.len() { if whole[m].len() == 0 { whole[m] = build.key(List[p.mods[m].src]) } }
+    let base = build.key(all)
+    // the program's functions of each module: a default method is there for the types of others too
+    let mut fns: List[List[u8]] = List.new()
+    for _ in p.mods { fns.push(List.new()) }
+    for f in 0..lp.ir.fns.len() {
+        let g0 = lp.ir.fns[f]
+        if !of_module(g0) || g0.file as usize >= fns.len() { continue }
+        let mut o: List[u8] = List.new()
+        bytes.append(inout o, cnames[f])
+        word(inout o, g0.nparams as u64)
+        word(inout o, g0.line as u64)
+        o.push(if g0.track { 116 } else { 32 })
+        bytes.append(inout o, g0.caps)
+        o.push(32)
+        types.show_caps_into(inout o, lp.t, lp.names, g0.ret)
+        for i in 0..g0.nparams {
+            o.push(44)
+            types.show_caps_into(inout o, lp.t, lp.names, lp.ir.locals[(g0.lstart + i) as usize].ty)
+        }
+        o.push(10)
+        bytes.append(inout fns[g0.file as usize], o)
+    }
+    let mut out: List[List[u8]] = List.new()
+    for m in 0..p.mods.len() {
+        let mut parts = List[s("eiderc kept 1"), base, bytes.from_u64(m as u64), p.mods[m].path, whole[m], fns[m]]
+        let mut deep: List[bool] = List.new()
+        for _ in 0..p.mods.len() { deep.push(false) }
+        for j in 0..p.mods.len() {
+            if !t.sees[m][j] { continue }
+            parts.push(bytes.from_u64(j as u64))
+            parts.push(t.mods[j])
+            if t.computes[j] { for k in 0..deep.len() { if t.sees[j][k] { deep[k] = true } } }
+        }
+        for j in 0..deep.len() {
+            if deep[j] { parts.push(whole[j]) }
+        }
+        out.push(build.key(parts))
+    }
+    out
+}
+
+/// Which modules can be taken from the build that left `old`: their keys are the same, and all they ask for is in this
+/// program. (Their objects must be in the cache too.)
+pub fn take(old: Kept, keys: List[List[u8]], lp: lower.P, cnames: List[List[u8]]) -> llvm.Skip {
+    let mut on: List[bool] = List.new()
+    for m in 0..keys.len() { on.push(old.hashes[m].len() > 0 && bytes.eq(old.keys[m], keys[m])) }
+    let mut asks: Map[u32, llvm.Asks] = Map.new()
+    for f in 0..lp.ir.fns.len() {
+        let g0 = lp.ir.fns[f]
+        if !of_module(g0) || !on[g0.file as usize] { continue }
+        match old.asks.get(llvm_units.h64(cnames[f])) {
+            Some(a) => { if a.gone { on[g0.file as usize] = false } else { asks.insert(f as u32, a) } }
+            None => {}
+        }
+    }
+    llvm.Skip(on, asks)
+}
+
+fn same(a: List[List[u8]], b: List[List[u8]]) -> bool { bytes.eq(build.key(a), build.key(b)) }
+
+/// EIDER_KEPT=check: what differs between a unit that `skip` would have taken from `old` and the one generated, or empty.
+pub fn differs(old: Option[Kept], skip: llvm.Skip, now: Kept, lp: lower.P, cnames: List[List[u8]]) -> List[u8] {
+    let o = match old {
+        Some(x) => x
+        None => { return List.new() }
+    }
+    for m in 0..skip.on.len() {
+        // (other functions given to other units: such a unit is generated)
+        if !skip.on[m] || !same(o.shared[m].gives, now.shared[m].gives) { continue }
+        let mut what = ""
+        if !bytes.eq(o.hashes[m], now.hashes[m]) { what = "its code" }
+        if !same(o.shared[m].takes, now.shared[m].takes) { what = "what it uses" }
+        for f in 0..lp.ir.fns.len() {
+            if !of_module(lp.ir.fns[f]) || lp.ir.fns[f].file as usize != m { continue }
+            let a = skip.asks.get(f as u32).unwrap_or(llvm.Asks(List.new(), false, false))
+            let b = now.asks.get(llvm_units.h64(cnames[f])).unwrap_or(llvm.Asks(List.new(), false, false))
+            if a.lines != b.lines || a.glue != b.glue { what = "what it asks for" }
+        }
+        if what.len() > 0 {
+            let mut msg = s("the kept unit of module ")
+            bytes.append(inout msg, bytes.from_u64(m as u64))
+            bytes.append(inout msg, s(" is not what would be generated: "))
+            bytes.append(inout msg, s(what))
+            return msg
+        }
+    }
+    List.new()
+}
+
+/// What the next build can take from this one.
+pub fn of(keys: List[List[u8]], us: List[llvm_units.Unit], o: llvm.Out, lp: lower.P) -> Kept {
+    let mut out = none()
+    out.keys = keys
+    for _ in keys {
+        out.hashes.push(List.new())
+        out.shared.push(llvm_units.Shared(List.new(), List.new()))
+    }
+    for u in us {
+        if u.m >= keys.len() as u32 { continue }
+        out.hashes[u.m as usize] = u.hash
+        out.shared[u.m as usize] = u.shared
+    }
+    for f in 0..lp.ir.fns.len() {
+        if !of_module(lp.ir.fns[f]) { continue }
+        out.asks.insert(llvm_units.h64(o.names[f]), o.asks[f])
+        out.names.insert(llvm_units.h64(o.names[f]), f as u32)
+    }
+    out
+}
+
+fn path(cache: List[u8], key: List[u8]) -> List[u8] { build.entry(cache, "kept", key, "") }
+
+fn is_fn_kind(k: u64) -> bool { k == lower.GK_ENV as u64 || k == lower.GK_THUNK as u64 }
+
+/// Keeps `k` for the program with manifest key `key`.
+pub fn store(cache: List[u8], key: List[u8], k: Kept, lp: lower.P, cnames: List[List[u8]]) uses fs {
+    if cache.len() == 0 || key.len() == 0 { return }
+    let mut out = s("eiderc kept 1\n")
+    for m in 0..k.keys.len() {
+        if k.hashes[m].len() == 0 { continue }
+        out.push(109)
+        word(inout out, m as u64)
+        out.push(32)
+        bytes.append(inout out, k.keys[m])
+        out.push(32)
+        bytes.append(inout out, k.hashes[m])
+        for l in [k.shared[m].gives, k.shared[m].takes] {
+            out.push(10)
+            for n in l {
+                bytes.append(inout out, n)
+                out.push(32)
+            }
+        }
+        out.push(10)
+    }
+    // the types that functions ask helpers for, by their text (their numbers are the program's)
+    let mut tys: Map[u32, bool] = Map.new()
+    let mut fs2: List[u8] = List.new()
+    for f in 0..lp.ir.fns.len() {
+        if !of_module(lp.ir.fns[f]) { continue }
+        let a = k.asks.get(llvm_units.h64(cnames[f])).unwrap_or(llvm.Asks(List.new(), false, false))
+        if a.glue.len() == 0 && !a.lines { continue }
+        fs2.push(102)
+        bytes.append(inout fs2, cnames[f])
+        fs2.push(32)
+        fs2.push(if a.lines { 108 } else { 45 })
+        for g in a.glue {
+            let kind = g / 4294967296
+            let id = (g % 4294967296) as u32
+            word(inout fs2, kind)
+            fs2.push(58)
+            if is_fn_kind(kind) {
+                bytes.append(inout fs2, cnames[id as usize])
+            } else {
+                bytes.append(inout fs2, bytes.from_u64(id as u64))
+                if !tys.contains(id) {
+                    tys.insert(id, true)
+                    out.push(116)
+                    bytes.append(inout out, bytes.from_u64(id as u64))
+                    out.push(32)
+                    types.show_caps_into(inout out, lp.t, lp.names, id)
+                    out.push(10)
+                }
+            }
+        }
+        fs2.push(10)
+    }
+    bytes.append(inout out, fs2)
+    // the end: the hash of all before it
+    let sum = build.key(List[out])
+    out.push(46)
+    bytes.append(inout out, sum)
+    let p = path(cache, key)
+    // (what can't be kept is made again)
+    if fs.mkdir_all(fs.dirname(p)).is_ok() { fs.write(p, out).is_ok() }
+}
+
+fn names_in(l: List[u8]) -> List[List[u8]] {
+    let mut out: List[List[u8]] = List.new()
+    for w in bytes.split(l, 32) { if w.len() > 0 { out.push(w) } }
+    out
+}
+
+/// What was kept under `key`, with the types and functions of this program (a function that asked for something of a type
+/// that is gone: `Asks.gone`); None when there is nothing.
+pub fn load(cache: List[u8], key: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> Option[Kept] uses fs {
+    if cache.len() == 0 || key.len() == 0 { return None }
+    let p = path(cache, key)
+    let text = fs.read(p).unwrap_or(List.new())
+    if text.len() < 65 || text[text.len() - 65] != 46 { return None }
+    if !bytes.eq(build.key(List[bytes.slice(text, 0, text.len() - 65)]), bytes.slice(text, text.len() - 64, text.len())) { return None }
+    let ls = bytes.split(text, 10)
+    if !bytes.eq(ls[0], s("eiderc kept 1")) { return None }
+    fd.touch(p).is_ok()
+    let mut out = none()
+    for _ in 0..nmods {
+        out.keys.push(List.new())
+        out.hashes.push(List.new())
+        out.shared.push(llvm_units.Shared(List.new(), List.new()))
+    }
+    for f in 0..lp.ir.fns.len() { if of_module(lp.ir.fns[f]) { out.names.insert(llvm_units.h64(cnames[f]), f as u32) } }
+    let mut tys: Map[u64, u32] = Map.new()
+    let mut by_text: Map[u64, u32] = Map.new()
+    let mut i: usize = 1
+    while i < ls.len() {
+        let l = ls[i]
+        i += 1
+        if l.len() == 0 { return None }
+        if l[0] == 46 { return Some(out) }
+        if l[0] == 109 {
+            let w = bytes.split(l, 32)
+            if w.len() != 4 || i + 1 >= ls.len() { return None }
+            let m = bytes.parse_u64(w[1])? as usize
+            if m < nmods {
+                out.keys[m] = w[2]
+                out.hashes[m] = w[3]
+                out.shared[m] = llvm_units.Shared(names_in(ls[i]), names_in(ls[i + 1]))
+            }
+            i += 2
+            continue
+        }
+        if l[0] == 116 {
+            let e = bytes.find_byte(l, 32, 0)?
+            let was = bytes.parse_u64(bytes.slice(l, 1, e))?
+            let name = bytes.slice(l, e + 1, l.len())
+            if (was as usize) < lp.t.tys.len() && bytes.eq(types.show_caps(lp.t, lp.names, was as u32), name) {
+                tys.insert(was, was as u32)
+                continue
+            }
+            // another number in this program
+            if by_text.len() == 0 {
+                for ty in 0..lp.t.tys.len() { by_text.insert(llvm_units.h64(types.show_caps(lp.t, lp.names, ty as u32)), ty as u32) }
+            }
+            match by_text.get(llvm_units.h64(name)) {
+                Some(ty) => { if bytes.eq(types.show_caps(lp.t, lp.names, ty), name) { tys.insert(was, ty) } }
+                None => {}
+            }
+            continue
+        }
+        if l[0] != 102 { return None }
+        let w = bytes.split(l, 32)
+        if w.len() < 2 { return None }
+        let mut a = llvm.Asks(List.new(), w[1].len() == 1 && w[1][0] == 108, false)
+        for k in 2..w.len() {
+            let c = bytes.find_byte(w[k], 58, 0)?
+            let kind = bytes.parse_u64(bytes.slice(w[k], 0, c))?
+            let what = bytes.slice(w[k], c + 1, w[k].len())
+            let id = if is_fn_kind(kind) { out.names.get(llvm_units.h64(what)) } else { tys.get(bytes.parse_u64(what)?) }
+            match id {
+                Some(x) => a.glue.push(kind * 4294967296 + x as u64)
+                None => { a.gone = true }
+            }
+        }
+        out.asks.insert(llvm_units.h64(bytes.slice(w[0], 1, w[0].len())), a)
+    }
+    None
+}

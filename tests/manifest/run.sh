@@ -29,6 +29,7 @@
 #   the cache: the linked program removed (a full build), `cache size` counts man/, `cache trim`
 #             and `cache clean` remove manifests, EIDER_CACHE=off and EIDER_MANIFEST=0 write none,
 #             eight builds at once into an empty cache
+#   kept units ("C8.141"): edits built with what the build before left, damaged entries, EIDER_KEPT=check
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 eiderc=${1:-$root/target/eiderc}
@@ -432,10 +433,14 @@ edited() {
   sed "$3" "$g/lib.was" > "$g/lib.ei"; sed "${4:-}" "$g/main.was" > "$g/main.ei"; k=$(gkey); ngraph=$((ngraph + 1))
   if [ -z "$k" ]; then echo "FAIL manifest: the graph of an edited program ($2) can't be made"; fail=1
   elif { [ "$k" = "$first" ] && echo same || echo changed; } | grep -qvx "$1"; then echo "FAIL manifest: the graph's key after an edit ($2) should be: $1"; fail=1; fi
+  # ... and built with what the last edit's build left ("C8.141: kept units"), it is the program of a full build
+  both "$g" build main.ei -o prog; ck any "$2, built after the edit before it"
 }
+both "$g" build main.ei -o prog; ck miss "the graph's program"
 edited changed "a function two calls down" 's/x + K/x - K/'
 edited changed "a constant" 's/i64 = 7/i64 = 8/'
 edited changed "a new field" 's/b: i64 }/b: i64, c: i64 }/' 's/P(1, 2)/P(1, 2, 3)/'
+edited changed "two fields of one type swapped" 's/a: i64, b: i64 }/b: i64, a: i64 }/'
 edited changed "a field's type" 's/a: i64, b: i64 }/a: i64, b: i32 }/;s/p.b \* 3/p.a/'
 edited changed "a generic function" 's/List\[x\]/List[x, x]/'
 edited changed "the text in a trait's method" 's/pee/poo/'
@@ -445,7 +450,39 @@ edited same "a new function with a text of its own" '$a\
 pub fn more() -> str { "abc" }'
 edited same "a comment" 's|^pub const K.*|& // seven|'
 edited same "nothing" ''
-[ $fail = 0 ] && ok "the graph: $ngraph edits, each changing the program's key exactly when the program can reach what was edited"
+[ $fail = 0 ] && ok "the graph: $ngraph edits, each changing the program's key exactly when the program can reach what was edited, and each built right with the units kept from the last"
+
+# kept units ("C8.141"): main.ei is edited and lib.ei's unit is taken from the last build. An entry that says something
+# else about it shows that it is (EIDER_KEPT=check stops), and is no harm without the check: there is no such object
+nkept=0
+# again <what>: main.ei edited and built, with a program to compare
+again() { nkept=$((nkept + 1)); sed "s/twice(4)/twice($((nkept + 10)))/" "$g/main.was" > "$g/main.ei"; both "$g" build main.ei -o prog; ck miss "$1"; }
+again "a unit kept"
+ENVS=EIDER_KEPT=check; again "a unit kept, checked"; ENVS=
+keptf=$(find "$C/kept" -type f -exec ls -t {} + | head -1)
+cp "$keptf" "$work/kept.good"
+# entry <awk program>: the good entry with its unit lines ("m <module> <key> <object>") changed, and with the hash
+# of its text at the end, as `eiderc` writes it
+sum256() { if command -v sha256sum > /dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
+entry() {
+  sed '$d' "$work/kept.good" | awk "$1" > "$work/kept"
+  h=$({ printf '%s:' "$(wc -c < "$work/kept" | tr -d ' ')"; cat "$work/kept"; } | sum256)
+  { cat "$work/kept"; printf '.%s' "$h"; } > "$keptf"
+}
+entry '{ print }'; same "$keptf" "$work/kept.good" || { echo "FAIL manifest: the test does not write a kept entry as eiderc does"; fail=1; }
+# (each unit gets the object of the one before it)
+entry '/^m /{ h = $4; if (was != "") $4 = was; was = h } { print }'
+sed 's/twice(4)/twice(9)/' "$g/main.was" > "$g/main.ei"
+if (cd "$g" && EIDER_KEPT=check EIDER_CACHE="$C" "$eiderc" build main.ei -o prog) > "$work/m.out" 2>&1; then echo "FAIL manifest: EIDER_KEPT=check should find a kept unit that differs"; fail=1
+elif ! grep -q "the kept unit of module" "$work/m.out"; then echo "FAIL manifest: EIDER_KEPT=check: $(head -3 "$work/m.out")"; fail=1; fi
+entry '/^m /{ $4 = "00112233" } { print }'; again "a kept unit whose object is not there"
+rm -rf "$C/obj"; again "all objects gone"
+for how in cut empty byte; do
+  size=$(wc -c < "$keptf" | tr -d ' ')
+  case $how in cut) head -c $((size / 2)) "$keptf" > "$work/kept" ;; empty) : > "$work/kept" ;; byte) sed '2s/ [0-9a-f]\([0-9a-f]*\)$/ X\1/' "$keptf" > "$work/kept" ;; esac
+  cp "$work/kept" "$keptf"; again "what is kept is damaged ($how)"
+done
+[ $fail = 0 ] && ok "kept units: taken from the last build, checked with EIDER_KEPT=check, and generated when their entry or object is damaged or gone"
 
 # eight builds at once into an empty cache
 C=$work/cache.par

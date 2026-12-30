@@ -53,7 +53,18 @@ const PTR: u32 = 2147483648
 /// points (the parts after the last owned one are the trailer: constants and declarations),
 /// which llvm_units.split uses to cut the module into units ("C8.27: incremental builds").
 /// `tests`: with the test driver, each test's name and function; `fns`: the others'.
-pub type Out = { head: List[u8], ll: List[List[u8]], owner: List[u32], tests: List[Test], fns: List[Test] }
+pub type Out = { head: List[u8], ll: List[List[u8]], owner: List[u32], tests: List[Test], fns: List[Test], names: List[List[u8]], asks: List[Asks] }
+
+/// What the code of one function asks of the rest of the program: glue (lower.GK_* * 2^32 + id), and a place in the table
+/// of files (`lines`: it has a trap with a line of a module other than the entry file). `gone`: kept from a build whose
+/// program had a type that this one hasn't.
+pub type Asks = { glue: List[u64], lines: bool, gone: bool }
+
+/// The modules whose code is taken from the last build (kept.ei), by their place in the program, and what each of their
+/// functions asks for. Of those functions only the first line is generated, which other units declare them from.
+pub type Skip = { on: List[bool], asks: Map[u32, Asks] }
+
+pub fn skip_none() -> Skip { Skip(List.new(), Map.new()) }
 
 /// `at`: its place in the program's functions (ir.Ir.fns).
 pub type Test = { name: List[u8], f: List[u8], at: u32 }
@@ -129,6 +140,8 @@ type E = {
     needs: List[u64],
     nseen: Map[u64, bool],
     tfiles: List[u32],
+    /// what the function being emitted asks for
+    ask: Asks,
     /// C conventions by signature (csig_of)
     sigs: List[abi.Sig],
     sigmemo: Map[u64, u32],
@@ -500,6 +513,11 @@ fn gname(e: E, op: str, ty: u32) -> List[u8] { catb(lit(op), e.tn[ty as usize]) 
 /// Ask for glue item (kind, id) (glue_all emits it).
 fn gneed(inout e: E, kind: u32, id: u32) {
     let key = (kind as u64) * 4294967296 + id as u64
+    if !e.ask.glue.contains(key) { e.ask.glue.push(key) }
+    ask_glue(inout e, key)
+}
+
+fn ask_glue(inout e: E, key: u64) {
     if e.nseen.contains(key) { return }
     e.nseen.insert(key, true)
     e.needs.push(key)
@@ -569,6 +587,7 @@ fn msg(inout e: E, text: str) -> List[u8] {
 /// The source line for the runtime (lower.ei's put_line).
 fn line_of(inout e: E, line: u32) -> List[u8] {
     if e.file == 0 || line >= 1048576 { return bytes.from_u64(line as u64) }
+    e.ask.lines = true
     if !e.tfiles.contains(e.file) { e.tfiles.push(e.file) }
     bytes.from_u64((e.file as u64) * 1048576 + line as u64)
 }
@@ -3968,6 +3987,23 @@ fn function(inout e: E, p: lower.P, f: u32) -> bool {
         e.nmd = nmd_mark
         return false
     }
+    flush_fn(inout e, define(inout e, p, f, sg, internal))
+    true
+}
+
+/// A function of a module whose code is kept: its first line, and what it asks for, in its place among the others.
+fn kept_function(inout e: E, p: lower.P, f: u32, a: Asks) {
+    let internal = internal_fn(e, p, f)
+    let sg = if internal { isig(inout e, p, f) } else { csig(inout e, p, f) }
+    e.ask = a.copy()
+    for g in a.glue { ask_glue(inout e, g) }
+    let file = p.ir.fns[f as usize].file
+    if a.lines && !e.tfiles.contains(file) { e.tfiles.push(file) }
+    e.fns.push(define(inout e, p, f, sg, internal))
+}
+
+/// The first line of function f's definition, and the label of its first block.
+fn define(inout e: E, p: lower.P, f: u32, sg: abi.Sig, internal: bool) -> List[u8] {
     let mut h = lit("define ")
     if internal {
         bytes.append(inout h, lit("internal "))
@@ -3982,8 +4018,7 @@ fn function(inout e: E, p: lower.P, f: u32) -> bool {
     bytes.append(inout h, probe_attr(e))
     if e.dbg { bytes.append(inout h, num(" !dbg !", e.sp as u64)) }
     bytes.append(inout h, lit(" \x7b\nentry:\n"))
-    flush_fn(inout e, h)
-    true
+    h
 }
 
 /// The function in e.ent and e.o, with header h, onto the module.
@@ -7790,17 +7825,17 @@ pub const MIN_LLVM: u64 = 17
 /// the target (llvm_abi.ei: X86_64, AARCH64, WASM32 for `--wasm`/`--wasm-core`, whose module
 /// names its triple and exports `eider_<name>`; no debug info there). A function this
 /// backend can't lower is an internal error naming it and the construct.
-pub fn program(p: lower.P, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32) -> Result[Out, List[u8]] { program_prof(p, file, tests, lib, paths, dir, debug, arch, 0, List.new(), false, 0, 0) }
+pub fn program(p: lower.P, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32) -> Result[Out, List[u8]] { program_prof(p, lower.c_names(p)?, skip_none(), file, tests, lib, paths, dir, debug, arch, 0, List.new(), false, 0, 0) }
 
 /// `program` with the profiler (`what`: lower.prof_what's bits, 0 for none; `version`: the
 /// toolchain's, recorded in the profile): every function that calls or loops (lower.framed)
 /// keeps a frame on the runtime's shadow stack (eider_rt.h ei_prof_*, inline here), stores
 /// the line of each statement that calls, allocates or drops (lower.prof_marks), and the glue
-/// reports copy-on-write, growth, rehash, Drop, `.copy()` and Ref events.
-pub fn program_prof(p: lower.P, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32, what: u32, version: List[u8], fx: bool, sandbox: u32, san: u32) -> Result[Out, List[u8]] {
+/// reports copy-on-write, growth, rehash, Drop, `.copy()` and Ref events. `names`: lower.c_names; `skip`: the modules
+/// whose code the last build has.
+pub fn program_prof(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32, what: u32, version: List[u8], fx: bool, sandbox: u32, san: u32) -> Result[Out, List[u8]] {
     let wasm = arch == abi.WASM32
-    let names = lower.c_names(p)?
-    let mut e = E(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), abi.new_lay(p, arch), List.new(), names.tys, names.fns, List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Map.new(), 0, 0, 0, false, List.new(), 0, 0, 0, List.new(), List.new(), false, abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new(), debug, false, List.new(), List.new(), List.new(), 4, 0, 0, Map.new(), Map.new(), paths, dir, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), List.new(), Map.new(), List.new(), Map.new(), what, version, false, List.new(), 0, fx, List.new(), sandbox, Map.new(),List.new(), san)
+    let mut e = E(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), abi.new_lay(p, arch), List.new(), names.tys, names.fns, List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Map.new(), 0, 0, 0, false, List.new(), 0, 0, 0, List.new(), List.new(), false, abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new(), debug, false, List.new(), List.new(), List.new(), 4, 0, 0, Map.new(), Map.new(), paths, dir, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Asks(List.new(), false, false), List.new(), Map.new(), List.new(), Map.new(), what, version, false, List.new(), 0, fx, List.new(), sandbox, Map.new(),List.new(), san)
     let nosig = abi.Sig(abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new())
     for f in 0..p.ir.fns.len() {
         e.isigs.push(nosig.copy())
@@ -7836,6 +7871,7 @@ pub fn program_prof(p: lower.P, file: List[u8], tests: bool, lib: bool, paths: L
     }
     let mut main_f = NONE
     let mut owner: List[u32] = List.new()
+    let mut asks: List[Asks] = List.filled(e.ask, p.ir.fns.len())
     for f in 0..p.ir.fns.len() {
         let fd = p.ir.fns[f]
         if fd.body == 0 || (!tests && fd.is_test) {
@@ -7844,7 +7880,10 @@ pub fn program_prof(p: lower.P, file: List[u8], tests: bool, lib: bool, paths: L
         if !fd.is_test && bytes.eq(fd.name, lit("main")) {
             main_f = f as u32
         }
-        if !function(inout e, p, f as u32) {
+        e.ask = Asks(List.new(), false, false)
+        if (fd.file as usize) < skip.on.len() && skip.on[fd.file as usize] && bytes.find_byte(fd.name, 91, 0).is_none() {
+            kept_function(inout e, p, f as u32, skip.asks.get(f as u32).unwrap_or(e.ask))
+        } else if !function(inout e, p, f as u32) {
             let mut m = lit("the LLVM backend can't lower ")
             bytes.append(inout m, fd.name)
             bytes.append(inout m, lit(": "))
@@ -7854,6 +7893,7 @@ pub fn program_prof(p: lower.P, file: List[u8], tests: bool, lib: bool, paths: L
         e.gdef.insert(h64(e.fnn[f]), true)
         e.gdef.insert(h64(iname(e, f as u32)), true)
         while owner.len() < e.fns.len() { owner.push(f as u32) }
+        asks[f] = e.ask
     }
     // the entry points, then the glue everything asks for
     if lib {
@@ -7923,7 +7963,7 @@ pub fn program_prof(p: lower.P, file: List[u8], tests: bool, lib: bool, paths: L
         let x = Test(fd.name, iname(e, f as u32), f as u32)
         if !fd.is_test { others.push(x) } else if tests { ts.push(x) }
     }
-    Ok(Out(head, e.fns, owner, ts, others))
+    Ok(Out(head, e.fns, owner, ts, others, e.fnn, asks))
 }
 
 fn is_closure_name(s: List[u8]) -> bool {

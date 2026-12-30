@@ -27,17 +27,30 @@
 
 import core.sys
 import std.bytes
+import eiderc.build
 import eiderc.lower
 import eiderc.llvm
 
 /// Shards of generic instances (C383).
 pub const SHARDS: u64 = 16
 
-pub type Unit = { name: List[u8], text: List[u8] }
+/// `m`: the module whose functions it has (NONE: another kind of unit); `hash`: of its text, which is empty when the unit is
+/// kept from the last build; `stale`: it was kept, but other units now use other functions of it, so it must be generated.
+pub type Unit = { name: List[u8], text: List[u8], m: u32, hash: List[u8], shared: Shared, stale: bool }
+
+/// `gives`: the functions of a unit that others use; `takes`: those of others that it uses.
+pub type Shared = { gives: List[List[u8]], takes: List[List[u8]] }
+
+/// The units kept from the last build (kept.ei), by module.
+pub type Taken = { on: List[bool], hashes: List[List[u8]], shared: List[Shared] }
+
+pub fn taken_none() -> Taken { Taken(List.new(), List.new(), List.new()) }
+
+pub const NONE: u32 = 4294967295
 
 fn lit(x: str) -> List[u8] { sys.lit(x) }
 
-fn h64(s: List[u8]) -> u64 {
+pub fn h64(s: List[u8]) -> u64 {
     let mut h: u64 = 14695981039346656037
     for b in s { h = (h ^ (b as u64)) *% 1099511628211 }
     h
@@ -243,13 +256,15 @@ fn unit_of(p: lower.P, f: u32) -> List[u8] {
 /// The module as one unit.
 fn whole(o: llvm.Out) -> List[Unit] {
     let mut out: List[Unit] = List.new()
-    out.push(Unit(lit("prog"), llvm.whole(o)))
+    let text = llvm.whole(o)
+    out.push(Unit(lit("prog"), text, NONE, build.key(List[text]), Shared(List.new(), List.new()), false))
     out
 }
 
 /// The module `o` (of program `p`) as units (see the top of this file), in a fixed order:
 /// by the first function of each.
-pub fn split(o: llvm.Out, p: lower.P) -> List[Unit] {
+/// `kept`: the units that need no text (the module `o` has only the first lines of their functions).
+pub fn split(o: llvm.Out, p: lower.P, kept: Taken) -> List[Unit] {
     // the trailer: private constants and declarations, by name
     let mut consts = names_new()
     let mut const_text: List[List[u8]] = List.new()
@@ -291,13 +306,21 @@ pub fn split(o: llvm.Out, p: lower.P) -> List[Unit] {
     // the units and their bodies; every defined function: its unit and its define line
     let mut units = names_new()
     let mut parts: List[List[u32]] = List.new()
+    // the module of each unit, and whether the unit is kept
+    let mut mods: List[u32] = List.new()
+    let mut from: List[bool] = List.new()
     let mut defs = names_new()
     let mut def_unit: List[u32] = List.new()
     let mut def_line: List[List[u8]] = List.new()
     for k in 0..o.owner.len() {
         let un = unit_of(p, o.owner[k])
         let u = add(inout units, un)
-        if (u as usize) == parts.len() { parts.push(List.new()) }
+        if (u as usize) == parts.len() {
+            parts.push(List.new())
+            let m = if bytes.starts_with(un, lit("mod.")) { p.ir.fns[o.owner[k] as usize].file } else { NONE }
+            mods.push(m)
+            from.push((m as usize) < kept.on.len() && kept.on[m as usize])
+        }
         let part = o.ll[k]
         if bytes.starts_with(part, lit("define ")) {
             let dl = first_line(part)
@@ -308,25 +331,40 @@ pub fn split(o: llvm.Out, p: lower.P) -> List[Unit] {
         parts[u as usize].push(k as u32)
     }
     let mut bodies: List[List[u8]] = List.new()
-    for ps in parts {
+    for u in 0..parts.len() {
+        let ps = parts[u]
         let mut body: List[u8] = List.new()
-        for k in ps { bytes.append(inout body, o.ll[k as usize]) }
+        if !from[u] { for k in ps { bytes.append(inout body, o.ll[k as usize]) } }
         bodies.push(body)
     }
     // what each unit names; a function named outside its own unit is exported (hidden)
     let mut urefs: List[Refs] = List.new()
     let mut exported: List[bool] = List.new()
     for d in 0..def_unit.len() { exported.push(false) }
+    let mut shared: List[Shared] = List.new()
     for u in 0..bodies.len() {
         let r = refs(bodies[u], types)
-        for nm in r.at.texts {
+        let mut takes: List[List[u8]] = List.new()
+        let named = if from[u] { kept.shared[mods[u] as usize].takes } else { r.at.texts }
+        for nm in named {
             let d = find(defs, nm)
-            if d >= 0 && (def_unit[d as usize] as usize) != u { exported[d as usize] = true }
+            if d >= 0 && (def_unit[d as usize] as usize) != u {
+                exported[d as usize] = true
+                takes.push(nm)
+            }
         }
         urefs.push(r)
+        shared.push(Shared(List.new(), takes))
     }
+    for d in 0..def_unit.len() { if exported[d] { shared[def_unit[d] as usize].gives.push(defs.texts[d]) } }
     let mut out: List[Unit] = List.new()
     for u in 0..bodies.len() {
+        if from[u] {
+            let k = kept.shared[mods[u] as usize]
+            let stale = !same(k.gives, shared[u].gives) || !same(k.takes, shared[u].takes)
+            out.push(Unit(units.texts[u], List.new(), mods[u], kept.hashes[mods[u] as usize], shared[u], stale))
+            continue
+        }
         let r = urefs[u]
         // constants and declarations, in order of first use
         let mut at = names_new()
@@ -407,9 +445,15 @@ pub fn split(o: llvm.Out, p: lower.P) -> List[Unit] {
         // the linkage of what other units call
         let mut body = rename(text, at, at_new, tneed, pct_new)
         body = hide(body, defs, def_unit, exported, u as u32)
-        out.push(Unit(units.texts[u], body))
+        out.push(Unit(units.texts[u], body, mods[u], build.key(List[body]), shared[u], false))
     }
     out
+}
+
+fn same(a: List[List[u8]], b: List[List[u8]]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() { if !bytes.eq(a[i], b[i]) { return false } }
+    true
 }
 
 /// `text` with `define internal` made `define hidden` for every function of unit u that
