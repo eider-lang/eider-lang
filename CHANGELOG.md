@@ -23,6 +23,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   `Mutex[T]`, which C holds as an opaque pointer. The generated header has the types, `eider_free` and a release function for each kind of handle.
 - **A record can be built by field name** (#327): `Pool(min = 0, max = 10, idle_ms = 300000)`, and an enum variant whose fields have names too. The
   names follow the order of the fields, as named arguments of a function do.
+- **`eider build --lib` compiles only what changed.** A library was compiled as a whole each time: for one of 18,000 lines an edit took 23 seconds and
+  now takes one or two. Build what you ship with `--release`: that compiles the library as one, for the fastest code.
 - **`eider lint` finds unused code** (#330): private functions, types, traits and constants, variables, and imports. A name that starts with `_` is meant
   to be unused.
 - **`@[deprecated("use `sum`", since = "0.12")]` marks what will go away** (#329, #356). Everyone who uses it gets a warning with that text when they

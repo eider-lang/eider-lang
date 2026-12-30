@@ -1312,27 +1312,6 @@ fn llvm_argv(lcc: List[u8], release: bool, debug: bool, pic: bool, lto: bool) ->
     argv
 }
 
-fn ll_object(ll: List[u8], dir: List[u8], release: bool, debug: bool, pic: bool, lto: bool) -> List[u8] uses io, fs, net {
-    let llfile = fs.join(dir, s("prog.ll"))
-    write_or_fail(llfile, ll)
-    let obj = fs.join(dir, s("prog_ll.o"))
-    let mut argv = llvm_argv(llvm_cc(17), release, debug, pic, lto)
-    argv.push(s("-o"))
-    argv.push(obj)
-    argv.push(llfile)
-    let code = match proc.run(argv) {
-        Ok(n) => n
-        Err(_) => 3
-    }
-    if code != 0 {
-        let mut m = s("internal error: generated LLVM IR failed to compile (kept at ")
-        bytes.append(inout m, llfile)
-        m.push(41)
-        fail(m, 3)
-    }
-    obj
-}
-
 /// The bits of llvm.SAN_* for the names of one `-fsanitize=` list.
 fn sanitize_bits(list: List[u8]) -> u32 {
     let mut m: u32 = 0
@@ -1525,6 +1504,32 @@ fn cached_llvm(st: manifest.Stored, dir: List[u8], release: bool, libs: List[Lis
     bin
 }
 
+/// The options of a ThinLTO link that do not change its result: the job count, and lld's own cache.
+fn lto_flags(inout nokey: List[List[u8]], jobs: u64) uses io, fs, net {
+    let cache = cache_dir()
+    let mut j = s("-Wl,--thinlto-jobs=")
+    let mut n = jobs_or_default(jobs)
+    if n == 0 { n = build.cpus() }
+    bytes.append(inout j, bytes.from_u64(n))
+    nokey.push(j)
+    if cache.len() > 0 && !for_windows() {
+        let mut d = s("-Wl,--thinlto-cache-dir=")
+        bytes.append(inout d, fs.join(cache, s("lto")))
+        nokey.push(d)
+        let mut pol = s("-Wl,--thinlto-cache-policy=prune_interval=15m:prune_after=168h")
+        match build.max_size() {
+            Some(m) => {
+                if m > 0 {
+                    bytes.append(inout pol, s(":cache_size_bytes="))
+                    bytes.append(inout pol, bytes.from_u64(m / 4))
+                }
+            }
+            None => {}
+        }
+        nokey.push(pol)
+    }
+}
+
 /// Everything `compile_llvm` decides before it has the units (see `Plan`).
 /// `said`: what clang's `--version` printed when the caller asked already (`clang_said`), so
 /// that it is not asked twice more here; `not_asked()`: ask.
@@ -1588,27 +1593,7 @@ fn plan_llvm(dir: List[u8], release: bool, libs: List[List[u8]], debug: bool, pr
         // while an upstream clang (17 to 23, as downloaded) links PIE by default and lld then
         // refuses the core's absolute relocations (#169)
         if !for_windows() { ld.push(s("-no-pie")) }
-        let mut j = s("-Wl,--thinlto-jobs=")
-        let mut n = jobs_or_default(jobs)
-        if n == 0 { n = build.cpus() }
-        bytes.append(inout j, bytes.from_u64(n))
-        nokey.push(j)
-        if cache.len() > 0 && !for_windows() {
-            let mut d = s("-Wl,--thinlto-cache-dir=")
-            bytes.append(inout d, fs.join(cache, s("lto")))
-            nokey.push(d)
-            let mut pol = s("-Wl,--thinlto-cache-policy=prune_interval=15m:prune_after=168h")
-            match build.max_size() {
-                Some(m) => {
-                    if m > 0 {
-                        bytes.append(inout pol, s(":cache_size_bytes="))
-                        bytes.append(inout pol, bytes.from_u64(m / 4))
-                    }
-                }
-                None => {}
-            }
-            nokey.push(pol)
-        }
+        lto_flags(inout nokey, jobs)
         return Plan(la, ltool, cunits, extra_keys, ld, nokey, post, ltool)
     }
     // a musl the driver found: its start files and C library by name (cross_link)
@@ -1806,12 +1791,86 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
     Ran(code, counts, log)
 }
 
-/// `eiderc build --lib`: the library's IR compiled with -O2 -fPIC, with the C core.
+/// `eiderc build --lib`: the library's IR compiled with -O2 -fPIC, with the C core. `lls` (names `lnames`): the units of a program
+/// (`compile_llvm`), each cached, so an edit compiles what it changed; or the module as one, cached too.
 /// `release`: optimized (`--no-opt`: not).
-pub fn build_lib_llvm(ll: List[u8], h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, release: bool) uses io, fs, net, clock {
+pub fn build_lib_llvm(lnames: List[List[u8]], lls: List[List[u8]], h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, jobs: u64, release: bool) uses io, fs, net, clock {
     let dir = work_dir()
-    let obj = ll_object(ll, dir, release, debug, true, false)
+    let lcc = llvm_cc(17)
+    let lto = lls.len() > 1 && release && !unoptimized() && thin_lto(lcc, dir)
+    let mut la = llvm_argv(lcc, release, debug, true, false)
+    if lto { la.push(s("-flto=thin")) }
+    let tl = tool_of(lcc_argv(lcc))
+    let none: List[List[u8]] = List.new()
+    let mut units: List[build.Unit] = List.new()
+    for i in 0..lls.len() {
+        let mut text = lls[i].copy()
+        // lld takes from the module, not from -fPIC, whether the object it makes of bitcode may go into a shared library
+        if lto { bytes.append(inout text, s("\n!llvm.module.flags = !\x7b!2147483000\x7d\n!2147483000 = !\x7bi32 8, !\"PIC Level\", i32 2\x7d\n")) }
+        units.push(build.Unit(lnames[i], s(".ll"), text, List.new(), la, tl, none))
+    }
     let mut extra: List[List[u8]] = List.new()
-    extra.push(obj)
-    build_lib_with(h, file, out, libs, extra, dir, 0, release)
+    if units.len() == 1 {
+        let b = build.compile(units, cache_dir(), dir, jobs_or_default(jobs), false)
+        if b.failed >= 0 {
+            let mut m = s("internal error: generated LLVM IR failed to compile (kept at ")
+            bytes.append(inout m, b.failed_src)
+            m.push(41)
+            fail(m, 3)
+        }
+        for o in b.objs { extra.push(o) }
+    } else {
+        extra.push(one_object(units, lcc, tl, lto, dir, jobs))
+    }
+    build_lib_with(h, file, out, libs, extra, dir, jobs, release)
+}
+
+/// Whether a library can be made from units: `one_object` needs a linker that joins objects, and what makes the names that only the
+/// units share the object's own again. Not on Windows, whose linker joins none.
+pub fn lib_units_on() -> bool uses io, fs, net {
+    llvm_units_on() && !for_windows() && (for_macos() || localizer().len() > 0)
+}
+
+/// The program that makes an object's hidden names its own (ELF): binutils' objcopy, or LLVM's; "" when neither is there.
+fn localizer() -> List[u8] uses io, fs, net {
+    for name in ["objcopy", "llvm-objcopy"] {
+        let mut v: List[List[u8]] = List.new()
+        v.push(s(name))
+        v.push(s("--version"))
+        match proc.run_with(v, proc.captured()) {
+            Ok(o) => { if o.code == 0 { return s(name) } }
+            Err(_) => {}
+        }
+    }
+    List.new()
+}
+
+/// The units of a library as one object (cached like a program), in which only what the library exports can be seen: a name that the
+/// units share (`define hidden`) would otherwise meet the same name of another library in one program. Apple's linker makes such
+/// names the object's own when it joins; elsewhere `localizer` does.
+fn one_object(units: List[build.Unit], lcc: List[u8], tool_key: List[u8], lto: bool, dir: List[u8], jobs: u64) -> List[u8] uses io, fs, net, clock {
+    let mut ld: List[List[u8]] = List.new()
+    ld.push(lcc)
+    ld.push(s("-r"))
+    ld.push(s("-nostdlib"))
+    let mut nokey: List[List[u8]] = List.new()
+    if lto {
+        ld.push(s("-O2"))
+        ld.push(s("-fPIC"))
+        ld.push(s("-flto=thin"))
+        ld.push(s("-fuse-ld=lld"))
+        lto_flags(inout nokey, jobs)
+    }
+    let none: List[List[u8]] = List.new()
+    let mut ukeys: List[List[u8]] = List.new()
+    let joined = build_units(units, units.len(), none, ld, nokey, none, tool_key, dir, fs.join(dir, s("joined.o")), jobs, false, inout ukeys)
+    if for_macos() { return joined }
+    let obj = fs.join(dir, s("prog_ll.o"))
+    let mut v: List[List[u8]] = List.new()
+    v.push(localizer())
+    v.push(s("--localize-hidden"))
+    v.push(joined)
+    v.push(obj)
+    tool(v, "making the library's object failed")
+    obj
 }

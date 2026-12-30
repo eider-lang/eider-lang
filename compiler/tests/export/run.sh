@@ -42,5 +42,20 @@ $T/trap 2>$T/trap.err
 code=$?
 [ $code -eq 101 ] || { echo "FAIL trap exit code $code"; exit 1; }
 grep -q 'division by zero (lib:' $T/trap.err || { echo "FAIL trap message: $(cat $T/trap.err)"; exit 1; }
+# an edit compiles the module it changed, not the library; --release compiles the module as one; both are cached
+mkdir -p $T/src
+cp compiler/tests/export/*.ei $T/src/
+cp -R compiler/tests/export/lib $T/src/
+nobj() { find $T/cache/obj -type f | wc -l | tr -d ' '; }
+lib() { EIDER_CACHE=$T/cache $E build --lib "$@" $T/src/nested.ei -o $T/again >$T/again.log 2>&1 || { echo "FAIL build --lib $*:"; cat $T/again.log; exit 1; }; }
+if [ $so = so ]; then
+  lib; n0=$(nobj)
+  lib; [ "$(nobj)" = "$n0" ] || { echo "FAIL a library that did not change was compiled again"; exit 1; }
+  sed 's/^export fn crash/fn unused_here(x: i32) -> i32 { x +% 7 }\n\n&/' compiler/tests/export/nested.ei >$T/src/nested.ei
+  printf '\nexport fn added(x: i32) -> i32 { x +%% 7 }\n' >>$T/src/nested.ei
+  lib; n1=$(($(nobj) - n0))
+  [ $n1 -ge 1 ] && [ $n1 -le 2 ] || { echo "FAIL an edit to nested.ei compiled $n1 units, not its own and the exports'"; exit 1; }
+  lib --release; [ $(($(nobj) - n0 - n1)) = 1 ] || { echo "FAIL --release: not one unit"; exit 1; }
+fi
 rm -rf $T
 echo "ok   export: eiderc build --lib (records, nested records, an imported module's export, externs inside exports; C and C++ headers, two in one C file, two with a record of one name; static + shared; traps exit 101)"

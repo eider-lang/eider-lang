@@ -1043,8 +1043,8 @@ module comes back in parts (`Out.head`, the type definitions, then each function
 (the sanitizer, `-g` and `-O` flags of `EIDER_CFLAGS` too; with a sanitizer that instruments IR
 every function carries its attribute, "C8.122") in parallel and cached; the C core's
 two sources are compiled by `$CC`; a release build uses ThinLTO with lld and lld's cache
-(C396). `EIDER_LLVM_LTO=0`, no lld, and `build --lib` link plain objects; `-g` and `build
---lib` build the module as one unit. The program is cached by its objects ("C8.27:
+(C396). `EIDER_LLVM_LTO=0` and no lld link plain objects; `-g` and `build --lib --release`
+build the module as one unit. The program is cached by its objects ("C8.27:
 incremental builds"). A `--profile` build compiles the core with -DEI_RT_PROFILE.
 
 **Targets** (C448). The target is the one clang builds for (`$EIDER_LLVM_CC -dumpmachine`;
@@ -3413,7 +3413,7 @@ names and its linkage, so the program is the same: the 407 runs of scripts/llvm-
 (-O0, -O2 with ThinLTO, allocation counts, ASan+UBSan) are byte-identical to the C backend
 through units, and the eiderc built from units emits byte-identical C and LLVM IR for
 compiler/main.ei. Not split: `-g` (one DWARF compile unit; splitting the metadata is later),
-`build --lib`, and `EIDER_LLVM_UNITS=0` (the whole module as one unit, for comparison).
+`build --lib` with `--release` or on Windows (below), and `EIDER_LLVM_UNITS=0` (the whole module as one unit, for comparison).
 
 An object must not depend on where it was compiled, or ThinLTO's output (which reads every
 module's identifier) would differ between two caches: build.compile writes each generated
@@ -3478,8 +3478,15 @@ objects and programs (tested).
 and then the `-l` libraries; with the cache on, the program is a cache entry (`bin/`), keyed
 as above, so a no-op rebuild runs no compiler and no linker. `build` copies it out, `run`
 executes it in place, as before. Debug builds link with `$CC`'s default linker: linking
-eiderc's 48 objects is ~0.1 s of its 0.9 s edit (lld would save part of that; later). A library (`build --lib`) archives the same objects (`ar`) and links them
-`-shared`; it is not cached as a whole (it is written next to `-o`).
+eiderc's 48 objects is ~0.1 s of its 0.9 s edit (lld would save part of that; later). 
+
+**Libraries** (C1012). `build --lib` compiles the same units with `-fPIC`, joins them into one object (`clang -r`, cached in `bin/`; ThinLTO
+when clang links with lld), archives that with the core's objects (`ar`) and links it `-shared`. The names the units share are
+hidden, and `objcopy --localize-hidden` (Apple's linker by itself) makes them the object's own, so that two libraries in one program do
+not meet in them. lld takes from the module's `PIC Level`, not from `-fPIC`, how to compile bitcode for `-r`, so the driver adds that flag
+to the units. `--release` compiles the module as one unit, cached too: the optimizer sees all of it. Measured on bao's Eider half (18,000
+lines and six packages, 4 CPUs): an edit took 22.7 s and takes 1.2 s (2.4 s with lld), and bundling JavaScript with the result is about 8%
+slower than `--release` with lld and 18% to 29% without. Without objcopy, and on Windows, a library is always one unit.
 
 ### Release builds: ThinLTO and lld's cache
 

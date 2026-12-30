@@ -172,6 +172,9 @@ $ eider build --lib temps.ei -o temps
 built libtemps.a, libtemps.so, temps.h
 ```
 
+After an edit, only what changed is compiled again. For the library that you ship, add `--release`: it takes longer to build, and the
+result is faster.
+
 In C, each function has `eider_` in front of its name, and a record is a struct `R_<name>` whose fields begin with `f_`. The
 header `temps.h` has them all:
 
