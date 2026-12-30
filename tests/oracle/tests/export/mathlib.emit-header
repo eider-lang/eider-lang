@@ -3,12 +3,30 @@
 #define EIDER_MATHLIB_H
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 #ifdef EIDER_MATHLIB_PREFIXED
 #define R_Vec2 mathlib_R_Vec2
 #endif
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* Text and bytes go in as a pointer and a length and are copied. Text must be UTF-8 without
+   NUL bytes: anything else ends the process. */
+/* A returned ptr is the caller's: free it once, with eider_free. A string also ends in a NUL
+   that len doesn't count. */
+#ifndef EIDER_STRING_TYPE
+#define EIDER_STRING_TYPE
+typedef struct { char *ptr; size_t len; } eider_string;
+#endif
+#ifndef EIDER_BYTES_TYPE
+#define EIDER_BYTES_TYPE
+typedef struct { uint8_t *ptr; size_t len; } eider_bytes;
+#endif
+void eider_free(void *ptr);
+/* Handles. A returned one is the caller's until it calls the release function, once, after every
+   call that uses the handle has returned. Calls may come from several threads at the same time. */
+typedef struct eider_Counter eider_Counter;
+void eider_Counter_release(eider_Counter *handle);
 typedef struct R_Vec2 R_Vec2;
 struct R_Vec2 { int32_t f_x; int32_t f_y; };
 int32_t eider_add(int32_t a, int32_t b);
@@ -16,6 +34,15 @@ int64_t eider_dot(R_Vec2 a, R_Vec2 b);
 bool eider_is_even(uint32_t n);
 const char* eider_greeting(void);
 int32_t eider_checked_div(int32_t a, int32_t b);
+eider_string eider_echo(const char *s, size_t s_len);
+eider_string eider_shout(const char *s, size_t s_len, uint32_t times);
+eider_bytes eider_reversed(const uint8_t *b, size_t b_len_, uint32_t b_len);
+uint64_t eider_count(const uint8_t *b, size_t b_len);
+eider_Counter *eider_counter_new(void);
+void eider_counter_add(eider_Counter *c, const char *why, size_t why_len, int64_t n);
+int64_t eider_counter_total(eider_Counter *c);
+eider_string eider_counter_last(eider_Counter *c);
+eider_Counter *eider_counter_share(eider_Counter *c);
 #ifdef __cplusplus
 }
 #endif

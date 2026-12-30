@@ -207,13 +207,62 @@ warmer: sensor 2
 
 C++ includes the same header. The library needs nothing else.
 
-- An exported function takes and returns the types of the table above except lists, and records made only of those types (E0803).
-  It can't be generic (E0805).
+- An exported function can't be generic (E0805). [The reference](../reference/ffi.md#exporting-functions) lists the types it can take and return.
 - **An error that stops an Eider program also stops the C program.** An overflow or an index out of range ends the process with
   exit code 101, so check the input first.
 - `eider check --lib temps.ei` checks a library without building it, and `eider emit-header temps.ei` prints the header.
 - If two Eider libraries export a record of the same name, write `#define EIDER_TEMPS_PREFIXED` before you include `temps.h`. The
   record is then `temps_R_Reading`.
+
+### Pass text and bytes, and keep state
+
+A `String` or a `List[u8]` crosses in both directions. State that must live between calls goes in a `Mutex`, which C holds as a
+pointer without seeing what is inside:
+
+```eider,ignore
+// notes.ei
+import std.strings
+
+type Notes = { lines: List[String] }
+
+export fn notes_new() -> Mutex[Notes] { Mutex.new(Notes(List.new())) }
+
+export fn notes_add(n: Mutex[Notes], line: String) {
+    n.modify(|inout v| { v.lines.push(line) })
+}
+
+export fn notes_text(n: Mutex[Notes]) -> String { strings.join(n.get().lines, "\n") }
+```
+
+```c
+#include <stdio.h>
+#include <string.h>
+#include "notes.h"
+
+int main(void) {
+    eider_Notes *n = eider_notes_new();
+    const char *line = "buy bread";
+    eider_notes_add(n, line, strlen(line));
+    eider_notes_add(n, "call Ana", 8);
+    eider_string s = eider_notes_text(n);
+    printf("%s\n", s.ptr);
+    eider_free(s.ptr);
+    eider_Notes_release(n);
+    return 0;
+}
+```
+
+```text
+buy bread
+call Ana
+```
+
+- What goes in is copied. What comes out is yours: free it once with `eider_free`.
+- Release a handle once, when no call uses it any more.
+- Several threads may call with the same handle at the same time. Do a check and the change that depends on it in one `modify`.
+- Text must be UTF-8, or the process ends. For text you can't trust, take a `List[u8]` and convert it with `String.from_utf8`.
+- A call that waits, for example on a `Chan`, holds the thread that made it. In a program with an event loop, make that call from
+  another thread.
 
 ## Calling back into a program
 
@@ -250,8 +299,8 @@ EIDER_CFLAGS="-L." eider run app.ei -l sum          # 60
 
 What to know before you rely on it:
 
-- The callback sees its arguments and nothing else. Eider has no global variables, and there is no way yet to pass it a handle to
-  your program's data.
+- The callback sees its arguments and nothing else. Eider has no global variables, and an `extern "c"` function can't take a handle to
+  your program's data yet. A callback can return a handle that C passes to later ones.
 - An error in the callback, such as an overflow, ends the process, even inside a `Task.catch` around the call to C.
 - A callback that waits holds its thread. C may call back from a thread of its own, but not after `main` has returned.
 - The compiler doesn't know that C calls the function. Declare what it `uses` on the function that calls C.

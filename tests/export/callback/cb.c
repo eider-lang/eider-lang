@@ -2,6 +2,7 @@
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <string.h>
 
 typedef struct { int32_t x, y; } R_Vec2;
@@ -17,6 +18,25 @@ int32_t eider_host_guarded(int32_t b);
 int32_t eider_host_wait(int32_t n);
 int32_t eider_host_nest(int32_t n);
 int32_t eider_shapes__area(int32_t w, int32_t h);
+
+typedef struct { char *ptr; size_t len; } eider_string;
+typedef struct eider_Vec2 eider_Vec2;
+eider_string eider_host_join(const char *a, size_t a_len, const uint8_t *b, size_t b_len);
+eider_Vec2 *eider_host_tally(void);
+int32_t eider_host_tick(eider_Vec2 *t);
+void eider_Vec2_release(eider_Vec2 *t);
+void eider_free(void *p);
+
+int32_t cb_values(void) {
+  eider_string s = eider_host_join("text", 4, (const uint8_t *)"\0\1\2", 3);
+  int ok = s.len == 16 && !strcmp(s.ptr, "text and 3 bytes");
+  eider_free(s.ptr);
+  eider_Vec2 *t = eider_host_tally();
+  eider_host_tick(t);
+  int32_t n = eider_host_tick(t);
+  eider_Vec2_release(t);
+  return ok ? n : -1;
+}
 
 int32_t cb_add(int32_t a, int32_t b) { return eider_host_add(a, b); }
 int64_t cb_len(void) {

@@ -1,0 +1,7 @@
+// expect: E0805 6:11
+// the C interface has an `eider_free` for a returned String, and a release function per handle type (#349)
+type State = { n: i32 }
+export fn name() -> String { String.from("x") }
+export fn state() -> Mutex[State] { Mutex.new(State(1)) }
+export fn State_release(n: i32) -> i32 { n }
+fn main() {}

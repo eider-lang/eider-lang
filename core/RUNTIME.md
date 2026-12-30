@@ -155,6 +155,13 @@ variant, `Poisoned`, carries nothing, so all-zero bytes (tag 0, docs/compiler.md
 `Poisoned`; nothing else in the runtime reads the element. Outside an `ei_try` both calls do
 nothing (a trap there ends the process); the WebAssembly runtime has them as no-ops.
 
+## Values across an export
+
+`ei_export_in_str`, `ei_export_in_bytes`, `ei_export_out_str`, `ei_export_out_bytes`, `ei_export_free` and `ei_export_handle`
+(issue #349) are what the wrapper of an `export fn` for C calls for a `String`, a `List[u8]` or a `Mutex[T]`. An argument becomes a
+buffer of its own, dropped when the call returns. A result's buffer has one holder when C gets it, so `eider_free` may free it on
+another thread although buffer counts aren't atomic.
+
 ## Callbacks from C
 
 `void ei_callback_enter(ei_callback *)` / `void ei_callback_leave(const ei_callback *)` (decision C981,

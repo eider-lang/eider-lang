@@ -7590,8 +7590,17 @@ fn export_fns(inout e: E, p: lower.P, lib: bool) {
         if !lib && binds(p, name) { continue }
         let f = x.f
         let fd = p.ir.fns[f as usize]
-        let _h238 = fn_ptys(e, p, f)
-        let gf = gfn_begin(inout e, p, name.copy(), _h238, fd.ret)
+        // for C, a String or a List[u8] is a pointer and a length and a Mutex[T] its pointer ("C8.134")
+        let ptys = fn_ptys(e, p, f)
+        let mut cptys: List[u32] = List.new()
+        for ty in ptys {
+            let k = if e.lay.wasm { lower.X_PLAIN } else { lower.export_cross(p.t, ty) }
+            if k == lower.X_PLAIN { cptys.push(ty) } else { cptys.push(types.STR) }
+            if k == lower.X_STR || k == lower.X_BYTES { cptys.push(types.U64) }
+        }
+        let rk = if e.lay.wasm { lower.X_PLAIN } else { lower.export_cross(p.t, fd.ret) }
+        let cret = if rk == lower.X_HANDLE { types.STR } else if rk != lower.X_PLAIN { ptr_len(p) } else { fd.ret }
+        let gf = gfn_begin(inout e, p, name.copy(), cptys, cret)
         let none: List[u8] = List.new()
         let mut saved: List[u8] = List.new()
         if lib {
@@ -7612,17 +7621,58 @@ fn export_fns(inout e: E, p: lower.P, lib: bool) {
             }
             call(inout e, p, lit("ei_set_files"), tys2(types.STR, types.I32), args2(lit("@ei_files"), bytes.from_u64(n as u64)), types.UNIT, none)
         }
-        if is_void(fd.ret) {
-            call_user(inout e, p, f, gf.args, none)
+        let mut args: List[List[u8]] = List.new()
+        let mut ai: usize = 0
+        for ty in ptys {
+            let k = if e.lay.wasm { lower.X_PLAIN } else { lower.export_cross(p.t, ty) }
+            let a = gf.args[ai].copy()
+            ai += 1
+            if k == lower.X_PLAIN {
+                args.push(a)
+                continue
+            }
+            let t = temp(inout e, p, ty)
+            if k == lower.X_HANDLE {
+                h_void(inout e, p, "ei_export_handle", a.copy())
+                store_field_ptr(inout e, p, ty, t.copy(), 0, a)
+            } else {
+                let fnn = if k == lower.X_STR { "ei_export_in_str" } else { "ei_export_in_bytes" }
+                rt_call(inout e, p, fnn, tys3(types.STR, types.STR, types.U64), args3(t.copy(), a, gf.args[ai].copy()), types.UNIT)
+                ai += 1
+            }
+            args.push(t)
+        }
+        if rk != lower.X_PLAIN {
+            let r = temp(inout e, p, fd.ret)
+            call_user(inout e, p, f, args, r)
+            // (first, so that a result that is an argument has one holder)
+            export_drops(inout e, p, ptys, args)
+            if rk == lower.X_HANDLE {
+                let h = h_obj(inout e, p, fd.ret, r)
+                callback_leave(inout e, p, saved)
+                gret_v(inout e, p, h)
+            } else {
+                h_void(inout e, p, if rk == lower.X_STR { "ei_export_out_str" } else { "ei_export_out_bytes" }, r.copy())
+                // {data, len, cap}: C gets the first two
+                let o = temp(inout e, p, cret)
+                copy_mem(inout e, p, cret, o, r)
+                callback_leave(inout e, p, saved)
+                gret_a(inout e, p, o)
+            }
+        } else if is_void(fd.ret) {
+            call_user(inout e, p, f, args, none)
+            export_drops(inout e, p, ptys, args)
             callback_leave(inout e, p, saved)
             gret_void(inout e)
         } else if is_scalar(p, fd.ret) {
-            let r = call_user(inout e, p, f, gf.args, none)
+            let r = call_user(inout e, p, f, args, none)
+            export_drops(inout e, p, ptys, args)
             callback_leave(inout e, p, saved)
             gret_v(inout e, p, r)
         } else {
             let r = temp(inout e, p, fd.ret)
-            call_user(inout e, p, f, gf.args, r)
+            call_user(inout e, p, f, args, r)
+            export_drops(inout e, p, ptys, args)
             callback_leave(inout e, p, saved)
             gret_a(inout e, p, r)
         }
@@ -7630,22 +7680,85 @@ fn export_fns(inout e: E, p: lower.P, lib: bool) {
         if !e.term {
             gret_void(inout e)
         }
-        let mut h = if lib { lit("define ") } else { lit("define weak ") }
-        bytes.append(inout h, ret_text(inout e, p, gf.sig))
-        bytes.append(inout h, lit(" @"))
-        bytes.append(inout h, name)
-        bytes.append(inout h, lit("("))
-        bytes.append(inout h, signature_params(inout e, p, gf.sig, false))
-        bytes.append(inout h, lit(") nounwind"))
-        bytes.append(inout h, probe_attr(e))
-        if e.lay.wasm && !raw {
-            bytes.append(inout h, lit(" \"wasm-export-name\"=\""))
-            bytes.append(inout h, name)
-            bytes.append(inout h, lit("\""))
+        export_end(inout e, p, gf, !lib, e.lay.wasm && !raw)
+    }
+    if !e.lay.wasm { export_extras(inout e, p, lib) }
+}
+
+/// The export wrapper gf onto the module.
+fn export_end(inout e: E, p: lower.P, gf: GF, weak: bool, wasm_name: bool) {
+    let mut h = if weak { lit("define weak ") } else { lit("define ") }
+    bytes.append(inout h, ret_text(inout e, p, gf.sig))
+    bytes.append(inout h, lit(" @"))
+    bytes.append(inout h, gf.name)
+    bytes.append(inout h, lit("("))
+    bytes.append(inout h, signature_params(inout e, p, gf.sig, false))
+    bytes.append(inout h, lit(") nounwind"))
+    bytes.append(inout h, probe_attr(e))
+    if wasm_name {
+        bytes.append(inout h, lit(" \"wasm-export-name\"=\""))
+        bytes.append(inout h, gf.name)
+        bytes.append(inout h, lit("\""))
+    }
+    bytes.append(inout h, lit(" \x7b\nentry:\n"))
+    flush_fn(inout e, h)
+    e.gdef.insert(h64(gf.name), true)
+}
+
+/// Drop the copies an export wrapper made of its String and List[u8] arguments. (A handle is the
+/// caller's: borrowed for the call.)
+fn export_drops(inout e: E, p: lower.P, ptys: List[u32], args: List[List[u8]]) {
+    if e.lay.wasm { return }
+    for i in 0..ptys.len() {
+        let k = lower.export_cross(p.t, ptys[i])
+        if k == lower.X_STR || k == lower.X_BYTES { drop_at(inout e, p, ptys[i], args[i].copy()) }
+    }
+}
+
+/// The type of what C gets for a String or a List[u8]: a pointer and a length (check.ei record_ffi
+/// interns it).
+fn ptr_len(p: lower.P) -> u32 { types.find_comp(p.t, types.T_TUPLE, types.find_list(p.t, tys2(types.STR, types.U64)), 2) }
+
+/// `eider_free` and the `eider_<T>_release` functions the exports' types ask for, each once.
+fn export_extras(inout e: E, p: lower.P, lib: bool) {
+    let mut done: List[List[u8]] = List.new()
+    for x in p.ir.exports {
+        let fd = p.ir.fns[x.f as usize]
+        let mut tys = fn_ptys(e, p, x.f)
+        tys.push(fd.ret)
+        for i in 0..tys.len() {
+            let ty = tys[i]
+            let k = lower.export_cross(p.t, ty)
+            if k == lower.X_PLAIN || (k != lower.X_HANDLE && i + 1 < tys.len()) { continue }
+            let n = if k == lower.X_HANDLE { lower.release_name(p.t, p.names, ty) } else { lit("free") }
+            let mut seen = false
+            for d in done {
+                if bytes.eq(d, n) { seen = true }
+            }
+            if seen { continue }
+            done.push(n.copy())
+            let name = catb(lit("eider_"), n)
+            if !lib && binds(p, name) { continue }
+            let gf = gfn_begin(inout e, p, name, tys1(types.STR), types.UNIT)
+            if k == lower.X_HANDLE {
+                // (the last holder's drop runs the program's code: as in an export)
+                let mut saved: List[u8] = List.new()
+                if !lib {
+                    saved = reg(inout e)
+                    bytes.append(inout e.ent, catb(lit("  "), cat(saved, " = alloca [5 x ptr], align 8\n")))
+                    h_void(inout e, p, "ei_callback_enter", saved.copy())
+                }
+                let t = temp(inout e, p, ty)
+                store_field_ptr(inout e, p, ty, t.copy(), 0, gf.args[0].copy())
+                drop_at(inout e, p, ty, t)
+                callback_leave(inout e, p, saved)
+            } else {
+                h_void(inout e, p, "ei_export_free", gf.args[0].copy())
+            }
+            gret_void(inout e)
+            // (weak: two libraries in one program each have an `eider_free`, and both are the runtime's)
+            export_end(inout e, p, gf, !lib || k != lower.X_HANDLE, false)
         }
-        bytes.append(inout h, lit(" \x7b\nentry:\n"))
-        flush_fn(inout e, h)
-        e.gdef.insert(h64(name), true)
     }
 }
 

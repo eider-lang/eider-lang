@@ -9,6 +9,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 - **Intel Macs are no longer supported.** 0.11.5 is the last version for them; `install.sh` and `eider toolchain install` say so there. On macOS,
   Eider needs Apple silicon.
+- **A C or C++ program can pass text and bytes to an Eider library, and keep state in it** (#349). An `export fn` takes and returns `String`, `List[u8]` and
+  `Mutex[T]`, which C holds as an opaque pointer. The generated header has the types, `eider_free` and a release function for each kind of handle.
 
 ## 0.11.5
 

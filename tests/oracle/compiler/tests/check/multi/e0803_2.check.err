@@ -3,17 +3,17 @@ error[E0803]: parameter `cb` has type fn(i32) -> i32, which can't cross the C bo
   |
 4 | extern "c" fn f(cb: fn(i32) -> i32)
   |                 ^
-  help: C-safe types: integers, f32, f64, bool, str (const char*), and records made only of those (export only)
+  help: C-safe types: integers, f32, f64, bool and str (const char*); a parameter may also be a List[u8]
 error[E0803]: parameter `t` has type (i32, i32), which can't cross the C boundary
   --> compiler/tests/check/multi/e0803_2.ei:7:18
   |
 7 | extern "c" fn f2(t: (i32, i32))
   |                  ^
-  help: C-safe types: integers, f32, f64, bool, str (const char*), and records made only of those (export only)
+  help: C-safe types: integers, f32, f64, bool and str (const char*); a parameter may also be a List[u8]
 error[E0803]: parameter `b` has type Option[i32], which can't cross the C boundary
   --> compiler/tests/check/multi/e0803_2.ei:10:26
    |
 10 | extern "c" fn f3(a: i32, b: Option[i32]) -> String
    |                          ^
-  help: C-safe types: integers, f32, f64, bool, str (const char*), and records made only of those (export only)
+  help: C-safe types: integers, f32, f64, bool and str (const char*); a parameter may also be a List[u8]
 error: 3 errors

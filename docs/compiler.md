@@ -357,7 +357,7 @@ capability encapsulation ("Language work" item 5) came with
   E0803: each parameter in order is not `inout` and is an integer, `bool` or `str`; the
   return type is one of those or `()`. An `export fn` must not be generic (E0805, when
   function names are registered) and gets the same E0803 check, where records made only of
-  C-safe types (recursively) are allowed too. A call to an extern needs, after the callee's
+  C-safe types (recursively) are allowed too (and see C8.134). A call to an extern needs, after the callee's
   own `uses` capabilities, the `ffi` capability (E0201, with the usual fix), then an
   `unsafe` block or `unsafe fn` around it (E0802, "call to C function"); an `unsafe fn` only
   the latter. `unsafe` is lexical: a closure created inside `unsafe { }` may call externs.
@@ -6939,3 +6939,24 @@ line doesn't count as a syntax error (`note_syntax`): nothing was skipped.
 
 Tests: compiler/tests/check/multi/syntax.ei, first_mistakes.ei and unknown_names.ei; what the helps say to write is compiled
 and run by tests/run/first_mistakes.ei.
+
+## C8.134: text, bytes and handles in exports for C (#349)
+
+Decision C1006. Code: check.ei (`ffi_handle`, `export_names`), lower.ei (`export_cross`, `h_values`, `export_extras`), llvm.ei
+(`export_fns`, `export_extras`), core/eider_rt.c (`ei_export_*`).
+
+**Types.** Outside WebAssembly an `export fn` may take and return `String`, `List[u8]` and `Mutex[T]`, T a record or enum without
+type arguments. Not inside a record, and an `extern "c"` function takes none of them but `List[u8]` (C8.50).
+
+**The wrapper.** `eider_<name>` has the C signature of the header: a pointer and a length per String or list, the object's address
+for a Mutex. It makes the values, calls the function, drops the copies, and only then makes the result's buffer unique, so a
+function that returns its argument costs no second copy. The result `{ptr, len}` has the C convention of the tuple `(str, u64)`,
+which `record_ffi` interns. A Mutex argument isn't counted: the caller holds it for the call. A returned one carries its count
+to C.
+
+**What the header adds.** `eider_free` (weak: two libraries in one program each have one, and both are the runtime's) and
+`eider_<T>_release` (strong in a library: two libraries with a T of one name are different types, and the linker says so).
+`export_names` keeps exports off these names (E0805).
+
+Tests: tests/export (mathlib.ei, driver.c, run.sh: also misuse and the sanitizers), tests/export/callback (a program),
+compiler/tests/export/clash.c (two libraries).

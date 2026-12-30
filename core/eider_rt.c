@@ -3113,6 +3113,45 @@ static void *main_run(void *p) {
 #define EI_MAIN_STACK_DEFAULT EI_MAIN_STACK
 #endif
 
+// ---- values across an export (eider_rt.h)
+
+void ei_export_in_str(ei_String *s, const char *p, uint64_t n) {
+  if (n && !p) ei_trap("an export got a null pointer with a length", 0);
+  if (n && ei_utf8_check((const uint8_t *)p, n) != n) {
+    ei_trap("String argument isn't valid UTF-8 without NUL bytes", 0);
+  }
+  *s = ei_str_from_n(p, n);
+}
+
+void ei_export_in_bytes(ei_ByteList *b, const uint8_t *p, uint64_t n) {
+  if (n && !p) ei_trap("an export got a null pointer with a length", 0);
+  b->p = NULL;
+  b->len = b->cap = n;
+  if (n) {
+    b->p = ei_buf_alloc(n, 1);
+    memcpy(b->p, p, (size_t)n);
+  }
+}
+
+void ei_export_out_str(ei_String *s) {
+  if (!s->p) *s = ei_str_from_n("", 0);
+  ei_str_unique(s);
+}
+
+void ei_export_out_bytes(ei_ByteList *b) {
+  if (!ei_buf_shared(b->p)) return;
+  ei_ByteList n;
+  ei_export_in_bytes(&n, b->p, b->len);
+  if (ei_buf_dec(b->p)) ei_buf_free(b->p);
+  *b = n;
+}
+
+void ei_export_free(void *p) { ei_buf_free(p); }
+
+void ei_export_handle(const void *h) {
+  if (!h) ei_trap("an export got a null handle", 0);
+}
+
 // ---- callbacks from C (core/RUNTIME.md "Callbacks from C")
 
 /* Out of line and in one place: nothing between the two parks (the task is taken off), so the thread

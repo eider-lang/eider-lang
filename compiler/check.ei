@@ -61,6 +61,7 @@ import eiderc.types
 import eiderc.fold
 import eiderc.pats
 import eiderc.ir
+import eiderc.lower
 
 const NONE: u32 = 4294967295
 
@@ -5464,6 +5465,7 @@ fn run(inout c: C) -> Result[bool, diag.Diag] {
     c.body_err = false
     // (an item the parser skipped may have been the missing one)
     let skipped = entry_skipped(c)
+    export_names(inout c)
     if c.lib {
         if c.exports == 0 && !skipped { record(inout c, err("E0805", 1, 1, s("a library needs at least one `export fn`"))) }
     } else if !c.fns.contains(resolve.key(0, c.w.main)) && !skipped {
@@ -5981,6 +5983,28 @@ fn ct_build(inout c: C, ty: u32, blob: List[u8], inout pos: usize, line: u32) ->
     emit_val(inout c, ir.S_RECORD, 0, st, len, ty, ty, line)
 }
 
+/// E0805 for an `export fn` with the C name of a function the compiler adds for the exports' types:
+/// `eider_free` for a returned String or List[u8], `eider_<T>_release` for a Mutex[T].
+fn export_names(inout c: C) {
+    if c.wasm { return }
+    let mut own: List[List[u8]] = List.new()
+    for x in c.ir.exports {
+        for g in lower.export_extras(c.t, c.p.names, c.ir, x.f) { own.push(g) }
+    }
+    if own.len() == 0 { return }
+    for f in c.fdefs {
+        if !ast.has(ndm(c, f.md, f.node).b, ast.FN_EXPORT) { continue }
+        let name = resolve.key_shown(c.p.names, f.key)
+        for g in own {
+            if !bytes.eq(g, name) { continue }
+            let n = ndm(c, f.md, f.node)
+            let rd = in_file(c, errh("E0805", n.line, n.col, q("`eider_", name, "` is a function the compiler adds to this library's C interface"), "rename the export"), f.md)
+            record(inout c, rd)
+            break
+        }
+    }
+}
+
 /// Record instance ii of an `extern "c"` or `export` function in the IR.
 fn record_ffi(inout c: C, ii: u32) {
     let inst = c.insts[ii as usize].copy()
@@ -5998,6 +6022,8 @@ fn record_ffi(inout c: C, ii: u32) {
         let name = resolve.key_shown(c.p.names, f.key)
         ir.add_export(inout c.ir, inst.ir, name)
         c.exports += 1
+        // what C gets for a String or a List[u8]: the pointer and the length (llvm.ei export_fns finds the type)
+        if !c.wasm && wasm_memory_ty(c, inst.ret) { let _ = types.tuple(inout c.t, two(types.STR, types.U64)) }
     }
 }
 
@@ -6024,6 +6050,19 @@ pub fn wasm_memory_ty(c: C, ty: u32) -> bool {
     k == types.T_LIST && types.get(c.t, ty).a == types.U8
 }
 
+/// Whether an export for C takes or returns ty as a handle: a Mutex[T] of a record or enum without
+/// type parameters, an opaque pointer that shares it (docs/compiler.md, "C8.134").
+fn ffi_handle(c: C, ty: u32) -> bool {
+    if types.kind(c.t, ty) != types.T_MUTEX { return false }
+    let el = types.get(c.t, ty).a
+    let k = types.kind(c.t, el)
+    if k != types.T_RECORD && k != types.T_ENUM { return false }
+    for b in types.show(c.t, c.p.names, el) {
+        if b == 91 { return false }
+    }
+    true
+}
+
 /// Whether ty is a ranged type ("C8.109") or a record with a field that is: a value C hands over can't be
 /// trusted to be in the range.
 fn has_ranged(c: C, ty: u32) -> bool {
@@ -6041,7 +6080,11 @@ fn has_ranged(c: C, ty: u32) -> bool {
 fn check_ffi_sig(c: C, m: u32, n: ast.Node, ps: List[u32], ret: u32) -> Result[bool, diag.Diag] {
     let is_export = ast.has(n.b, ast.FN_EXPORT)
     let what = if is_export { "export" } else { "extern \"c\"" }
-    let help = "C-safe types: integers, f32, f64, bool, str (const char*), and records made only of those (export only)"
+    let help = if is_export {
+        "C-safe types: integers, f32, f64, bool, str, records made only of those, String, List[u8], and Mutex[T] of a record or enum T without type parameters"
+    } else {
+        "C-safe types: integers, f32, f64, bool and str (const char*); a parameter may also be a List[u8]"
+    }
     if is_export && c.wasm {
         for i in 0..n.f {
             let k = types.kind(c.t, ps[i as usize])
@@ -6063,7 +6106,7 @@ fn check_ffi_sig(c: C, m: u32, n: ast.Node, ps: List[u32], ret: u32) -> Result[b
         if pn.c == 1 {
             return Err(err("E0803", pn.line, pn.col, q2("`", nm(c, pn.a), "` is `inout`; ", sys.lit(what), " functions can't take `inout` parameters")))
         }
-        if is_export && c.wasm && wasm_memory_ty(c, ps[i as usize]) { continue }
+        if is_export && (wasm_memory_ty(c, ps[i as usize]) || ffi_handle(c, ps[i as usize])) { continue }
         if is_export && has_ranged(c, ps[i as usize]) {
             return Err(errh("E0803", pn.line, pn.col, q2("parameter `", nm(c, pn.a), "` has the ranged type ", ts(c, ps[i as usize]), ": a caller in C isn't held to the range"), "take the base type and check it with `try_from`"))
         }
@@ -6071,7 +6114,7 @@ fn check_ffi_sig(c: C, m: u32, n: ast.Node, ps: List[u32], ret: u32) -> Result[b
             return Err(errh("E0803", pn.line, pn.col, q2("parameter `", nm(c, pn.a), "` has type ", ts(c, ps[i as usize]), ", which can't cross the C boundary"), help))
         }
     }
-    if is_export && c.wasm && wasm_memory_ty(c, ret) { return Ok(true) }
+    if is_export && (wasm_memory_ty(c, ret) || ffi_handle(c, ret)) { return Ok(true) }
     if !is_export && has_ranged(c, ret) {
         return Err(errh("E0803", n.line, n.col, q("return type ", ts(c, ret), " is a ranged type: a C function isn't held to the range"), "return the base type and check it with `try_from`"))
     }

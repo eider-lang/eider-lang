@@ -1,0 +1,4 @@
+// expect: E0803 3:13
+// a handle needs a C name: Mutex[T] of a record or enum without type parameters (#349)
+export fn f(r: Mutex[List[i64]]) -> i64 { 0 }
+fn main() {}

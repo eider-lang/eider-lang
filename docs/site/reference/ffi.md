@@ -17,7 +17,7 @@ fn main() uses io, ffi { print(distance(3, 10)) }
 
 The [C guide](../guide/ffi.md) builds a binding step by step; this page has the exact rules. Before you write `unsafe`,
 read [what you promise](unsafe-contract.md#what-you-promise). Only simple types cross the boundary: numbers, `bool`, `str`
-and byte lists, and records of the simple types for exports.
+and byte lists. Exports also take and return text, records of the simple types, and handles to state.
 
 ## Declaring C functions
 
@@ -36,8 +36,7 @@ The parameter and result types must be *C-safe*, meaning that C has the same typ
 - the result is one of those, or `()` (no `->`);
 - a parameter may also be a `List[u8]`, plain or `inout`: C receives a pointer to the bytes
   and the length, two parameters (`const uint8_t *p, uint64_t n`; for `inout`, `uint8_t *p,
-  uint64_t n`, which C may write). What C writes changes only that list, not a copy of it. An `export` can't take a
-  List (E0803).
+  uint64_t n`, which C may write). What C writes changes only that list, not a copy of it.
 - **A guard against a C overrun.** For an `inout List[u8]` of an extern declared in your own
   package (not `core` or `std`), the compiler makes sure the buffer has 64 spare bytes after its
   length, fills them with a known pattern before the call, and checks them when it returns. If C
@@ -160,6 +159,7 @@ own `Drop` is not C-safe (E0803) and has no `Default` (E0601).
 - takes and returns C-safe types: integers, `f32`, `f64`, `bool`, `str`, `()` as the result, and records
   whose fields are C-safe (recursively), passed by value (E0803 otherwise). A record with
   its own `Drop` can't cross (E0803);
+- takes and returns `String`, `List[u8]`, and `Mutex[T]` for a record or enum `T` without type parameters ([below](#text-bytes-and-state));
 - is otherwise an ordinary function, callable from Eider as well.
 
 ```text
@@ -236,6 +236,44 @@ int main(void) {
 }
 ```
 
+### Text, bytes and state
+
+```eider
+type Counter = { total: i64 }
+
+export fn shout(s: String) -> String { "{s}!" }
+export fn counter_new() -> Mutex[Counter] { Mutex.new(Counter(0)) }
+export fn counter_add(c: Mutex[Counter], n: i64) { c.modify(|inout v| { v.total += n }) }
+fn main() {}
+```
+
+The header has, for these exports:
+
+```c
+typedef struct { char *ptr; size_t len; } eider_string;
+void eider_free(void *ptr);
+typedef struct eider_Counter eider_Counter;
+void eider_Counter_release(eider_Counter *handle);
+eider_string eider_shout(const char *s, size_t s_len);
+eider_Counter *eider_counter_new(void);
+void eider_counter_add(eider_Counter *c, int64_t n);
+```
+
+- **An argument** of type `String` or `List[u8]` is a pointer and a length. The bytes are copied, so C may change or free its own
+  when the call returns. The pointer may be null when the length is 0. A `String` that isn't UTF-8 or has a zero byte in it is a trap.
+- **A result** of these types is an `eider_string` or `eider_bytes` (`uint8_t *ptr`). C owns `ptr` and frees it once with
+  `eider_free`, on any thread. A string's `ptr` is never null, and a zero byte that `len` doesn't count follows the text.
+- **A `Mutex[T]`** is a pointer to `eider_<T>`, whose content C can't see. C owns a returned handle and gives it back once with
+  `eider_<T>_release`, after every call that uses it has returned. An export only borrows a handle it is passed. A task that keeps
+  the `Mutex` keeps the state alive after the release.
+- **Threads.** Calls on one handle may come from several threads at the same time. Each `update`, `modify`, `get` and `set` is one
+  step, and another thread may come between two of them.
+- A null handle in a call is a trap; `eider_free` and the release functions ignore a null pointer. As with any pointer in C,
+  nothing detects a handle used after its release or a pointer freed twice.
+- An `export fn` can't have the name of one of these functions, such as `free` next to an export that returns a `String` (E0805).
+
+WebAssembly exports take text and bytes too, but no handles ([WebAssembly](#webassembly)).
+
 **Callbacks.** In a program (`build`, `run`, `test`) the same `eider_<name>` functions are defined for the C
 code it links, so C can call the program back (not for WebAssembly). If the C code defines a function of the same name,
 its definition is used, and an export whose
@@ -259,6 +297,9 @@ imported module it is `eider_<module>__f` (`eider_units__twice`). A record `R` b
 | `usize` | `uint64_t` |
 | `bool` | `bool` (`<stdbool.h>`) |
 | `str` | `const char *` (NUL-terminated; neither side frees it) |
+| `String` (exports) | in: `const char *s, size_t s_len`; out: `eider_string` |
+| `List[u8]` (exports) | in: `const uint8_t *b, size_t b_len`; out: `eider_bytes` |
+| `Mutex[T]` (exports) | `eider_<T> *` |
 | `()` result | `void` |
 | record of C-safe fields | `struct R_<name>`, by value |
 

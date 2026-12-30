@@ -1,0 +1,1 @@
+{"error":"E0805","span":{"file":"compiler/tests/check/fail/e0805_ffi_export_added_name.ei","line":6,"col":11},"message":"`eider_State_release` is a function the compiler adds to this library's C interface","help":"rename the export"}

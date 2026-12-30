@@ -2355,7 +2355,7 @@ What is allowed:
 |---|---|
 | a parameter of an `extern "c"` function | integers, `f32`, `f64`, `bool`, `str`, and `List[u8]` (also `inout`) |
 | the result of an `extern "c"` function | the same without the list, or `()` |
-| an `export fn` | integers, `f32`, `f64`, `bool`, `str`, `()` as the result, and records made only of these |
+| an `export fn` | integers, `f32`, `f64`, `bool`, `str`, `()` as the result, records made only of these, `String`, `List[u8]`, and `Mutex[T]` of a record or enum `T` without type parameters |
 
 A record with its own `Drop` can't cross, and a [range type](types.md#range-types) can't come in from C. See
 [C interop](ffi.md).
@@ -2403,7 +2403,8 @@ fn main() uses io { print(id_i32(4)) }
 ```
 
 **Also E0805:** a library without any `export fn` (`eider build --lib`, `eider emit-header`, `--wasm`), reported at line 1:
-nothing in it could be called.
+nothing in it could be called. And an export with the name of a function that the compiler adds to the C interface
+([text, bytes and state](ffi.md#text-bytes-and-state)), such as `free` in a library that returns a `String`.
 
 ## E0806
 

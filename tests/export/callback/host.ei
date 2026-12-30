@@ -16,6 +16,7 @@ extern "c" fn cb_nest(n: i32) -> i32
 extern "c" fn cb_wait(n: i32) -> i32
 extern "c" fn cb_thread(n: i32) -> i32
 extern "c" fn cb_fill(inout b: List[u8])
+extern "c" fn cb_values() -> i32
 
 export fn host_add(a: i32, b: i32) -> i32 { a + b }
 
@@ -54,6 +55,16 @@ export fn host_wait(n: i32) -> i32 uses threads, clock {
 
 export fn host_nest(n: i32) -> i32 uses ffi { unsafe { cb_nest(n) } }
 
+// text and a state handle in a program's own exports (#349)
+export fn host_join(a: String, b: List[u8]) -> String { "{a} and {b.len()} bytes" }
+
+export fn host_tally() -> Mutex[Vec2] { Mutex.new(Vec2(0, 0)) }
+
+export fn host_tick(t: Mutex[Vec2]) -> i32 {
+    t.modify(|inout v| { v.x += 1 })
+    t.get().x
+}
+
 fn main() uses io, ffi, threads, clock {
     print(unsafe { cb_add(40, 2) })
     print(unsafe { cb_len() })
@@ -67,6 +78,7 @@ fn main() uses io, ffi, threads, clock {
     let before = b.copy()
     unsafe { cb_fill(inout b) }
     print("{b[0]} {b[3]} {before[3]}")
+    print(unsafe { cb_values() })
     let w = unsafe { cb_wait(21) }
     print("main waits {w}")
     let ts = List[spawn(|| -> i32 { unsafe { cb_wait(1) } }), spawn(|| -> i32 { unsafe { cb_wait(2) } }), spawn(|| -> i32 { unsafe { cb_wait(3) } })]

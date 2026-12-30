@@ -34,7 +34,8 @@ got=$(LD_LIBRARY_PATH=$T PATH=$T:$PATH $T/consumer_so | tr -d "\r")
 [ "$got" = "$want" ] || { echo "FAIL shared consumer output:"; echo "$got"; exit 1; }
 # two libraries with a record of one name: the prefixed type names (EIDER_<NAME>_PREFIXED)
 $CC -std=c11 -pedantic -Wall -Wextra -Werror -I$T -o $T/clash compiler/tests/export/clash.c $T/libnested.a $T/libpoints.a || { echo "FAIL clash.c (prefixed record names)"; exit 1; }
-[ "$($T/clash | tr -d "\r")" = "3 5 42" ] || { echo "FAIL clash output: $($T/clash)"; exit 1; }
+[ "$($T/clash | tr -d "\r")" = "3 5 42
+seg a, pt b" ] || { echo "FAIL clash output: $($T/clash)"; exit 1; }
 printf '#include <stdint.h>\nint32_t eider_crash(int32_t);\nint main(void) { return eider_crash(0); }\n' >$T/trap.c
 $CC -o $T/trap $T/trap.c $T/libnested.a || { echo "FAIL trap link"; exit 1; }
 $T/trap 2>$T/trap.err

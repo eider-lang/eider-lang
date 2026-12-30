@@ -11,7 +11,15 @@ want="42
 11
 1
 hello from eider
-3"
+3
+héllo 6
+ababab! 7
+[] 0
+7 0 255 4
+0 4
+1
+42 second
+2042"
 $CC -std=c11 -Wall -I"$T" -o "$T/d_static" "$T/driver.c" "$T/libmathlib.a" || { echo "FAIL static link"; exit 1; }
 # (C's printf ends lines with \r\n on Windows, and a DLL is found on the PATH)
 got=$("$T/d_static" | tr -d "\r")
@@ -38,6 +46,38 @@ int main(void) { return eider_checked_div(1, 0); }
 EOT
 $CC -I"$T" -o "$T/d_trap" "$T/trap.c" "$T/libmathlib.a" && "$T/d_trap" 2>/dev/null
 [ $? -eq 101 ] || { echo "FAIL trap exit code"; exit 1; }
+# a C caller's mistakes with text, bytes and handles are traps too
+cat > "$T/misuse.c" <<'EOT'
+#include "mathlib.h"
+int main(int argc, char **argv) {
+    (void)argv;
+    switch (argc) {
+        case 1: eider_echo("a\xff", 2); break;
+        case 2: eider_echo("a\0b", 3); break;
+        case 3: eider_counter_total(0); break;
+        default: eider_count(0, 3);
+    }
+    return 0;
+}
+EOT
+$CC -I"$T" -o "$T/misuse" "$T/misuse.c" "$T/libmathlib.a" || { echo "FAIL misuse link"; exit 1; }
+for a in "" "1" "1 2" "1 2 3"; do
+  "$T/misuse" $a 2>>"$T/misuse.err"
+  [ $? -eq 101 ] || { echo "FAIL misuse '$a': no trap"; exit 1; }
+done
+[ "$(grep -c "isn't valid UTF-8\|null handle\|null pointer with a length" "$T/misuse.err")" = 4 ] || { echo "FAIL misuse messages:"; cat "$T/misuse.err"; exit 1; }
+# nothing leaks, and one handle may be used by several threads (the sanitizers' libraries: Linux qualification)
+if [ "${EIDER_SANITIZERS:-0}" = 1 ] && [ "$(uname -s)" = Linux ]; then
+  for s in address,undefined thread; do
+    mkdir "$T/san"
+    cp tests/export/mathlib.ei "$T/san"
+    $E build --lib --sanitize=$s "$T/san/mathlib.ei" -o "$T/san/mathlib" >"$T/san/log" 2>&1 || { echo "FAIL build --lib --sanitize=$s"; cat "$T/san/log"; exit 1; }
+    ${EIDER_LLVM_CC:-clang} -g -fsanitize=$s -std=c11 -I"$T/san" -o "$T/san/d" "$T/driver.c" "$T/san/libmathlib.a" || { echo "FAIL $s link"; exit 1; }
+    got=$(ASAN_OPTIONS=detect_leaks=1 "$T/san/d" 2>"$T/san/err") || { echo "FAIL $s:"; cat "$T/san/err"; exit 1; }
+    [ "$got" = "$want" ] || { echo "FAIL $s output: $got"; exit 1; }
+    rm -rf "$T/san"
+  done
+fi
 sh tests/export/callback/run.sh "$E" || exit 1
 echo "ok   tests/export (C and C++ consumers, static + shared)"
 rm -rf "$T"

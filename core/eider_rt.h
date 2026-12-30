@@ -554,6 +554,16 @@ ei_String ei_str_slice(const char *s, uint64_t n, uint64_t a, uint64_t b, int32_
 /* The offset of the first byte of d[0..n) that isn't part of valid UTF-8 (RFC 3629: no
    overlong forms, surrogates or values past U+10FFFF) or is NUL; n if there is none. */
 uint64_t ei_utf8_check(const uint8_t *d, uint64_t n);
+/* What an `export fn` for C takes and returns (docs/compiler.md, "C8.134"). in: a copy of the
+   caller's n bytes (p may be NULL when n is 0); a String traps on bytes that aren't UTF-8 or hold a
+   NUL. out: the value is handed to C, so its buffer gets no other holder (a String's is never NULL).
+   free: C is done with such a buffer (NULL: nothing). handle: traps when C passes NULL. */
+void ei_export_in_str(ei_String *s, const char *p, uint64_t n);
+void ei_export_in_bytes(ei_ByteList *b, const uint8_t *p, uint64_t n);
+void ei_export_out_str(ei_String *s);
+void ei_export_out_bytes(ei_ByteList *b);
+void ei_export_free(void *p);
+void ei_export_handle(const void *h);
 /* A new String of s[0..n) (the caller has checked it with ei_utf8_check). */
 ei_String ei_str_from_n(const char *s, uint64_t n);
 /* Appends byte b; traps "push_byte needs an ASCII byte (1 to 127)" otherwise. */
