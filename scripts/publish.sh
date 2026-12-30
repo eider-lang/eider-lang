@@ -94,9 +94,17 @@ fi
 
 # ---- 5. tag, publish
 if [ -n "$dry" ]; then echo "publish: dry run: v$V is not tagged and not published"; exit 0; fi
-if [ "$(gh release view "v$V" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then echo "publish: v$V is out already"; exit 0; fi
+# what an earlier run left: a published release stays as it is, and a draft of this workflow is an upload that stopped half way
+case $(gh release view "v$V" --repo "$REPO" --json isDraft,author --jq '"\(.isDraft) \(.author.login)"' 2>/dev/null) in
+  "") ;;
+  "false "*) echo "publish: v$V is out already"; exit 0 ;;
+  "true github-actions[bot]" | "true github-actions")
+    echo "publish: removing the unfinished draft of v$V"
+    gh release delete "v$V" --repo "$REPO" --yes || die "could not delete the unfinished draft of v$V" ;;
+  *) die "somebody made a draft of v$V by hand: publish or delete it first" ;;
+esac
 [ -n "$(git tag -l "v$V")" ] || git tag -a "v$V" "$head" -m "Eider $V" || die "git tag failed"
 git push -q origin "v$V" || die "git push origin v$V failed"
 # (gh uploads the files to a draft, and publishes that when all are there)
-gh release create "v$V" --repo "$REPO" --verify-tag --title "Eider $V" --notes-file "$from/notes.md" "$A"/* || die "gh release create failed: the tag v$V is there; run this again after deleting a draft it left"
+gh release create "v$V" --repo "$REPO" --verify-tag --title "Eider $V" --notes-file "$from/notes.md" "$A"/* || die "gh release create failed: the tag v$V is there; run this again"
 echo "publish: released v$V on $REPO ($(ls "$A" | grep -c .) files), signed with $id"

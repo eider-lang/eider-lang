@@ -1,7 +1,7 @@
 # Signs and publishes what a run of "Release build" made and tested (docs/site/tooling/releases.md, "Publishing"; decision C937).
 #
-# Started by hand with the version. The files are the artifact `release-assets` of the newest successful run of release.yml on the
-# version's release branch (0.12.1: the branch 0.12), or of the run that is given. It runs in the environment `release`, which holds the
+# Started by hand with the version. The files are the artifact `release-assets` of the newest successful run of release.yml for a commit
+# that is on main now, whatever branch it ran on, or of the run that is given. It runs in the environment `release`, which holds the
 # secret key EIDER_RELEASE_KEY, is limited to the branch main and waits for a reviewer's approval: the approval is the decision to publish.
 # No third-party action is used: only git, gh and minisign from the runner's distribution.
 name: Publish release
@@ -14,7 +14,7 @@ on:
         required: true
         type: string
       run:
-        description: "The run of Release build that made it. Empty: the newest successful one of its branch"
+        description: "The run of Release build that made it. Empty: the newest successful one of a commit on main"
         required: false
         type: string
       dry_run:
@@ -46,12 +46,20 @@ jobs:
           case "$VERSION" in *[!0-9.]*|"") echo "not a version: $VERSION"; exit 1 ;; esac
           case "$RUN" in *[!0-9]*) echo "not a run: $RUN"; exit 1 ;; esac
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "run this workflow from main, not $GITHUB_REF"; exit 1; }
-          branch=${VERSION%.*}
-          [ -n "$RUN" ] || RUN=$(gh run list --workflow release.yml --branch "$branch" --status success --limit 1 --json databaseId --jq '.[].databaseId')
-          [ -n "$RUN" ] || { echo "no successful run of release.yml on the branch $branch"; exit 1; }
-          gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '[.path, .conclusion, .head_repository.full_name, .head_branch, .head_sha] | join(" ")' | tee run.txt
-          read -r path conclusion repo from _ < run.txt
-          [ "$path $conclusion $repo $from" = ".github/workflows/release.yml success $GH_REPO $branch" ] || { echo "not a successful run of release.yml on $branch"; exit 1; }
+          # a commit is tested once: the branch that a run was on doesn't matter when its commit is on main
+          usable() {
+            gh api "repos/$GH_REPO/actions/runs/$1" --jq '[.path, .conclusion, .head_repository.full_name, .head_sha] | join(" ")' > run.txt || return 1
+            read -r path conclusion repo sha < run.txt
+            [ "$path $conclusion $repo" = ".github/workflows/release.yml success $GH_REPO" ] || { echo "$1: not a successful run of release.yml"; return 1; }
+            case $(gh api "repos/$GH_REPO/compare/main...$sha" --jq .status) in identical|behind) ;; *) echo "$1: its commit $sha is not on main"; return 1 ;; esac
+            # (a run for one system alone makes no release files)
+            [ "$(gh api "repos/$GH_REPO/actions/runs/$1/artifacts?name=release-assets" --jq '[.artifacts[] | select(.expired | not)] | length')" -gt 0 ] || { echo "$1: it has no release files"; return 1; }
+          }
+          if [ -n "$RUN" ]; then usable "$RUN" || exit 1
+          else
+            for r in $(gh run list --workflow release.yml --status success --limit 30 --json databaseId --jq '.[].databaseId'); do if usable "$r"; then RUN=$r; break; fi; done
+            [ -n "$RUN" ] || { echo "no successful run of release.yml for a commit on main has release files"; exit 1; }
+          fi
           gh run download "$RUN" --name release-assets --dir "$RUNNER_TEMP/made"
           echo "Release files of run $RUN" >> "$GITHUB_STEP_SUMMARY"
       - name: Check out the commit it was made from

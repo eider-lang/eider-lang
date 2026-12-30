@@ -220,8 +220,8 @@ Everything is built, tested, signed and published on GitHub's machines. No other
    A run repeats only what changed since the last one ([below](#what-a-test-run-repeats)). A failure stops the release: fix it, and push
    again. A skipped check is a failure too. When it was the machine's fault, `gh run rerun <run> --failed`; GitHub also gives up on a job
    that got no machine for 15 minutes.
-3. **Publish.** `gh workflow run publish.yml --repo eider-lang/eider-lang -f version=0.12.1` takes the files of the branch's newest
-   successful run and waits for approval ([below](#publishing)). **Approving that run publishes the release**, and then
+3. **Publish.** `gh workflow run publish.yml --repo eider-lang/eider-lang -f version=0.12.1` takes the files of the newest
+   successful run whose commit is on `main` and waits for approval ([below](#publishing)). **Approving that run publishes the release**, and then
    the siblings: each one with a new version gets its tag, at the commit that was tested, and the libraries' new versions go to the registry.
 4. **Afterwards**, on the branch: `sh scripts/previous.sh pin <version>` (from now on this release builds the compiler) and the bump of step 1.
 
@@ -294,7 +294,7 @@ What does run, runs in parallel: the legs (`$VERIFY_JOBS`), and inside them the 
 
 The release key is the secret `EIDER_RELEASE_KEY` of the GitHub environment `release` of eider-lang/eider-lang (decision C937), which
 only the branch `main` may use and which waits for its reviewer. The workflow **Publish release** (`.github/workflows/publish.yml`)
-takes the artifact `release-assets` of a successful run of release.yml on the release branch, checks out the commit that it was made
+takes the artifact `release-assets` of a successful run of release.yml, on any branch, whose commit is on `main` now, checks out the commit that it was made
 from, and runs `scripts/publish.sh`, which
 
 - requires that commit to be on `main`, with this `VERSION`, and no other commit to have the tag;
@@ -308,7 +308,7 @@ Then `scripts/publish-siblings.sh` tags the siblings at the commits that `QUALIF
 the registry. Those are other repositories, which the workflow's own token can't write to. A GitHub App of the organization can: it is
 installed on all repositories with the permission "Contents: write" alone, its ID is the variable `EIDER_APP_ID` and its private key the secret
 `EIDER_APP_KEY` of the same environment, and `scripts/app-token.sh` gets a token for an hour from it. Without the secret the workflow only
-says what it would tag. After a failure run the workflow again: what is out already stays as it is.
+says what it would tag. After a failure run the workflow again: what is out already stays as it is, and a draft that an interrupted upload left is made anew.
 
 With `dry_run` it stops before the tag. The workflow uses no third-party action: git, gh and the runner distribution's minisign. Anyone
 who can change the environment `release` or approve its runs can sign a release, so keep both with the owner.
