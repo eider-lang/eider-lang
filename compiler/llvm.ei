@@ -60,11 +60,14 @@ pub type Out = { head: List[u8], ll: List[List[u8]], owner: List[u32], tests: Li
 /// program had a type that this one hasn't.
 pub type Asks = { glue: List[u64], lines: bool, gone: bool }
 
-/// The modules whose code is taken from the last build (kept.ei), by their place in the program, and what each of their
-/// functions asks for. Of those functions only the first line is generated, which other units declare them from.
-pub type Skip = { on: List[bool], asks: Map[u32, Asks] }
+/// The units whose code is taken from the last build (kept.ei; `on`, by number), the unit of each function, and what each
+/// function of theirs asks for. Of those functions only the first line is generated, which other units declare them from.
+pub type Skip = { on: List[bool], unit: List[u32], asks: Map[u32, Asks] }
 
-pub fn skip_none() -> Skip { Skip(List.new(), Map.new()) }
+pub fn skip_none() -> Skip { Skip(List.new(), List.new(), Map.new()) }
+
+/// Whether function f belongs to a unit of `s` that is taken.
+pub fn skips(s: Skip, f: usize) -> bool { f < s.unit.len() && (s.unit[f] as usize) < s.on.len() && s.on[s.unit[f] as usize] }
 
 /// `at`: its place in the program's functions (ir.Ir.fns).
 pub type Test = { name: List[u8], f: List[u8], at: u32 }
@@ -3991,7 +3994,7 @@ fn function(inout e: E, p: lower.P, f: u32) -> bool {
     true
 }
 
-/// A function of a module whose code is kept: its first line, and what it asks for, in its place among the others.
+/// A function of a unit whose code is kept: its first line, and what it asks for, in its place among the others.
 fn kept_function(inout e: E, p: lower.P, f: u32, a: Asks) {
     let internal = internal_fn(e, p, f)
     let sg = if internal { isig(inout e, p, f) } else { csig(inout e, p, f) }
@@ -7881,7 +7884,7 @@ pub fn program_prof(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], 
             main_f = f as u32
         }
         e.ask = Asks(List.new(), false, false)
-        if (fd.file as usize) < skip.on.len() && skip.on[fd.file as usize] && bytes.find_byte(fd.name, 91, 0).is_none() {
+        if skips(skip, f) {
             kept_function(inout e, p, f as u32, skip.asks.get(f as u32).unwrap_or(e.ask))
         } else if !function(inout e, p, f as u32) {
             let mut m = lit("the LLVM backend can't lower ")

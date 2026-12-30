@@ -5051,6 +5051,18 @@ fn fn_key(c: C, m: u32, n: ast.Node) -> u64 {
     resolve.item_key(c.p, m, n.a)
 }
 
+/// The types that each instance of a generic function was made for, by its IR function.
+pub fn instance_types(c: C) -> Map[u32, List[u32]] {
+    let mut out: Map[u32, List[u32]] = Map.new()
+    for x in c.insts {
+        if x.slen == 0 { continue }
+        let mut ts: List[u32] = List.new()
+        for i in 0..x.slen { ts.push(c.sub_t[(x.sstart + i) as usize]) }
+        out.insert(x.ir, ts)
+    }
+    out
+}
+
 /// Check the whole program; on success `c.ir` holds the typed IR.
 pub fn check(p: resolve.Program) -> Result[C, diag.Diag] { check_mode(p, false) }
 

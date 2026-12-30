@@ -34,14 +34,14 @@ import eiderc.llvm
 /// Shards of generic instances (C383).
 pub const SHARDS: u64 = 16
 
-/// `m`: the module whose functions it has (NONE: another kind of unit); `hash`: of its text, which is empty when the unit is
+/// `n`: its number (`unit_of`; NONE: the glue, or the whole program); `hash`: of its text, which is empty when the unit is
 /// kept from the last build; `stale`: it was kept, but other units now use other functions of it, so it must be generated.
-pub type Unit = { name: List[u8], text: List[u8], m: u32, hash: List[u8], shared: Shared, stale: bool }
+pub type Unit = { name: List[u8], text: List[u8], n: u32, hash: List[u8], shared: Shared, stale: bool }
 
 /// `gives`: the functions of a unit that others use; `takes`: those of others that it uses.
 pub type Shared = { gives: List[List[u8]], takes: List[List[u8]] }
 
-/// The units kept from the last build (kept.ei), by module.
+/// The units kept from the last build (kept.ei), by number.
 pub type Taken = { on: List[bool], hashes: List[List[u8]], shared: List[Shared] }
 
 pub fn taken_none() -> Taken { Taken(List.new(), List.new(), List.new()) }
@@ -235,22 +235,19 @@ fn declaration(d: List[u8]) -> List[u8] {
 }
 
 /// The unit of IR function f's text: its module's, or for a generic instance its shard.
-fn unit_of(p: lower.P, f: u32) -> List[u8] {
+pub fn unit_of(p: lower.P, f: u32) -> u32 {
     // the per-type glue, main and the test driver, the exports
-    if f == llvm.GLUE { return lit("glue") }
+    if f == llvm.GLUE { return NONE }
     let fd = p.ir.fns[f as usize]
-    match bytes.find_byte(fd.name, 91, 0) {
-        Some(_) => {
-            let mut n = lit("inst.")
-            bytes.append(inout n, bytes.from_u64(h64(fd.name) % SHARDS))
-            n
-        }
-        None => {
-            let mut n = lit("mod.")
-            bytes.append(inout n, bytes.from_u64(fd.file as u64))
-            n
-        }
-    }
+    if bytes.find_byte(fd.name, 91, 0).is_some() { return (h64(fd.name) % SHARDS) as u32 }
+    SHARDS as u32 + fd.file
+}
+
+/// The name of unit u (`unit_of`).
+pub fn unit_name(u: u32) -> List[u8] {
+    if u == NONE { return lit("glue") }
+    if (u as u64) < SHARDS { return bytes.concat(lit("inst."), bytes.from_u64(u as u64)) }
+    bytes.concat(lit("mod."), bytes.from_u64(u as u64 - SHARDS))
 }
 
 /// The module as one unit.
@@ -306,20 +303,19 @@ pub fn split(o: llvm.Out, p: lower.P, kept: Taken) -> List[Unit] {
     // the units and their bodies; every defined function: its unit and its define line
     let mut units = names_new()
     let mut parts: List[List[u32]] = List.new()
-    // the module of each unit, and whether the unit is kept
-    let mut mods: List[u32] = List.new()
+    // the number of each unit, and whether the unit is kept
+    let mut nums: List[u32] = List.new()
     let mut from: List[bool] = List.new()
     let mut defs = names_new()
     let mut def_unit: List[u32] = List.new()
     let mut def_line: List[List[u8]] = List.new()
     for k in 0..o.owner.len() {
         let un = unit_of(p, o.owner[k])
-        let u = add(inout units, un)
+        let u = add(inout units, unit_name(un))
         if (u as usize) == parts.len() {
             parts.push(List.new())
-            let m = if bytes.starts_with(un, lit("mod.")) { p.ir.fns[o.owner[k] as usize].file } else { NONE }
-            mods.push(m)
-            from.push((m as usize) < kept.on.len() && kept.on[m as usize])
+            nums.push(un)
+            from.push((un as usize) < kept.on.len() && kept.on[un as usize])
         }
         let part = o.ll[k]
         if bytes.starts_with(part, lit("define ")) {
@@ -345,7 +341,7 @@ pub fn split(o: llvm.Out, p: lower.P, kept: Taken) -> List[Unit] {
     for u in 0..bodies.len() {
         let r = refs(bodies[u], types)
         let mut takes: List[List[u8]] = List.new()
-        let named = if from[u] { kept.shared[mods[u] as usize].takes } else { r.at.texts }
+        let named = if from[u] { kept.shared[nums[u] as usize].takes } else { r.at.texts }
         for nm in named {
             let d = find(defs, nm)
             if d >= 0 && (def_unit[d as usize] as usize) != u {
@@ -360,9 +356,9 @@ pub fn split(o: llvm.Out, p: lower.P, kept: Taken) -> List[Unit] {
     let mut out: List[Unit] = List.new()
     for u in 0..bodies.len() {
         if from[u] {
-            let k = kept.shared[mods[u] as usize]
+            let k = kept.shared[nums[u] as usize]
             let stale = !same(k.gives, shared[u].gives) || !same(k.takes, shared[u].takes)
-            out.push(Unit(units.texts[u], List.new(), mods[u], kept.hashes[mods[u] as usize], shared[u], stale))
+            out.push(Unit(units.texts[u], List.new(), nums[u], kept.hashes[nums[u] as usize], shared[u], stale))
             continue
         }
         let r = urefs[u]
@@ -445,7 +441,7 @@ pub fn split(o: llvm.Out, p: lower.P, kept: Taken) -> List[Unit] {
         // the linkage of what other units call
         let mut body = rename(text, at, at_new, tneed, pct_new)
         body = hide(body, defs, def_unit, exported, u as u32)
-        out.push(Unit(units.texts[u], body, mods[u], build.key(List[body]), shared[u], false))
+        out.push(Unit(units.texts[u], body, nums[u], build.key(List[body]), shared[u], false))
     }
     out
 }

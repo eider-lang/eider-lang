@@ -184,13 +184,6 @@ pub fn seen_from(p: resolve.Program) -> List[List[bool]] {
     out
 }
 
-/// For each module whether it has a `comptime` constant (before they are computed: then they are ordinary ones).
-pub fn all_computes(p: resolve.Program) -> List[bool] {
-    let mut out: List[bool] = List.new()
-    for x in p.mods { out.push(computes(x)) }
-    out
-}
-
 fn computes(x: resolve.Module) -> bool {
     for k in 0..x.ast.items_len {
         let n = x.ast.nodes[ast.at(x.ast, x.ast.items_start, k) as usize]

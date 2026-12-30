@@ -1541,7 +1541,7 @@ fn main() uses io, fs, net, clock {
     let (t_arch, t_os) = driver.target_names(a.target, a.wasm || a.wasm_core)
     // the code of modules that nothing changed for is taken from the last build (kept.ei)
     let keep = mf.key.len() > 0 && (is(a.cmd, "build") && !a.object || is(a.cmd, "run")) && !a.tests && !a.lib && !a.wasm && !a.wasm_core && !a.debug && !a.coverage && a.profile == 0 && driver.llvm_units_on() && !kept_is("0")
-    let computes = if keep { tree.all_computes(ld.p) } else { List.new() }
+    let was = if keep { kept.sizes(ld.p) } else { List.new() }
     let ev = consteval.eval_all(resolve.with_target(ld.p, t_arch, t_os))
     for d in ev.diags { diags.push(d) }
     let k = if is(a.cmd, "lint") { check.check_lint(ev.p, a.lib, a.wasm) } else { check.check_all(ev.p, a.lib, a.wasm) }
@@ -1664,17 +1664,14 @@ fn main() uses io, fs, net, clock {
         let mut keys: List[List[u8]] = List.new()
         let mut old: Option[kept.Kept] = None
         if keep {
-            let mut t = tree.nodes(c.p)
-            t.computes = computes.copy()
-            while t.computes.len() < c.p.mods.len() { t.computes.push(false) }
-            keys = kept.keys(c.p, t, lp, cn.fns, List[mf.key, bytes.from_u64(arch as u64), bytes.from_u64(if f0x { 1 } else { 0 }), t_arch, t_os, bytes.from_u64(sandbox as u64), bytes.from_u64(san as u64)])
-            old = kept.load(driver.cache_dir(), mf.key, c.p.mods.len(), lp, cn.fns)
+            keys = kept.keys(c.p, tree.nodes(c.p), was, check.instance_types(c), lp, cn.fns, List[mf.key, bytes.from_u64(arch as u64), bytes.from_u64(if f0x { 1 } else { 0 }), t_arch, t_os, bytes.from_u64(sandbox as u64), bytes.from_u64(san as u64)])
+            old = kept.load(driver.cache_dir(), mf.key, keys.len(), lp, cn.fns)
             match old {
                 Some(o) => {
                     skip = kept.take(o, keys, lp, cn.fns)
                     let r = b.unwrap()
                     for m in 0..skip.on.len() {
-                        if skip.on[m] && !driver.has_unit(r, bytes.concat(sys.lit("mod."), bytes.from_u64(m as u64)), o.hashes[m]) { skip.on[m] = false }
+                        if skip.on[m] && !driver.has_unit(r, llvm_units.unit_name(m as u32), o.hashes[m]) { skip.on[m] = false }
                     }
                     taken = llvm_units.Taken(skip.on, o.hashes, o.shared)
                 }
@@ -1729,12 +1726,12 @@ fn main() uses io, fs, net, clock {
                 lls.push(llvm.whole(out))
             } else {
                 let mut us = llvm_units.split(out, lp, if checking { llvm_units.taken_none() } else { taken })
-                // other modules now use other functions of a kept one: it is generated after all
+                // other units now use other functions of a kept one: it is generated after all
                 let mut again = false
                 for u in us {
                     if u.stale {
-                        skip.on[u.m as usize] = false
-                        taken.on[u.m as usize] = false
+                        skip.on[u.n as usize] = false
+                        taken.on[u.n as usize] = false
                         again = true
                     }
                 }

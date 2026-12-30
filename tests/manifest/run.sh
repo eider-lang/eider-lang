@@ -474,7 +474,7 @@ entry '{ print }'; same "$keptf" "$work/kept.good" || { echo "FAIL manifest: the
 entry '/^m /{ h = $4; if (was != "") $4 = was; was = h } { print }'
 sed 's/twice(4)/twice(9)/' "$g/main.was" > "$g/main.ei"
 if (cd "$g" && EIDER_KEPT=check EIDER_CACHE="$C" "$eiderc" build main.ei -o prog) > "$work/m.out" 2>&1; then echo "FAIL manifest: EIDER_KEPT=check should find a kept unit that differs"; fail=1
-elif ! grep -q "the kept unit of module" "$work/m.out"; then echo "FAIL manifest: EIDER_KEPT=check: $(head -3 "$work/m.out")"; fail=1; fi
+elif ! grep -q "the kept unit" "$work/m.out"; then echo "FAIL manifest: EIDER_KEPT=check: $(head -3 "$work/m.out")"; fail=1; fi
 entry '/^m /{ $4 = "00112233" } { print }'; again "a kept unit whose object is not there"
 rm -rf "$C/obj"; again "all objects gone"
 for how in cut empty byte; do

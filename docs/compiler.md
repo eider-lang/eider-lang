@@ -7112,24 +7112,24 @@ Tests: scripts/test-compiler.sh, `usage` (the package `pk`).
 
 Decision C1016. Code: kept.ei, llvm.ei (`Skip`, `Asks`), llvm_units.ei (`Taken`, `Shared`), main.ei (`keep`).
 
-`eiderc build` and `run` don't generate the code of a module that nothing changed for: its object is in the cache, and what the rest of the
-program needs to know about it is in the cache's `kept/`, under the program's manifest key (C8.118). The whole program is still loaded and
-checked. A module's functions are one unit (llvm_units.ei); instances of generics and shared helpers are in units of their own, which are
-always generated.
+`eiderc build` and `run` don't generate the code of a unit (llvm_units.ei) that nothing changed for: its object is in the cache, and what the rest
+of the program needs to know about it is in the cache's `kept/`, under the program's manifest key (C8.118). The whole program is still loaded and
+checked. A unit is a module's functions, or one of the 16 shards of generic instances; the shared helpers and `main` are always generated.
 
-A module's key covers all that decides the text of its unit:
+A unit's key covers all that decides its text:
 
-- its source, whole: line numbers are in the code, for traps;
-- the nodes, in the hash tree (C8.140), of every module it can see. The body of a function elsewhere is not in its unit;
-- for a module with a `comptime` constant that it can see, the whole source of all that this one can see, because the value is in the code;
-- the functions the program has of it, with their types as the program has them: a default method of a trait is there for the types of others;
-- the manifest key, the target, the sandbox, and every file read that is no module (eider.toml, eider.lock, embedded files).
+- the manifest key, the target, the sandbox, and every file read that is no module (eider.toml, eider.lock, embedded files);
+- the source of its functions' modules, whole: line numbers are in the code, for traps;
+- what those modules can see: the node of each module in the hash tree (C8.140), and the values of its `comptime` constants. The body of a
+  function elsewhere is not in the unit;
+- for a generic instance, also what the modules of the types it is made for can see;
+- which functions the program has in it, with their types: a default method of a trait is there for the types of others.
 
 Kept for each unit: its key, the hash of its text, and which names it gives to and takes from the other units; for each function what it asks
 the generator for (helpers that print, copy or drop a type). Types are kept by their text and functions by their name in C, because their
 numbers are another program's. The entry ends with its own hash.
 
-A module is generated after all when its key differs, its object is not in the cache, it asks for a type or function that the program no longer
+A unit is generated after all when its key differs, its object is not in the cache, it asks for a type or function that the program no longer
 has, or another unit now uses a function of it that was private to it before (`Unit.stale`: the units are then cut once more).
 
 Not for `test`, `--lib`, `--wasm`, `--object`, `-g`, `--coverage` and `--profile`, nor without a manifest or units.
