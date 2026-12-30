@@ -1,11 +1,27 @@
 # Concurrency
 
-Eider programs run code in parallel in lightweight tasks. The language has one way to start
-a task, `spawn`, and three built-in handle types: `Task[T]` (a running task and its
-result), `Mutex[T]` (a value behind a lock) and `Chan[T]` (a queue). Tasks share data only
-through these handles; everything else a task gets is its own value. That rules out data
-races without a borrow checker: there is no way to name the same memory from two tasks
-except through a lock or a queue.
+Use a task when work can go on while other work waits: serving many connections, running several requests at
+once, using every CPU for a long computation. `spawn` starts a task, and tasks are light enough to start one per
+request or connection.
+
+```eider
+fn main() uses io, threads {
+    let a = spawn(|| 20 + 1)
+    let b = spawn(|| 20 + 1)
+    print(a.join() + b.join())
+}
+```
+
+```output
+42
+```
+
+Tasks share data only through three built-in types: `Task[T]` (a running task and its result), `Mutex[T]` (a value
+behind a lock) and `Chan[T]` (a queue). Everything else a task gets is its own value. That rules out data races,
+where two tasks touch the same memory at the same time: only a lock or a queue can be reached from both.
+
+This page has the exact rules. The [concurrency guide](../guide/concurrency.md) shows how to put tasks together:
+groups, cancellation, deadlines and pools.
 
 Starting a task needs the `threads` [capability](capabilities.md). The handles' methods
 need none.
@@ -20,8 +36,7 @@ closure is checked without an expected type, so a block body needs its result ty
 (`|| n * 2`).
 
 The closure's captures are copied into it when it is created, as for every closure
-([memory model](memory.md#closures-capture-snapshots)), and made unique before the thread
-starts, so the new task shares no buffer with the spawning one.
+([memory model](memory.md#closures-capture-snapshots)), so the new task shares no memory with the one that started it.
 
 `t.join()` waits for the task to finish and returns a copy of its result. It may be called
 any number of times, from any thread holding the handle; each call gets its own copy. `Task`
@@ -65,51 +80,50 @@ the last handle on the task's own thread traps (`cannot join a thread`).
 
 ## Tasks and threads
 
-A task is a function running on a stack of its own (8 MiB of address space, of which only the
-touched pages are memory: a task that is parked holds about 5 KiB). The runtime runs tasks on
-a pool of worker threads (`EIDER_WORKERS`, default the number of CPUs the process may run on, at least 4), takes
-tasks from one worker's queue for another that has none, and parks a task that has to wait:
-`Chan.recv` (and so `Lock`, `select`, groups, pools), `join`, sleeping and waiting for a
-descriptor (`std/fd`, `std/stream`) switch back to the worker, which runs another task. The
-program doesn't say so anywhere: any function may block, nothing is coloured, and a
-process holds a hundred thousand tasks where it held a few thousand threads.
+Many tasks share a few operating-system threads, the *workers*. When a task has to wait, the runtime *parks* it: it
+sets the task aside and the worker runs another one. `Chan.recv` (and so `Lock`, `select`, groups and pools),
+`join`, sleeping and waiting for a descriptor (`std/fd`, `std/stream`) all park. Any function may wait, and nothing in
+its signature has to say so.
+
+A parked task holds about 5 KiB of memory, so a process can have a hundred thousand of them. The number of workers is
+`EIDER_WORKERS`; the default is the number of CPUs the process may run on, at least 4.
 
 What the program still has to know:
 
-- A task is not preempted. One that computes for a long time, or blocks in a system call
-  (`read` on a blocking descriptor, a C library), keeps its worker; when every worker has
+- **Long computations and blocking calls keep their worker.** The runtime doesn't interrupt a task that computes for
+  a long time or blocks in a system call (`read` on a blocking descriptor, a C library). When every worker has
   been stuck for 10 ms with tasks waiting, the runtime starts another, until there are
   `EIDER_WORKERS_MAX` of them (default 256, which is also the most it can be; never fewer than
   `EIDER_WORKERS`). At the cap no thread is added: tasks that are ready wait until a blocked
   worker returns. Workers that were added stay and sleep when idle. Prefer waits that park
   (`fd.wait_ready`, non-blocking descriptors) to blocking system calls.
-- `task.spawn_thread(f)` (std/task) is `spawn(f)` on an OS thread of its own: for a call that
+- **A task can have a thread of its own.** `task.spawn_thread(f)` (std/task) is `spawn(f)` on an OS thread of its own: for a call that
   blocks in a C library, for C state in thread-locals (a task may continue on another thread
   after a wait), for a long computation. It returns a `Task[T]` like `spawn`; a wait inside it
   blocks that thread, and a task that joins it parks. Each call is one more thread, and only
   the system bounds them.
-- Reading and writing a file parks the task on Linux when it has to wait, where the kernel has io_uring and lets
+- **Files.** Reading and writing a file parks the task on Linux when it has to wait, where the kernel has io_uring and lets
   the program use it: `fs.read`, `fs.write`, `fs.append`, `fs.read_range`, `fd.read_at`,
   `fd.write_at`, `fd.sync`. Elsewhere, and with `EIDER_IO_URING=off`, these are blocking
   system calls as above. Sequential `fd.read` and `fd.write` on a file, opening and `stat`
   always are.
-- A task may not wait while it holds a `Mutex` (inside `Mutex.update`): that is a trap,
+- **No waiting under a lock.** A task may not wait while it holds a `Mutex` (inside `Mutex.update`): that is a trap,
   `cannot wait while holding a Mutex`.
-- The stack is fixed at spawn: 8 MiB of address space, `EIDER_TASK_STACK` bytes to change it
+- **The stack has a fixed size**, set at spawn: 8 MiB of address space, `EIDER_TASK_STACK` bytes to change it
   (a smaller stack makes page tables smaller at 100,000 tasks). Overflowing it is the usual
-  `stack overflow` trap, from the task's own guard page. Each stack is two mappings, so
-  Linux's `vm.max_map_count` (65,530 by default on many systems) limits the live tasks of one
-  process to about 32,000 until it is raised.
-- `EIDER_TASK_MAX` (default 1,000,000) bounds the live tasks: `spawn` past it traps with
+  `stack overflow` trap. Linux's `vm.max_map_count` (65,530 by default on many systems) limits the live tasks of one
+  process to about 32,000 until it is raised: each task uses two of that count.
+- **There is a limit.** `EIDER_TASK_MAX` (default 1,000,000) bounds the live tasks: `spawn` past it traps with
   `too many tasks`.
-- `EIDER_TASKS=threads` makes `spawn` start an OS thread, as before (for debugging, and the
-  only mode where the platform has no task support: tasks need Linux on x86-64 or AArch64
+- **Tasks can be turned off.** `EIDER_TASKS=threads` makes `spawn` start an OS thread, which helps when debugging. It is
+  the only mode where the platform has no task support (tasks need Linux on x86-64 or AArch64
   (with glibc or musl), or Linux with glibc on another architecture).
 
 ## `Task.catch(f)`: containing a trap
 
-A trap (arithmetic overflow, an index out of bounds, a division by zero, `panic`, out of
-memory) ends the process with exit code 101, on whatever thread it happens. `Task.catch(f)`,
+A trap is a run-time error that stops the program: arithmetic overflow, an index out of bounds, a division by zero,
+`panic`, out of memory. It ends the whole process with exit code 101, on whatever thread it happens. Contain it when
+one bad request must not take a server down. `Task.catch(f)`,
 with `f` a closure that takes no parameters, runs `f` and returns a `Result[T, String]`: `Ok`
 of its result, or `Err` of the trap's text (with the file and line). The thread goes on. It
 needs no capability: it starts no thread (std/task has `catch`, and `spawn_caught`, which runs
@@ -134,17 +148,18 @@ true
 2147483647
 ```
 
-There is no unwinding. The call that trapped is abandoned where it stood: **what its frames owned
+The call that trapped is abandoned where it stood, without cleaning up: **what its functions owned
 is not dropped** (the memory leaks, a `Drop` impl does not run, shared handles stay counted),
 and the locks of the built-in `Mutex` they held are released, with the value as the closure
 left it. A stack overflow, `env.exit`, and a trap with no `catch` around it still end the
 process. Nothing is rolled back: state the closure changed before the trap stays changed.
-The design and what is safe afterwards: [Concurrency guide](../guide/concurrency.md#containing-a-trap).
+What is safe afterwards: [Concurrency guide](../guide/concurrency.md#containing-a-trap).
 
 ## `Mutex[T]`
 
 A `Mutex[T]` holds one value of type `T` behind a lock. Copies of the handle share the same
-Mutex.
+Mutex. Use `update` or `modify` for "read it, change it, write it back": a `get` followed by a `set` lets another
+task in between.
 
 | Call | Type | Does |
 |---|---|---|
@@ -156,7 +171,8 @@ Mutex.
 
 `update` takes exactly one closure of type `fn(T) -> T` (E0405 otherwise); it runs under the
 lock, so the read and the write are one atomic step. The closure receives the old value and
-returns the new one, and `update` returns nothing to the caller. The parameter is read-only like any parameter: to change the old value, bind a `.copy()` of it (a copy-on-write share; the first write to it copies the buffer). Using the same Mutex inside its own
+returns the new one, and `update` returns nothing to the caller. The parameter is read-only
+like any parameter: to change the old value, bind a `.copy()` of it. Using the same Mutex inside its own
 `update` closure traps (`cannot lock a mutex`) instead of deadlocking.
 
 `modify` takes exactly one closure of type `fn(inout T) -> R`: it changes the value in place
@@ -217,8 +233,8 @@ waiting forever. `l.poisoned()` is true until `l.reset(v)` makes the Lock hold `
 
 ## `Chan[T]`
 
-A `Chan[T]` is an unbounded FIFO queue shared by every copy of the handle: any number of
-threads may send and receive. `Chan.new()` takes no arguments and needs its type from the
+A `Chan[T]` hands values from one task to another, in the order they were sent. It is a queue without a size limit,
+shared by every copy of the handle: any number of threads may send and receive. `Chan.new()` takes no arguments and needs its type from the
 context (`let c: Chan[i32] = Chan.new()`; E0409 otherwise). `T` can't be `()` (E0111).
 
 | Call | Type | Does |
@@ -295,14 +311,13 @@ A value crosses to another thread in exactly these ways:
 - `Mutex.new(v)`, `m.set(v)`, the result of an `update` closure, `c.send(v)` (moved in);
 - `m.get()`, `t.join()`, `c.recv()` (an owned result for the receiving thread).
 
-Heap buffers are shared copy-on-write with non-atomic counts, so every buffer such a value
-reaches is made the value's own (copied if shared) as it crosses. A value captured by a
-spawned closure, sent while still held, or handed out by `get` therefore crosses as an
-independent value. A record with its own `Drop` stays one value with several holders, on
+A value captured by a spawned closure, sent while still held, or handed out by `get` crosses as an
+independent value: memory it shared with another value is copied as it crosses. A record with its own `Drop` stays one value
+with several holders, on
 whatever threads they are: its `drop` runs once, when the last of them goes ([Drop](traits.md#drop)).
 
-`Ref[T]` is the one type that can't cross ([memory model](memory.md#reft)): it is counted
-without atomics and accessed without a lock. A `Task[T]`, `Mutex[T]` or `Chan[T]` whose `T`
+`Ref[T]` is the one type that can't cross ([memory model](memory.md#reft)): it has no lock, so use a `Mutex[T]` for a
+value several tasks share. A `Task[T]`, `Mutex[T]` or `Chan[T]` whose `T`
 holds a Ref anywhere, `Mutex.new` of such a value, a spawned closure returning one, and a
 closure written at `spawn(...)` that captures one are [E0411](errors.md#e0411). A fn value's
 type doesn't show its captures, so a closure stored in a variable first and spawned later is
@@ -324,12 +339,12 @@ not just the test.
 
 ## WebAssembly
 
-`eiderc build --wasm` targets a single thread: a program that uses `Task`, `Mutex`, `Chan`
+`eider build --wasm` targets a single thread: a program that uses `Task`, `Mutex`, `Chan`
 or `spawn` is [E0806](errors.md#e0806) there.
 
 ## Library support
 
-`std` builds structured concurrency on these primitives, on tasks:
+The standard library has what most programs need on top of these types:
 
 - [`std/task`](api:std/task): cancellation tokens with deadlines, task groups that wait for
   all their children and cancel siblings on failure, a fixed worker pool;
@@ -337,8 +352,3 @@ or `spawn` is [E0806](errors.md#e0806) there.
 - [`std/sync`](api:std/sync): `Lock[T]`, `RwLock[T]`, `Once`, `OnceCell[T]` and `Parker`;
 - [`std/atomic`](api:std/atomic): 64-bit atomic integers with explicit memory orderings;
 - [`std/event`](api:std/event): an event loop with timers over the OS poller.
-
-> **Note:** tasks are stackful (decision C830): the stackless design of C4, with the compiler
-> turning blocking functions into state machines, was set aside for the reasons in
-> [docs/design/lightweight-tasks.md](../../design/lightweight-tasks.md). A `select` built into the
-> language is still open.

@@ -1,10 +1,33 @@
 # The unsafe contract
 
-`unsafe` is where Eider's memory-safety claim stops. A program in the safe subset (no `unsafe`, no package
+Read this page before you write or review an `unsafe` block. Eider checks memory safety for you, except inside
+`unsafe` and in the C code it calls: there, you make the promise instead. This page lists what you promise, what the
+compiler still checks, and what is guarded while the program runs. To learn how to call C, start with the
+[C guide](../guide/ffi.md).
+
+The usual shape is a small `unsafe` block inside a safe function that checks the arguments first:
+
+```eider
+extern "c" fn toupper(c: i32) -> i32
+
+/// The upper-case letter of an ASCII byte. Other bytes come back unchanged.
+fn upper(c: u8) -> u8 uses ffi {
+    if c > 127 { return c }
+    // toupper is defined for 0 to 255, and c is at most 127
+    let r = unsafe { toupper(c as i32) }
+    r as u8
+}
+
+fn main() uses io, ffi { print(upper(97)) }
+```
+
+```output
+65
+```
+
+A program in the safe subset (no `unsafe`, no package
 granted `ffi`) cannot read or write out of bounds, use freed memory, or race; code inside `unsafe` and the C it
-calls are outside that claim ([the claim](../../design/memory-safety.md)). This page says what an `unsafe` block, an
-`unsafe fn` and an `extern "c"` declaration promise, what the compiler checks for you, and what the runtime guards
-at run time, so that the promise can be reviewed.
+calls are outside that claim ([the claim, precisely](../../design/memory-safety.md)).
 
 ## What you promise
 
@@ -22,15 +45,14 @@ the surrounding code can reach it:
 4. **A byte list is a pointer and a length.** C may read `n` bytes at the pointer, and for an `inout List[u8]`
    write them (and no more than `n`). It must not keep the pointer: the list may move, be shared, or be dropped
    after the call.
-5. **C calls back only through an `export fn`, and does not unwind or longjmp into Eider.** C may call the program's
+5. **C calls back only through an `export fn`, and does not throw or `longjmp` into Eider.** C may call the program's
    `eider_<name>` functions while the program runs, with arguments of the declared types (a `str` is NUL-terminated
    UTF-8, valid for as long as the callback uses it). It must not write memory it was lent and that Eider has
    taken back, nor `longjmp` over a callback's frames. C that calls `exit`, `abort` or `longjmp` out of the call ends
    or corrupts the program, and C++ exceptions must not escape, from the call or through a callback. The runtime keeps
    its side: a trap in a callback never jumps over C's frames, and a callback returns on the thread it was called on.
 6. **C does not touch Eider's state.** It must not install signal handlers, change the runtime's file descriptors or
-   threads, or call the runtime's own `ei_*` and `ec_*` functions, except where the package is the toolchain's own
-   core.
+   threads, or call the functions of Eider's own runtime (`ei_*` and `ec_*`).
 7. **Threads.** A C function that is not thread-safe is called from one thread at a time. Eider tasks run on
    worker threads, so a C library with global state needs a `Mutex` around its calls (or only one task that calls it).
 8. **The resource is released once.** A handle the C library gives out is closed by exactly one holder: see
@@ -70,13 +92,12 @@ The table is the package's declaration of the unmanaged code it contains, kept a
 reads the list, and a new extern is an error until the list names it (`E0814: extern function `inflate` binds a C
 symbol that package `zlib_binding` does not declare in the `[ffi]` table`), so the C surface of a package cannot grow
 unnoticed in a change that only touches `.ei` files. The libraries it links are those it names, not whatever a
-build command remembered to pass with `-l`. `eiderc caps` reports every extern as part of the package's `ffi` use,
+build command remembered to pass with `-l`. `eider caps` reports every extern as part of the package's `ffi` use,
 and `eider grant` records who allows it.
 
-A package with externs and no `[ffi]` table still builds, as before: `eiderc lint` reports each extern with the
+A package with externs and no `[ffi]` table still builds: `eider lint` reports each extern with the
 `undeclared_ffi` lint (group `caps`, level `warn`), so the table can be added when convenient, or the level raised
-to `deny` in `[lints]` to make it required for a project. The toolchain's own packages (`core`, `std`) are not held
-to the table.
+to `deny` in `[lints]` to make it required for a project.
 
 ## What the runtime guards
 
@@ -84,13 +105,13 @@ to the table.
   other than `core` or `std`, the compiler makes sure the buffer has 64 spare bytes after its length, fills them with
   a known pattern, and checks the pattern when the call returns. If C changed it, the program traps with ``C function
   `name` wrote past the end of its buffer`` and the line of the call (a `Task.catch` can contain the trap) instead of
-  going on with a corrupted heap. This is the `ei_ffi_guard_*` canary (`tests/safety/ffi`).
-- **A trap does not unwind.** A failed bound or an overflow in Eider code ends the process (or the contained task):
+  going on with damaged memory.
+- **A trap cleans up nothing.** A failed bound or an overflow in Eider code ends the process (or the contained task):
   no drops run, so a C resource held by a value is released by the kernel at exit, not by its `Drop`.
 
 The guard is a detector, not a fence: it does not see a read past the end, a store that skips the pattern, a write
 beyond the 64 spare bytes, a write through a pointer C kept from an earlier call, or what C does to memory it
-allocated itself. Those are part of the promise above ([memory-safety.md](../../design/memory-safety.md), S12).
+allocated itself. Those are part of the promise above.
 
 ## Owning a C resource
 
@@ -118,10 +139,11 @@ fn main() {}
 `std/fd` has this for descriptors: `fd.Owned` (made by `fd.open_owned` or `fd.own(n)`, read with `raw()`) closes the
 descriptor once, when its last holder goes. It cannot be handed to C (a record with a `Drop` is not C-safe, E0803),
 it has no `Default` (a resource is not made from nothing, E0601), it cannot be closed twice (there is no `close` to
-call: `Drop` is the only way) and a copy of it, also one made with `.copy()`, is the same descriptor, not another. What it does not give: use after
+call: `Drop` is the only way) and a copy of it, also one made with `.copy()`, is the same descriptor, not another. What it does
+not give: use after
 close of the *number* you took with `raw()` (do not keep it past the `Owned`), and release on a trap (no drops run).
 
-A package writes such a type for its own C library the same way (since 0.10.2; decision C949): `drop` may declare
+A package writes such a type for its own C library the same way: `drop` may declare
 `uses ffi`, and only that, so it can call the library's release function.
 
 ```eider,ignore
@@ -140,7 +162,7 @@ pub fn open() -> Session uses ffi { Session(unsafe { lib_open() }) }
 ```
 
 The code that holds a `Session`, in the package or outside it, needs neither `ffi` nor `unsafe` for the value to
-go: a drop asks nothing of the place where it runs. That is sound for `ffi` because `ffi` is a property of the
-package, not of a call chain: whoever depends on the package grants it `ffi` as a whole, and that grant covers its
+go: a drop asks nothing of the place where it runs. That is allowed for `ffi` because whoever depends on the package grants it
+`ffi` as a whole, and that grant covers its
 `Drop`. No other capability is allowed on `drop` (E0606): `io`, `fs`, `net` and the rest are authority the caller
 must have declared, and a drop has no caller.

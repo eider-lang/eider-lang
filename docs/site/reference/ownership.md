@@ -1,26 +1,26 @@
 # Ownership, references, closures and drops: the specification
 
-Status: **specification, checked against eiderc 0.10.5** (#187, part of #246). This page is
-the statement that the soundness argument (#188) and the tests are checked against. It is
-written as numbered rules. A rule says what every accepted program may rely on, or what the
-compiler must reject, and has the error code that enforces it where there is one.
+This page is a specification: the exact rules for who owns a value, what a reference may do, and when a value goes
+away. It is for people who check the language itself: compiler authors, reviewers, and anyone testing whether a rule
+holds. **If you write programs in Eider, you don't need it:** read the [memory guide](../guide/memory.md) to learn how
+memory works, and look details up in the [memory model](memory.md).
+
+The rules were first checked against Eider 0.10.5. Every example on this page is tested with the current version, and the
+programs of [gap 1](#7-known-gaps-and-open-questions) were run again with 0.11.5. A rule says what every accepted
+program may rely on, or what the compiler must reject, and has the error code that enforces it where there is one.
 
 How to read it:
 
 - **Must** and **is** are normative. Where the compiler does something else, one of the two is
   wrong: [Known gaps and open questions](#7-known-gaps-and-open-questions) lists every case
-  found so far, and the first of them is a soundness bug in 0.10.5.
+  found so far.
 - Each rule has an example the compiler accepts and, where the rule rejects something, one it
-  rejects. Every example on this page is a doc test (`sh scripts/docs.sh test`): the accepted
-  ones are compiled, run and their output compared, the rejected ones must fail with the code
-  shown first.
-- The rules were derived from `compiler/check.ei`, the tests under `tests/checks` and
-  `tests/safety`, and programs written to break each rule. They say what a program means, not
-  how the checker is built. The mechanism (which function of the checker does what) is in
+  rejects. The accepted ones are compiled, run and their output compared; the rejected ones must
+  fail with the code shown.
+- The rules say what a program means, not how the compiler checks it. That is in
   [language-semantics](../../design/language-semantics.md), the reasons for the design in the
-  [memory model design note](../../design/memory-model.md), the claim and its trusted base in
-  [memory-safety](../../design/memory-safety.md). The [memory model](memory.md) page is the
-  same material for someone learning the language.
+  [memory model design note](../../design/memory-model.md), the claim and what it relies on in
+  [memory-safety](../../design/memory-safety.md).
 - A sentence marked **(not re-checked)** was taken from another document and not tried for
   this one.
 
@@ -256,7 +256,7 @@ The one place where sharing *is* visible is a record with its own `Drop`: how ma
 `drop` runs depends on which copies were ever written (D6). That is a rule of the language,
 stated there, not an optimisation.
 
-`eiderc lint` reports two costs these mechanisms hide: `escape_copy` (a write that copies a
+`eider lint` reports two costs these mechanisms hide: `escape_copy` (a write that copies a
 whole buffer because an earlier implicit copy still shares it) and `needless_copy` (a
 `.copy()` of a value that is already fresh). `ref_cycle` reports a type whose values can form
 a cycle of `Ref`s, which is never freed (D8).
@@ -1296,9 +1296,6 @@ once, when:
 - one of the holders is written (the writer gets a copy of its own first, through the type's
   own `Copy` if it has one).
 
-(To 0.10.6 it also became two values when it crossed to another thread while another holder kept
-it, so a descriptor sent through a channel was closed under its receiver: #296.)
-
 What `drop` may do: read and write `self`, call any function that needs no capability, use
 handles the value holds. It may hand `self` to another holder (store it through a `Ref`);
 the value then stays alive with that holder, and `drop` runs **again** when that holder goes.
@@ -1529,7 +1526,7 @@ and say nothing about what happens when an assumption is false.
   does not keep a `str` or a byte list's pointer after it returns (the list may move, be
   shared or be dropped afterwards); it writes an `inout List[u8]` only within its length (an
   overrun of up to 64 bytes past it is detected when the call returns, nothing else is); it
-  does not call back, unwind or `longjmp` into Eider and does not touch the runtime's state;
+  calls back only through an `export fn`, does not unwind or `longjmp` into Eider and does not touch the runtime's state;
   a C function that is not thread-safe is called by one thread at a time; a C resource is
   released by exactly one holder. A record with its own `Drop` does not cross to C (E0803).
 - **U2. The runtime.** `core/eider_rt.c` and `core/eider_core.c` implement buffers and their
@@ -1553,14 +1550,15 @@ and say nothing about what happens when an assumption is false.
 
 ## 7. Known gaps and open questions
 
-Found while writing this page against eiderc 0.10.5. "Accepted" means `eiderc check` prints
+Found while writing this page against eiderc 0.10.5. "Accepted" means `eider check` prints
 `ok`. None of the programs here contains `unsafe` or uses a package.
 
 ### Gap 1 (soundness bug, fixed in 0.10.6, #279): a reference used before a later operand that writes or shares its place
 
 **Fixed in 0.10.6.** A reference is now in use until the access through it is made, so every
 program below is rejected with E0308 or behaves correctly; the text below describes eiderc
-0.10.5 and is kept as the record of what the rule must cover.
+0.10.5 and is kept as the record of what the rule must cover. With 0.11.5, 1a and 1b are E0308, and 1c and 1d are
+accepted and behave as the rules say: 1c prints the first string, and 1d prints `[[1, 2, 3]]` and then `[[1, 2, 3, 4]]`.
 
 The checker counts a reference or alias as used at the point where its name stands in the
 expression. The access through it happens later, after the other operands of the same
@@ -1683,13 +1681,15 @@ and `o.byte(f())`.
 The shapes found in 0.8.1 and 0.10.2 (CB2 to CB4 in
 [language-semantics](../../design/language-semantics.md)) were an *operand read before a
 later operand*. This one is the same idea one level up: a *reference noted as used before a
-later operand*. It has not been fixed and has no test in the repository. What the fix must
-establish is R9 and R11 as written: a reference is in use until the access through it is
+later operand*. What the fix had to establish is R9 and R11 as written: a reference is in use until the access through it is
 done.
 
 ### Gap 2: the sanitizer runs do not check the program's own code
 
-`eiderc build --sanitize` (and `EIDER_CFLAGS=-fsanitize=...`) passes the sanitizer flags to
+**Fixed since.** The compiler of 0.11.5 marks every function of a `--sanitize` build with the attribute that this gap says is
+missing. The text below describes 0.10.5; the runs it mentions have not been repeated for this page.
+
+`eider build --sanitize` (and `EIDER_CFLAGS=-fsanitize=...`) passes the sanitizer flags to
 clang for the C core and for the LLVM IR the compiler emits. clang instruments an IR function
 only if it carries the `sanitize_address` (or `sanitize_thread`, `sanitize_memory`)
 attribute, and the compiler emits none: `eiderc emit-llvm` shows every function as
@@ -1708,7 +1708,7 @@ use after free runs clean when built with `clang -fsanitize=address` and is repo
 
 V1 says a stored copy is a value of its own; D6 says a record with its own `Drop` stays one
 value until a holder is written. Both are what the compiler does, and the second is
-documented (`docs/compiler.md`, C8.4), but together they mean copy-on-write is observable
+documented ([Drop](traits.md#drop)), but together they mean copy-on-write is observable
 through `Drop`: the number of `drop` calls depends on whether any holder was written, and on
 whether the value crossed a thread while shared (T2). A resource type that must be released
 once per logical copy cannot rely on implicit copies. Open question: is "one value until
@@ -1723,10 +1723,8 @@ true of the copy and not of the later write.
 
 Case 2 of R9 exists so that a `let` name does not change value. `xs.swap(i, j)` with a live
 `let o = xs[i]` is accepted, and `o` reads the other element afterwards (the example under
-R9). It is deliberate (C8.49: a reference is its place) and frees nothing, but it is the one
-exception to "no write may change what a live read-only reference names", and
-[the memory page](memory.md#the-protection-rule) states the rule without it in its first
-sentence. Open question: reject it like any overlapping write, or keep the exception and
+R9). It is deliberate (a reference is its place) and frees nothing, but it is the one exception to "no write may change what a
+live read-only reference names". Open question: reject it like any overlapping write, or keep the exception and
 word the rule as "except by `swap`".
 
 ### Gap 5: a `Ref` after a contained trap
@@ -1734,9 +1732,7 @@ word the rule as "except by `swap`".
 A trap inside the closure of `Ref.read` or `Ref.update`, contained by `Task.catch`, leaves the
 access recorded (D4). After a trapped `update` every later access to that cell traps; after a
 trapped `read` every later `update` and `set` does. That is safe, and for `update` it is the
-right answer (the value may be half changed), but no page says so: the concurrency reference
-describes the `Mutex` (unlocked, value as left) and `std/sync`'s `Lock` (poisoned), not the
-`Ref`. For `read` the lasting block is an accident of there being no unwinding. Open
+right answer (the value may be half changed). For `read` the lasting block is an accident of there being no unwinding. Open
 question: should a `Ref` behave like the `Mutex` (released) or like `Lock` (poisoned, with a
 way to reset)?
 
@@ -1761,18 +1757,13 @@ R8 is about later uses, adding a use far below a write can make that write an er
 
 | Document | Says | 0.10.5 does |
 |---|---|---|
-| [memory](memory.md#closures-with-inout-parameters) | a named function with `inout` parameters can't be used as a fn value yet (E0304) | it can, where a fn type is expected: `let g: fn(inout i32, i32) = bump` (R6). `let g = bump` without a type is E0110 |
-| [memory](memory.md#closures-capture-snapshots) | by-reference capture for `map`, `filter`, `fold`, `for_each`, `any`, `all`, `Ref.read`, `Ref.update`, `Mutex.update` | also `Mutex.modify` and `Task.catch` (C2) |
-| [memory](memory.md#drop-order) | `drop` can't declare capabilities | it may declare `ffi` and nothing else (D6; the E0606 text says so) |
-| [memory](memory.md#reads-that-dont-copy) | `match m.get(k) { Some(v) => ... }` "and the same with `xs.get(i)` and `b.get()`" | `xs.get(i)` and `b.get()` return the value itself, not an `Option`: there is no `Some` to match |
 | memory-safety, S10 | "a closure that would capture a reference and outlive it is rejected" (E0308) | such a closure captures a copy and is accepted (C1); what E0308 rejects is a closure made *after* a write that invalidated the reference it captures |
 | memory-safety, S5 | "every owned value is dropped exactly once, on every exit path" | not after a contained trap (D4), which that page lists under "outside the claim" but S5 does not mention |
 | language-semantics, section 4 | "the E0308s … once per write" for references live after the write | true, with the liveness of gap 1 |
 
 ### Not covered
 
-- **ThreadSanitizer.** T2 and T4 were not run under TSan here (this machine's TSan cannot
-  follow the runtime's stack switches), and by gap 2 a TSan run would see only the C core.
+- **ThreadSanitizer.** T2 and T4 were not run under TSan for this page.
 - **AArch64, WebAssembly, the musl targets**: every program on this page was run on x86-64
   Linux only.
 - **The generator transform** (how references live across `yield` in the state record) was

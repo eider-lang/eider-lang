@@ -1,20 +1,25 @@
 # Modules and packages
 
-Every `.ei` file is a module. A module uses another with `import`, and sees only the items
-the other declares `pub`. A *package* is a directory with an `eider.toml`: its modules can
-be imported by the package's name, its dependencies are declared and locked, and each
-dependency is granted the capabilities it may use. The toolchain's `core` and `std` are
-packages too.
+Read this page to split a program over several files, to use a library, or to find out why an import doesn't resolve.
+Every `.ei` file is a *module*. A module uses another with `import`, and sees only the items the other declares `pub`.
+A *package* is a directory with an `eider.toml`: a program or library with a name, a version and dependencies.
+
+```eider
+import std.strings
+
+fn main() uses io {
+    print(strings.repeat("ab", 3))
+}
+```
+
+```output
+ababab
+```
+
+This page has the exact rules. The [tooling page on packages](../tooling/eider-pkg.md) shows how to start a package and
+add, update and remove libraries.
 
 ## Imports
-
-```text
-import = "import" path ["as" name]
-       | "import" path "." "{" member {"," member} [","] "}"
-       | "import" string ["as" name]                      (deprecated)
-member = path ["as" name]
-path   = name {"." name}
-```
 
 An import names a module by its *path*: identifiers joined by `.`. Paths name modules, never
 files:
@@ -35,6 +40,14 @@ types and patterns (`geo.Shape`, `geo.Circle(r) => ...`). A local variable may h
 alias's name; inside its scope `x.f` then means the variable's field. Use sites always stay
 qualified: no import brings a module's names in unqualified, so no import can make two
 names collide.
+
+```text
+import = "import" path ["as" name]
+       | "import" path "." "{" member {"," member} [","] "}"
+       | "import" string ["as" name]                      (deprecated)
+member = path ["as" name]
+path   = name {"." name}
+```
 
 A group imports several modules that share a prefix, each with its own alias; it may span
 lines:
@@ -62,7 +75,7 @@ is loaded once. Package and module names are identifiers (and not keywords).
 
 **The package namespace.** `import std` (or `import core`) binds one name, `std`, to the
 whole package: `std.strings.repeat(...)`, `std.time.Duration` in a type. A module behind the
-namespace is loaded on its first use, so a program loads, and `eiderc caps` and the editor
+namespace is loaded on its first use, so a program loads, and `eider caps` and the editor
 report, only the modules it actually uses. Importing `std` and `std.strings` both is fine:
 they name the same module. A namespace use names exactly one module, then an item of it.
 
@@ -104,12 +117,11 @@ fn main() {}
 There are no wildcard imports (`import std.*`) and no `from` forms (`import bytes from
 std`): name the modules, group them, or import the namespace (E0001, whose help says so).
 
-**The quoted form** `import "std/fs"`, `import "lib/geo.ei"` still works, deprecated
-silently: a string with a `.` or a leading `/` is a file relative to the importing file;
+**The quoted form** `import "std/fs"`, `import "lib/geo.ei"` is deprecated but still works: a string with a `.` or a leading `/`
+is a file relative to the importing file;
 anything else is a package path (`"json/stream"`), with the default alias the file's stem.
-`eiderc migrate-imports <file>` prints the file with each quoted import rewritten in the
-dotted form that loads the same module (`--json`: the fixes), and
-`scripts/migrate-imports-dotted.sh` applies it to whole directories. An import with no
+`eider migrate-imports <file>` prints the file with each quoted import rewritten in the
+dotted form that loads the same module. An import with no
 dotted form (`"../lib/geo.ei"` from a file in no package) stays quoted.
 
 ## Visibility
@@ -123,8 +135,8 @@ it `pub` in its own file"). What `pub` makes visible:
 - methods in an `impl` follow the visibility of their type (an `impl` takes no `pub`);
 - `export fn` is always public.
 
-A public function's signature may mention private types of its module, and a public alias
-may name private types.
+A type in a public signature, field or alias must be visible too: when another module uses `pub fn load() -> Row` and
+`Row` is private, that is E0801 at the declaration. Mark the type `pub`.
 
 ### `pub(pkg)`: visible inside the package
 
@@ -140,7 +152,7 @@ pub(pkg) fn scaled(n: i64) -> i64 { n * 10 }   // geo.ei may call it; a package 
 
 From another package the item is E0801, and the help says it is `pub(pkg)`. Files that belong to no
 package (no `eider.toml`) count as one package when they are in the same directory. Generated
-documentation (`eider-doc`) lists `pub` items only. Anything else in the parentheses is E0001.
+documentation (`eider doc`) lists `pub` items only. Anything else in the parentheses is E0001.
 
 ```eider,compile_fail=E0801
 import std.strings
@@ -151,11 +163,6 @@ fn main() uses io {
 ```
 
 (`strings.empty` is a private helper of std/strings.)
-
-> **Note:** Two quirks are kept for now, for compatibility with recorded test output:
-> `alias.Enum.Variant` is E0114 for an enum of an imported module (write `alias.Variant`),
-> and a private field type checked while constructing a record from another module is
-> reported against the constructing file.
 
 ## The `module` line
 
@@ -187,8 +194,8 @@ manifest names the package and its dependencies:
 name = "warehouse"        # lowercase letters, digits, _; not `core` or `std`
 version = "0.1.0"         # MAJOR.MINOR.PATCH
 entry = "warehouse.ei"    # what `import warehouse` loads (default: <name>.ei)
-main = "main.ei"          # the program entry for eider-pkg (optional)
-eider = "0.11"             # the toolchain it needs (optional): "0.10", ">=0.10" or ">=0.10, <0.12" (a floor may name a patch: ">=0.10.3")
+main = "main.ei"          # what `eider build` and `eider run` compile (optional)
+eider = "0.11"            # the Eider version it needs (optional; the forms are below)
 
 [deps.json]               # one table per dependency, named like the package
 path = "../json"          # a local directory ...
@@ -201,18 +208,17 @@ uses = ["net", "io"]
 ```
 
 `sandbox = true` under `[package]` builds the package's programs with the
-[runtime sandbox](capabilities.md#the-runtime-sandbox-opt-in), as `eiderc build --sandbox`
+[runtime sandbox](capabilities.md#the-runtime-sandbox-opt-in), as `eider build --sandbox`
 does. It counts for the package of the entry file only.
 
 An import `P` or `P.path` is allowed when P is the importing file's own package or a direct
 dependency of it (`[deps.P]` in its `eider.toml`); otherwise it is E0809, whose help gives
-the `eider-pkg add` command (or `import P.<module>` when you named one of your own modules
+the `eider add` command (or `import P.<module>` when you named one of your own modules
 without the package's name). A file in no package imports no packages but `std` and
 `core`: there `import json` is the file `json.ei` beside it. A first segment that is both
 the package's own name and a dependency's is E0812.
 
-`std.*` and `core.*` are always available: they are the toolchain's own modules (found
-through `EIDER_ROOT` or next to the compiler); `std` and `core` alone are their
+`std.*` and `core.*` are always available: they come with Eider. `std` and `core` alone are their
 namespaces.
 
 Visibility is per package: a program sees its own dependencies, and each dependency sees
@@ -221,7 +227,8 @@ import edge (E0204, see [Capabilities](capabilities.md#grants-to-packages)).
 
 ## Resolution: `eider.lock`
 
-Where each dependency lives is in `eider.lock`, which `eider-pkg fetch` writes for the
+You don't edit `eider.lock`, but commit it: with it, everyone builds with the same versions. Where each dependency lives is in
+`eider.lock`, which `eider fetch` writes for the
 whole dependency graph next to the root package's `eider.toml` (the root is the entry
 file's package):
 
@@ -254,25 +261,26 @@ The compiler reads it to find a package's directory:
   (`EIDER_HOME` defaults to `~/.eider`).
 
 No lock, no entry for the package, a missing directory, or an `eider.toml`/`eider.lock`
-that doesn't parse is E0810, whose fix is to run `eider-pkg fetch`. The compiler never
-touches the network and doesn't re-hash the store; eider-pkg checks hashes when it fetches.
+that doesn't parse is E0810, whose fix is to run `eider fetch`. Building never
+touches the network. `eider fetch` checks each package against its hash.
 
-`eider` says which toolchain the package needs, in one of three forms (the plain form, a
+### The Eider version a package needs
+
+`eider` in `[package]` says which toolchain the package needs, in one of three forms (the plain form, a
 floor, a floor and a ceiling; a floor may name a patch):
 
 | Form | Accepts |
 |---|---|
-| `eider = "0.11"` | exactly 0.10.x |
+| `eider = "0.11"` | exactly 0.11.x |
 | `eider = ">=0.10"` | 0.10 and every later toolchain (a floor) |
 | `eider = ">=0.10, <0.12"` | from 0.10 up to, not including, 0.12 (a floor and a ceiling) |
 | `eider = ">=0.10.3"` | 0.10.3 and every later toolchain (a floor that names a patch: the package needs what 0.10.3 added) |
 | `eider = ">=0.10.3, <0.12"` | from 0.10.3 up to, not including, 0.12 |
 
-There are no other operators, a patch is named only in a floor (`"0.10.3"` and `<0.12.1`
-are errors), and toolchains 0.10.2 and older refuse a floor that names one (E0811, "not a
-toolchain version or range"). Before 1.0 a MINOR release may break compatibility, so the
+There are no other operators, and a patch is named only in a floor (`"0.10.3"` and `<0.12.1`
+are errors). Before 1.0 a MINOR release may break compatibility, so the
 plain form means that MAJOR.MINOR only, and the compiler checks the field on every build: a
-package whose `eider` does not accept the running toolchain (`eiderc --version`), or is none
+package whose `eider` does not accept the running toolchain (`eider version`), or is none
 of the three forms, is E0811, reported at 1:1 of the entry file for the entry file's own
 package and at the first import that loads a module of any other package. A package without
 the field is not checked. When a package with a floor and no ceiling fails to compile on a
@@ -281,30 +289,24 @@ and the toolchain. See [Releases](../tooling/releases.md).
 
 ## eider-pkg
 
-The package manager (`scripts/eider-pkg`, the program in `packages/pkg`) edits the
-manifest, resolves versions and fills the store. Only `add`, `remove`, `fetch`, `update` and
-`vendor` may use the network.
+The package commands of `eider` edit `eider.toml`, choose versions and download packages (`eider-pkg` is the program
+behind them). Only `search`, `add`, `remove`, `fetch`, `update` and `vendor` may use the network.
+[Packages and dependencies](../tooling/eider-pkg.md) explains each with examples.
 
 | Command | Does |
 |---|---|
-| `eider-pkg init [name]` | a new package: `eider.toml` and a `main.ei` |
-| `eider-pkg add <name> --path P [--uses a,b \| --confirm \| --no-grant]` | adds a path dependency, granting it what it uses |
-| `eider-pkg add <name> --git URL (--version V \| --rev R) [...]` | adds a git dependency, the same way |
-| `eider-pkg grant\|revoke <name> <cap,...>` | edits the grant of a dependency |
-| `eider-pkg remove <name>` | removes a dependency |
-| `eider-pkg fetch [--offline] [--grant a,b \| --grant-all]` | resolves (keeping the lock's pins), narrows grants that shrank and stops on ones that grew, writes `eider.lock`, fills the store |
-| `eider-pkg update [--offline] [--grant a,b \| --grant-all]` | the same, ignoring the lock |
-| `eider-pkg vendor` | copies the git packages into `.vendor/` for offline builds |
-| `eider-pkg tree` | prints the locked graph |
-| `eider-pkg hash <dir>` | the content hash of a directory |
+| `eider new <name>`, `eider init [name]` | a new package, in a new directory or in this one |
+| `eider search <words>` | finds packages in the registry |
+| `eider add <name> [--version V]` | adds a package of the registry, granting it what it uses |
+| `eider add <name> --path P [--uses a,b \| --confirm \| --no-grant]` | adds a package in a local directory, the same way |
+| `eider add <name> --git URL (--version V \| --rev R) [...]` | adds a package in a git repository, the same way |
+| `eider grant <name> <cap,...>`, `eider revoke <name> <cap,...>` | edits what a dependency may use |
+| `eider remove <name>` | removes a dependency |
+| `eider fetch [--offline] [--grant a,b \| --grant-all]` | downloads what is missing (keeping the lock's versions), narrows grants that shrank and stops on ones that grew, writes `eider.lock` |
+| `eider update [--offline] [--grant a,b \| --grant-all]` | the same, choosing versions again |
+| `eider vendor` | copies the git packages into `.vendor/` for offline builds |
+| `eider tree` | prints the locked graph |
+| `eider eider-pkg hash <dir>` | the content hash of a directory |
 
-`-C <dir>` runs in another directory. Versions are resolved by minimal version selection.
-After resolving, eider-pkg asks the compiler what each package uses (`eiderc caps`) and
-refuses a dependency whose use exceeds its grant.
-
-`compiler/tests/pkgs` in the repository covers every rule above (three `util` modules in one program, a vendored and a stored git package, and every
-error).
-
-> **Note:** `eider api-diff` for semantic versioning and per-module
-> incremental compilation are planned; see the [roadmap](../../design/roadmap.md)
-> (P1.8, 8.12, 8.14).
+`-C <dir>` runs in another directory. When packages ask for different versions of one dependency, the lowest version
+that satisfies all of them is used. A dependency that uses more than its grant is refused.

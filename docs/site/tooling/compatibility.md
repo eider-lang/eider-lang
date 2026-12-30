@@ -1,96 +1,103 @@
-# Compatibility and migration
+# Upgrading Eider
 
-What you can rely on when you upgrade Eider, and the command that brings code forward.
+Eider is alpha, and a new minor version can break code that compiled before. This page says which upgrades are safe to take, how to bring
+your code forward, and how to say which versions of Eider your package works with.
 
-## The promise
-
-Eider's version is `MAJOR.MINOR.PATCH` ([Versions and releases](releases.md)). A package says
-which toolchain it is written for with `eider = "MAJOR.MINOR"` in its `eider.toml`; that
-MAJOR.MINOR is its *series*. A package can instead state a floor (`eider = ">=0.10"`), with
-or without a ceiling (`eider = ">=0.10, <0.12"`), when it builds on more than one series.
-A floor may name a patch (`eider = ">=0.10.3"`) when the package uses something a patch
-release added.
-
-| Upgrade | What can change |
-|---|---|
-| PATCH (`0.9.0` to `0.9.1`) | Nothing that compiled stops compiling, and nothing changes meaning. Fixes only. |
-| MINOR before 1.0 (`0.9` to `0.10`) | The language, std and the tools may break code, under the rules below. |
-| MINOR from 1.0 (`1.2` to `1.3`) | Additions only. Code written for `1.2` compiles and means the same. |
-| MAJOR | Not planned. Breaking changes after 1.0 arrive as editions (below). |
-
-Rules for every release that breaks something:
-
-1. **It is written down.** The changelog entry of the change says what stops compiling or
-   changes meaning, and what to write instead.
-2. **The compiler says it too.** Code that the change breaks gets an error that names the new
-   form. Where the rewrite is mechanical, the error carries a fix, and `eiderc migrate`
-   applies it.
-3. **Old and new overlap where they can.** When both forms can be accepted at once, the old
-   one keeps working for at least one MINOR release after the new one arrives (quoted
-   imports have been accepted next to dotted ones since 0.6).
-4. **The ecosystem is built first.** A release is made only after every repository of the
-   project (the tools, the libraries, the examples) builds and passes its tests with the
-   release candidate. `scripts/release.sh` runs that check; a release with a failing
-   repository is not published.
-5. **Nothing changes silently.** A program that compiles with the old and the new toolchain
-   means the same with both. A change of meaning without a compile error is a bug, and is
-   fixed in a PATCH.
-
-A toolchain builds one series. A package whose `eider` key names another series, or a range
-the toolchain is outside, is error E0811, so a dependency written for an older series is
-found when it is loaded, not when it misbehaves.
-
-A floor without a ceiling (`eider = ">=0.10"`) says the package expects to build on every
-later toolchain. Before 1.0 that can turn out wrong, since a MINOR may break code. The
-package is then not refused; it fails where the change is, and the first error in it carries
-a note naming the floor and the toolchain. Use the plain form or a ceiling when a build
-that stops at the manifest is preferred to one that stops in the source.
-
-A PATCH release may add to std and the tools (it breaks nothing), so a package can need a
-patch: it uses a function that 0.10.3 added, and on 0.10.2 its users would get an "unknown
-function" error in the package's source. The floor then names the patch,
-`eider = ">=0.10.3"` or `eider = ">=0.10.3, <0.12"`, and an older toolchain is refused with
-E0811 at the manifest. The patch counts in the floor's own series only: `">=0.10.3"` accepts
-0.10.3, 0.10.4 and 0.11.0, and refuses 0.10.2. Only a floor names a patch: the plain form
-stays one MAJOR.MINOR and a ceiling stays `<A.B`. Toolchains 0.10.2 and older do not know
-this form and refuse it with E0811 ("not a toolchain version or range"), which is still an
-error at the manifest line and not in the source.
-
-## Editions
-
-Before 1.0 the series is the edition: there is one language per MINOR, and `eiderc migrate`
-takes code from one to the next.
-
-From 1.0 the language no longer breaks inside a MAJOR. A change that would break code ships as
-an *edition*: a package opts in with an `edition` key in its `eider.toml`, a toolchain keeps
-compiling every edition of its MAJOR, and packages of different editions work together in one
-program, because an edition changes how source is read, not what a compiled package is. An
-edition is opened only for changes that `eiderc migrate` can apply for you. The details
-(the key's values, how often an edition may open) are decided with 1.0 and are not in the
-toolchain today.
-
-## `eiderc migrate`
+In short:
 
 ```sh
-eiderc migrate src/main.ei        # print the file as this toolchain wants it
-eiderc migrate --check .          # list the files that would change (exit 1 if any)
-eiderc migrate --write .          # rewrite them in place
+eider toolchain install          # the new version, beside the old one
+# set eider = "0.11" in eider.toml, and move the libraries to their releases for it
+eider migrate --write .   # the changes that can be made for you
+eider check                      # what is left, with what to write instead
+eider test
 ```
 
-`migrate` applies every rewrite that is safe to repeat, in a fixed order, to a file or to
-every `.ei` file under a directory (`target`, `.git`, `.vendor` and `node_modules` are
-skipped). Run it after upgrading; a file that is already current is left untouched, so it can
-run in CI with `--check`.
+## What an upgrade can break
 
-| Rewrite | From | To |
+A version is `MAJOR.MINOR.PATCH`. The first two numbers together, such as `0.11`, are called a *series*.
+
+| Upgrade | What to expect |
+|---|---|
+| a patch: 0.11.4 to 0.11.5 | Your code compiles and means the same. Take it whenever you like. |
+| a minor version before 1.0: 0.10 to 0.11 | The language, the standard library and the tools may have changed. Plan some time for it. |
+| a minor version from 1.0 on: 1.2 to 1.3 | Only additions. |
+
+Before 1.0, a breaking change keeps to these rules:
+
+- **It is in the [changelog](https://github.com/eider-lang/eider-lang/blob/main/CHANGELOG.md)**, with what to write instead.
+- **The compiler tells you.** Code that the change breaks gets an error that names the new form. Where the rewrite is mechanical,
+  `eider migrate` makes it.
+- **Old and new overlap when they can.** If both forms can be accepted at once, the old one works for at least one more minor version.
+- **Nothing changes silently.** A program that compiles with both versions means the same with both. If you find one that doesn't, it is a
+  bug: please [report it](https://github.com/eider-lang/eider-lang/issues).
+
+## Take a patch
+
+```sh
+eider toolchain install 0.11     # the newest 0.11
+eider test
+```
+
+With mise: `mise upgrade github:eider-lang/eider-lang`. Projects that say `eider = "0.11"` use the new patch at once.
+
+## Move to a new minor version
+
+1. **Install it.** The old version stays, so your other projects go on as before.
+2. **Change `eider = "..."`** in your `eider.toml` to the new series. Until you do, `eider` keeps using the old one.
+3. **Update the libraries.** Before 1.0, the libraries of the eider-lang organization have the minor version of the Eider they are for:
+   use their 0.11 releases with Eider 0.11. [Update a dependency](eider-pkg.md#update-a-dependency) says how.
+4. **Rewrite what can be rewritten:**
+
+   ```sh
+   eider migrate --check .     # list the files that would change; exits 1 if there are any
+   eider migrate --write .     # change them
+   ```
+
+   It is safe to run again: a file that is up to date stays as it is. Today it writes `import "std/bytes"` as `import std.bytes`, and
+   `@name(...)` as `@[name(...)]`.
+5. **Run `eider check`** and fix the errors that are left, then `eider test`.
+
+If the upgrade has to wait, go back to the `eider.toml`, the `eider.lock` and the code you had: the old version is still installed.
+
+> **Note:** code from before Eider 0.5 needs one more step, once: `eider migrate-strings file.ei` prints the file with braces in
+> string literals written so that they keep their old meaning. Run it a single time per file.
+
+## Say which versions your package works with
+
+The `eider` key in `eider.toml` protects the people who use your package: with the wrong version they get one clear error, not a list of
+strange ones from inside your code. `eider new` writes it for you.
+
+| Write | Works with | Use it for |
 |---|---|---|
-| attributes | `@name(...)` | `@[name(...)]` |
-| imports | `import "std/bytes"` | `import std.bytes` |
+| `eider = "0.11"` | every 0.11 | programs, and most packages |
+| `eider = ">=0.10, <0.12"` | 0.10 and 0.11 | a library that you tested with both |
+| `eider = ">=0.10"` | 0.10 and everything later | a library that should not need a release for every new Eider |
+| `eider = ">=0.10.3"` | 0.10.3 and everything later | a library that needs something added in a patch |
 
-One older rewrite is not part of `migrate`, because it must run exactly once:
-`eiderc migrate-strings` gives string literals written before interpolation (0.5) their old
-meaning. `eiderc migrate-imports` and `eiderc migrate-attrs` remain as the single steps, with
-`--json` for editors.
+There are no other forms: `"0.10.3"` alone and `"<0.12.1"` are errors. With a range, `eider` uses the newest installed version in it.
 
-After `migrate`, run `eiderc check`: errors that remain are changes without a mechanical
-rewrite, and each says what to write instead.
+A range without an upper end is a promise about versions that don't exist yet. When such a package doesn't compile with a newer Eider, the
+first error has a note that names the range and the version in use.
+
+### `error[E0811]`: a package needs another Eider
+
+```text
+error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.11
+  help: build it with an Eider 9.9.x toolchain, or port it to 0.11 and set `eider = "0.11"` in <dir>/lib/newer/eider.toml
+```
+
+- **The package is a dependency**: use a release of it that is for your Eider.
+- **The package is yours**: follow [Move to a new minor version](#move-to-a-new-minor-version).
+
+[E0811](../reference/errors.md#e0811) has the messages for ranges.
+
+## After 1.0
+
+From 1.0 on, a minor version will not break your code. A change that would break code is planned as an *edition* that each package opts
+in to, and packages of different editions will work together in one program. Editions are not in Eider today.
+
+## Next
+
+- [The eider command](eider.md): install, pin and switch versions.
+- [Packages and dependencies](eider-pkg.md): update the libraries that you use.

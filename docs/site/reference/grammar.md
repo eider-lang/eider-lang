@@ -1,9 +1,19 @@
 # Grammar
 
-This is the syntax of Eider as the parser (`compiler/parse.ei`) accepts it, in EBNF:
-`{ x }` is zero or more, `[ x ]` optional, `|` alternatives, `"..."` a token. Tokens are
-defined in [Lexical structure](lexical.md). Rules the parser enforces beyond the grammar
-(and the checker's rules) are noted after each part and described on the other pages.
+This page is the whole syntax of Eider in one place, for writing a tool that reads Eider (an editor mode, a
+formatter, a code generator) or settling exactly what is accepted. To learn a construct, use the page that explains it:
+[Items](items.md), [Types](types.md), [Statements](statements.md), [Expressions](expressions.md),
+[Patterns](patterns.md); or start with [the tour](../guide/tour.md).
+
+The notation is EBNF. A rule such as
+
+```text
+label = IDENT ":"
+```
+
+says that a label is a name followed by a colon. `{ x }` is zero or more, `[ x ]` optional, `|` separates
+alternatives, and `"..."` is text written as it stands. Names in capitals (`IDENT`, `INT`) are tokens, defined in
+[Lexical structure](lexical.md). Rules beyond the grammar are noted after each part and described on the other pages.
 
 ## Newlines
 
@@ -30,17 +40,18 @@ attrs       = { "@" "[" attribute { "," attribute } [","] "]" { NEWLINE } }
 attribute   = IDENT ["." IDENT] [ "(" [ attr_arg { "," attr_arg } [","] ] ")" ]
 attr_arg    = IDENT ["=" expr]
 item        = import | module_line
-            | ["pub"] type_item
-            | ["pub"] attr_item
-            | ["pub"] fn_item
-            | ["pub"] "gen" fn_item
-            | ["pub"] "unsafe" fn_item
-            | ["pub"] "extern" "\"c\"" fn_signature
-            | ["pub"] "export" fn_item
-            | ["pub"] const_item
-            | ["pub"] trait_item
+            | [vis] type_item
+            | [vis] attr_item
+            | [vis] fn_item
+            | [vis] "gen" fn_item
+            | [vis] "unsafe" fn_item
+            | [vis] "extern" "\"c\"" fn_signature
+            | [vis] "export" fn_item
+            | [vis] const_item
+            | [vis] trait_item
             | impl_item
             | test_item
+vis         = "pub" ["(" "pkg" ")"]
 
 import      = "import" mpath ["as" IDENT]
             | "import" IDENT "=" "comptime" expr          (* a generated module *)
@@ -71,16 +82,18 @@ cap         = IDENT ["." IDENT]
 param        = attrs ["inout"] "self" | attrs ["inout"] IDENT ":" type ["=" expr]
 
 const_item  = "const" IDENT ":" type "=" ["comptime"] expr
-trait_item  = "trait" IDENT "{" { sep } { fn_signature [block] { sep } } "}"
+trait_item  = "trait" IDENT "{" { sep } { trait_member { sep } } "}"
+trait_member = attrs fn_signature [block] | "type" IDENT
 impl_item   = "impl" [generics] type ["for" type] "{" { sep } { impl_member { sep } } "}"
-impl_member = attrs fn_item | attrs ["pub"] const_item | "type" IDENT "=" type
+impl_member = attrs fn_item | attrs [vis] const_item | "type" IDENT "=" type
 test_item   = "test" string block
 ```
 
 - `comptime for x in fields(T) { ... }`, `comptime for v in variants(T) { ... }` and
   `comptime for m in methods(T) { ... }` are
   statements (and, over `fields`, the only argument of a constructor call or of `x.[m](...)`,
-  the call of the method `m` names: one argument per field or parameter); `comptime if` is an `if` whose condition is evaluated while checking; `x.[f]`
+  the call of the method `m` names: one argument per field or parameter); `comptime if` is an `if` whose condition is evaluated
+  while checking; `x.[f]`
   reads the field a `comptime for` variable names; `attr[A](x)` and `has_attr[A](x)` read
   attributes (`attr` and `has_attr` followed by `[`); see [Comptime reflection](reflection.md).
 - `gen fn` declares a [generator](generators.md), in whose body `yield expr` is a statement;
@@ -100,8 +113,8 @@ test_item   = "test" string block
   (`From[E]`); `impl` without `for` is inherent. `pub` doesn't apply to `impl` or `test`
   (E0001).
 - `extern "c"` declares a function without a body (a body is E0001); the ABI string must be
-  exactly `"c"`. In a trait, a method may have a body, which is parsed but not used as a
-  default (an impl must define every method).
+  exactly `"c"`. In a trait, a method with a body is a
+  [default method](traits.md), which an impl may leave out.
 - The `self` parameter has no type; it is the receiver (`Self`).
 - `export fn` is always public (`pub export fn` is accepted and means the same).
 - Methods in an `impl` or `trait` are written without `pub`: they have their type's
@@ -117,6 +130,7 @@ type     = "fn" "(" [ ["inout"] type { "," ["inout"] type } [","] ] ")" ["->" ty
          | "(" ")"
          | "(" type "," ")"
          | "(" type { "," type } [","] ")"
+         | "dyn" path
          | path [ "[" type { "," type } "]" ]
 ```
 
@@ -143,11 +157,12 @@ stmt       = let_stmt
            | "continue" [IDENT]
            | "assert" expr ["," expr]
            | ("defer" | "errdefer") stmt
+           | "yield" expr                                 (only in a `gen fn`)
            | expr [assign_op expr]
 
 label      = IDENT ":"
 let_stmt   = "let" ["mut"] IDENT [":" type] "=" expr
-           | "let" pattern "=" expr "else" block
+           | "let" pattern "=" expr ["else" block]
            | "let" ["mut"] "(" pattern_list ")" "=" expr
 assign_op  = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>="
 
@@ -166,8 +181,8 @@ for_stmt   = "for" IDENT "in" expr ".." expr block
   at the start of a statement. The identifier after `break`/`continue` must be on the same
   line.
 - `return` takes a value unless a newline, `;` or `}` follows it.
-- `while let P = e { A }` is parsed as `while true { match e { P => { A } _ => { break } } }`.
-- The assignment target must be a place (checked later, E0303); assignment is not an
+- `while let P = e { A }` means `while true { match e { P => { A } _ => { break } } }`.
+- The assignment target must be a place: a variable, field or element (E0303); assignment is not an
   expression.
 
 ## Expressions
@@ -211,7 +226,7 @@ cparam     = ["inout"] IDENT [":" type]
 if_expr    = "if" expr block ["else" (block | if_expr)]
            | "if" "let" pattern "=" expr block ["else" (block | if_expr)]
 match_expr = "match" expr "{" { NL | "," } { arm { NL | "," } } "}"
-arm        = pattern { "|" pattern } "=>"
+arm        = pattern { "|" pattern } ["if" expr] "=>"
              ( expr | "return" [expr] | "break" [IDENT] | "continue" [IDENT] | "assert" expr ["," expr] )
 ```
 
@@ -232,12 +247,11 @@ arm        = pattern { "|" pattern } "=>"
   std.*` and `from` after an import path are E0001 (no wildcard or `from` imports). `null` in an expression is E0402.
 - `[x; N]` needs an integer literal N of at least 1.
 - `let P = e else { E }` (P starts with a name followed by `(`, `{` or `.`, or with `(`; `else` on
-  the line of the expression) is parsed, with the statements after it in its block `R`, as
-  `match e { P => { R } _ => { E } }`; the checker requires `E` to diverge (E0120).
-- `if let P = e { A } else { B }` is parsed as `match e { P => { A } _ => { B } }` (with an
+  the line of the expression) means, with the statements after it in its block `R`,
+  `match e { P => { R } _ => { E } }`; `E` must leave the block (E0120).
+- `if let P = e { A } else { B }` means `match e { P => { A } _ => { B } }` (with an
   empty `B` when there is no `else`).
-- `if`, `match`, blocks and `unsafe` blocks parse anywhere a primary does; the checker
-  allows them only as a statement, a final expression, a call argument, or the right side of
+- `if`, `match`, blocks and `unsafe` blocks are allowed only as a statement, a final expression, a call argument, or the right side of
   `let`, `=` and `return` (E0103).
 
 ## Patterns
@@ -263,7 +277,7 @@ field_pat    = IDENT [ ":" pattern ]
 
 ## Item recognition and error recovery
 
-After a syntax error, the parser skips to the next statement or item and goes on, so every
+After a syntax error, the compiler skips to the next statement or item and goes on, so every
 syntax error of a file is reported. A token starts an item when it is `fn` followed by a
 name, `unsafe` followed by `fn`, or one of `type`, `const`, `trait`, `impl`, `import`,
 `test`, `pub`, `extern`, `export`, `module`. Anything else at the top level is E0001

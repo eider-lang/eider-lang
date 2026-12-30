@@ -1,110 +1,222 @@
 # Debugging
 
-An Eider program built with `-g` has DWARF debug information that names your `.ei` files,
-lines, variables and types, so gdb and lldb work on it directly. Printer scripts in the
-toolchain's `debug/` directory make `String`, `List`, `Map` and enums print the way you wrote
-them. Sanitizers are one flag.
+Your program stops, gives a wrong result, hangs or is slow. This page starts from what you see and says what to do about it. For most
+problems the message and a `print` are enough. For the rest there are a debugger, sanitizers and a profiler.
 
-> The scripts are tested against values shaped like the debug information, and
-> `tests/debug/session.sh` drives real gdb (18) and lldb (22) sessions: breakpoints on `.ei`
-> lines in a closure, a generic function, an enum-taking function and `main`, locals,
-> backtraces, and the printing of every kind of value below. The sessions are skipped, with the
-> reason, where a debugger is not installed.
+## My program stops with an error
 
-## Build for the debugger
+There are two kinds, and they mean different things.
 
-```sh,ignore
-$ eiderc build -g prog.ei -o prog          # -O2 with line tables and variables
-$ EIDER_CFLAGS=-O0 eiderc build -g prog.ei -o prog   # nothing optimized away: best for stepping
-$ eiderc run -g prog.ei                    # run is -O0 already
+**`eider: runtime error: ...`, exit code 101.** The program found a mistake in itself, and the message says where:
+
+```eider,trap
+type Order = { item: String, qty: i32 }
+
+fn first(orders: List[Order]) -> Order { orders[0] }
+
+fn main() uses io {
+    let orders: List[Order] = List.new()
+    print("orders: {orders.len()}")
+    print(first(orders))
+}
 ```
 
-## gdb
+```output
+orders: 0
+```
 
-```sh,ignore
-$ gdb prog
-(gdb) source <toolchain>/debug/eider_gdb.py
-(gdb) break prog.ei:12
+```text
+eider: runtime error: index out of bounds (main.ei:3)
+```
+
+| Message | Usual cause |
+|---|---|
+| `index out of bounds` | an empty list, or a loop that goes one too far. `0..xs.len()` is right, as the end is left out |
+| `integer overflow in +` (or `-`, `*`) | a number too small for the result, or a `usize` or `u32` that would go below 0, as in `xs.len() - 1` for an empty list |
+| `integer conversion out of range` | `as` to a type that the value doesn't fit |
+| `division by zero` | an average or a share of nothing |
+| ``called `unwrap` on a None value`` | something was missing. The location is in `core/prelude.ei`; see below |
+| `cannot lock a mutex`, `cannot wait while holding a Mutex` | a closure that you gave to a `Mutex` uses it again, or waits ([Concurrency](concurrency.md#share-a-value-mutex)) |
+| `Ref read while it is being updated` | a `Ref` is used in its own `update` |
+| `send on a closed channel` | a task still sends after `close()` |
+| `stack overflow` | a function that calls itself without an end |
+
+[Runtime behaviour](../reference/runtime.md#traps) lists all of them.
+
+The location of an `unwrap` is in the standard library and not in your code. `expect` lets you say what was missing, so that you find the
+place: `ages.get(key).expect("no age for this user")`. If it can happen in normal use, handle it with `match`, `?` or `unwrap_or`.
+
+When you know the line but not who called it, let [a debugger](#use-a-debugger) show the calls.
+
+**`error: ...`, exit code 1.** `main` returned an error. The lines below it show each `?` that passed it on, so the first one in your code is
+where the trouble began:
+
+```text
+error: starting up: reading the port: invalid digit at byte 2
+  passed `?` at std/strings.ei:433
+  passed `?` at main.ei:5
+  passed `?` at main.ei:10
+```
+
+If the message doesn't say enough, [add context to it](errors.md#say-what-the-program-was-doing).
+
+## My program gives a wrong result
+
+Look at the values on the way. `print` shows any value, with its fields and elements, and a string can hold several:
+
+```eider
+type Item = { name: String, price: i64 }
+
+fn total(items: List[Item]) -> i64 {
+    items.map(|item| item.price).sum()
+}
+
+fn main() uses io {
+    let items = List[Item(String.from("tea"), 300), Item(String.from("cake"), 450)]
+    print("items={items} total={total(items)}")
+}
+```
+
+```output
+items=[Item { name: "tea", price: 300 }, Item { name: "cake", price: 450 }] total=750
+```
+
+A function without `uses io` can't print. Add it while you look, or print in the caller.
+
+Then keep what you found as a [test](testing.md). `eider test --filter total --watch` runs it again whenever you save.
+
+Two things to check in Eider in particular:
+
+- **A value changed that you didn't mean to change.** After `let mut a = orders[0]`, `a` *is* `orders[0]`. For a value of its own, write
+  `.copy()` ([Memory](memory.md#read-change-or-copy)).
+- **A value didn't change.** A number is copied, so `let mut n = order.qty` and `n += 1` leave the order alone. Write `order.qty += 1`.
+
+## My program hangs
+
+It waits for something that never comes. The usual causes:
+
+- A channel that nobody closes. `while let Some(x) = ch.recv()` ends only after `ch.close()`.
+- A `join()` on a task that itself waits.
+- A connection without a time limit. Give each waiting call a [deadline](concurrency.md#stop-waiting-after-a-while).
+- A loop whose condition never changes. Then the program also keeps a processor core busy.
+
+Here `main` never closes the channel, so the task waits for more, and `main` waits for the task:
+
+```eider,ignore
+fn main() uses io, threads {
+    let jobs: Chan[i32] = Chan.new()
+    let inbox = jobs
+    let worker = spawn(|| -> i32 {
+        let mut n = 0
+        while let Some(x) = inbox.recv() { n += x }
+        n
+    })
+    jobs.send(1)
+    print(worker.join())            // needs jobs.close() before it
+}
+```
+
+On Linux, a program can tell you what its tasks wait for. Start it with `EIDER_TASK_DUMP=1`, and send it the signal QUIT when
+it hangs, from another terminal:
+
+```sh
+eider build main.ei -o app
+EIDER_TASK_DUMP=1 ./app
+kill -QUIT $(pidof app)         # in the other terminal
+```
+
+```text
+== tasks: 1 live, 4 workers (4 idle) ==
+  #1 parked: channel 0x7fa30c000918 for 2.000 s  run 0x40bf50
+```
+
+One task waits for a channel, for two seconds so far. The other numbers are addresses inside the program. The list has the tasks that you
+started with `spawn`, but not `main`. Without `EIDER_TASK_DUMP=1`, the same signal ends the program. From inside a program, `task.dump()` in
+[std/task](api:std/task) prints the list.
+
+## My program is slow, or uses too much memory
+
+First try it with `eider run --release` or `eider build`. A plain `eider run` doesn't optimize. If it is still slow, the
+[profiler](../tooling/profiler.md) shows which lines take the time and the memory.
+
+## Use a debugger
+
+gdb and lldb can stop an Eider program at a line of your `.ei` file, and show its variables and who called what. Build it with `-g`, and
+with `--no-opt` so that every variable is kept:
+
+```sh
+eider build -g --no-opt main.ei -o app
+```
+
+A script that comes with Eider makes lists, maps, texts and enums readable. It is in the directory `debug` of the toolchain, which is
+`~/.eider/toolchains/<version>` unless you installed Eider in another way.
+
+### gdb
+
+```text
+$ gdb app
+(gdb) source ~/.eider/toolchains/0.11.5/debug/eider_gdb.py
+(gdb) break main.ei:12
 (gdb) run
 (gdb) info locals
 (gdb) bt
-#0  main.closure1 (v=40) at prog.ei:32
-#1  twice[i64] (x=40, f=...) at prog.ei:20
-#2  main () at prog.ei:31
-(gdb) print shape_arg
-$1 = Circle = {centre = {px = 4, py = 5}, radius = 2}
-(gdb) print names_list
-$2 = List[String] of length 1 = {"a"}
-(gdb) print ages_map
-$3 = Map[String, i64] of length 1 = {["a"] = 7}
+#0  main.closure1 (v=40) at main.ei:32
+#1  twice[i64] (x=40, f=...) at main.ei:20
+#2  main () at main.ei:31
+(gdb) print names
+$1 = List[String] of length 1 = {"a"}
+(gdb) print ages
+$2 = Map[String, i64] of length 1 = {["a"] = 7}
 ```
 
-Frames carry the Eider names (`main`, `twice[i64]`, `main.closure1`), and `bt` leaves out the
-runtime's own frames (`ei_main_body`, `main_run`, `thread_main`, ...); `set eider-hide-runtime off`
-or `bt -no-filters` shows them.
+`bt` shows the calls, with the latest first. `next` goes to the next line, `step` goes into a call, and `continue` runs on.
 
-To load the script in every session, add the line to `~/.gdbinit`:
-`source <toolchain>/debug/eider_gdb.py`. `<toolchain>` is the directory with `core/` and `std/`
-(`$EIDER_HOME/toolchains/<version>` for an installed release, the checkout for a source tree).
+To see who caused a runtime error, stop where the program reports it: `break trap_impl`, `run`, then `bt`.
 
-## lldb
+Put the `source` line in `~/.gdbinit` to load the script each time. Frames of Eider's own runtime are left out; `bt -no-filters` shows them.
 
-```sh,ignore
-$ lldb prog
-(lldb) command script import <toolchain>/debug/eider_lldb.py
-(lldb) breakpoint set -f prog.ei -l 12
+### lldb
+
+```text
+$ lldb app
+(lldb) command script import ~/.eider/toolchains/0.11.5/debug/eider_lldb.py
+(lldb) breakpoint set -f main.ei -l 12
 (lldb) run
+(lldb) bt
 (lldb) frame variable
-(lldb) frame variable names_list
-(List[String]) names_list = length = 1 {
+(lldb) frame variable names
+(List[String]) names = length = 1 {
   [0] = "a"
 }
-(lldb) frame variable ages_map
-(Map[String, i64]) ages_map = length = 1 {
-  [0].key = "a"
-  [0].value = 7
-}
 ```
 
-lldb shows the runtime's frames under yours in a backtrace (`bt 3` stops early; its frame
-recognizers could not hide them).
+For each session, put the `command script import` line in `~/.lldbinit`. The last frames in `bt` belong to Eider's runtime.
 
-For every session, put the `command script import` line in `~/.lldbinit`.
+### Good to know
 
-## What the debugger sees
+- `<optimized out>` means that the program was built without `--no-opt`.
+- To debug a test, build the test program with `eider build --test -g --no-opt main.ei -o tests` and start that. `EIDER_TEST_FILTER=name`
+  runs only the tests with that name.
+- Without the script, a `String` shows as `{p, len, cap}` and a `List` as `{d, len, cap}`: the data, the length, and the space reserved.
+  In an enum, `tag` is the case.
 
-| Eider | In the debug information |
-|---|---|
-| `String` | a struct `{p, len, cap}`: the text is `p[0..len)` |
-| `List[T]` | `{d, len, cap}`: the elements are `d[0..len)` |
-| `Map[K, V]` | `{k, v, s, len, cap, used}`: slot `i` holds an entry when `s[i] == 1` |
-| a record | a struct with its fields |
-| an enum | a struct `{tag, <Variant>...}`: `tag` is an enumeration of the variants (`Circle`), and each variant with fields has a member of that name |
+## It crashes in C code
 
-Without the scripts you still see all of that, as the raw structs. A variable that was
-optimized away (`<optimized out>`) needs `EIDER_CFLAGS=-O0`.
+Eider's checks can't see into a C library that you call, or into an `unsafe` block. If the program ends with a signal such as "segmentation
+fault", or gives strange results after such a call, let a sanitizer look for the place:
 
-## Sanitizers
-
-```sh,ignore
-$ eiderc run --sanitize prog.ei            # AddressSanitizer + UndefinedBehaviorSanitizer
-$ eiderc run --sanitize=thread prog.ei     # ThreadSanitizer (also --race)
-$ eiderc build --race -g prog.ei -o prog
+```sh
+eider run -g --sanitize main.ei      # use of freed memory, access outside a block, leaks
+eider run -g --race main.ei          # two threads that change the same memory
 ```
 
-The program, the runtime and the link are built with the sanitizer (they need a C compiler
-that links it: clang or gcc). Add `-g` so that reports name `.ei` lines. `--sanitize` takes
-`address`, `undefined` or `thread` (not `thread` with the others), separated by commas.
-Eider's own checks (overflow, bounds, `unwrap`) still trap first; the sanitizers find what
-they can't: memory errors in `extern "c"` and `unsafe` code, data races in threads. Since
-0.10.6 AddressSanitizer and ThreadSanitizer also check every load and store of the code the
-compiler generates from your program, so a compiler or runtime bug that breaks memory safety is
-reported where it happens. UndefinedBehaviorSanitizer checks the C runtime and C libraries
-only: for your program the language's own traps are those checks, and they are always on
-([what each sanitizer checks](../tooling/compiler.md#debugging)).
+The report names the lines of your `.ei` files. The program runs several times slower, so use this only while you look. You need a clang or
+gcc that has the sanitizers installed. [Sanitizers](../tooling/compiler.md#sanitizers) has the options.
 
-## Tests
+If you get such a crash without any C code or `unsafe` of your own, it is a bug in Eider. Please
+[report it](https://github.com/eider-lang/eider-lang/issues).
 
-`tests/debug/run.sh` runs the printers against fake values, and `tests/debug/session.sh`
-runs real gdb and lldb sessions; each is skipped, with the reason, if the debugger is not
-installed.
+## Where to go next
+
+- [Testing](testing.md): keep a mistake from coming back.
+- [Errors](errors.md): messages that say what went wrong.

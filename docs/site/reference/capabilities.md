@@ -1,10 +1,11 @@
 # Capabilities
 
-A function that has an effect on the world outside the program (printing, reading files,
-the network, the clock, starting threads, calling C) says so in its signature with a
-`uses` clause. The compiler checks that every function declares the capabilities of
-everything it calls, so the signature of a function tells what it can do, and a dependency
-can't do more than its importer allows.
+Capabilities let you see, from a function's first line, whether it can touch files, the network or anything else
+outside the program, and let you limit what a dependency may do. A function that has such an effect says so
+with a `uses` clause, and the compiler checks that every function declares the capabilities of everything it calls.
+
+This page has the exact rules. To learn how to work with capabilities, read the
+[capabilities guide](../guide/capabilities.md) first.
 
 ```eider
 fn greet(name: str) uses io {
@@ -41,14 +42,14 @@ A name in `uses` that isn't one of these is E0203, which lists the known ones.
 
 ## The `uses` clause
 
-```text
-fn_signature = "fn" name [generics] "(" params ")" ["->" type] ["uses" cap {"," cap}]
-```
-
 `uses` comes after the result type, before the body, and lists capabilities separated by
 commas (a repeated one is harmless). It may start on the next line. It belongs to
 functions only: methods in an `impl` have it too, trait method declarations may have it,
 and there is no file-level or module-level `uses`.
+
+```text
+fn_signature = "fn" name [generics] "(" params ")" ["->" type] ["uses" cap {"," cap}]
+```
 
 ## The rule
 
@@ -63,7 +64,7 @@ A call needs, in the calling function's `uses`, every capability the callee decl
   the function it is written in.
 
 So capabilities propagate up the call graph to `main`, which declares everything the
-program does. E0201 comes with a machine-applicable fix that adds the capability to the
+program does. E0201 comes with a fix, which your editor can apply, that adds the capability to the
 enclosing function's `uses`; applying it moves the error up one level, to that function's
 callers.
 
@@ -77,13 +78,8 @@ fn main() uses io {
 
 ## Function types and capability parameters
 
-A fn type may list the capabilities calling it needs, after its result type, joined with
-`+` (a comma would end the parameter or type argument):
-
-```text
-fn_type = "fn" "(" [types] ")" ["->" type] ["uses" cap {"+" cap}]
-generic = name [":" bounds] | "uses" name
-```
+When you take a function as a parameter or store one, its type can say which capabilities calling it needs. They
+come after the result type, joined with `+` (a comma would end the parameter or type argument):
 
 ```eider
 fn run(f: fn() uses io) uses io {
@@ -106,26 +102,32 @@ hi
 2
 ```
 
+```text
+fn_type = "fn" "(" [types] ")" ["->" type] ["uses" cap {"+" cap}]
+generic = name [":" bounds] | "uses" name
+```
+
 - **Calling a fn value needs the capabilities of its type** (E0201 "call to `f`"). A closure's
   type carries exactly the capabilities its body uses (`|| print(1)` is `fn() uses io`); a
   named function used as a value carries its own `uses`.
 - **A value fits a type that lists at least its capabilities** (`fn() uses io` where
   `fn() uses io + fs` is wanted); otherwise E0401, with a help naming the extra capability.
-- **A fn type without `uses` is unchecked**, as before: closures of any capabilities fit it
+- **A fn type without `uses` is unchecked**: closures of any capabilities fit it
   and calling it needs nothing, because the capabilities were checked where the closure was
-  made (a closure is still checked with the capabilities of the function it is written in).
-  Existing code, and std's `map`, `sort_by` and the rest, keep working unchanged. The one
-  thing a plain fn *parameter* adds is that **its argument's capabilities flow to the
-  caller**: passing a `fn() uses io` for `f: fn()` needs `io` where the call is made,
-  because the callee will call it without a check.
+  made (a closure is checked with the capabilities of the function it is written in).
+  The standard library's `map`, `sort_by` and the rest take such functions.
+- **A plain fn parameter passes its argument's capabilities on to the caller**: passing a
+  `fn() uses io` for `f: fn()` needs `io` where the call is made, because the callee will
+  call it without a check.
 - In a function's result type a `uses` after a fn type belongs to the function
   (`fn make() -> fn() uses io` declares a function that uses `io`), so a result type that
   carries capabilities is written through a type alias.
 
 ### Capability parameters
 
-A generic function can be polymorphic over capabilities with a `uses E` parameter among its
-generic parameters, naming it in the fn types of its parameters and in its own `uses`:
+A function that takes a callback often needs exactly what the callback needs, no more. Say so with a capability
+parameter: put `uses E` among the generic parameters, and name `E` in the callback's type and in the function's own
+`uses`:
 
 ```eider
 fn map_all[T, U, uses E](xs: List[T], f: fn(T) -> U uses E) -> List[U] uses E {
@@ -164,9 +166,8 @@ fn main() uses io {
 
 `E` is inferred at each call as the union of the capabilities of the arguments that name it
 in their fn types, and stands for them in the callee's `uses`; a call that infers nothing
-gets the empty set. Like a type parameter, `E` is part of the instance: `map_all` is
-compiled once for each set it is called with, and each instance's body is checked with its
-set, so a callback that needs more than `E` offers is reported in the body as E0201.
+gets the empty set. The body is checked again for each set the function is called with, so a callback that needs more
+than `E` offers is reported in the body as E0201.
 
 ```eider,compile_fail=E0201
 fn each[uses E](f: fn() uses E) uses E {
@@ -185,8 +186,9 @@ fn main() {}
 A generic function over a trait calls whatever implementation its type parameter stands for,
 and implementations differ: one reader is a buffer in memory, another prints, a third reads
 the clock for a deadline. An implementation may declare more capabilities than the trait's
-method does, or fewer. A declaration says "what this implementation needs" by naming the type
-parameter in its `uses`:
+method does, or fewer.
+
+To say "whatever this implementation needs", name the type parameter in `uses`:
 
 - `uses R.read`: the capabilities of the method `read` in `R`'s implementation of its bounds;
 - `uses R`: those of every method of those implementations;
@@ -234,7 +236,7 @@ reading
 6
 ```
 
-The name is expanded for each instance, like a capability parameter: `drain` with a `Memory`
+The name stands for something different at each call, like a capability parameter: `drain` with a `Memory`
 needs nothing, and with a `Console` needs `io`, at the call and inside its body. A type
 parameter without a bound, or a method name no bounding trait has, is E0203. For a `dyn Trait`
 argument the name stands for what the trait's declarations list. A method with type
@@ -243,7 +245,8 @@ parameters of its own contributes nothing: declare what it needs directly.
 A trait method's implementation may declare capabilities its trait declaration doesn't;
 the capabilities are checked at each call with the concrete type (see
 [Traits](traits.md)). A `Drop` or `From` implementation can't declare any (E0606, E0602),
-since those run wherever the language calls them.
+since those run wherever the language calls them. The exception is `ffi` on a `drop` that
+[releases a C resource](unsafe-contract.md#owning-a-c-resource).
 
 ## Tests, `main` and `comptime`
 
@@ -264,8 +267,8 @@ inside a package.
   in no package count as one package.
 - Across a package boundary it doesn't: calling a function of another package needs the
   callee's capabilities except `ffi`. A package's `ffi` is instead granted to it by the
-  packages that depend on it (below). The real capabilities still cross: core's wrapper
-  around reading a file declares `uses ffi, fs`, so its callers in other packages need `fs`.
+  packages that depend on it (below). The other capabilities still cross: the function in `core`
+  that reads a file declares `uses ffi, fs`, so its callers in other packages need `fs`.
 
 So a program calls std and core with `uses io`, `uses fs`, ..., never `uses ffi`:
 
@@ -315,9 +318,8 @@ error[E0204]: package `fsdep` uses capability `fs` in `save` (fsdep.ei:5) but is
   code).
 - A file in no package can import packages only by path, and isn't held to grants.
 
-The cases are in `compiler/tests/pkgs` (`grants_ok`, `grants_fs`, `grants_chain`) and
-`tests/checks/fail/e0204_*`. Packages and `eider.toml` are described in
-[Modules and packages](modules.md).
+`eider grant <package> <capability>` and `eider revoke` edit these lists for you. Packages and `eider.toml` are
+described in [Modules and packages](modules.md).
 
 ## The runtime sandbox (opt-in)
 
@@ -326,7 +328,7 @@ built with `--sandbox` also asks the operating system to hold it to the capabili
 `main` declares, so that a bug in C code it links cannot reach further:
 
 ```text
-$ eiderc build --sandbox app.ei -o app
+$ eider build --sandbox app.ei -o app
 $ ./app
 eider: runtime error: sandbox: system call socket needs capability `net`, which `main` does not declare
 ```
@@ -339,17 +341,17 @@ eider: runtime error: sandbox: system call socket needs capability `net`, which 
 - A program with `ffi` code of its own, or one that can start other programs, is confined
   more coarsely.
 - `sandbox = true` under `[package]` in `eider.toml` turns it on for the package's programs;
-  `--no-sandbox` overrides it. Not for `eiderc test`, libraries or WebAssembly.
+  `--no-sandbox` overrides it. Not for `eider test`, libraries or WebAssembly.
 - At run time `EIDER_SANDBOX=off` turns it off, `EIDER_SANDBOX=strict` refuses to start when
   the kernel cannot apply all of it, and `EIDER_SANDBOX=report` prints what was applied.
 
 It is a second check behind the compiler's, not a replacement, and it does not separate the
-parts of one program from each other. The exact mapping and the limits are in
-`docs/design/runtime-sandbox.md` of the compiler's repository.
+parts of one program from each other.
 
 ## `eiderc caps`
 
-`eiderc caps <file.ei>` loads a program as `check` does and prints one JSON line per
+To see where a program or a dependency uses a capability, run `eider caps <file.ei>` (`eiderc caps` is the same
+command). It loads a program as `check` does and prints one JSON line per
 (package, capability), at its first use:
 
 ```json
@@ -357,5 +359,5 @@ parts of one program from each other. The exact mapping and the limits are in
 ```
 
 `kind` is `uses`, `extern` or `unsafe`; `fn` is `name` or `Type.name`; `file` is relative
-to the package's directory (a file in no package has `"package":""`). eider-pkg runs it to
-check grants when it adds or fetches a dependency.
+to the package's directory (a file in no package has `"package":""`). `eider add` and `eider fetch` make the same
+check against your grants.

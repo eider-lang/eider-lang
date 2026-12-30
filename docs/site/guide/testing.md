@@ -1,76 +1,63 @@
 # Testing
 
-Tests in Eider are ordinary code next to the code they test. This page covers `test`
-blocks, std/testing's assertions and test doubles, test programs with recorded output, and
-compile-fail tests, which check that code is *rejected* with the right error.
+Tests are written next to the code they test, and `eider test` runs them. You don't need a framework or a separate project. This page
+starts with what every project uses, then shows how to test code that depends on the clock, files or the network. Special kinds of tests
+and measurements come last.
 
-## `test` blocks
+## Write a test
 
-A `test "name" { ... }` block can sit anywhere among a file's items. `eider run`
-ignores them; `eider test file.ei` compiles the file with a test driver and runs each
-block in order:
+A `test` block has a name and some code. `assert` checks a condition:
 
 ```eider
 type Stack = { items: List[i32] }
 
-fn push(inout s: Stack, x: i32) { s.items.push(x) }
-
-fn pop(inout s: Stack) -> Option[i32] { s.items.pop() }
+impl Stack {
+    fn push(inout self, x: i32) { self.items.push(x) }
+    fn pop(inout self) -> Option[i32] { self.items.pop() }
+}
 
 fn main() uses io {
     let mut s = Stack(List.new())
-    push(inout s, 1)
-    push(inout s, 2)
-    print(pop(inout s))
+    s.push(1)
+    print(s.pop())
 }
 
 test "pop returns the last value pushed" {
     let mut s = Stack(List.new())
-    push(inout s, 1)
-    push(inout s, 2)
-    assert pop(inout s) == Some(2)
-    assert pop(inout s) == Some(1)
+    s.push(1)
+    s.push(2)
+    assert s.pop() == Some(2)
+    assert s.pop() == Some(1)
 }
 
 test "pop on an empty stack is None" {
     let mut s = Stack(List.new())
-    assert pop(inout s).is_none(), "an empty stack has nothing to pop"
+    assert s.pop().is_none(), "an empty stack has nothing to pop"
 }
 ```
 
 ```output
-Some(2)
+Some(1)
+```
+
+```sh
+eider test stack.ei
 ```
 
 ```text
-$ eider test stack.ei
 test pop returns the last value pushed ... ok
 test pop on an empty stack is None ... ok
 
 2 tests, 0 failed
 ```
 
-- `assert cond` and `assert cond, "message"` fail the test with the message (or
-  `assertion failed`) and the file and line. The message may be computed
-  (`assert n == 4, "expected 4, got {n}"`); it is built only when the assertion fails.
-- Any trap fails the test too (an overflow, an index out of bounds, `unwrap` on `None`,
-  `panic`), and the other tests still run.
-- A test stops at its first failure. `eider test` exits 1 when any test failed.
-- Test blocks have every capability, so they can print, read files or start threads
-  without declaring it.
-- A file with only tests, or a library module with no `main` at all, can be run:
-  `eider test stack.ei` (and `check stack.ei` type-checks it). Only `build` and `run`
-  need a `main`.
-- `eider test` with no file, in a package directory (one with an `eider.toml`), runs the
-  `test` blocks of every module and of `tests/*.ei` (not `target/`, `deps/`, `examples/`,
-  `bench/`, `scripts/`, `docs/`, hidden directories or nested packages) and ends with one
-  summary: `2 files, 3 tests, 0 failed`. A module's tests run once for each file that
-  imports it, and each run counts.
+`eider run` and `eider build` leave the tests out. A test may do everything, so it needs no `uses`. A file with tests doesn't need a `main`.
 
-## Assertions with a diff: `std/testing`
+The text after the comma is shown when the check fails. It can contain values: `assert n == 4, "expected 4, got {n}"`.
 
-`testing.assert_eq(got, want)` compares two values (any type with `Eq` and `Show`) and,
-when they differ, prints both and where their text first differs before failing:
+## Compare two values
+
+A failed `assert` tells you the line, but not what the values were. `testing.assert_eq(got, want)` shows both:
 
 ```eider
 import std.testing
@@ -95,7 +82,6 @@ fn main() uses io {
 
 test "slugify" {
     testing.assert_eq(slugify(String.from("Hello World")), String.from("hello-world"))
-    testing.assert_eq(slugify(String.from("A B C")), String.from("a-b-c"))
 }
 ```
 
@@ -103,70 +89,129 @@ test "slugify" {
 hello-world
 ```
 
-If `slugify` forgot the hyphen, the test would report:
+If `slugify` forgot the hyphen, you would see this:
 
 ```text
 test slugify ... FAILED
     assertion failed: values differ
    got: hello world
   want: hello-world
-  (first difference at byte 5) (std/testing.ei:65)
+  (first difference at byte 5) (slug.ei:22)
+
+1 tests, 1 failed
 ```
 
-The message is the two values (`assert_eq` stops the test with `panic` and a computed
-message). The location is the line in std/testing that stops the test, not your call (there is
-no caller location yet); the test's name and the two values tell you which check failed.
-For text with several lines it adds a line diff (`- got`, `+ want`). `assert_ne(got, avoid)`
-and `assert_ok(result)` (the value of an `Ok`, or a failure that prints the `Err`) work the
-same way.
+For text with several lines, it shows which lines differ. Two more functions work like this:
 
-## Test programs with recorded output
+- `testing.assert_ne(got, avoid)` checks that two values differ.
+- `testing.assert_ok(result)` gives you the value of an `Ok`, and fails with the error of an `Err`.
 
-For larger behaviour, a test is a program whose output is compared with a recorded file.
-That is how std, the packages and the examples in this repository are tested
-(`tests/std/run.sh`, `tests/packages.sh`): `tests/<name>_test.ei` next to
-`tests/<name>_test.out`. `testing.suite(name)` collects many checks, reports every
-failure (not just the first) on stderr, and gives `main` its exit code:
+A test ends at its first failure, and the others still run. Anything else that stops a program fails the test, too: a number that doesn't fit,
+an index past the end, `unwrap` on `None`. If a task that the test started stops like this, the whole run ends.
+
+## Run some of the tests
+
+```sh
+eider test                      # every test of the package in this directory
+eider test parser.ei            # the tests of one file
+eider test --filter login       # only the tests with "login" in their name
+eider test --watch              # again, whenever you save a file
+```
+
+The exit code is 1 if a test failed, so a CI job needs nothing more than `eider test`.
+
+In a package, `eider test` finds the `test` blocks in all modules and in `tests/*.ei`. Use a file in `tests/` for tests that use the package from
+outside, as its users do. The directories `examples/`, `bench/`, `scripts/` and `docs/` are left out. The tests of a module run once
+for each file that imports it, and count each time.
+
+With many files, `eider test --jobs 4` runs four at a time. The output stays in the same order.
+
+## Try many inputs
+
+When a test repeats the same check for different inputs, use a table. It shows every row that fails, not only the first:
 
 ```eider
 import std.testing
 
-fn main() -> i32 uses io {
-    let mut t = testing.suite("arithmetic")
-    t.eq("addition", 2 + 2, 4)
-    t.eq("division rounds toward zero", -7 / 2, -3)
-    t.check("remainder sign follows the dividend", -7 % 2 == -1)
-    print("checked")
-    t.done()
+fn clamp(n: i32) -> i32 {
+    if n < 0 { 0 } else if n > 100 { 100 } else { n }
+}
+
+fn main() uses io { print(clamp(120)) }
+
+test "clamp" {
+    let cases = List[(-5, 0), (0, 0), (50, 50), (100, 100), (120, 100)]
+    testing.table("clamp", cases, |n: i32| -> i32 clamp(n))
 }
 ```
 
 ```output
-checked
+100
 ```
 
-`t.done()` prints `arithmetic: 3 checks, 0 failed` to stderr and returns 0, or 1 when a
-check failed. stdout keeps only what the program itself prints, so it can be compared with
-a recorded `.out` file.
+```text
+FAIL clamp case 4 (input 120)
+   got: 120
+  want: 100
+```
 
-## Test doubles
+## Clean up, and skip
 
-Code that talks to the outside world through a trait can be tested without it. std's I/O
-goes through the `std/stream` traits `Reader` and `Writer`, and time through the
-`time.Clock` trait, and std/testing has deterministic implementations of each:
-
-| Double | Stands in for | What it does |
-|---|---|---|
-| `testing.fake_clock(mono_ns, wall_ns)` | `time.Clock` | time moves only when the test calls `advance(d)`, or the code under test sleeps on it |
-| `testing.script(steps, chunk)`, `testing.chunks(data, n)` | a `Reader` | plays back `Data(bytes)` in reads of at most `chunk` bytes, `Pause` (a deadline read times out), `Fail(kind)`, `End` |
-| `testing.sink(n)`, `testing.failing_sink(n, at, kind)` | a `Writer` | takes at most `n` bytes per write, can fail after `at` bytes, counts flushes |
-| `testing.pipe()` | both ends of a pipe | in memory; an empty pipe never waits |
-
-A rate limiter that takes its clock as a type parameter, tested on a fake clock:
+If a test creates something, remove it with `defer`. It runs when the test is done, and also when an `assert` in the test itself fails:
 
 ```eider
-import std.time
+import std.fs
+import std.path
 import std.testing
+
+fn save(path: List[u8], note: str) -> Result[bool, String] uses fs { fs.write(path, note.bytes()) }
+
+test "save writes the note" {
+    let dir = testing.temp_dir("notes").unwrap()
+    defer testing.remove_dir(dir)
+
+    let file = path.join(dir, "a.txt".bytes())
+    assert save(file, "buy milk").is_ok()
+    assert fs.read(file) == Ok("buy milk".bytes())
+}
+
+fn main() {}
+```
+
+`testing.temp_dir` makes a new directory for the test, so two tests can't get in each other's way.
+
+> **Note:** When an `assert` fails in a function that the test calls, the `defer`s don't run. Keep the `assert`s in the test, and let helper
+> functions return a value.
+
+If a test can't run on every machine, for example because it needs Docker, call `skip("no docker")` at the start of the test. It then
+counts as skipped and not as passed:
+
+```text
+test starts a container ... skipped (no docker)
+
+5 tests, 0 failed, 1 skipped
+```
+
+In CI, where everything should be there, `eider test --strict` makes a skipped test a failure.
+
+## Test code that uses the clock or the network
+
+A test that waits for real time is slow, and one that needs a real server fails when the server does. So let your code take the clock or
+the connection as a parameter, and give it a stand-in when you test. `std/testing` has these:
+
+| Stand-in | Instead of | What it does |
+|---|---|---|
+| `testing.fake_clock(0, 0)` | the clock (`time.Clock`) | the time moves only when you call `advance`, or when the code sleeps |
+| `testing.script(steps, chunk)` | something to read from (`stream.Reader`) | plays back data, pauses and errors, in small pieces |
+| `testing.sink(n)` | something to write to (`stream.Writer`) | keeps what was written, and accepts at most `n` bytes at a time |
+| `testing.failing_sink(n, at, kind)` | the same | fails after `at` bytes |
+| `testing.pipe()` | both ends of a connection | in memory |
+
+Here is a limiter that allows one call every 100 milliseconds. The test checks the exact moment, without waiting:
+
+```eider
+import std.testing
+import std.time
 
 type Limiter[C] = { clock: C, every_ns: i64, last_ns: i64 }
 
@@ -182,201 +227,98 @@ fn allow[C: time.Clock](inout l: Limiter[C]) -> bool uses clock {
 }
 
 fn main() uses io, clock {
+    let mut l = limiter(time.system(), time.millis(100))        // the real clock
+    print(allow(inout l))
+    print(allow(inout l))
+}
+
+test "one call every 100 ms" {
     let clock = testing.fake_clock(0, 0)
     let mut l = limiter(clock, time.millis(100))
-    print(allow(inout l))
-    print(allow(inout l))
+    assert allow(inout l)
+    assert !allow(inout l)
     clock.advance(time.millis(99))
-    print(allow(inout l))
+    assert !allow(inout l)
     clock.advance(time.millis(1))
-    print(allow(inout l))
+    assert allow(inout l)
 }
 ```
 
 ```output
 true
 false
-false
-true
 ```
 
-Copies of a FakeClock share their time, so the test keeps one copy to advance while the
-limiter holds another. In production the same code takes `time.system()`.
-
-A writer that accepts two bytes per call checks that the code under test copes with short
-writes:
+A connection may accept only a part of what you write. This checks that your code goes on with the rest:
 
 ```eider
 import std.stream
 import std.testing
 
-fn main() uses io {
+fn greet[W: stream.Writer](inout w: W, name: str) -> Result[(), stream.Error] uses io {
+    stream.write_str(inout w, "hello, {name}")
+}
+
+fn main() {}
+
+test "greet copes with short writes" {
     let mut w = testing.sink(2)
-    match stream.write_str(inout w, "hello, world") {
-        Ok(()) => print(w.text())
-        Err(e) => print(e)
-    }
+    assert greet(inout w, "world").is_ok()
+    testing.assert_eq(w.text(), String.from("hello, world"))
 }
 ```
 
-```output
-hello, world
-```
+To test the routes of an HTTP service, [eider-http](https://github.com/eider-lang/eider-http) has a client that calls them directly, without a
+port.
 
-`tests/std/testing.ei` in the repository tests a small line-protocol service this way:
-timeouts in the middle of a line, short reads and writes, and a reset connection.
+### Wait for a condition, not for a time
 
-## Compile-fail tests
+A test that sleeps for 100 milliseconds "to let the server start" fails on a busy machine. Wait until it has happened, and set a generous
+limit. A test that passes never waits that long:
 
-Some of the most important properties of a program are things that must *not* compile: a
-capability that must be declared, a reference that must not outlive a write. The compiler
-runs suites of such files:
+```eider
+import std.testing
+import std.time
 
-```text
-checks/
-  fail/
-    push_while_borrowed.ei
-    save_needs_fs.ei
-  pass/
-    copy_first.ei
-```
-
-Each file in `fail/` starts with the error it must produce, as `// expect: CODE LINE:COL`
-(the header is line 1 of the file):
-
-```text
-// expect: E0308 6:11
-fn main() uses io {
-    let mut names: List[String] = List.new()
-    names.push(String.from("ada"))
-    let first = names[0]
-    names.push(String.from("grace"))
-    print(first)
+test "the worker reports that it is ready" {
+    let ready = Mutex.new(false)
+    let r = ready
+    let worker = spawn(|| -> () { r.set(true) })
+    assert testing.wait_until(time.after(time.seconds(10)), || { ready.get() }), "the worker did not start"
+    worker.join()
 }
+
+fn main() {}
 ```
 
-Every file in `pass/` must compile. Run the suite with `eider test --compile-fail
-checks`:
+If one side of a test has a time limit of its own, give the other side a longer one.
 
-```text
-compile-fail tests (checks/fail)
-  ok   push_while_borrowed.ei       E0308 at 6:11 (fix compiles)
-  ok   save_needs_fs.ei             E0201 at 7:11 (fix compiles)
+### Let the system choose the port
 
-compile-pass tests (checks/pass)
-  ok   copy_first.ei
+Two tests that listen on the same port can't run at the same time, and a port that you choose may be in use. `testing.listen_local`
+listens on a free port and tells you which:
 
-3 passed, 0 failed; error-code coverage 2/54
-codes without a compile-fail test: E0001 E0002 ...
-```
+```eider
+import std.fd
+import std.testing
 
-When the diagnostic carries a fix, the runner applies it and checks that the fixed file
-compiles, or fails with a different error: a fix must never lead back to the same error.
-A file containing `// mode: test` is checked as a test build (no `main` needed), and
-`// mode: wasm` as a WebAssembly module. The last lines count how many of the language's
-error codes the suite covers; the repository's own suite, `tests/checks`, covers every
-one.
-
-In these docs, a code block marked `eider,compile_fail=E0308` is the same kind of test.
-
-## Failed asserts clean up; skipping a test
-
-An `assert` that fails directly in a test's body reports the failure and then leaves the test **through its
-`defer`s and drops**, so what the test set up is torn down (a helper process stopped, a file removed) and the next
-test starts clean. In a function the test calls, a failed assert is still a trap that does not unwind (the rule
-in [memory](../reference/memory.md)); keep the `defer` in the test and the asserts in its body, or return a value
-from the helper and assert on it.
-
-`skip("reason")` ends a test that cannot run here (no KVM, no user namespaces, a missing binary). The test is reported
-as `test name ... skipped (reason)` and counted apart: `7 tests, 0 failed, 2 skipped`, so a suite on a machine that
-lacks something no longer reports checks that never ran as passed. In the test's own body it returns through the
-test's defers; called from a helper it leaves like a trap (no defers), so put it at the start of the test. A
-program that has its own function or variable named `skip` keeps it.
-
-```eider,ignore
-test "boots a microVM" {
-    if !fs.exists(l("/dev/kvm")) { skip("no /dev/kvm") }
-    let vm = start_vm()
-    defer stop_vm(vm)
-    assert vm.booted(), "the guest did not boot"     // a failure still runs stop_vm
+test "the server listens" {
+    let l = testing.listen_local(false).unwrap()
+    defer { let closed = fd.close(l.fd) }
+    let url = "http://127.0.0.1:{l.port}/"
+    assert l.port > 0, "no port in {url}"
 }
+
+fn main() {}
 ```
 
-`--strict` (or `EIDER_TEST_STRICT=1`) makes a skip a failure, for CI machines where a missing dependency should be loud.
+For a server that you start as another program, `testing.free_port()` gives you a number to pass to it.
 
-## Waiting and ports: no fixed sleeps, no fixed ports
+## Let the computer look for a failing input
 
-A test that sleeps a fixed time to let something happen, or that listens on a port it chose, passes alone and
-fails on a busy machine or next to another test. Two rules avoid most of it.
+You think of the inputs that you know to be difficult. These two tests try the ones you didn't think of.
 
-**Wait for the condition, with a generous deadline.** `testing.wait_until(deadline, f)` calls `f` until it
-returns true or the deadline passes, and says which. The deadline is how long the test may take when
-something is wrong, so make it long (10 seconds or more): a passing test never waits that long.
-
-```eider,ignore
-let started = Mutex.new(false)
-// ... a task that sets `started` when the server is listening ...
-assert testing.wait_until(time.after(time.seconds(10)), || { started.get() }), "the server did not start"
-```
-
-When one side of a test has a timeout of its own, give the other side a longer one: a client that waits
-5 seconds for a server whose own limit is 5 seconds fails half the time under load.
-
-**Let the system choose the port.** `testing.listen_local(nonblock)` listens on 127.0.0.1 at port 0 and
-returns the socket and the port it got. For a server that is another process, `testing.free_port()` gives a
-port that was free a moment ago. Do not pick ports from 32768 up by hand: Linux hands those to outgoing
-connections, so a fixed port there is sometimes taken.
-
-```eider,ignore
-let l = testing.listen_local(false).unwrap()
-let url = "http://127.0.0.1:{l.port}/"
-```
-
-## Running everything
-
-- `eider test`: every test of the package in this directory (every file that has a `test` block, each run
-  once, one summary); `eider test dir` does the same for the package in `dir`.
-- `eider test file.ei`: one file's test blocks.
-- `eider test --jobs N` (or `test dir --jobs N`): up to N test files of the package run at once. The
-  output is the same as without it, file by file in the order of the files. Each file's run gets a `TMPDIR`
-  of its own (`testing.temp_dir` makes its directories there), removed afterwards. A file that fails with
-  "address already in use" gets a note: a test that listens on a port it chose collides with another
-  file's (see "Waiting and ports" above). `-j N` is something else: the compile jobs of one build.
-- `eider test --compile-fail dir`: a compile-fail suite.
-- `sh tests/run.sh`, `sh tests/std/run.sh`, `sh tests/packages.sh`: the repository's run
-  tests, std and packages, each comparing output with recorded files.
-- `sh scripts/verify.sh`: everything, under gcc, clang, ASan+UBSan and TSan.
-
-Programs built for the sanitizers use `EIDER_CFLAGS`, for example
-`EIDER_CACHE=off EIDER_CFLAGS="-fsanitize=thread -g" eider build prog.ei`.
-
-## Filters, tables, benchmarks and fuzz targets
-
-`eiderc test --filter NAME file.ei` runs only the tests whose name contains `NAME` and counts
-the others (`2 tests, 0 failed, 3 filtered out`); `eiderc test` with no file takes the same
-options for every file of the package.
-
-`std/testing` has the rest, all of it ordinary `test` blocks:
-
-- `testing.table("clamp", cases, f)` runs `f` on each `(input, expected)` pair, prints every
-  failing case with both values, and fails the test once at the end.
-- `testing.bench("parse", 10_000, || { parse(req) })` runs once as a smoke test; with
-  `eiderc test --bench` it runs the given number of times and prints `bench parse: 10000
-  runs, 1520 ns/run` to stderr.
-- `testing.fuzz("decode", seed, corpus, |b: List[u8]| { decode(b) })` runs the target on the
-  corpus and then on 200 generated inputs (`eiderc test --fuzz N` for N) from a seeded
-  generator, so a run is repeatable; a trap in the target is contained, the failing input
-  is printed as hex with the seed and case number, and the test fails.
-- `testing.temp_dir("name")` and `testing.remove_dir(dir)` make and remove a fixture directory.
-
-A service tests its routes in-process with `http/testing` (eider-http): a client that calls a
-router or a middleware stack directly, no port.
-
-## Property tests
-
-A property test states something that holds for every value of a type and lets the library look for a
-value that breaks it. `testing.property(name, seed, runs, f)` runs `f` on `runs` generated values; `f`
-fails by trapping (an `assert`, a `panic`, an overflow).
+A **property test** states something that is true for every value. It makes many values and checks each:
 
 ```eider,ignore
 import std.testing
@@ -384,35 +326,117 @@ import std.testing
 @[derive(Arbitrary)]
 type Order = { id: u64, qty: i32, tags: List[String] }
 
-test "an order survives encoding" {
-    testing.property("order round trip", 1, 200, |o: Order| {
-        assert decode(encode(o.copy())) == o
+fn total(o: Order) -> i64 { (o.qty as i64) * 2 }
+
+test "a total is never negative" {
+    testing.property("order total", 1, 200, |o: Order| {
+        assert total(o) >= 0, "a negative total"
     })
 }
 ```
 
-When a value fails, a smaller one that still fails is searched for and printed, so the report shows
-`qty=-6` and not the first large random value:
+When a value fails, it looks for a smaller one that fails too, so that you see what matters:
 
 ```text
-FAIL orders: case 1 of 300 (seed 7)
-  counterexample: Order(id=0, qty=-6, tags=0, shape=Rect(101, 0))
-  wide and negative (tests/std/property.ei:38)
-  (made smaller in 137 steps)
+FAIL order total: case 3 of 200 (seed 1)
+  counterexample: Order { id: 0, qty: -1, tags: [] }
+  a negative total (order.ei:10)
+  (made smaller in 48 steps)
 ```
 
-- The same seed gives the same values on every machine; change it to try others.
-- A type is generated if it implements `testing.Arbitrary`: the integers, `bool`, `String`, `List`,
-  `Option`, and any record or enum with `@[derive(Arbitrary)]` whose parts are. It must also be `Show`,
-  to be printed.
-- For a type with rules of its own (a sorted list, a valid date), write `arbitrary` by hand from
-  `g.draw()` and `g.below(n)`, with smaller choices giving simpler values. Shrinking then works for it
-  too: it edits the choices and builds the value again, so there is no shrinker to write.
+The `1` is the seed: the same seed gives the same values, so a failure happens again. The `200` is how many values it tries.
+`@[derive(Arbitrary)]` lets it make values of your type. If a type has rules, such as a list that must be sorted, you can write that part
+yourself: see `Arbitrary` in [std/testing](api:std/testing).
 
-## Coverage
+A good property is "decode what I encoded, and I get the same value back".
 
-`eiderc test --coverage file.ei` runs the tests and then prints which lines of the file's
-package's modules they ran (the code under test: `test` blocks themselves are not counted):
+A **fuzz test** gives random bytes to code that reads data from outside, and checks that nothing stops it:
+
+```eider
+import std.testing
+
+fn first_line(data: List[u8]) -> usize {
+    for i in 0..data.len() {
+        if data[i] == 10 { return i }
+    }
+    data.len()
+}
+
+fn main() {}
+
+test "first_line accepts any bytes" {
+    testing.fuzz("first_line", 1, List["a\nb".bytes()], |data: List[u8]| { let n = first_line(data) })
+}
+```
+
+It tries your examples first (here `"a\nb"`), and then 200 random inputs. `eider test --fuzz 100000` tries more. It prints an input that
+fails, so you can add it to the examples.
+
+## Check that code is rejected
+
+If you write a library, it can matter that some code does *not* compile: a missing capability, or a wrong use of a type. Put such programs
+in a directory with `fail/` and `pass/`:
+
+```text
+checks/
+  fail/push_while_in_use.ei
+  pass/copy_first.ei
+```
+
+The first line of a file in `fail/` says which error it must give, and where, as line and column:
+
+```text
+// expect: E0308 5:11
+fn main() uses io {
+    let mut names = List[String.from("ada")]
+    let first = names[0]
+    names.push(String.from("grace"))
+    print(first)
+}
+```
+
+```sh
+eider test --compile-fail checks
+```
+
+```text
+compile-fail tests (checks/fail)
+  ok   push_while_in_use.ei         E0308 at 5:11 (fix compiles)
+
+compile-pass tests (checks/pass)
+  ok   copy_first.ei
+```
+
+"fix compiles" means that the fix which the error suggests was tried, too. The summary at the end also counts the error codes that you have
+no test for; you can ignore that. For a file without a `main`, add the line `// mode: test`, and for a WebAssembly module `// mode: wasm`.
+
+## Compare the whole output
+
+For a program that prints a lot, it can be easier to keep its output in a file, and compare it on each run. `testing.suite` helps with such a
+program. It goes on after a failure, reports to the error output, and gives the exit code:
+
+```eider
+import std.testing
+
+fn main() -> i32 uses io {
+    let mut t = testing.suite("arithmetic")
+    t.eq("addition", 2 + 2, 4)
+    t.eq("division rounds toward zero", -7 / 2, -3)
+    t.check("the remainder has the sign of the dividend", -7 % 2 == -1)
+    print("checked")
+    t.done()
+}
+```
+
+```output
+checked
+```
+
+`arithmetic: 3 checks, 0 failed` goes to the error output, so the normal output has only what the program prints.
+
+## See what your tests don't run
+
+`eider test --coverage` lists the lines that no test ran:
 
 ```text
 coverage (lines of the package's modules that the tests ran):
@@ -421,44 +445,47 @@ coverage (lines of the package's modules that the tests ran):
   total         6/10     60.0%
 ```
 
-`--lcov FILE` also writes lcov's tracefile format (`SF:`, `DA:<line>,<hits>`, `LF:`, `LH:`),
-which `genhtml` and editors read; it implies `--coverage`. With no file, `eiderc test --coverage`
-runs the package's files and prints one report over all of them, summing the hits of a line
-that several runs reach.
+| Option | What it adds |
+|---|---|
+| `--coverage-functions` | a row for each function, so that you see which are never called |
+| `--coverage-min 80` | the exit code 1 when the total is below 80 percent, for CI |
+| `--lcov coverage.info` | a file for editors and for `genhtml` |
 
-`--coverage-functions` prints that report and, before it, one row per function: where it is
-declared, its name, and how many of its lines ran.
+Each of them turns `--coverage` on. The `test` blocks themselves aren't counted. A generic function that nothing calls is missing from the
+list, because no code is made for it.
 
-```text
-coverage by function (lines of each function that the tests ran):
-  shapes.ei:3     area          3/3      100.0%
-  shapes.ei:10    describe      2/4      50.0%
-  shapes.ei:18    never_called  0/2      0.0%  never called
-  sub/extra.ei:3  twice         1/1      100.0%
+## Measure how fast it is
+
+`testing.bench` runs something many times and prints the time for one run:
+
+```eider
+import std.testing
+
+fn sum(n: i64) -> i64 {
+    let mut s: i64 = 0
+    for i in 0..n { s += i }
+    s
+}
+
+fn main() {}
+
+test "bench: sum" {
+    testing.bench("sum", 10_000, || { let s = sum(100) })
+}
 ```
-
-A method is `Type.method`. The instances of a generic function are one function, run if any
-instance ran. The lines of a closure belong to the function it is written in. A closure written in
-a `test` block is in no function: its lines are only in the file's row. The lcov file has the same
-functions as `FN:<line>,<name>` and `FNDA:<calls>,<name>` records with `FNF` and `FNH`; where two
-functions of a file have one name (a method implemented for `Slot[i32]` and for `Slot[bool]`) the
-name gets `@<line>`, because lcov tells a file's functions apart by name.
-
-`--coverage-min PERCENT` is a gate for CI: when the total is below `PERCENT` (a number from 0 to
-100 with at most one decimal, compared with the total as printed), the run prints
-`eiderc: coverage 60.0% is below the minimum 80.0% (--coverage-min)` to stderr and exits 1, even
-if every test passed. With no file the gate is on the package's one report. A run that measured no
-line (no test file, or nothing built) is at 0.0%. Both options imply `--coverage`:
 
 ```sh
-eiderc test --coverage-min 80 --lcov target/coverage.info
+eider test --bench --release --filter bench
 ```
 
-The compiler adds a counter at the start of each run of statements (a function body, a branch
-of an `if` or `match`, a loop body, the statements after either), so a line counts as run when
-the segment it is in started; a line a trap or a `return` cut short in the middle of a segment
-still counts. The counters are atomic and shared by every thread of the test. A build with
-`--coverage` is a different program from one without (it has the counter calls), so it has its
-own cache entry; the counts come back through a file the runtime writes when the test process
-exits. Lines of code that is never instantiated (a generic function nothing calls) have no code
-and are not listed.
+```text
+bench sum: 10000 runs, 34 ns/run
+```
+
+Without `--bench` it runs once, as a normal test. Use `--release`, because tests are otherwise built without optimization. To see where the
+time goes, use the [profiler](../tooling/profiler.md).
+
+## Where to go next
+
+- [std/testing](api:std/testing): every function with its details.
+- [Debugging](debugging.md): when a test fails and you don't see why.

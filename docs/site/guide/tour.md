@@ -1,107 +1,90 @@
 # A tour of Eider
 
-This tour shows the whole language through small programs. Every program on this page is
-complete: paste it into a file and run it with `eider run file.ei`. The output under
-each one is what it prints. The language reference has the precise rules.
+This tour teaches the language in small steps. Each step says what a feature is good for and shows it in a complete program, so you
+can paste any of them into a file, run it with `eider run file.ei` and change it. The output under a program is what it prints.
 
-## Values and types
+It assumes that you have programmed before and that Eider is [installed](getting-started.md#install). Read it in order the first time:
+later steps use the earlier ones.
 
-```eider
-fn main() uses io {
-    let answer = 42                 // i32 by default
-    let big: u64 = 10_000_000_000
-    let ratio = 7 / 2               // integer division
-    let ok = answer > 40 && ratio == 3
-    let name = "Eider"              // str: a string literal
-    let mut greeting = String.from("Hello, ")
-    greeting.push_str(name)
-    print(greeting)
-    print(big / 1_000)
-    print(ok)
-    print(255 as u8)
-    print(-7 % 3)
-}
-```
+## Variables
 
-```output
-Hello, Eider
-10000000
-true
-255
--1
-```
-
-- Integers: `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64` and `usize` (sizes and indices). There are
-  no implicit conversions: `as` converts, and a conversion whose value doesn't fit traps
-  (`integer conversion out of range`).
-- `bool`, `str` (string literals), `String` (owned UTF-8 text), `()` (the unit value).
-- Floats: `f32` and `f64`, IEEE 754 (`1.5`, `1e-3`, `2.5f32`). They never trap, they mix with
-  nothing without `as` (`n as f64`), and `NaN != NaN`; see below and [Numbers](numbers.md).
-- `let` bindings can't be changed; `let mut` ones can. Newlines end statements.
-- Bitwise operators `& | ^ ~ << >>` work on integers; mixing them with comparisons or
-  arithmetic needs parentheses (`(a & b) == c`), and the compiler offers them.
-- `const LIMIT: usize = 64` declares a constant, and in an `impl` one of the type (`u32.MAX`, `Size.DEFAULT`); `const X: u64 = comptime f(10)` runs
-  `f` at compile time (integer, `bool` and `str` constants).
-
-```eider
-fn main() uses io {
-    let radius = 2.5
-    let area = 3.14159 * radius * radius
-    print(area)
-    print("{area:.1}")
-    let n = 7
-    print((n as f64) / 2.0)
-    print(0.1 + 0.2)
-    print(10.9 as i32)
-}
-```
-
-```output
-19.6349375
-19.6
-3.5
-0.30000000000000004
-10
-```
-
-A float prints as the shortest text that reads back as the same value; `as` to an integer
-truncates and traps on a NaN or a value that doesn't fit.
-
-A string literal interpolates: `{expr}` inserts a value's text, and a spec after `:` pads
-or formats it (`{n:>6}`, `{n:#x}`; `{{` is a brace; [Lexical
-structure](../reference/lexical.md#interpolation)).
-`r"..."` is a raw string and `"""` starts a multi-line one:
+`let` names a value. It can't be changed afterwards, so a reader knows that it stays what it was. When a value has to change, say so
+with `let mut`:
 
 ```eider
 fn main() uses io {
     let name = "Eider"
-    let n = 42
-    print("{name} has {n} ({n:#x}) users, [{name:^9}]")
-    let banner = """
-        Hello,
-          world
-        """
-    print(banner)
-    print(r"no \escapes here")
+    let mut users = 41
+    users += 1
+    print("{name} has {users} users")
 }
 ```
 
 ```output
-Eider has 42 (0x2a) users, [  Eider  ]
-Hello,
-  world
-no \escapes here
+Eider has 42 users
 ```
 
-Arithmetic is checked. Overflow stops the program with exit code 101, in every build. When
-wrapping is what you want, say so with `+%`, `-%` or `*%`:
+`print` writes any value and a newline. In a string, `{...}` inserts a value. There are no semicolons: a new line ends a statement.
+`uses io` says that the function writes output; [Capabilities](#capabilities) explains it.
+
+If you forget the `mut`, the compiler tells you where to put it:
+
+```eider,compile_fail=E0303
+fn main() uses io {
+    let users = 41
+    users += 1
+    print(users)
+}
+```
+
+```text
+error[E0303]: cannot assign to `users`: it is not mutable
+  --> main.ei:3:5
+  |
+3 |     users += 1
+  |     ^
+  help: declare `users` with `let mut`
+  fix: at 2:8 delete 0 insert " mut"
+```
+
+## Numbers
+
+A whole number is an `i32` and a number with a point is an `f64`, unless you ask for another type:
+
+```eider
+const LIMIT: i32 = 100
+
+fn main() uses io {
+    let count = 7
+    let big: u64 = 10_000_000_000
+    print(count / 2)                    // whole numbers divide to a whole number
+    print((count as f64) / 2.0)         // `as` converts
+    print(count % 2 == 1 && count < LIMIT)
+    print(big / 1_000)
+    print("{2.0 / 3.0:.2}")             // two decimals
+}
+```
+
+```output
+3
+3.5
+true
+10000000
+0.67
+```
+
+- The integer types are `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, and `usize` for sizes and positions. The float types are
+  `f32` and `f64`.
+- Types don't mix by themselves. `1.5 * count` is an error; write `1.5 * (count as f64)`.
+- `const` names a value that is known when the program is compiled.
+
+A result that doesn't fit its type stops the program, in release builds too, so a wrong number never travels further:
 
 ```eider,trap
 fn main() uses io {
     let x: u8 = 250
-    print(x +% 10)
-    let y = x + 10
-    print(y)
+    print(x +% 10)      // `+%` wraps around, for when you want that
+    print(x + 10)       // `+` stops the program
 }
 ```
 
@@ -109,28 +92,86 @@ fn main() uses io {
 4
 ```
 
-The program prints `4` and then stops at `x + 10` with
-`eider: runtime error: integer overflow in + (main.ei:4)` on stderr.
+```text
+eider: runtime error: integer overflow in + (main.ei:4)
+```
+
+The docs call this a *trap*: the program ends with a message, the file and line, and exit code 101. [Numbers](numbers.md) helps you
+choose between the types, and covers comparing and sorting floats.
+
+## Text
+
+There are two types of text. A literal such as `"hello"` is a `str`, which is fixed. A `String` is text that your program builds or
+stores. `String.from` makes one from a literal, and a literal with `{...}` in it is a `String` already:
+
+```eider
+fn main() uses io {
+    let mut line = String.from("tea")
+    line.push_str(" and cake")
+    print(line)
+    print(line.len())
+
+    let id = 255
+    print("[{id:>6}] [{id:x}]")         // padded to 6 places; hexadecimal
+    print(r"C:\new {folder}")           // a raw string: \ and { are ordinary
+    print("""
+        Several lines,
+          with their indentation.
+        """)
+}
+```
+
+```output
+tea and cake
+12
+[   255] [ff]
+C:\new {folder}
+Several lines,
+  with their indentation.
+```
+
+Where a `String` is needed and you give a literal, you get one of the first errors most people see:
+
+```text
+error[E0401]: expected String, found str
+  help: a `str` is constant text; make a String of it with `String.from(...)`
+```
+
+[Strings in the reference](../reference/lexical.md#string-literals) has every escape and format. [std/strings](api:std/strings) splits,
+trims, searches and parses text.
 
 ## Functions
 
-```eider
-fn add(a: i64, b: i64) -> i64 {
-    a + b                           // the last expression is the result
-}
+A function lists the type of each parameter and of its result. The last expression is the result; `return` leaves early:
 
+```eider
 fn sign(n: i64) -> str {
     if n < 0 { return "negative" }
     if n == 0 { "zero" } else { "positive" }
 }
 
-fn bump(inout counter: i32) {     // `inout`: the caller's variable, changed in place
+fn main() uses io {
+    print(sign(-5))
+    print(sign(3))
+}
+```
+
+```output
+negative
+positive
+```
+
+`if` gives a value, so there is no separate `? :` operator.
+
+A function can't change what you pass to it, unless the parameter is `inout`. The call says `inout` too, so you can see at the call
+which variables may change:
+
+```eider
+fn bump(inout counter: i32) {
     counter += 1
 }
 
 fn main() uses io {
-    print(add(40, 2))
-    print(sign(-5))
     let mut n = 0
     bump(inout n)
     bump(inout n)
@@ -139,43 +180,125 @@ fn main() uses io {
 ```
 
 ```output
-42
-negative
 2
 ```
 
-Parameters are read-only. A function changes its caller's data only through an `inout`
-parameter, and the call site says `inout` too, so every change is visible where it
-happens.
+## Loops
 
-## Records, enums and match
+`for` goes over a range or a collection, and `while` repeats as long as its condition holds. In a range `a..b`, `b` is left out:
 
 ```eider
-type Point = { x: i32, y: i32 }
+fn main() uses io {
+    for i in 1..4 { print(i) }
 
+    let mut n = 27
+    let mut steps = 0
+    while n != 1 {
+        n = if n % 2 == 0 { n / 2 } else { 3 * n + 1 }
+        steps += 1
+    }
+    print("{steps} steps")
+}
+```
+
+```output
+1
+2
+3
+111 steps
+```
+
+`break` and `continue` work as usual. To leave an outer loop from an inner one, give it a name: `outer: for ...`, then `break outer`.
+
+## Lists and maps
+
+A `List` holds values in order and grows. A `Map` finds a value by its key:
+
+```eider
+fn main() uses io {
+    let mut squares = List[1, 4, 9]
+    squares.push(16)
+    print(squares)
+    print(squares[2])
+    print(squares.len())
+    print(squares.contains(5))
+
+    let mut ages: Map[String, i32] = Map.new()
+    ages.insert(String.from("ada"), 36)
+    ages.insert(String.from("linus"), 21)
+    print(ages.get(String.from("ada")))
+    print(ages.get(String.from("grace")))
+
+    let mut total = 0
+    for (name, age) in ages { total += age }
+    print(total)
+}
+```
+
+```output
+[1, 4, 9, 16]
+9
+4
+false
+Some(36)
+None
+57
+```
+
+- An empty collection needs its type written, because there is nothing to infer it from: `let mut xs: List[i32] = List.new()`.
+- An index past the end stops the program, so check it against `xs.len()` when it comes from outside.
+- `ages.get(key)` gives an `Option`, because the key may not be there ([below](#missing-values-and-errors)).
+- A map has no fixed order: a loop can visit the entries in another order on the next run. Sort the keys when the order matters.
+- `[1, 2, 3]` without the word `List` is an array: its length is fixed, and part of its type (`[i32; 3]`).
+
+## Records
+
+A record keeps values that belong together. You make one by giving its fields in order. An `impl` block adds methods to it:
+
+```eider
+type Account = { owner: String, balance: i64 }
+
+impl Account {
+    fn can_pay(self, amount: i64) -> bool { self.balance >= amount }
+    fn deposit(inout self, amount: i64) { self.balance += amount }
+}
+
+fn main() uses io {
+    let mut a = Account(String.from("ada"), 100)
+    a.deposit(50)
+    print(a.can_pay(120))
+    print(a)
+}
+```
+
+```output
+true
+Account { owner: "ada", balance: 150 }
+```
+
+Records print, compare with `==`, copy and work as map keys without any code from you, as long as their fields do.
+
+## Enums and `match`
+
+An enum is a value that is one of several cases, and a case can carry data. Use one instead of flags and special values, so that a
+state that makes no sense can't be written. `match` takes it apart:
+
+```eider
 type Shape =
-    | Circle(center: Point, r: i32)
-    | Rect(min: Point, max: Point)
+    | Circle(radius: i32)
+    | Rect(width: i32, height: i32)
     | Empty
 
 fn area(s: Shape) -> i32 {
     match s {
-        Circle(_, r) => 3 * r * r
-        Rect(a, b) => (b.x - a.x) * (b.y - a.y)
+        Circle(r) => 3 * r * r
+        Rect(w, h) => w * h
         Empty => 0
     }
 }
 
 fn main() uses io {
-    let origin = Point(0, 0)
-    let shapes = [Circle(origin, 2), Rect(origin, Point(3, 4)), Empty]
-    for s in shapes {
-        print(area(s))
-    }
-    let mut p = Point(1, 2)
-    p.x = 10
-    print(p)
-    print(shapes[1])
+    for s in [Circle(2), Rect(3, 4), Empty] { print(area(s)) }
 }
 ```
 
@@ -183,14 +306,24 @@ fn main() uses io {
 12
 12
 0
-Point { x: 10, y: 2 }
-Rect(Point { x: 0, y: 0 }, Point { x: 3, y: 4 })
 ```
 
-Records are built positionally (`Point(1, 2)`); fields are read and written with `.`. An
-enum's variants start with `|` and may carry fields. `match` must cover every case: leave
-one out and the compiler names it. Patterns nest, bind names, and match literals, tuples
-and `_`:
+A `match` has to handle every case. When you add a case later, the compiler shows you each place that must learn about it:
+
+```eider,compile_fail=E0101
+type Shape = | Circle(radius: i32) | Rect(width: i32, height: i32) | Empty
+
+fn area(s: Shape) -> i32 {
+    match s {
+        Circle(r) => 3 * r * r
+        Rect(w, h) => w * h
+    }
+}
+
+fn main() uses io { print(area(Empty)) }
+```
+
+`match` works on numbers, text and tuples too. `_` stands for anything:
 
 ```eider
 fn describe(p: (i32, bool)) -> str {
@@ -214,30 +347,15 @@ positive, flagged
 unflagged
 ```
 
-## Option, Result and `?`
+[Patterns](../reference/patterns.md) has every form.
 
-There is no null and there are no exceptions. A value that may be missing is an
-`Option[T]` (`Some(v)` or `None`); an operation that may fail returns a `Result[T, E]`
-(`Ok(v)` or `Err(e)`). `?` returns early with the `None` or the `Err`:
+## Missing values and errors
+
+Eider has no null and no exceptions. A value that may be missing is an `Option`: `Some(value)` or `None`. A function that can fail
+returns a `Result`: `Ok(value)` or `Err(error)`. The type tells you
+to look, and you can't use the value before you did:
 
 ```eider
-fn parse_digit(c: u8) -> Result[i32, String] {
-    if c < 48 || c > 57 {
-        let mut msg = String.from("not a digit: ")
-        msg.push_byte(c)
-        return Err(msg)
-    }
-    Ok((c - 48) as i32)
-}
-
-fn parse_number(s: String) -> Result[i32, String] {
-    let mut n = 0
-    for c in s.bytes() {
-        n = n * 10 + parse_digit(c)?
-    }
-    Ok(n)
-}
-
 fn first_even(xs: List[i32]) -> Option[i32] {
     for x in xs {
         if x % 2 == 0 { return Some(x) }
@@ -246,34 +364,52 @@ fn first_even(xs: List[i32]) -> Option[i32] {
 }
 
 fn main() uses io {
-    print(parse_number(String.from("2026")))
-    print(parse_number(String.from("20x6")))
-    let mut xs: List[i32] = List.new()
-    xs.push(3)
-    xs.push(8)
-    match first_even(xs) {
+    match first_even(List[3, 8]) {
         Some(x) => print(x)
         None => print("no even number")
     }
-    if let Some(x) = first_even(List.new()) { print(x) } else { print("empty") }
-    print(first_even(xs).unwrap_or(0))
+    if let Some(x) = first_even(List[1]) { print(x) } else { print("none here") }
+    print(first_even(List[1]).unwrap_or(0))
 }
 ```
 
 ```output
-Ok(2026)
-Err("not a digit: x")
 8
-empty
-8
+none here
+0
 ```
 
-`Option` and `Result` have the usual helpers (`is_some`, `unwrap_or`, `map`, `and_then`,
-`ok_or`, `map_err`, ...). `unwrap` traps on `None` or `Err`. [Errors](errors.md) shows how
-`?` converts error types with `From` and how std/error adds context.
+`?` after a call that can fail means: give me the value, or return the error from this function. It keeps the main path readable:
 
-`defer` runs a statement when its block is left, however it is left; `errdefer` only when
-the function fails (through `?`, or by returning `Err` or `None`):
+```eider
+import std.strings
+
+fn total(a: str, b: str) -> Result[i64, strings.ParseError] {
+    let x = strings.parse_i64(a)?
+    let y = strings.parse_i64(b)?
+    Ok(x + y)
+}
+
+fn main() uses io {
+    print(total("40", "2").unwrap_or(-1))
+    match total("40", "2x") {
+        Ok(n) => print(n)
+        Err(e) => print(e)
+    }
+}
+```
+
+```output
+42
+invalid digit at byte 1
+```
+
+[Errors](errors.md) goes on from here: errors of your own, adding context, and errors from `main`.
+
+### Clean up with `defer`
+
+`defer` runs a statement when its block ends, on every way out, so the clean-up stands next to what it cleans up. `errdefer` runs only
+when the function fails:
 
 ```eider
 fn load(ok: bool) -> Result[i32, str] uses io {
@@ -300,89 +436,111 @@ close
 Err("bad input")
 ```
 
-## Collections and loops
+## Closures
+
+A closure is a small function written where you need it, `|parameters| result`. Lists have methods that take one:
 
 ```eider
 fn main() uses io {
-    let mut xs: List[i32] = List.new()
-    for i in 1..6 { xs.push(i * i) }
-    print(xs)
-    print(xs.len())
-    print(xs[2])
+    let xs = List[1, 2, 3, 4, 5, 6]
+    print(xs.map(|x| x * x))
+    print(xs.filter(|x| x % 2 == 0))
+    print(xs.fold(0, |sum, x| sum + x))
+    print(xs.any(|x| x > 5))
 
-    let mut ages: Map[String, i32] = Map.new()
-    ages.insert(String.from("ada"), 36)
-    ages.insert(String.from("linus"), 21)
-    print(ages.get(String.from("ada")))
-    print(ages.contains(String.from("grace")))
-
-    let mut total = 0
-    for (name, age) in ages {
-        total += age
+    let limit = 3
+    let label = |x: i32| -> str {
+        if x > limit { "high" } else { "low" }
     }
-    print(total)
-
-    let mut stack = [10, 20, 30]
-    let mut i: usize = 0
-    while i < 3 {
-        stack[i] += 1
-        i += 1
-    }
-    print(stack)
+    print(label(5))
 }
 ```
 
 ```output
-[1, 4, 9, 16, 25]
-5
-9
-Some(36)
-false
-57
-[11, 21, 31]
+[1, 4, 9, 16, 25, 36]
+[2, 4, 6]
+21
+true
+high
 ```
 
-- `List[T]` grows (`push`, `pop`, `clear`, `contains`, indexing); `[a, b, c]` is a
-  fixed-size array (`[i32; 3]`); `Map[K, V]` maps any key type with `Hash` and `Eq`
-  (`insert`, `get` returning an `Option`, `remove`, `contains`, `keys`, `values`).
-- `for x in xs` walks a List, an array, a range `a..b` (`b` excluded) or a Map's
-  `(key, value)` pairs (a Map's order is the same on every run, but neither sorted nor
-  insertion order). `while`, `while let`, `break` and `continue` work as usual, and loops
-  can be labeled (`outer: for ...`, `break outer`).
-- Indexing out of bounds traps. Collections are values: assigning or passing one never
-  shares mutable state, and the copies are cheap (copy-on-write).
+A closure can use the variables around it, as `label` uses `limit`, but it can't change them. When the body is in braces, write the
+result type: `|x| -> i32 { ... }`.
 
-## Generics and traits
+The type of a closure is `fn(i32) -> i32`. You can take one as a parameter, return one, and pass a named function where one is wanted:
+
+```eider
+fn twice(f: fn(i32) -> i32, x: i32) -> i32 { f(f(x)) }
+
+fn adder(n: i32) -> fn(i32) -> i32 { |x| x + n }
+
+fn double(x: i32) -> i32 { x * 2 }
+
+fn main() uses io {
+    print(twice(adder(10), 1))
+    print(twice(double, 3))
+}
+```
+
+```output
+21
+12
+```
+
+## References and copies
+
+`let` doesn't copy a list, a record or a text. It gives a name to the one that is there, so it costs nothing. When you want a value of
+your own, ask for it with `.copy()`:
+
+```eider
+type Order = { item: String, qty: i32 }
+
+fn main() uses io {
+    let mut orders = List[Order(String.from("tea"), 1), Order(String.from("cake"), 2)]
+
+    let first = orders[0]               // another name for orders[0], to read
+    print(first.item)
+
+    let mut second = orders[1]          // another name for orders[1], to change
+    second.qty += 10
+    print(orders[1].qty)
+
+    let mut mine = orders[1].copy()     // a value of its own
+    mine.qty = 0
+    print(orders[1].qty)
+}
+```
+
+```output
+tea
+12
+12
+```
+
+There is one rule to remember: while you still use such a name, you can't change what it refers to. Otherwise it could point to memory
+that has moved or is gone. The compiler checks it:
+
+```eider,compile_fail=E0308
+type Order = { item: String, qty: i32 }
+
+fn main() uses io {
+    let mut orders = List[Order(String.from("tea"), 1)]
+    let first = orders[0]
+    orders.push(Order(String.from("cake"), 2))      // the list may move in memory
+    print(first.qty)
+}
+```
+
+The error offers the fix: `let first = orders[0].copy()`. Using `first` before the `push` works too. [Memory](memory.md) explains this
+with every error you can meet.
+
+## Generic functions
+
+A type in square brackets stands for any type, so one function works for all of them. If the function needs to do something with the
+values, such as compare or copy them, say so after a colon:
 
 ```eider
 type Pair[A, B] = { first: A, second: B }
-
-trait Describe {
-    fn describe(self) -> String
-}
-
-type Dog = { name: String }
-type Robot = { serial: u32 }
-
-impl Describe for Dog {
-    fn describe(self) -> String {
-        let mut s = String.from("dog ")
-        s.append(self.name)
-        s
-    }
-}
-
-impl Describe for Robot {
-    fn describe(self) -> String {
-        let mut s = String.from("robot #")
-        s.append(String.from_int(self.serial as i64))
-        s
-    }
-}
-
-fn introduce[T: Describe](x: T) uses io {
-    print(x.describe())
-}
 
 fn swap[A, B](p: Pair[A, B]) -> Pair[B, A] {
     Pair(p.second, p.first)
@@ -398,45 +556,66 @@ fn largest[T: Ord + Copy](xs: List[T]) -> Option[T] {
 }
 
 fn main() uses io {
+    print(swap(Pair(1, "one")))
+    print(largest(List[3, 9, 4]))
+    print(largest(List["pear", "zucchini", "apple"]))
+}
+```
+
+```output
+Pair { first: "one", second: 1 }
+Some(9)
+Some("zucchini")
+```
+
+`Ord` means "can be compared with `<`" and `Copy` means "has `.copy()`". Leave one out and the compiler offers to add it.
+
+## Traits
+
+`Ord` and `Copy` are traits. A trait names what a type can do, so that code can work with every type that does it. Declare one of your
+own when different types should answer the same call:
+
+```eider
+trait Describe {
+    fn describe(self) -> String
+}
+
+type Dog = { name: String }
+type Robot = { serial: u32 }
+
+impl Describe for Dog {
+    fn describe(self) -> String { "dog {self.name}" }
+}
+
+impl Describe for Robot {
+    fn describe(self) -> String { "robot #{self.serial}" }
+}
+
+fn introduce[T: Describe](x: T) uses io {
+    print(x.describe())
+}
+
+fn main() uses io {
     introduce(Dog(String.from("Rex")))
     introduce(Robot(7))
-    print(swap(Pair(1, "one")))
-    let mut words: List[String] = List.new()
-    words.push(String.from("pear"))
-    words.push(String.from("apple"))
-    words.push(String.from("zucchini"))
-    print(largest(words))
 }
 ```
 
 ```output
 dog Rex
 robot #7
-Pair { first: "one", second: 1 }
-Some("zucchini")
 ```
 
-Generic functions and types are compiled once per type they are used with
-(monomorphized), and trait calls are static: no boxes, no virtual calls. A bound such as
-`T: Ord` says what a generic body may do with a `T`; leave it out and the compiler offers
-to add it (E0605). Dynamic dispatch is `dyn Trait`, below.
+### Change how a type prints, compares or loops
 
-### Operation traits
-
-Everything the language does with a value is a trait in the prelude: `Copy` (`.copy()`),
-`Eq` (`==`), `Ord` (`<`, `compare`), `Hash` (Map keys), `Show` (`print`, `to_string`),
-`Iter` (`for`), `Drop` (cleanup) and `Default` (`T.default()`). Records, enums, tuples, Lists and Maps get
-them automatically when all their parts have them. A type's own package can implement one
-instead:
+What the language does with values goes through traits, too. Your types have most of them already. Implement one to change what it
+does: `Show` for `print`, or `Iter` to let `for` go over your type:
 
 ```eider
 type Celsius = { deg: i32 }
 
 impl Show for Celsius {
-    fn show(self, inout out: String) {
-        out.append(String.from_int(self.deg as i64))
-        out.push_str(" C")
-    }
+    fn show(self, inout out: String) { out.append("{self.deg} C") }
 }
 
 type Countdown = { n: i32 }
@@ -450,97 +629,35 @@ impl Iter for Countdown {
 }
 
 fn main() uses io {
-    let t = Celsius(21)
-    print(t)
-    print(t == Celsius(21))
-    let mut readings: List[Celsius] = List.new()
-    readings.push(t)
-    print(readings)
+    print(List[Celsius(21), Celsius(-3)])
     for i in Countdown(3) { print(i) }
 }
 ```
 
 ```output
-21 C
-true
-[21 C]
+[21 C, -3 C]
 3
 2
 1
 ```
 
-There is no operator overloading: `+` and friends are for numbers.
+| Trait | Used by |
+|---|---|
+| `Show` | `print`, `{...}` in a string, `to_string` |
+| `Eq`, `Ord` | `==`; `<`, `compare` and sorting |
+| `Hash` | the keys of a `Map` |
+| `Copy` | `.copy()` |
+| `Iter` | `for` |
+| `Default` | `T.default()` |
+| `Drop` | clean-up when the last holder of a value is gone |
 
-When two traits (or a trait and the type) define a method of one name, `value.name()` picks
-the type's own, and a tie is an error (E0119). Name the trait to call one of them:
+Arithmetic operators are for numbers only: you can't give `+` a meaning for your own type.
+[The operation traits](../reference/traits.md#the-operation-traits) has the details of each.
 
-```eider
-trait Pilot { fn fly(self) -> str }
-trait Wizard { fn fly(self) -> str }
+### Different types in one list
 
-type Human = { name: str }
-
-impl Pilot for Human {
-    fn fly(self) -> str { "this is your captain" }
-}
-impl Wizard for Human {
-    fn fly(self) -> str { "up!" }
-}
-impl Human {
-    fn fly(self) -> str { "*waves arms*" }
-}
-
-fn main() uses io {
-    let h = Human("Ada")
-    print(h.fly())
-    print(Pilot.fly(h))
-    print(Wizard.fly(h))
-}
-```
-
-```output
-*waves arms*
-this is your captain
-up!
-```
-
-A trait can also declare a type that each impl chooses, an associated type: `type Item` in
-the trait, `type Item = i32` in the impl, `Self.Item` in the signatures and `C.Item` for a type
-parameter `C` with the bound.
-
-```eider
-trait Container {
-    type Item
-    fn get(self, i: usize) -> Self.Item
-    fn size(self) -> usize
-}
-
-type Bag = { xs: List[i32] }
-
-impl Container for Bag {
-    type Item = i32
-    fn get(self, i: usize) -> i32 { self.xs[i] }
-    fn size(self) -> usize { self.xs.len() }
-}
-
-fn last[C: Container](c: C) -> C.Item { c.get(c.size() - 1) }
-
-fn main() uses io {
-    let mut xs: List[i32] = List.new()
-    xs.push(3)
-    xs.push(4)
-    print(last(Bag(xs)))
-}
-```
-
-```output
-4
-```
-
-A generic function is instantiated once per type. When the type is only known while the
-program runs, a list of shapes with circles and rectangles in it, a router's handlers, use
-`dyn Trait`: a value of any type that implements the trait, called through a table of its
-methods. Putting a value in one is a plain conversion, and a copy of it is a copy of the value:
+The elements of a list have one type. To put a circle and a rectangle in the same list, or handlers of different types in a table,
+use `dyn Trait`: any value whose type implements the trait.
 
 ```eider
 trait Handler {
@@ -548,138 +665,43 @@ trait Handler {
 }
 
 type Fixed = { code: i32 }
-type Prefix = { prefix: str, code: i32 }
+type MaxLen = { limit: usize }
 
 impl Handler for Fixed {
     fn handle(self, path: str) -> i32 { self.code }
 }
 
-impl Handler for Prefix {
-    fn handle(self, path: str) -> i32 {
-        if path.len() >= self.prefix.len() { self.code } else { 404 }
-    }
+impl Handler for MaxLen {
+    fn handle(self, path: str) -> i32 { if path.len() > self.limit { 414 } else { 200 } }
 }
 
 fn main() uses io {
-    let mut routes: List[dyn Handler] = List.new()
-    routes.push(Fixed(200))
-    routes.push(Prefix("/api", 201))
-    for r in routes { print(r.handle("/api/x")) }
+    let mut handlers: List[dyn Handler] = List.new()
+    handlers.push(Fixed(204))
+    handlers.push(MaxLen(4))
+    for h in handlers { print(h.handle("/api/x")) }
 }
 ```
 
 ```output
-200
-201
+204
+414
 ```
 
-Not every trait can be `dyn`: the compiler needs one table of methods that works for any
-implementing type, so the trait's methods must take `self` or `inout self`, have no type
-parameters and not mention `Self` besides the receiver (the rule is printed in the error,
-E0607). See [Traits](../reference/traits.md#dyn-trait).
+If the cases are known in advance, an enum is usually the better choice, because `match` checks that you handle all of them. The
+reference has [what a `dyn` trait may contain](../reference/traits.md#dyn-trait), and two more things you will want for libraries:
+[types that each implementation chooses](../reference/traits.md#associated-types), and
+[calling a method by its trait](../reference/traits.md#calling-a-method-by-its-trait) when two traits use the same name.
 
-## Closures
+## Shared state
 
-```eider
-fn apply_twice(f: fn(i32) -> i32, x: i32) -> i32 { f(f(x)) }
-
-fn adder(n: i32) -> fn(i32) -> i32 {
-    |x| x + n
-}
-
-fn main() uses io {
-    let mut xs: List[i32] = List.new()
-    for i in 1..7 { xs.push(i) }
-    let squares = xs.map(|x| x * x)
-    let evens = xs.filter(|x| x % 2 == 0)
-    let sum = xs.fold(0, |acc, x| acc + x)
-    print(squares)
-    print(evens)
-    print(sum)
-    print(apply_twice(adder(10), 1))
-    print(xs.any(|x| x > 5))
-}
-```
-
-```output
-[1, 4, 9, 16, 25, 36]
-[2, 4, 6]
-21
-21
-true
-```
-
-A closure is `|params| body`; its type is `fn(A, B) -> R`, and named functions are values
-of the same types. A closure captures a snapshot of the variables it uses (by reference when it is the argument of
-`map`, `fold` and the like), so it can't change them; to change state, pass it an `inout` parameter or use a shared handle (below).
-A closure whose body is a block or `if` needs its result type written: `|x| -> i32 { ... }`.
-
-## References: `let`, `let mut` and `.copy()`
-
-Binding something doesn't copy it. `let x = place` (a variable, a field, an element) makes
-`x` a read-only reference to that place (a number, bool or other scalar is simply copied);
-`let mut x = place` a mutable alias; `.copy()` an independent value. A fresh value (a call's
-result, a literal) is simply owned, and the place of a reference can't be written while the
-reference is still used later:
-
-```eider
-type Order = { item: String, qty: i32 }
-
-fn main() uses io {
-    let mut orders: List[Order] = List.new()
-    orders.push(Order(String.from("tea"), 1))
-    orders.push(Order(String.from("cake"), 2))
-
-    let first = orders[0]           // a reference: nothing is copied
-    print(first.item)               // its last use
-    orders[0].qty = 5               // so this write is fine
-
-    let mut second = orders[1]      // a mutable alias
-    second.qty += 10
-    print(orders[1].qty)
-
-    let mut mine = orders[1].copy() // an independent value
-    mine.qty = 0
-    print(orders[1].qty)
-}
-```
-
-```output
-tea
-12
-12
-```
-
-The one rule to remember: while a reference is still going to be used, you can't change
-its place in a way that could free or move what it points into. That is checked at compile
-time:
-
-```eider,compile_fail=E0308
-type Order = { item: String, qty: i32 }
-
-fn main() uses io {
-    let mut orders: List[Order] = List.new()
-    orders.push(Order(String.from("tea"), 1))
-    let first = orders[0]
-    orders.push(Order(String.from("cake"), 2))   // may move the buffer `first` points into
-    print(first.qty)
-}
-```
-
-The error is E0308 "can't call `push` on `orders` while `first` refers into it", with a
-fix: bind `orders[0].copy()` instead, or use `first` before the push.
-[Memory](memory.md) explains the six rules behind this and the common errors.
-
-### Shared mutable state: `Ref[T]`
-
-To share state that several owners change (a cache, a graph), use a `Ref[T]`. Copies of a
-Ref are handles to the same value; access is scoped to a closure, so no reference to the
-inside escapes:
+Normally a value has one owner, and a change in one place can't surprise another. When several parts of a program must see the same
+changing value, such as a cache or a counter, put it in a `Ref`:
 
 ```eider
 fn main() uses io {
     let hits = Ref.new(0)
-    let counter = hits                      // the same cell
+    let counter = hits                  // the same counter, not a copy
     counter.update(|inout n| { n += 1 })
     hits.update(|inout n| { n += 1 })
     print(hits.get())
@@ -692,14 +714,12 @@ fn main() uses io {
 20
 ```
 
-A Ref is for one thread. Across threads, the same shape is `Mutex[T]`.
+A `Ref` stays in the task that made it. To share between tasks, use a `Mutex` ([below](#do-things-at-the-same-time)).
 
 ## Capabilities
 
-A function that reaches outside the program declares it: `uses io` (standard streams,
-environment, arguments, exit), `fs` (files), `net` (sockets), `clock` (time, sleeping),
-`threads` (starting threads), `ffi` (calling C). Callers must declare what their callees
-use, all the way up to `main`:
+A function that reaches outside the program says so with `uses`: `io` for output, arguments and the environment, `fs` for files, `net`
+for connections, `clock` for the time, `threads` for tasks. You can see what a function may do without reading its body:
 
 ```eider
 import std.time
@@ -710,8 +730,7 @@ fn elapsed_ms(start: i64) -> i64 uses clock {
 
 fn main() uses io, clock {
     let start = time.mono_ms()
-    let ms = elapsed_ms(start)
-    print(ms >= 0)
+    print(elapsed_ms(start) < 1000)
 }
 ```
 
@@ -719,83 +738,91 @@ fn main() uses io, clock {
 true
 ```
 
-Forgetting one is E0201 with a fix that adds it. A function without `uses` can't do any
-of those things, and neither can the functions it calls; a closure carries the
-capabilities of the function that wrote it. Dependencies are held to the
-capabilities their depender grants in `eider.toml` ([Capabilities](capabilities.md)).
+A caller has to list what the functions it calls use. If you forget one, the error (E0201) comes with the fix, and your editor can apply
+it. The libraries you add are held to the same rule: see [Capabilities](capabilities.md).
 
-## Threads and channels
+## Do things at the same time
+
+`spawn` starts a task, which runs at the same time as the rest of your program. `join` waits for it and gives its result:
 
 ```eider
-fn main() uses io, threads {
-    let total = Mutex.new(0)
-    let mut workers: List[Task[i32]] = List.new()
-    for w in 0..4 {
-        let t = total                         // a handle to the same Mutex
-        workers.push(spawn(|| -> i32 {
-            for i in 0..1000 { t.update(|n: i32| -> i32 n + 1) }
-            w
-        }))
-    }
-    for task in workers { let id = task.join() }
-    print(total.get())
+fn sum(from: i64, to: i64) -> i64 {
+    let mut s: i64 = 0
+    for i in from..to { s += i }
+    s
+}
 
-    let ch: Chan[String] = Chan.new()
-    let tx = ch
-    let producer = spawn(|| -> i32 {
-        for i in 0..3 { tx.send(String.from_int(i as i64)) }
-        tx.close()
-        0
-    })
-    while let Some(msg) = ch.recv() { print(msg) }
-    let done = producer.join()
+fn main() uses io, threads {
+    let a = spawn(|| sum(0, 500_000))
+    let b = spawn(|| sum(500_000, 1_000_000))
+    print(a.join() + b.join())
 }
 ```
 
 ```output
-4000
-0
-1
-2
+499999500000
 ```
 
-`spawn` starts a lightweight task running a closure and gives a `Task[T]`; `join` waits for its
-result. Tasks share data only through `Mutex[T]` and `Chan[T]` handles; everything else a
-task gets is its own copy, so data races can't be written. `std/chan` adds bounded
-channels with deadlines and `select`, `std/task` cancellation tokens, task groups and a
-worker pool ([Concurrency](concurrency.md)). A task that waits parks; it does not hold a thread.
+Tasks are cheap, so you can have one for each request or connection. Each gets its own copy of the values it uses. To work together,
+they use a `Mutex` (a value behind a lock) or a `Chan` (a queue):
+
+```eider
+fn main() uses io, threads {
+    let lines: Chan[String] = Chan.new()
+    let out = lines
+    let producer = spawn(|| -> () {
+        for i in 1..4 { out.send("line {i}") }
+        out.close()
+    })
+    while let Some(line) = lines.recv() { print(line) }
+    producer.join()
+}
+```
+
+```output
+line 1
+line 2
+line 3
+```
+
+[Concurrency](concurrency.md) has both, and deadlines, cancellation and groups of tasks.
 
 ## Modules and packages
 
-A file is a module. `import geometry` loads the file `geometry.ei` next to the importer
-(in a package, its modules are `<package>.geometry`) and its public names are reached
-through the module's name: `geometry.Point`, `geometry.area(s)`.
-Items are private unless marked `pub`:
+Every file is a module. `import` makes another file available under its name, and only what is marked `pub` can be used from outside:
 
 ```eider,ignore
 // geometry.ei
 pub type Point = { x: i32, y: i32 }
-pub fn norm1(p: Point) -> i32 { abs(p.x) + abs(p.y) }
-fn abs(n: i32) -> i32 { if n < 0 { -n } else { n } }
 
-// main.ei
-import geometry as geo
+pub fn distance(p: Point) -> i32 { abs(p.x) + abs(p.y) }
+
+fn abs(n: i32) -> i32 { if n < 0 { -n } else { n } }
+```
+
+```eider,ignore
+// main.ei, in the same directory
+import geometry
 
 fn main() uses io {
-    print(geo.norm1(geo.Point(3, -4)))
+    print(geometry.distance(geometry.Point(3, -4)))
 }
 ```
 
-(Two files, so the docs' tests don't run it; it prints `7`.) The toolchain's modules are
-`std.*` and `core.*`: `import std.strings`, or several at once, `import std.{bytes, fs}`;
-a package's dependencies are imported by name, `import json`, `import json.stream`,
-located through `eider.lock`. `import std` imports the whole namespace: `std.time.mono_ms()`
-loads std's time module where it is first used. Import the modules a file uses a lot
-directly and reach the occasional one through the namespace. The examples of eider-rpc and eider-openapi
-([Building services](services.md)) are complete multi-module packages;
-[Getting started](getting-started.md) shows eider-pkg.
+`eider run main.ei` prints `7`. The other forms of `import`:
+
+| Write | To use |
+|---|---|
+| `import std.strings` | a module of the [standard library](api:std), as `strings.split(...)` |
+| `import std.{fs, time}` | several of them |
+| `import geometry as geo` | a module under a shorter name |
+| `import json` | a package you added with `eider add json` |
+
+[Getting started](getting-started.md#add-a-library) adds a library, and [Modules and packages](../reference/modules.md) has the rules.
 
 ## Tests
+
+Tests stand next to the code. `eider test file.ei` runs them, and `eider run` ignores them:
 
 ```eider
 fn gcd(a: u64, b: u64) -> u64 {
@@ -811,8 +838,8 @@ test "gcd of coprime numbers is 1" {
     assert gcd(17, 5) == 1
 }
 
-test "gcd is symmetric" {
-    assert gcd(84, 36) == gcd(36, 84), "order shouldn't matter"
+test "the order doesn't matter" {
+    assert gcd(84, 36) == gcd(36, 84), "gcd(84, 36) and gcd(36, 84) differ"
 }
 ```
 
@@ -820,18 +847,12 @@ test "gcd is symmetric" {
 12
 ```
 
-`eider test file.ei` runs every `test` block (`run` ignores them). Test blocks have
-every capability. [Testing](testing.md) covers std/testing, compile-fail tests and test
-doubles.
+[Testing](testing.md) shows how to read a failure, run some of the tests, and test code that uses the clock or the network.
 
-## C in one paragraph
+## Call C
 
-An `extern "c" fn` declares a C function (integer, `bool` and `str` parameters and
-results). Calling it needs `uses ffi` and an `unsafe` block, and a package that contains
-one must be granted `ffi` by its users, so unmanaged code is always visible.
-`export fn` goes the other way: `eider build --lib` makes a static and a shared
-library plus a C header for C and C++ callers, and `build --wasm` makes a WebAssembly
-module with TypeScript declarations ([FFI](ffi.md), [WebAssembly](wasm.md)).
+To use a C library, declare its function and call it. The compiler can't check C code, so the call stands in `unsafe`, and your function
+says `uses ffi`:
 
 ```eider
 extern "c" fn abs(n: i32) -> i32
@@ -845,3 +866,12 @@ fn main() uses io, ffi {
 ```output
 42
 ```
+
+[Calling C](ffi.md) also shows the other direction, an Eider library for C programs. [WebAssembly](wasm.md) shows Eider in a browser.
+
+## Where to go next
+
+- [Memory](memory.md): the part of Eider that is most likely to be new to you.
+- [Errors](errors.md): how to report a failure so that somebody can act on it.
+- [Building services](services.md): an HTTP service, with what you know now.
+- [Language reference](../reference/index.md): the exact rules.

@@ -1,5 +1,8 @@
 # Versions and releases
 
+This page is for people who work on Eider or make its releases. To install or update Eider, see [The eider command](eider.md); what an
+upgrade can break, and how a package says which Eider it needs, is in [Upgrading Eider](compatibility.md).
+
 Eider has one version number, for the language and everything that ships with it. It lives
 in `VERSION` at the root of eider-lang, as `MAJOR.MINOR.PATCH` (`0.1.0`).
 
@@ -64,12 +67,12 @@ A package's `eider.toml` can say which toolchain it needs:
 [package]
 name = "warehouse"
 version = "1.4.2"   # the package's own version
-eider = "0.11"       # the toolchain it needs: exactly 0.10.x
+eider = "0.11"       # the toolchain it needs: exactly 0.11.x
 ```
 
 | Form | Accepts |
 |---|---|
-| `eider = "0.11"` | exactly 0.10.x |
+| `eider = "0.11"` | exactly 0.11.x |
 | `eider = ">=0.10"` | 0.10 and every later toolchain |
 | `eider = ">=0.10, <0.12"` | from 0.10 up to, not including, 0.12 |
 | `eider = ">=0.10.3"` | 0.10.3 and every later toolchain (a floor that names a patch) |

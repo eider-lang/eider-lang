@@ -1,9 +1,12 @@
-# The LLVM backend
+# How programs are built: LLVM
+
+This page is for people who work on the compiler. To build a program you need none of it: see [Build, run and check](compiler.md), and
+[Static executables](cross.md) for other machines.
 
 `eiderc build`, `run`, `test`, `build --lib`, `build --wasm` and `--profile` builds emit
 [LLVM IR](https://llvm.org/docs/LangRef.html) and build it with clang. It is Eider's only
-backend (decision U23): there is no flag, and no C is generated. Building eiderc itself, and
-bootstrapping from the seed, still need only a C compiler (see [the bootstrap](compiler.md#the-bootstrap)).
+backend: there is no flag, and no C is generated. The seed's compiler needs only a C compiler to build; with it and clang the
+real compiler is built (see [the bootstrap](build-from-source.md#the-bootstrap)).
 
 ## Requirements
 
@@ -13,10 +16,10 @@ bootstrapping from the seed, still need only a C compiler (see [the bootstrap](c
   listed under [Clang versions](#clang-versions).
 - Only clang's driver is used (`clang -c prog.ll`). `llc`, `opt` and the LLVM libraries are
   not needed.
-- Linux on x86-64 or AArch64: the target is the one clang builds for (`clang -dumpmachine`),
-  so a clang set up for another target cross-builds.
+- Linux, macOS or Windows, on x86-64 or (not on Windows) AArch64: the target is the one clang builds for
+  (`clang -dumpmachine`), so a clang set up for another target cross-builds.
   `eiderc build --target x86_64-linux-musl` builds a static executable ([Cross-compiling](cross.md)).
-  The C calling convention is System V x86-64 or AAPCS64; WebAssembly modules use wasm32's.
+  The C calling convention is the target's; WebAssembly modules use wasm32's.
 
 ## Commands
 
@@ -46,8 +49,13 @@ The module is built as units: one per Eider module, the generic instances in 16 
 one for the per-type operations and the entry points. Each unit is compiled on its own (in
 parallel, `-j N`) and its object cached by its text, so after an edit only the edited
 module's unit is compiled again, and an unchanged program is neither compiled nor linked
-(the cache: docs/site/tooling/compiler.md, "The cache"). `EIDER_LLVM_UNITS=0` builds the
+([the cache](compiler.md#the-cache)). `EIDER_LLVM_UNITS=0` builds the
 module as one unit; `-g` and `build --lib` always do.
+
+A program in which nothing changed isn't even parsed again. A build leaves a manifest in the cache: every file that it read, with its
+SHA-256, and every place where it looked and found nothing. When all of that is the same, with the same options, directory and compiler,
+the linked program is taken from the cache. `EIDER_MANIFEST=0` turns this off, and `build --lib`, `--wasm`, `--object` and
+`test --coverage` don't use it.
 
 A release build (`build`, `run --release`) uses ThinLTO when clang can link with lld (eiderc
 checks that by linking a one-line probe): every unit is compiled to bitcode, lld optimizes
@@ -113,7 +121,7 @@ leg covers.
 
 What differs between the versions, and where the compiler handles it:
 
-- **Float constants** (#168): LLVM 23 deprecates the old spellings (a hex double and `bitcast
+- **Float constants**: LLVM 23 deprecates the old spellings (a hex double and `bitcast
   (i32 .. to float)`) for `f0x<bits>`, 16 hex digits for an f64 and 8 for an f32. The compiler
   writes `f0x` when the clang that builds the IR is 23 or newer and the old form otherwise
   (`driver.llvm_f0x`, the one place; `EIDER_LLVM_FLOAT=f0x` or `=hex` forces either).
@@ -123,7 +131,7 @@ What differs between the versions, and where the compiler handles it:
   with clang 23 or newer has clang read hand-written `inf`, NaN-with-payload, `-0`, subnormal
   and f32 constants in both spellings as the same module. clang 22 and older reject `f0x`,
   and the test checks that too.
-- **Linking** (#169): an upstream clang links a position-independent executable by default,
+- **Linking**: an upstream clang links a position-independent executable by default,
   while the C core is compiled by `$CC`, which may not be (Fedora's gcc is not). The ThinLTO
   link of a release build therefore passes `-no-pie`; without it lld refused the core's
   absolute relocations with every upstream clang from 17 to 23 (Fedora's clang links non-PIE

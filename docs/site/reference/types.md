@@ -1,9 +1,39 @@
 # Types
 
-Every value has one static type, known at compile time. There are no implicit conversions
-between types: an `i32` is never silently widened to an `i64`, and a `str` is never
-silently turned into a `String`. This page describes every type the language has, the
-built-in operations on each, and the `as` conversion.
+Look here for the types you can use, what each can do, and how to convert between them. New to Eider? Read
+[the tour](../guide/tour.md), and [Numbers](../guide/numbers.md) for overflow and rounding.
+
+```eider
+fn main() uses io {
+    let mut stock: Map[str, i64] = Map.new()
+    stock.insert("bolts", 120)
+    stock.insert("nuts", 80)
+    let total: i64 = stock.values().sum()
+    let share = 120.0 / (total as f64)
+    print("{total} parts, {share:.2} of them bolts")
+}
+```
+
+```output
+200 parts, 0.60 of them bolts
+```
+
+Every value has one type, known when the program is compiled. Nothing is converted behind your back: an `i32` never
+becomes an `i64` by itself, and a `str` never becomes a `String`. You convert numbers with [`as`](#conversions-as)
+and text with `String.from`.
+
+| To hold | Use |
+|---|---|
+| a whole number | `i32` or `i64`; `usize` for lengths and indices |
+| a number with a fraction | `f64` |
+| text | `String`; `str` for text written in the program |
+| many values in order | [`List[T]`](#listt) |
+| values looked up by a key | [`Map[K, V]`](#mapk-v) |
+| a value that may be missing, or an error | [`Option[T]`, `Result[T, E]`](#optiont-and-resultt-e) |
+| a few values together | a [tuple](#tuples), or a [record](items.md#records) when they deserve names |
+| a number that must not be mixed up with another | a [distinct type](#distinct-types), or a [range type](#range-types) |
+
+All the types:
 
 | Kind | Types |
 |---|---|
@@ -15,17 +45,18 @@ built-in operations on each, and the `as` conversion.
 | Composite | records, enums (see [Items](items.md)), tuples `(A, B)`, arrays `[T; N]` |
 | Containers | `List[T]`, `Map[K, V]`, `Box[T]` |
 | Functions | `fn(A, B) -> R`, `fn(inout A) -> R` |
-| Prelude | `Option[T]`, `Result[T, E]`, `Ordering` |
+| Absence, errors, order | `Option[T]`, `Result[T, E]`, `Ordering` |
+| Any type with a trait | `dyn Trait` ([Traits](traits.md#dyn-trait)) |
 | Handles | `Ref[T]` ([Memory model](memory.md#reft)), `Task[T]`, `Mutex[T]`, `Chan[T]` ([Concurrency](concurrency.md)) |
 
 Type names are ordinary identifiers, not keywords: `i32`, `String` and `List` are names the
 compiler knows. A type with parameters is written with square brackets: `List[i32]`,
 `Map[String, List[u8]]`.
 
-The built-in and prelude types are never written through a module: `strings.String` or
+The built-in types are never written through a module: `strings.String` or
 `collections.List[i32]` is E0111, with a fix that removes the qualifier.
 
-> **Note:** There are no `i8`, `i128`, `u128` or `isize`, no `char` type and no
+> **Note:** There are no `i8`, `i128`, `u128` or `isize`, no `char` type and no built-in
 > `Decimal` or `BigInt`.
 
 ## Integer types
@@ -228,13 +259,8 @@ All integer types have `==`, `!=`, `<`, `<=`, `>`, `>=`, by value. Comparisons d
 
 ## Floating point: `f32` and `f64`
 
-`f64` is IEEE 754 binary64 (a double) and `f32` binary32 (a float). They are values like any
-other: an overflow is an infinity, `0.0 / 0.0` is a NaN, and nothing traps.
-The sign and the payload bits of a NaN that an operation or a `std/math` function
-produces are unspecified, as in IEEE 754: they can differ between a debug and a release
-build, between targets and between compiler versions. They show only in `to_bits` and in what is
-built on it, such as `total_cmp`, which orders NaNs by them. Code that writes floats as bits and needs
-the same bytes everywhere writes one fixed NaN when `x.is_nan()`. A float literal has
+`f64` is a 64-bit IEEE 754 float (a double) and `f32` a 32-bit one. Float arithmetic never traps: an overflow is an
+infinity, and `0.0 / 0.0` is NaN ("not a number"). A float literal has
 a fraction (`1.5`), an exponent (`1e-3`, `2E10`) or a suffix (`2.5f32`, `7f64`); `_` may
 separate digits. Without a suffix it has the expected type when that is a float, else `f64`.
 `1.` is an integer followed by a dot (`3.max(4)`), and in `t.0.1` the `0` and `1` are tuple
@@ -242,7 +268,7 @@ fields. A literal too large for its type is E0501. An integer literal where a fl
 is E0401 (`let x: f64 = 1` needs `1.0`): there is no mixing of integers, `f32` and `f64`
 without `as`.
 
-The operators are `+ - * / %` (`%` is `fmod`: the sign of the left operand), unary `-`, and
+The operators are `+ - * / %` (`%` takes the sign of the left operand), unary `-`, and
 `== != < <= > >=`. They are IEEE's: a comparison with a NaN is false (`!=` is true), `NaN`
 is not equal to itself, and `0.0 == -0.0`. There are no `+%`, bitwise or shift operators on
 floats.
@@ -286,7 +312,13 @@ same float, in decimal and never in the locale's form: `0.1`, `100.0`, `123456.7
 `-inf`, `-0.0`. `{x:.2}` in a string literal writes the exact value rounded half to even to 2
 places, and takes the width, fill, alignment, `+` and `0` flags of the integers
 ([Lexical structure](lexical.md#string-literals)): `{x:08.2}`, `{x:+.0}`. `std/strings`
-parses (`parse_f64`, `parse_f32`: exact, the nearest float; see [the standard library](../../std.md)).
+parses (`parse_f64`, `parse_f32`: exact, the nearest float; [strings](api:std/strings)).
+
+**The bits of a NaN.** The sign and the payload bits of a NaN that an operation or a `std/math` function
+produces are unspecified, as in IEEE 754: they can differ between a debug and a release
+build, between targets and between compiler versions. They show only in `to_bits` and in what is
+built on it, such as `total_cmp`, which orders NaNs by them. Code that writes floats as bits and needs
+the same bytes everywhere writes one fixed NaN when `x.is_nan()`.
 
 **Equality and order.** Floats have `Eq` (the IEEE `==`), `Copy`, `Show` and `Default`
 (`0.0`), and no `Ord` and no `Hash`: `<` works on two floats, but a `List[f64]` can't be
@@ -362,10 +394,9 @@ is no truthiness. `bool` doesn't convert to an integer with `as` (E0401); write
 
 Both hold UTF-8 text without NUL bytes.
 
-- `str` is the type of string literals. It is an immutable, NUL-terminated C string
-  (`const char *`), cheap to pass around. Its length is computed when asked for (O(n)).
-- `String` is owned, growable text with a length and a capacity, copied on write (see
-  [Copy-on-write](memory.md#copy-on-write)).
+- `str` is the type of string literals. It can't be changed and is cheap to pass around. Its length is counted each
+  time you ask for it, so keep the result when you need it often. In C it is a `const char *`.
+- `String` is text you build or change. Copying one is cheap (see [Copy-on-write](memory.md#copy-on-write)).
 
 A `str` is not a `String`: `let s: String = "x"` is E0401. Convert with `String.from("x")`
 or `"x".to_string()`.
@@ -522,7 +553,8 @@ fn main() uses io {
 
 ## `List[T]`
 
-A growable sequence, stored on the heap and copied on write. `List.new()` makes an empty
+A sequence that can grow. Copying one is cheap whatever its length ([copy-on-write](memory.md#copy-on-write)).
+`List.new()` makes an empty
 List; its element type must be known from the context (E0409 otherwise). Indexing `xs[i]`
 (`i: usize`) is bounds-checked at run time; elements of a writable List can be assigned.
 
@@ -556,7 +588,7 @@ writable place; `insert`, `remove`, `truncate`, `remove_range` and `extend` resi
 are not allowed while a reference into the List is alive (E0308; `swap` exchanges elements
 and is). They change the List in place: a List shared with another (a copy, a `let` of it) gets
 a buffer of its own first, and the other keeps its elements. `slice` copies the range; it is
-not a view that shares the buffer (docs/decisions.md C800). Two Lists are equal when they have equal
+not a view into the List. Two Lists are equal when they have equal
 elements in the same order; Lists compare lexicographically, then by length; they print as
 `[1, 2]`. Sorting is in std ([sort](api:std/sort)), as are other
 collections ([deque](api:std/deque), [set](api:std/set), [heap](api:std/heap)). To filter and
@@ -586,14 +618,14 @@ Some(5)
 
 ## `Map[K, V]`
 
-A hash table from keys to values, on the heap and copied on write. The key type must have
+Values looked up by a key (a hash table). Copying one is cheap whatever its size. The key type must have
 `Hash` and `Eq` (E0701 otherwise): integers, `bool`, `str`, `String`, and records, enums,
 tuples, arrays and Lists made of them. Maps, fn values, handles and `Ref`s can't be keys.
 
 | Call | Type | Does |
 |---|---|---|
-| `Map.new()` | `Map[K, V]` | an empty Map with a hash key of its own (needs an annotation) |
-| `Map.deterministic()` | `Map[K, V]` | an empty Map with the fixed key, for reproducible order in tests |
+| `Map.new()` | `Map[K, V]` | an empty Map (needs an annotation) |
+| `Map.deterministic()` | `Map[K, V]` | an empty Map with a reproducible order, for tests |
 | `m.len()`, `len(m)`; `m.is_empty()` | `usize`; `bool` | |
 | `m.insert(k, v)` | `()` | adds or replaces |
 | `m.get(k)` | `Option[V]` | a copy of the value |
@@ -601,16 +633,17 @@ tuples, arrays and Lists made of them. Maps, fn values, handles and `Ref`s can't
 | `m.remove(k)` | `bool` | whether the key was there |
 | `m.keys()`, `m.values()`, `m.entries()` | `List[K]`, `List[V]`, `List[(K, V)]` | copies |
 
-`for (k, v) in m` iterates the pairs (see [Statements](statements.md#for)). Keys, values,
-entries, `for` and printing all visit the pairs in one order: the order of the table's
-slots. That order is **unspecified**: every Map hashes its keys with SipHash-1-3 under a key
-of its own made from the operating system's randomness when its first entry goes in, so two
-Maps with the same entries list them differently, and one program lists them differently on
-each run (a service that puts client data in a Map can't be made to collide on purpose). It is
-neither sorted nor insertion order; sort the keys when the order matters. For tests that
-compare an order, `Map.deterministic()` makes a Map with a fixed key: the same history of
-inserts and removes gives the same order on every run (and an attacker who knows the key can
-collide it: don't use it for client data). Two Maps are equal when they have the same keys
+`for (k, v) in m` iterates the pairs (see [Statements](statements.md#for)).
+
+**Order.** Keys, values, entries, `for` and printing all visit the pairs in the same order, and that order is
+**unspecified**. It is neither sorted nor the order of insertion. Two Maps with the same entries list them differently,
+and so does one program on each run: each Map mixes a random secret into its hashing, so that a client whose data ends up
+in a Map can't slow it down with keys chosen to collide. Sort the keys when the order matters.
+
+For tests that compare an order, `Map.deterministic()` makes a Map with a fixed secret: the same inserts and removes give
+the same order on every run. Don't use it for data that comes from clients.
+
+Two Maps are equal when they have the same keys
 with equal values, whatever their order. Maps have no `<` and no hash.
 
 Values in a Map are not places: `m.get(k)` returns a copy, and the way to change a value is
@@ -638,7 +671,7 @@ true
 
 ## `Box[T]`
 
-A single value on the heap, copied on write. Its use is recursive types: a record can't
+A single value stored outside the value that holds it. Its use is recursive types (a tree, a linked list): a record can't
 contain itself by value (E0108), but it can contain a `Box` of itself, or a `List` or
 `Option[Box[...]]`.
 
@@ -679,7 +712,7 @@ fn main() uses io {
 with an `inout` parameter in that position are such values.
 
 A fn type can list the capabilities calling it needs, `fn(A) -> R uses io + fs`, and a
-generic function can be polymorphic over them; see
+generic function can pass on whatever its argument needs; see
 [Capabilities](capabilities.md#function-types-and-capability-parameters).
 
 Function values can be copied, stored and passed, but have no `==`, order, hash or text
@@ -707,15 +740,14 @@ fn main() uses io {
 
 ## `Option[T]` and `Result[T, E]`
 
-The prelude ([core/prelude.ei](../../../core/prelude.ei)) defines them as ordinary generic
-enums:
+`Option` is for a value that may be missing, `Result` for something that may fail; the
+[errors guide](../guide/errors.md) shows how to work with both. They are ordinary generic enums, defined for every
+program:
 
 ```eider,ignore
 type Option[T] = | Some(value: T) | None
 type Result[T, E] = | Ok(value: T) | Err(error: E)
 ```
-
-(Shown, not tested: it is the prelude's own text, which a program can't redefine.)
 
 `Some`, `None`, `Ok` and `Err` are in scope everywhere. There is no `null` (`null` is
 reserved, E0402): absence is `None`. `None` alone needs its type from the context (E0409).
@@ -759,7 +791,7 @@ Err("odd")
 
 ## `Ordering`
 
-`type Ordering = | Less | Equal | Greater`, from the prelude; `x.compare(y)` returns one
+`type Ordering = | Less | Equal | Greater`; `x.compare(y)` returns one
 for any type with `Ord`. See [Traits](traits.md#eq-ord-and-ordering).
 
 ## Handles
@@ -809,9 +841,9 @@ fn main() uses io {
 
 ## Distinct types
 
-`type Name = distinct T` declares a new type with the representation and operations of an
-integer or float type `T`, which mixes with nothing else. Use it for units, identifiers and
-money: values that are numbers underneath but must not be confused.
+`type Name = distinct T` declares a new number type that works like the integer or float type `T` but
+mixes with nothing else. Use it for units, identifiers and money: values that are numbers underneath but must not be
+confused.
 
 ```eider
 type Metres = distinct i64

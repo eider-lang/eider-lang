@@ -1,9 +1,25 @@
 # Expressions
 
-An expression computes a value. This page gives the operators with their precedence, then
-each kind of expression: literals, names, calls, methods, fields, indexing, closures,
-`if`, `match`, blocks and `?`. Statements (`let`, assignment, loops) are in
-[Statements](statements.md); the types the operators work on are in [Types](types.md).
+An expression is anything that gives a value: `a + b`, a call, a closure, an `if`. Come here for a precise
+answer: which operator binds tighter, where an `if` can be used as a value, what `?` does, what a closure captures.
+[The tour](../guide/tour.md) introduces all of these by example.
+
+```eider
+fn main() uses io {
+    let xs = List[3, 9, 4]
+    let limit = 5
+    let small = xs.filter(|x| x < limit)
+    let label = if small.len() == 1 { "item" } else { "items" }
+    print("{small.len()} {label} under {limit}")
+}
+```
+
+```output
+2 items under 5
+```
+
+Statements (`let`, assignment, loops) are in [Statements](statements.md); the types the operators work on are in
+[Types](types.md).
 
 ## Evaluation order
 
@@ -57,8 +73,9 @@ way: `a < b < c` compares the `bool` `a < b` with `c`, which is E0401 unless `c`
 
 ### Bitwise operators need parentheses
 
-Levels 6 to 9 follow C and Rust, but Eider doesn't *rank* the bitwise operators against
-arithmetic, comparisons or each other. An operand of `&`, `|`, `^`, `<<` or `>>` can't be an
+Languages disagree about what `a & b == c` means, and the wrong guess is a silent bug. So Eider asks for
+parentheses when a bitwise operator is mixed with arithmetic, a comparison or another bitwise operator. An operand of `&`, `|`,
+`^`, `<<` or `>>` can't be an
 unparenthesized operation of another group, and an operand of a comparison can't be an
 unparenthesized `&`, `|` or `^`. The exceptions, where languages agree:
 
@@ -66,9 +83,8 @@ unparenthesized `&`, `|` or `^`. The exceptions, where languages agree:
 - a comparison may compare shifts: `1 << n == m`;
 - a chain of one operator is fine: `a | b | c`, `a << 1 << 2`.
 
-Everything else is E0002, a syntax error naming both operators, with a machine-applicable
-fix that adds the parentheses C would imply. This rules out C's `a & b == c` (C reads
-`a & (b == c)`), Go's `a + b & c` (Go reads `a + (b & c)`) and `1 << n - 1`.
+Everything else is E0002, a syntax error naming both operators, with a fix that adds the parentheses C would
+imply. Check that they are the ones you mean: C reads `a & b == c` as `a & (b == c)`.
 
 ```eider,compile_fail=E0002
 fn main() uses io {
@@ -198,9 +214,12 @@ A name may be qualified by a module alias (`geo.area`, `geo.Point`), see
 
 ## Calls
 
+Call a function with its arguments in parentheses. Arguments can also be
+[named, or left out when the parameter has a default](items.md#default-and-named-arguments).
+
 ```text
 call = name ["[" type {"," type} "]"] "(" [arg {"," arg} [","]] ")"
-arg  = ["inout"] expr
+arg  = [name "="] ["inout"] expr
 ```
 
 Only a name can be called: a function, a local variable or parameter holding a function
@@ -228,7 +247,8 @@ Calling a function that `uses` a capability needs the caller to declare it too (
 A record type's name called with one argument per field, in declaration order, builds a
 record: `Point(1, 2)`. A payload variant is built the same way: `Circle(2)`, `Some(x)`,
 `Ok(())`. Unit variants are plain names (`Dot`, `None`) or qualified by the enum
-(`Shape.Dot`). There is no `Point { x: 1, y: 2 }` syntax and no named arguments.
+(`Shape.Dot`). The values are given by position: there is no `Point { x: 1, y: 2 }` syntax, and naming them
+(`Point(x = 1, y = 2)`) is E0121.
 
 ### Built-in functions
 
@@ -238,7 +258,7 @@ record: `Point(1, 2)`. A payload variant is built the same way: `Circle(2)`, `So
 | `len(x)` | `usize` | an array (a constant), List, Map, String or str |
 | `panic(msg)` | never returns | `msg: str`; traps with that message |
 | `now_ms()` | `u64` | monotonic time in milliseconds; needs `uses clock` |
-| `spawn(f)` | `Task[T]` | runs `f: fn() -> T` on a new thread; needs `uses threads` (see [Concurrency](concurrency.md)) |
+| `spawn(f)` | `Task[T]` | runs `f: fn() -> T` in a new task; needs `uses threads` (see [Concurrency](concurrency.md)) |
 
 Their names are reserved in the entry module: a program can't define a function called
 `print`.
@@ -346,14 +366,14 @@ bounds` (E0503 for a constant index into an array). Indexing a place gives a pla
 
 ## Closures
 
+A closure is a function without a name, written where it is used: `|x| x + 1`,
+`|a: i32, b: i32| -> i32 { a + b }`, `|| print("hi")`.
+
 ```text
 closure = "|" [cparam {"," cparam}] "|" ["->" type] expr
         | "||" ["->" type] expr
 cparam  = ["inout"] name [":" type]
 ```
-
-A closure is an anonymous function value. `|x| x + 1`, `|a: i32, b: i32| -> i32 { a + b }`,
-`|| print("hi")`.
 
 - **Types.** Parameter types come from the fn type the closure is passed as or assigned to;
   without one they must be written (E0409 "cannot infer the type of closure parameter").
@@ -361,16 +381,16 @@ A closure is an anonymous function value. `|x| x + 1`, `|a: i32, b: i32| -> i32 
   block, `if` or `match` needs one of those or an explicit `-> T` (E0409 "cannot infer the
   closure's return type").
 - **Body.** One expression; use a block for statements. `return` in the body returns from
-  the closure. `?` works in a block body with a known result type; `?` in a body that isn't
-  a block is not supported yet (an `unsupported` error).
+  the closure. `?` needs a known result type: write it (`|s: str| -> Result[i32, str] { ... }`) or annotate the
+  variable or parameter that receives the closure (E0409 otherwise).
 - **Use.** A closure is a value: bind it, pass it or return it. One whose value is dropped is
   [E0124](errors.md#e0124); most often it is a line starting with `||` that was meant to continue
   the line above.
 - **Captures.** A closure can read every variable in scope where it is written. It
-  captures a snapshot: the values are copied (copy-on-write, so cheaply) when the closure is
+  captures a snapshot: the values are copied (cheaply: large data is shared until one side changes it) when the closure is
   created, so later changes to the variables are not seen, and the closure can't assign to
   them (E0303). A closure written as the argument of `map`, `filter`, `fold`, `for_each`,
-  `any`, `all`, `Ref.read`/`update` or `Mutex.update` is run before the call returns and
+  `any`, `all`, `Ref.read`/`update`, `Mutex.update`/`modify` or `Task.catch` is run before the call returns and
   captures by reference instead: nothing is copied. To change state from a closure, give it an `inout` parameter or capture a
   `Ref[T]` (see [Memory model](memory.md#closures-capture-snapshots)).
 - **`inout` parameters.** `|inout x| ...` declares a parameter the closure may change; it
@@ -409,14 +429,14 @@ in a variable, a field or a List, passed and returned. A closure written inside 
 
 ## `if`
 
+The condition is a `bool`. `else if` chains. As a value, both branches must have the same
+type (E0401 "branches have different types"); an `if` without `else` has type `()`.
+`if let` matches a pattern (see [Patterns](patterns.md#where-patterns-appear)).
+
 ```text
 if_expr = "if" expr block ["else" (block | if_expr)]
         | "if" "let" pattern "=" expr block ["else" (block | if_expr)]
 ```
-
-The condition is a `bool`. `else if` chains. As a value, both branches must have the same
-type (E0401 "branches have different types"); an `if` without `else` has type `()`.
-`if let` matches a pattern (see [Patterns](patterns.md#where-patterns-appear)).
 
 **Where `if`, `match` and blocks may be used as values.** `if`, `match`, a block `{ ... }`
 and `unsafe { ... }` are expressions, but only in these positions:
@@ -478,14 +498,14 @@ big
 `match e { arms }` is described in [Patterns](patterns.md#match). As a value, every arm
 has the same type; the positions rule above applies.
 
-Where the value has no expected type (a `let` with no annotation), the arms inform each other,
+**What type an arm gets.** Where the value has no expected type (a `let` with no annotation), the arms inform each other,
 in order: after the first arm that has a type (not `()` and not a diverging one), each later
 arm is checked against it, so `None`, `List.new()` and an integer literal take the type of the arm
 above them, and an arm `x as i64` anywhere in the `match` gives a literal above it its integer or
 float type. The `else` of an `if` takes the type of the `then` branch the same way. An arm that
 needs a type and has none from above (`None => None` above `Some(c) => ...`, or `List.new()`) is
 checked again with the type the arms below give, so the order of the arms does not matter; if
-none of them gives one, it is E0409 as before. The same holds for the `then` branch of an `if`
+none of them gives one, it is E0409. The same holds for the `then` branch of an `if`
 whose `else` has the type.
 
 ```eider
@@ -523,7 +543,8 @@ fn main() uses io {
 
 ## The question mark operator
 
-`e?` returns early from the enclosing function when `e` holds no value:
+Use `?` to pass a failure on to your caller instead of handling it here; the [errors guide](../guide/errors.md) shows
+when to do which. `e?` returns early from the enclosing function when `e` holds no value:
 
 - On a `Result[T, E]`: `Ok(v)?` is `v`; `Err(x)?` returns `Err(x)` from the function, which
   must return a `Result[_, E2]`. When `E2` is not `E`, the error is converted with an

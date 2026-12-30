@@ -1,27 +1,49 @@
 # Summary
 
-## Getting started
+## Start here
 
 - [Getting started](guide/getting-started.md)
-
-## Tour
-
 - [A tour of Eider](guide/tour.md)
+- [Coming from another language](guide/coming-from.md)
 
-## Guides
+## Learn the language
 
-- [Numbers: integers and floats](guide/numbers.md)
 - [Memory](guide/memory.md)
 - [Errors](guide/errors.md)
+- [Numbers](guide/numbers.md)
 - [Capabilities](guide/capabilities.md)
 - [Concurrency](guide/concurrency.md)
 - [Testing](guide/testing.md)
-- [Building services](guide/services.md)
 - [Debugging](guide/debugging.md)
-- [Deriving JSON](guide/json.md)
-- [Calling C, and calling Eider from C](guide/ffi.md)
+
+## Build something
+
+- [Choose a library](guide/libraries.md)
+- [A web service](guide/services.md)
+- [A command-line program](guide/command-line.md)
+- [Databases](guide/databases.md)
+- [JSON](guide/json.md)
+- [Logs, metrics and traces](guide/observability.md)
+- [AWS and Lambda](guide/aws.md)
 - [WebAssembly](guide/wasm.md)
-- [Coming from another language](guide/coming-from.md)
+- [C and C++](guide/ffi.md)
+
+## Tools
+
+- [The eider command](tooling/eider.md)
+- [Packages and dependencies](tooling/eider-pkg.md)
+- [Build, run and check](tooling/compiler.md)
+- [Editors](tooling/editors.md)
+- [Find what is slow: the profiler](tooling/profiler.md)
+- [Static executables](tooling/cross.md)
+- [Document your code](tooling/eider-doc.md)
+- [Upgrading Eider](tooling/compatibility.md)
+
+## Standard library
+
+- [std](api:std)
+- [core](api:core)
+- [crypto](api:crypto)
 
 ## Language reference
 
@@ -33,7 +55,6 @@
   - [Statements](reference/statements.md)
   - [Patterns](reference/patterns.md)
   - [Memory model](reference/memory.md)
-  - [Ownership: the specification](reference/ownership.md)
   - [Traits and generics](reference/traits.md)
   - [Generators](reference/generators.md)
   - [Capabilities](reference/capabilities.md)
@@ -48,35 +69,16 @@
   - [Error codes](reference/errors.md)
   - [Grammar](reference/grammar.md)
 
-## Standard library
+## Working on Eider
 
-- [core](api:core)
-- [std](api:std)
-
-## Packages
-
-- [crypto](api:crypto)
-- [pkg (eider-pkg)](api:pkg)
-- [doc (eider-doc)](api:doc)
-- [eider (the eider command)](api:eider)
-- [fuzz](api:fuzz)
-
-## Tooling
-
-- [The Eider command: eider](tooling/eider.md)
-- [The compiler: eiderc](tooling/compiler.md)
-- [The package manager: eider-pkg](tooling/eider-pkg.md)
-- [Editors](tooling/editors.md)
-- [The documentation generator: eider-doc](tooling/eider-doc.md)
-- [The profiler: eider-profiler](tooling/profiler.md)
-- [Versions and releases](tooling/releases.md)
-- [Compatibility and migration](tooling/compatibility.md)
-- [The LLVM backend (experimental)](tooling/llvm.md)
-- [Cross-compiling: static executables](tooling/cross.md)
 - [Build Eider from source](tooling/build-from-source.md)
-
-## Design notes
-
-- [Memory model](../design/memory-model.md)
+- [Versions and releases](tooling/releases.md)
+- [How programs are built: LLVM](tooling/llvm.md)
+- [Ownership: the specification](reference/ownership.md)
+- [Memory model: the design](../design/memory-model.md)
+- [Package registry: the design](../design/registry.md)
 - [Roadmap](../design/roadmap.md)
-- [Package registry and checksum log](../design/registry.md)
+- [eider-pkg's code](api:pkg)
+- [eider-doc's code](api:doc)
+- [The eider command's code](api:eider)
+- [The fuzzer's code](api:fuzz)

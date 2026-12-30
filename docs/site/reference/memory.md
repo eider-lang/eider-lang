@@ -1,14 +1,32 @@
 # Memory model
 
-Eider has value semantics without a garbage collector, lifetimes or pointers. Every value has
-one meaning: what it holds. Binding a name to a value does not copy it, writes are visible
-only where the program says they are, and the compiler checks that no write invalidates
-something still being read. This page gives the rules precisely; the design rationale is in
-the [memory model design note](../../design/memory-model.md). The same rules as a numbered
-specification, with what is known not to hold yet, are in [ownership](ownership.md). What the rules mean precisely is in
-[language-semantics](../../design/language-semantics.md), the argument that they are sufficient is in
-[soundness-argument](../../design/soundness-argument.md), and the claim and its trusted base are in
-[memory-safety](../../design/memory-safety.md).
+Come here when the compiler refuses a write (E0301, E0303, E0307, E0308), or when you want to know exactly whether a
+name refers to something or owns a copy of it. The [memory guide](../guide/memory.md) teaches the same rules with fewer
+details; start there if you are new to Eider.
+
+You never free memory in Eider and there is no garbage collector: a value goes away when nothing holds it any more.
+Naming a value doesn't copy it, a write changes only what you named, and the compiler refuses a write that would change
+or free something you are still reading.
+
+```eider
+type User = { name: String, visits: i64 }
+
+fn main() uses io {
+    let mut u = User(String.from("ada"), 1)
+    let name = u.name.copy()          // a value of its own
+    let mut same = u                  // another name for u: writes go through
+    same.visits += 1
+    u.name = String.from("grace")
+    print("{name}, now {u.name}: {u.visits} visits")
+}
+```
+
+```output
+ada, now grace: 2 visits
+```
+
+If you check the language itself, the [ownership specification](ownership.md) has these rules in numbered form with
+their known gaps.
 
 The rules in short:
 
@@ -17,7 +35,8 @@ The rules in short:
 2. To change something through a name, bind it `let mut` (a mutable alias) or pass it
    `inout`. For an independent value, call `.copy()`.
 3. A reference lives inside its scope. When it escapes (returned, stored, captured, sent to a
-   thread) the value is copied, cheaply, because heap data is shared copy-on-write.
+   thread) the value is copied. That is cheap: large data is shared until one side changes it
+   ([copy-on-write](#copy-on-write)).
 4. While a reference is alive, no write may change what it names, and none may free, move or
    replace the memory it points into (the protection rule, checked at compile time).
 5. To share mutable state beyond a scope use [`Ref[T]`](#reft) (one thread) or
@@ -137,7 +156,7 @@ Fix: `let name = o.name.copy()`, or use `name` before the write.
 
 `let mut x = e` where `e` is a place of a non-scalar type binds `x` as a **mutable alias** of
 the place: writes through `x` change the place, and writes to the place are seen through `x`.
-The place's root variable must itself be writable: a `let mut` binding, an `inout`
+The place's root variable must itself be writable (a `let mut` binding, an `inout`
 parameter, a mutable alias). An alias can't add write access, so a `let mut` of a read-only
 place (a parameter, a `let` binding, a `for` variable, a captured variable) is
 [E0307](errors.md#e0307); the fix is to take a `.copy()`. (A scalar place is copied, above.)
@@ -325,16 +344,12 @@ An argument that is a call (or a `?` or `as` of one) or an operator expression (
 so it may use the variable that is passed `inout`: `reg.add(name, reg.count())`,
 `xs.push(xs.len())` and `p.add(-p.x)` are fine, and so is
 `svc.add("Cart", schema(svc.add("Line", line())))` (the inner call finishes before the outer
-one starts). Why this is sound: arguments are evaluated left to right into temporaries, and
-the `inout` place is only used by the call itself, after the last argument is done; a call
-or an operator produces a value of its own (an operator's result is a number, a bool or a
-fresh string, never one of its operands), so nothing it read is still referenced when the
-access begins, and a later write to the variable cannot reach it.
+one starts).
 
 A **place of a scalar type** (a number, a bool, a `str`, an enum without payloads) is read
 the same way: the argument is a copy of the number, taken before the access begins, so the
 callee cannot see the place change under it. `p.add(p.x)`, `both(inout x, x)`,
-`bump(inout s, s.k)` and `f(x, inout x)` are fine (a *two-phase* rule, as for calls). The
+`bump(inout s, s.k)` and `f(x, inout x)` are fine. The
 same place of any other type (a String, a List, a record, an array, a tuple) is passed as a
 read-only reference to where it is, so it still conflicts: `p.add(p.name)` is E0301 (the
 callee would see `p.name` change under it); bind a copy first (`let n = p.name.copy()`).
@@ -356,7 +371,8 @@ fn main() {
 
 ## The protection rule
 
-While a read-only reference is alive (from its binding to its last use, on any path), no
+Without this rule, a name could change its value behind your back, or point at memory that a `push` or a `clear` has
+already moved or freed. So: while a read-only reference is alive (from its binding to its last use, on any path), no
 write may change what it names, and none may free, move or replace memory it points into.
 Violations are [E0308](errors.md#e0308), at the write.
 
@@ -370,13 +386,12 @@ its own `Drop`) or an enum payload. The writes considered are:
 - passing `P` as an `inout` argument (also as the `inout self` of a method, or a closure's
   `inout` parameter);
 - a resizing method on `P`: `push`, `pop`, `clear`, `insert`, `remove`, `push_str`,
-  `append`, `push_byte`, and `take`/`replace`;
-- `swap` on a List `P`: it frees and resizes nothing, so a reference to an element reads the
-  element now in that place, but it un-shares a shared List and moves its buffer, so the
-  references into `P` are refreshed.
+  `append`, `push_byte`, and `take`/`replace`.
 
 **Allowed** while a reference is alive:
 
+- `xs.swap(i, j)`, which frees nothing. It is the one exception to "no write may change what it names": after
+  it, `let o = xs[i]` reads the element that is now at `i`. Take a `.copy()` to keep the old one;
 - any write after the reference's last use, or on a path that never reaches a later use
   (`if done { xs.clear(); return }`);
 - writes to places the reference does not overlap: another variable, another field of the
@@ -446,7 +461,7 @@ a Map or a Box. What that value costs is in [Reads that don't copy](#reads-that-
 When a reference escapes its scope it becomes a value at that point: returning it, storing
 it in a field or collection, capturing it in a closure, sending it to a thread, or passing it
 to a parameter that takes ownership (a constructor argument, `push`). The value is copied
-silently; for heap data that copy is a reference-count increment (copy-on-write, below).
+silently; for a String, List, Map or Box that copy is cheap whatever its size ([copy-on-write](#copy-on-write)).
 Passing a reference as an ordinary argument is a borrow, as for any place.
 
 ```eider
@@ -482,8 +497,8 @@ closure, and a closure can't assign to a captured variable (E0303). A closure ch
 only through its own `inout` parameters or a [`Ref`](#reft).
 
 The exception is a closure written as the argument of a call that runs it before returning:
-`map`, `filter`, `fold`, `for_each`, `any` and `all` on a List, `Ref.read` and `update`, and
-`Mutex.update`. It captures **by reference**: it uses the variables themselves, and nothing
+`map`, `filter`, `fold`, `for_each`, `any` and `all` on a List, `Ref.read` and `update`,
+`Mutex.update` and `modify`, and `Task.catch`. It captures **by reference**: it uses the variables themselves, and nothing
 is copied. A closure that is stored, returned, passed to a function of your own or spawned
 captures a snapshot, as below.
 
@@ -505,13 +520,10 @@ fn main() uses io {
 ## Copy-on-write
 
 `String`, `List`, `Map` and `Box` (and records, enums, tuples and arrays holding them) share
-their heap buffer between copies. A copy increments a count; the first write to a buffer
-whose count is above one copies it first. This is invisible: values behave exactly as if
-every copy were deep. It makes passing, returning, storing and capturing large values cost
-O(1). The counts are not atomic; a value is made unique (every buffer it reaches its own)
-before it crosses to another thread ([concurrency](concurrency.md#sendability)). (A record with
-its own `Drop` also has an atomic count of the copies on other threads, so that its `drop` runs
-once: [Drop](traits.md#drop).)
+their memory between copies, until one of them is written: that first write copies the data. This is called
+copy-on-write. You can't observe it except by speed: values behave exactly as if every copy were a full one, and
+passing, returning, storing and capturing a large value costs the same as a small one. A value that crosses to another
+thread gets memory of its own at that point ([concurrency](concurrency.md#sendability)).
 
 ```eider
 fn main() uses io {
@@ -535,17 +547,17 @@ fn main() uses io {
 A value that comes out of a collection is a value of its own: `m.get(k)`, `xs.get(i)`,
 `b.get()`, the variable of a `for`, the bindings of a pattern over a fresh value. Where the
 compiler can see that nothing writes the collection while that value is used, it does not
-make the copy (not even the count of copy-on-write): the value is read where it is. A
+make the copy: the value is read where it is. A
 program can't tell the difference except by its speed, because a `get` is read in place only
 when dropping its value does nothing but free memory. A value that has a `Drop` of its own
 anywhere in it (a field, a payload, an element), or that holds a `Task`, a `Chan`, a
-`Mutex`, a `Ref`, a function or a `dyn` value, is always copied by `get` as before, and the
-copy lives to the end of the block as before: its `drop` runs when it always did. The forms
+`Mutex`, a `Ref`, a function or a `dyn` value, is always copied by `get`, and the
+copy lives to the end of the block, where its `drop` runs. The forms
 read in place:
 
 | Form | Read in place when |
 |---|---|
-| `match m.get(k) { Some(v) => ... }`, `if let Some(v) = m.get(k)`, and the same with `xs.get(i)` and `b.get()` | `m` is a variable (or a field or an element of one), and no guard, arm or argument of the `get` writes that variable: no assignment to it, no method that changes it, no `inout` argument, no `let mut` alias of it. With such a write `v` owns a copy, as before |
+| `match m.get(k) { Some(v) => ... }`, `if let Some(v) = m.get(k)`; also a `match` on `xs.get(i)` or `b.get()`, which give the value itself, not an `Option` | `m` is a variable (or a field or an element of one), and no guard, arm or argument of the `get` writes that variable: no assignment to it, no method that changes it, no `inout` argument, no `let mut` alias of it. With such a write `v` owns a copy |
 | `b.get().name`, `xs.get(i).tags[j]`, `m.get(k).is_some()`, `b.get().total()` | a field or an element of a `get`, or a method without arguments called on one: only the part that is used is copied (nothing, for a number) |
 | `for x in xs`, `for (k, v) in m` | always: the loop owns the snapshot it walks |
 | `match f() { Some(v) => ... }`, `let (a, b) = f()` | always: the bindings read the temporary the value is in |
@@ -627,8 +639,7 @@ top
 ## An independent copy
 
 A `let mut` of a place is an alias, so a variable that must not change the place takes a copy:
-`let mut v = orders[0].copy()`. Eider has no other spelling for a mutable variable that owns
-a copy (`var` was removed in 0.7.5).
+`let mut v = orders[0].copy()`.
 
 ```eider
 type Order = { qty: i32 }
@@ -708,6 +719,9 @@ never conflict. Any other overlap traps (exit 101) at the access that conflicts:
 | reads | ok | trap `Ref updated while it is being read` |
 | an update | trap `Ref read while it is being updated` | trap `Ref updated while it is already being updated` |
 
+An access that ends in a trap contained by [`Task.catch`](concurrency.md#taskcatchf-containing-a-trap) stays in progress
+for good: after it, the cell can't be updated any more, and after a trapped `update` it can't be read either.
+
 ```eider,trap
 fn main() uses io {
     let r = Ref.new(1)
@@ -720,7 +734,7 @@ fn main() uses io {
 
 ### Not sendable
 
-A Ref is counted without atomics and accessed without a lock, so it can't reach another
+A Ref has no lock, so it can't reach another
 thread. A `Task[T]`, `Mutex[T]` or `Chan[T]` whose `T` holds a Ref anywhere in its parts, a
 `Mutex.new` of such a value, a spawned closure returning one, and a closure written at
 `spawn(...)` that captures one are [E0411](errors.md#e0411). A closure stored first and
@@ -741,8 +755,8 @@ parameters: `fn(inout T, U) -> R` is a fn type whose first parameter is passed b
 and `|inout x| ...` or `|inout x: T| ...` declares one. Where the expected fn type is known,
 the closure must say `inout` exactly where the type does (E0304, with a fix). Calling such a
 fn value takes `inout place` at that argument, with the same rules as a named function
-(E0304, E0303, E0301). A named function with `inout` parameters can't be used as a fn value
-yet (E0304).
+(E0304, E0303, E0301). A named function with `inout` parameters can be used as a fn value too:
+`let f: fn(inout i32, i32) = bump`.
 
 ```eider
 fn apply(f: fn(inout i32, i32), inout v: i32) { f(inout v, 10) }
@@ -768,7 +782,7 @@ owns it, or when it is overwritten, on every exit path (falling off the end, `re
 are dropped in reverse order of creation. A record or enum drops its fields in declaration
 order. A record with its own [`Drop`](traits.md) impl runs `drop` exactly once, when the last
 holder of the (shared) value goes, and then drops its fields. `drop` can't declare
-capabilities (E0606) because it runs wherever the last holder goes; the example below logs
+capabilities other than `ffi` (E0606) because it runs wherever the last holder goes; the example below logs
 through a Ref instead of printing.
 
 ```eider
@@ -812,18 +826,16 @@ a
 early a
 ```
 
-A trap does not unwind: no drops run, no `defer` runs, and the process ends
+A trap (a run-time error such as an index out of bounds) ends the program at once: no drops run, no `defer` runs, and the process ends
 ([runtime](runtime.md#traps)). A [`defer`](statements.md#defer-and-errdefer) runs with the
 drops of its block, before the values declared ahead of it are dropped.
 In test mode a failed test's values leak and a lock it held stays held, except for one case: an `assert`
 written directly in a `test` block's own body (not in a function it calls, and not in a closure) reports
 the failure and then returns, so the test's `defer`s and drops run and the next test starts clean.
 
-`eiderc lint` points at the two costs this model hides ([lints](../tooling/compiler.md#lints)):
+`eider lint` points at two costs this model hides ([lints](../tooling/compiler.md#lints)):
 `escape_copy` reports a write that copies a whole buffer because an earlier escape still
 shares it, and `ref_cycle` reports a type whose values can form a cycle of `Ref`s.
 
-> **Note:** planned and not implemented: accessors that return references as part of the
-> language ("projections", 8.15: a Map indexed as a place, `m[k]`, and functions that return a
-> reference into an argument). What is implemented is the copy the compiler leaves out
-> ([Reads that don't copy](#reads-that-dont-copy)). See the [roadmap](../../design/roadmap.md).
+> **Note:** a Map can't be indexed as a place (`m[k]`), and a function can't return a reference into its argument: it
+> returns a value.

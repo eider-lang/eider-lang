@@ -1,15 +1,8 @@
-# Calling C, and calling Eider from C
+# Use C libraries, and use Eider from C
 
-Eider compiles to native code through LLVM IR and links with C, so it can call C functions directly and be called from C and C++.
-Both directions are deliberately narrow: integers, floats, `bool` and strings cross (and
-byte lists, to C, as a pointer and a length), no pointers reach Eider code, and every call
-into C is marked so that unmanaged code is always visible, in the source and in the package
-graph. [The unsafe contract](../reference/unsafe-contract.md) says what an `unsafe` block
-promises and what the compiler and the runtime check around it.
-
-## Calling C: `extern "c"`
-
-Declare the C function with its signature, without a body:
+Eider programs can call functions of the C library or of any C library you have, and a C or C++ program can call functions written
+in Eider. Use it to reach code that already exists, or to move one part of a C program to Eider. The compiler can't check C, so
+calls to it are marked, and you always see where your program leaves the safe language.
 
 ```eider
 extern "c" fn abs(n: i32) -> i32
@@ -32,18 +25,16 @@ fn main() uses io, ffi {
 1235
 ```
 
-Three things make a call to C:
+## Call a C function
 
-1. **The declaration** names the C symbol. Parameters and the result must be C-safe: an
-   integer type (`i32` is `int32_t`, `u64` is `uint64_t`, `usize` is `size_t`, ...),
-   `f32` (`float`), `f64` (`double`), `bool`, or `str` (a `const char *` to NUL-terminated text);
-   the result may also be `()`. Records of floats cross by value as C structs do (SSE registers
-   on x86-64, FP registers for up to four floats or doubles on AArch64). A parameter may
-   also be a `List[u8]` (plain or `inout`): C gets a pointer to the bytes and the length, as two
-   parameters (see [Limits](#limits)).
-   Anything else (a `String`, another List, a record, an `inout` scalar) is E0803.
-2. **`uses ffi`** on the function that makes the call (E0201 without it).
-3. **An `unsafe` block** (or an `unsafe fn`) around the call (E0802 without it):
+It takes three things:
+
+1. **A declaration**, `extern "c" fn`, with the C function's name and types and no body.
+2. **`uses ffi`** on the function that makes the call, so that callers can see it ([Capabilities](capabilities.md)).
+3. **`unsafe { ... }`** around the call. With it you promise that the C function behaves with these arguments: that it doesn't
+   read or write memory it shouldn't. Get this wrong and the program can crash or go on with damaged data.
+
+Without the `unsafe` the program doesn't compile:
 
 ```eider,compile_fail=E0802
 extern "c" fn abs(n: i32) -> i32
@@ -53,9 +44,30 @@ fn main() uses io, ffi {
 }
 ```
 
-`unsafe` is the programmer's promise that the C function is memory-safe for these
-arguments; the compiler can't check C. Keep unsafe code small by wrapping it in a function
-with an ordinary, safe signature:
+```text
+error[E0802]: call to C function `abs` is only allowed in an `unsafe` block or `unsafe fn`
+  help: wrap the call: `unsafe { ... }`
+```
+
+Write the declaration with care. Nothing compares it with the C header, and a wrong type gives wrong values or a crash. These
+types can cross:
+
+| Eider | C |
+|---|---|
+| `i8` to `i64`, `u8` to `u64` | `int8_t` to `int64_t`, `uint8_t` to `uint64_t` |
+| `usize` | `size_t` |
+| `f32`, `f64`, `bool` | `float`, `double`, `bool` |
+| `str` | `const char *`, text that ends with a zero byte |
+| `List[u8]`, as a parameter | two parameters: `const uint8_t *data, uint64_t length` |
+| `inout List[u8]`, as a parameter | `uint8_t *data, uint64_t length`, which C may write to |
+| no result | `void` |
+
+Any other type is error E0803. When a C function wants a struct, a pointer or a callback, write a small C function that takes the
+types above and calls it.
+
+### Keep the unsafe part small
+
+Wrap the call in an ordinary function. The rest of your program then needs no `unsafe`:
 
 ```eider
 extern "c" fn toupper(c: i32) -> i32
@@ -80,16 +92,54 @@ fn main() uses io, ffi {
 QUIET PLEASE
 ```
 
-An `unsafe fn` is a function whose body may call C and whose callers must themselves use
-`unsafe`; prefer a safe wrapper like `upper` above.
+### Let C fill a buffer
 
-### `ffi` and packages
+Pass a list with `inout`. It must already have the length that C will write:
 
-Inside a package, `ffi` propagates like any capability: `shout` needs it because `upper`
-does. **Across a package boundary it doesn't**: callers in other packages declare only the
-real capabilities a wrapper reaches (`fs`, `io`, ...). Instead, a package with `extern`
-functions, `unsafe fn`s or `unsafe` blocks must be granted `ffi` by every package that
-depends on it, in `eider.toml` ([Capabilities](capabilities.md#ffi-unmanaged-code-stays-in-its-package)):
+```eider
+extern "c" fn getentropy(inout buf: List[u8]) -> i32
+
+fn main() uses io, ffi {
+    let mut key: List[u8] = List[0, 0, 0, 0, 0, 0, 0, 0]
+    let status = unsafe { getentropy(inout key) }
+    print(status)
+    print(key.len())
+}
+```
+
+```output
+0
+8
+```
+
+If C writes past the end of the list, by up to 64 bytes, the program stops with an error that names the function. That finds many
+mistakes, but not all of them.
+
+## Link a C library
+
+The C library itself is always there. For another one, pass its name with `-l`, and its directory through `EIDER_CFLAGS` if the
+linker doesn't find it:
+
+```sh
+eider run app.ei -l z
+EIDER_CFLAGS="-L/opt/foo/lib" eider run app.ei -l foo
+```
+
+In a package, write it down once in `eider.toml`. Everybody who uses the package then gets the library linked without doing
+anything:
+
+```toml
+[ffi]
+symbols = ["crc32", "zlibVersion"]
+libs = ["z"]
+```
+
+`symbols` lists the C functions the package may declare. Another one is error E0814, so a reviewer sees every new C function in
+this file. `eider lint` suggests the table when it is missing.
+
+### Give a package permission to call C
+
+A package that calls C needs a grant from each project that depends on it. `eider add` writes it, and it looks like this:
 
 ```toml
 [deps.zlib_binding]
@@ -97,54 +147,12 @@ path = "../zlib_binding"
 uses = ["ffi"]
 ```
 
-That is how the toolchain itself is built: the files of `core/` (`sys.ei`, `os.ei`, `libm.ei`,
-`crypto.ei`, `prof.ei`) are the only Eider files in the repository with `extern`
-declarations, and they bind only the small C core (`core/eider_core.c`, one OS call per
-function), libm and the crypto provider. Everything above, std included, is checked Eider.
+The project's own functions don't need `uses ffi` to call such a package: only what the package really reaches, such as `fs`,
+shows ([more](capabilities.md#ffi-unmanaged-code-stays-in-its-package)).
 
-### Declaring what a package binds: the `[ffi]` table
+## Call Eider from C and C++
 
-A package that binds C lists the symbols and libraries in its `eider.toml`:
-
-```toml
-[ffi]
-symbols = ["deflate", "deflateInit_", "deflateEnd"]
-libs = ["z"]
-```
-
-`symbols` are the C symbols its `extern "c"` functions may bind: an extern that names another is E0814, so
-the C surface of a package changes only where a reviewer sees it. `libs` are linked as `-l<name>` whenever the
-package is part of a build, so a user of the package does not repeat them on the command line. Without the
-table the package builds as before and `eiderc lint` suggests it (`undeclared_ffi`). See [the unsafe
-contract](../reference/unsafe-contract.md#the-ffi-table).
-
-### Linking a C library
-
-C functions outside the C library need their library linked: a package's `[ffi] libs` (above), or
-`-l <name>` (repeatable), which passes `-l<name>` to the C compiler for `build`, `run`, `test` and
-`build --lib`. Extra flags (include or library directories) go in `EIDER_CFLAGS`:
-
-```sh
-EIDER_CFLAGS="-L/opt/foo/lib" eider run app.ei -l foo
-```
-
-### Limits
-
-- Pointers, structs and callbacks do not cross into C from Eider. The one buffer that does is a
-  `List[u8]` parameter, plain or `inout`, which C receives as a pointer and a length (`const uint8_t *p,
-  uint64_t n`; `uint8_t *p, uint64_t n` for `inout`); an `inout` list is made the caller's own first, and a
-  linear overrun of up to 64 bytes past its end is caught when the call returns. A C API that needs a
-  struct or a callback is wrapped in a small C function first.
-- An extern can't be used as a function value (it would escape `unsafe`). C code calls the program back
-  by name, through an [`export fn`](#calling-back-into-a-program).
-- Extern functions are global names, not namespaced by module: two declarations of one
-  symbol in a program are E0107, even in different modules.
-- Extern declarations use an ELF assembler label for the symbol; Mach-O (macOS) would need
-  a prefix and isn't supported yet.
-
-## Calling Eider from C and C++: `export fn`
-
-Mark the functions a C program may call with `export`, and build a library:
+Mark the functions with `export` and build a library:
 
 ```eider,ignore
 // temps.ei
@@ -156,46 +164,24 @@ export fn warmer(a: Reading, b: Reading) -> u32 {
     if a.celsius >= b.celsius { a.sensor } else { b.sensor }
 }
 
-export fn is_freezing(c: i32) -> bool { c <= 0 }
-
 export fn unit() -> str { "Fahrenheit" }
 ```
 
-```sh
-eider build --lib temps.ei -o temps
-```
-
 ```text
+$ eider build --lib temps.ei -o temps
 built libtemps.a, libtemps.so, temps.h
 ```
 
-(The block is marked `ignore` because a library has no `main` to run; the docs' tests run
-programs.) The header declares each export as `eider_<name>`, with records of C-safe fields
-as structs:
+In C, each function has `eider_` in front of its name, and a record is a struct `R_<name>` whose fields begin with `f_`. The
+header `temps.h` has them all:
 
 ```c
-/* generated by eider: C interface */
-#ifndef EIDER_TEMPS_H
-#define EIDER_TEMPS_H
-#include <stdint.h>
-#include <stdbool.h>
-#ifdef __cplusplus
-extern "C" {
-#endif
 typedef struct R_Reading R_Reading;
 struct R_Reading { int32_t f_celsius; uint32_t f_sensor; };
 int32_t eider_to_fahrenheit(int32_t c);
 uint32_t eider_warmer(R_Reading a, R_Reading b);
-bool eider_is_freezing(int32_t c);
 const char* eider_unit(void);
-#ifdef __cplusplus
-}
-#endif
-#endif
 ```
-
-A C program links either library; both carry the Eider runtime and the C core, so nothing
-else is needed:
 
 ```c
 #include <stdio.h>
@@ -205,41 +191,33 @@ int main(void) {
     printf("%d %s\n", eider_to_fahrenheit(100), eider_unit());
     R_Reading a = { 21, 1 }, b = { 25, 2 };
     printf("warmer: sensor %u\n", eider_warmer(a, b));
-    printf("freezing: %d\n", eider_is_freezing(-3));
     return 0;
 }
 ```
 
 ```sh
 cc -std=c11 -o app app.c libtemps.a              # static
-cc -std=c11 -o app app.c -L. -ltemps             # shared (LD_LIBRARY_PATH=. ./app)
+cc -std=c11 -o app app.c -L. -ltemps             # shared: run it with LD_LIBRARY_PATH=.
 ```
 
 ```text
 212 Fahrenheit
 warmer: sensor 2
-freezing: 1
 ```
 
-The header is valid C++ too (`extern "C"`), so C++ code includes it the same way.
+C++ includes the same header. The library needs nothing else.
 
-Rules and behaviour:
-
-- Exported functions take and return C-safe types, and records made only of C-safe
-  fields (E0803 otherwise); they can't be generic (E0805). A library needs no `main` but
-  at least one `export fn` (E0805). `eider check --lib file.ei` checks one without
-  building, `eider emit-header file.ei` prints the header.
-- A trap inside the library (an overflow, a failed bound) ends the whole process with exit
-  code 101, as in an Eider program.
-- Strings returned as `str` are string literals; they live as long as the program.
-- Each header's include guard comes from the library's name (`EIDER_TEMPS_H` for
-  `temps.h`), so one C file can include the headers of several Eider libraries, as long
-  as they don't export records of the same name.
+- An exported function takes and returns the types of the table above except lists, and records made only of those types (E0803).
+  It can't be generic (E0805).
+- **An error that stops an Eider program also stops the C program.** An overflow or an index out of range ends the process with
+  exit code 101, so check the input first.
+- `eider check --lib temps.ei` checks a library without building it, and `eider emit-header temps.ei` prints the header.
+- If two Eider libraries export a record of the same name, write `#define EIDER_TEMPS_PREFIXED` before you include `temps.h`. The
+  record is then `temps_R_Reading`.
 
 ## Calling back into a program
 
-An ordinary program's `export fn`s are there for the C code it links too (from Eider 0.10.6): C
-that needs a function from the program declares `eider_<name>` and calls it.
+C code that your program links can call the program's own `export fn`s:
 
 ```c
 /* sum.c */
@@ -260,7 +238,8 @@ extern "c" fn total(n: i32) -> i32
 export fn price(item: i32) -> i32 { item * 10 }
 
 fn main() uses io, ffi {
-    print(unsafe { total(4) })
+    let t = unsafe { total(4) }
+    print(t)
 }
 ```
 
@@ -269,23 +248,18 @@ cc -c sum.c && ar rcs libsum.a sum.o
 EIDER_CFLAGS="-L." eider run app.ei -l sum          # 60
 ```
 
-`eider emit-header app.ei` prints the declarations for C. What a callback can and can't do:
+What to know before you rely on it:
 
-- **It sees its arguments and nothing else.** Eider has no globals, so a callback can't reach a
-  variable of the function that called C, and there is no way yet to pass a handle to the program's
-  state through C and back. The types are those of any `export fn`: no List, `String` or `Ref`.
-- **A trap ends the process** (exit code 101), even when the program called C inside a
-  `Task.catch` or a test: leaving over C's frames would skip whatever C still had to do. A
-  `Task.catch` inside the callback contains the callback's own traps.
-- **A wait blocks the thread.** A callback that sleeps, joins, receives or reads a socket holds the
-  worker thread its task runs on, as the C call around it does. Other tasks go on on other workers.
-- C may call back from a thread of its own. The program must still be running: C must not call back
-  once `main` has returned.
-- **Capabilities.** The compiler can't see that C calls the export, so what the export `uses` is not
-  asked of `main`. Declare it on the function that calls C; `--sandbox` allows what `main` declares.
-- A `str` that C passes must be NUL-terminated UTF-8 and live as long as the callback uses it.
-- The symbol is found by code linked with the program, static or shared, not by a library opened
-  later with `dlopen`. If the C code defines an `eider_<name>` itself, it keeps its own.
+- The callback sees its arguments and nothing else. Eider has no global variables, and there is no way yet to pass it a handle to
+  your program's data.
+- An error in the callback, such as an overflow, ends the process, even inside a `Task.catch` around the call to C.
+- A callback that waits holds its thread. C may call back from a thread of its own, but not after `main` has returned.
+- The compiler doesn't know that C calls the function. Declare what it `uses` on the function that calls C.
+- A `str` that C passes must be UTF-8, end with a zero byte, and stay valid while the callback uses it.
+- A library that the program opens later with `dlopen` doesn't find the function.
 
-For JavaScript and the browser, the same `export fn`s become a WebAssembly module:
-[WebAssembly](wasm.md).
+## Next
+
+- [The unsafe contract](../reference/unsafe-contract.md): what `unsafe` promises, and how to own a C resource
+- [C interop, the reference](../reference/ffi.md)
+- [WebAssembly](wasm.md): the same `export fn`s, for JavaScript

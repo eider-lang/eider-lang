@@ -1,9 +1,36 @@
 # Statements
 
-A function body is a block: a sequence of statements between `{` and `}`. This page
-describes every statement. Expressions, including `if` and `match`, are described in
-[Expressions](expressions.md); the bindings that `let` creates (references or owned values)
-in [Memory model](memory.md).
+Statements are the steps of a function: declare a variable, change it, loop, return, clean up. This page has the
+exact rules of each one. To learn them by example, read [the tour](../guide/tour.md).
+
+```eider
+fn main() uses io {
+    let prices = List[4, 8, 15]
+    let mut total = 0
+    for p in prices {
+        if p > 10 { continue }
+        total += p
+    }
+    print(total)
+}
+```
+
+```output
+12
+```
+
+| To | Use |
+|---|---|
+| name a value | [`let`](#let), [`let mut`](#let) |
+| take a value out of an `Option` or `Result`, or leave | [`let ... else`](#let-else) |
+| change a variable, field or element | [assignment](#assignment) |
+| repeat | [`while`](#while), [`for`](#for) |
+| leave a loop early | [`break` and `continue`](#break-and-continue), [labels](#labels) |
+| clean up on every way out | [`defer` and `errdefer`](#defer-and-errdefer) |
+| stop when something is wrong | [`assert`](#assert) |
+
+`if` and `match` are expressions, so they are in [Expressions](expressions.md). What a `let` holds, a reference or a
+value of its own, is explained in the [memory guide](../guide/memory.md).
 
 ## Blocks and separators
 
@@ -88,22 +115,22 @@ fn main() uses io {
 
 ## `let`
 
+`let` declares a variable and initializes it; every variable is initialized (there is no
+`let x: i32` without a value). The type annotation is optional when the initializer's type
+is known; it is needed for `List.new()`, `Map.new()`, `None` and the like (E0409).
+
 ```text
 let_stmt = "let" ["mut"] name [":" type] "=" expr
          | "let" tuple_pattern "=" expr
          | "let" pattern "=" expr "else" block
 ```
 
-`let` declares a variable and initializes it; every variable is initialized (there is no
-`let x: i32` without a value). The type annotation is optional when the initializer's type
-is known; it is needed for `List.new()`, `Map.new()`, `None` and the like (E0409).
-
 - `let x = e` binds a name that can't be assigned to or mutated through (E0303). When `e`
   is a *place* (a variable, a field, an element: `orders[i].items`), `x` is a read-only
   reference to that place, and the place can't be written while `x` is still used later
   (E0308); but when its type is a scalar (a number, `bool`, `str` or an enum without payloads)
   `x` is a copy (`let start = i` keeps its value when `i += 1` follows); otherwise `x` owns
-  the fresh value.
+  the fresh value (one that isn't stored anywhere yet, like the result of a call).
 - `let mut x = e` declares a mutable variable. Of a fresh value, or of a scalar place, it is
   an ordinary mutable local. Of any other place it is a *mutable alias*: writes through `x`
   change the place. The place must be writable (E0307 otherwise; take a `.copy()`).
@@ -206,20 +233,20 @@ fn main() uses io {
 
 ### `var` (removed)
 
-`var` is not a keyword any more (0.7.5): `var x = e` is the syntax error
+Mutable variables are declared with `let mut`. `var x = e` is the syntax error
 [E0001](errors.md#e0001) whose help shows `let mut x = e` (a fresh value) and
 `let mut x = e.copy()` (a copy of a place).
 
 ## Assignment
 
+The left side is a place rooted at a writable variable: a `let mut` variable,
+an `inout` parameter, or a mutable alias, followed by any chain of fields (`p.x`), tuple
+elements (`t.0`) and indices (`xs[i]`, `grid[i][j]`). Anything else is E0303.
+
 ```text
 assign_stmt = place assign_op expr
 assign_op   = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>="
 ```
-
-The left side is a place rooted at a writable variable: a `let mut` variable,
-an `inout` parameter, or a mutable alias, followed by any chain of fields (`p.x`), tuple
-elements (`t.0`) and indices (`xs[i]`, `grid[i][j]`). Anything else is E0303.
 
 `x op= e` is `x = x op e` with `x`'s place evaluated once; the operator rules (same types,
 overflow traps, shift counts) are those of the binary operator. There is no wrapping
@@ -267,11 +294,6 @@ are the common case. `if`, `match`, blocks and `unsafe { }` can be statements to
 
 ## `while`
 
-```text
-while_stmt = [label ":"] "while" expr block
-           | [label ":"] "while" "let" pattern "=" expr block
-```
-
 `while cond { body }` runs the body as long as the `bool` condition is true, checking it
 before each iteration. There is no `loop` keyword: an endless loop is `while true { ... }`.
 The compiler doesn't treat `while true` specially, so a function with a result type whose
@@ -282,6 +304,11 @@ when the loop is only left through `return`.
 the value matches PAT, with PAT's bindings in scope. It is the same as
 `while true { match e { PAT => { body } _ => { break } } }`: a value that doesn't match ends
 the loop (and is dropped).
+
+```text
+while_stmt = [label ":"] "while" expr block
+           | [label ":"] "while" "let" pattern "=" expr block
+```
 
 ```eider
 fn main() uses io {
@@ -310,11 +337,7 @@ fn main() uses io {
 
 ## `for`
 
-```text
-for_stmt = [label ":"] "for" name "in" expr ".." expr block
-         | [label ":"] "for" name "in" expr block
-         | [label ":"] "for" "(" pattern {"," pattern} ")" "in" expr block
-```
+A `for` loop goes over a range of integers or the elements of a sequence.
 
 ### Ranges
 
@@ -346,16 +369,16 @@ fn main() uses io {
 `for x in e` iterates:
 
 - a `List[T]` or an array `[T; N]`: `x` is each element, in order;
-- a `Map[K, V]`: `x` is each `(K, V)` pair, in the Map's slot order (see
+- a `Map[K, V]`: `x` is each `(K, V)` pair, in no particular order (see
   [Types](types.md#mapk-v));
 - any value whose type implements `Iter` (see [Traits](traits.md#iter)): the loop calls
   `next` on its own copy of the value until it returns `None`;
 - any value whose type implements `std/iter`'s `Seq`, the same way: a lazy sequence, an
   adapter chain, a [generator](generators.md).
 
-Anything else is E0401. The loop variable is a copy of the element (it owns its value; it
-is not a reference into the sequence; the copy is not made, the loop reads the element in
-its snapshot: [memory](memory.md#reads-that-dont-copy)). Instead of a name, the loop may take an irrefutable
+Anything else is E0401. The loop variable behaves as a copy of the element, not as a reference into the sequence: to
+change the elements, loop over the indices and assign to `xs[i]`. This doesn't cost a copy per element
+([Reads that don't copy](memory.md#reads-that-dont-copy)). Instead of a name, the loop may take an irrefutable
 pattern in parentheses, usually a tuple: `for (k, v) in m`, `for (i, (a, b)) in pairs`;
 a refutable pattern is E0101.
 
@@ -387,6 +410,12 @@ b
 ada
 36
 1
+```
+
+```text
+for_stmt = [label ":"] "for" name "in" expr ".." expr block
+         | [label ":"] "for" name "in" expr block
+         | [label ":"] "for" "(" pattern {"," pattern} ")" "in" expr block
 ```
 
 ## `break` and `continue`
@@ -444,16 +473,17 @@ from the closure.
 
 ## `defer` and `errdefer`
 
-```text
-defer_stmt = ("defer" | "errdefer") stmt
-```
-
-`defer s` runs the statement `s` when the block it is in is left: at the block's end, and
+Use `defer` for cleanup that must happen however the block ends: close a file, remove a temporary directory, print a
+last line. `defer s` runs the statement `s` when the block it is in is left: at the block's end, and
 on every exit that leaves the block early (`return`, `?`, `break` and `continue`, also of
 a labeled loop further out). Several deferred statements run in reverse order of their
 `defer`s, interleaved with the drops of the block's values: a `defer` runs before the
 values declared before it are dropped, so it can still use them. A `defer` in a loop's
 body runs at the end of each iteration.
+
+```text
+defer_stmt = ("defer" | "errdefer") stmt
+```
 
 ```eider
 fn work() uses io {
@@ -537,15 +567,15 @@ fn main() {}
 
 ## `assert`
 
-```text
-assert_stmt = "assert" expr ["," expr]
-```
-
 `assert cond` checks a `bool` at run time and traps when it is false, with the message
 `assertion failed` or the given one. The message is a `str` or a `String` (E0401 for any other
 type): a literal, an interpolated string (`assert n > 0, "n is {n}"`) or any other expression.
 It is evaluated only when the assertion fails. `assert` is a statement, available in every
 build, not only in tests. See [Runtime behaviour](runtime.md#panic-and-assert).
+
+```text
+assert_stmt = "assert" expr ["," expr]
+```
 
 ```eider,trap
 fn main() uses io {
