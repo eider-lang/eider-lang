@@ -107,7 +107,8 @@ inputs() {
     for f in usr/lib/libc.a usr/lib64/libc.so.6; do [ ! -f "$d/$f" ] || echo "sysroot $(git hash-object "$d/$f")"; done; done ;; esac
   # the backends that are built (not what the tests build there: sanitizer builds, scratch files)
   case $1 in crypto|tool-*|eider|pkg) (cd target/crypto 2>/dev/null && ls -d */ 2>/dev/null | grep -vE '^(test|fetch)/|-(san|src)/$' | sed 's/^/crypto-backend /') ;; esac
-  case $1 in oracle|compiler|selfhost|clang-*) echo "landlock $(grep -c '_sys_landlock_create_ruleset$' /proc/kallsyms 2>/dev/null)" ;; esac
+  # the sandbox's tests differ with Landlock and without. A kernel built without it has the name too, as a weak symbol (W)
+  case $1 in oracle|compiler) echo "landlock $(grep -q ' [Tt] .*_sys_landlock_create_ruleset$' /proc/kallsyms 2>/dev/null && echo yes || echo no)" ;; esac
   # clang-<N>: which clang that is (its path is not an input: its version is)
   case $1 in oracle) echo "binary $(git hash-object "$2")" ;; clang-*) echo "clang $(first "$2" --version)" ;; esac
   ig=$(ignored "$1"); own=; case $ig in *" own "*) own=${ig##* own }; ig=${ig% own *} ;; esac
