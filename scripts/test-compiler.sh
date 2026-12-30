@@ -458,7 +458,7 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
     exp=""
     case "$f" in compiler/tests/run/*) exp="${f%.ei}.out" ;; esac
     [ $cmd = test ] && exp="${exp%.out}.test.out"
-    outcome env EIDER_CFLAGS=-Werror $new $cmd "$f"
+    outcome env EIDER_CFLAGS=-Werror EIDER_TEST_ALL=1 $new $cmd "$f"
     cp $tmp/out $tmp/got
     if [ -n "$exp" ] && [ -f "$exp" ]; then
       # a regression for a deliberate fix: hand-written expected output, not the oracle's
@@ -740,7 +740,7 @@ if part testopts; then
 # has the runs. Then a failed property test again by the replay code it printed, `--seed` and `--failed` (C8.137)
 to_ok=1
 : >$tmp/topts
-for opts in "" --failed "--filter alpha" "--filter alpha --bench" "--filter beta --fuzz 2" "--filter gamma --seed 8" --replay "--replay 00000000-p0000000000000000-00"; do
+for opts in --all --failed "--filter alpha" "--filter alpha --all" "--filter alpha --bench" "--filter beta --fuzz 2" "--filter gamma --seed 8" --replay "--replay 00000000-p0000000000000000-00"; do
   [ "$opts" = --replay ] && opts="--replay $(sed -n 's/.*gamma.*//; s/.* --replay //p' $tmp/out)"
   outcome $new test compiler/tests/driver/testopts.ei $opts
   { echo "\$ eiderc test testopts.ei $opts"; sed 's/[0-9][0-9]* ns\/run/N ns\/run/; s|std/testing\.ei:[0-9]*|std/testing.ei:N|' $tmp/out; } >>$tmp/topts
@@ -1284,6 +1284,27 @@ cmp -s $tmp/pk_seq $tmp/pk_got || { echo "FAIL usage: test --jobs 2 prints somet
 printf 'test "fails" {\n    assert 1 == 2\n}\n' >$pk/tests/bad_test.ei
 (cd $pk && EIDER_CACHE=off $newabs test --jobs 2) >$tmp/pk_got 2>&1
 [ $? = 1 ] && grep -q "^3 files, 4 tests, 1 failed" $tmp/pk_got || { echo "FAIL usage: test --jobs 2 with a failing file gives:"; head -20 $tmp/pk_got; uok=0; }
+# a run leaves out the tests that passed before and that no change reaches (C8.139): in a module, and a program of tests/ with
+# its expected output beside it; what reads a file always runs, other expected output is another test, a failure is never kept
+rm -f $pk/tests/bad_test.ei
+printf 'pub fn half(n: i32) -> i32 { n / 2 }\n\ntest "half" { assert half(4) == 2 }\n' >$pk/half.ei
+printf 'import pk.lib\n\nfn main() uses io { print(lib.double(4)) }\n' >$pk/tests/whole_test.ei
+echo 8 >$pk/tests/whole_test.out
+printf 'import std.fs\n\nfn main() uses io, fs { print(fs.exists("eider.toml".bytes())) }\n' >$pk/tests/reads_test.ei
+echo true >$pk/tests/reads_test.out
+pk_test() { # <what> <exit code> <the last line> [option]
+  (cd $pk && EIDER_CACHE=$pk/target/cache $newabs test $4) >$tmp/pk_got 2>&1
+  [ $? = $2 ] && grep -qx "$3" $tmp/pk_got || { echo "FAIL usage: test $4 ($1) gives:"; head -40 $tmp/pk_got; uok=0; }
+}
+pk_test "the first run" 0 "5 files, 6 tests, 0 failed"
+pk_test "nothing changed" 0 "5 files, 6 tests, 0 failed, 5 unchanged"
+pk_test "every test" 0 "5 files, 6 tests, 0 failed" --all
+sed -i.old 's/n \* 2/2 * n/' $pk/lib.ei
+pk_test "lib.ei changed" 0 "5 files, 6 tests, 0 failed, 1 unchanged"
+echo 9 >$pk/tests/whole_test.out
+pk_test "other output expected" 1 "5 files, 6 tests, 1 failed, 4 unchanged"
+grep -q "line 1 is not what tests/whole_test.out has" $tmp/pk_got || { echo "FAIL usage: a program's wrong output is reported as:"; cat $tmp/pk_got; uok=0; }
+pk_test "still wrong" 1 "5 files, 6 tests, 1 failed, 4 unchanged"
 (cd $pk && $newabs test --jobs 0) >/dev/null 2>&1
 [ $? = 2 ] || { echo "FAIL usage: test --jobs 0 is not a usage error"; uok=0; }
 (cd $pk && $newabs check --jobs 2 lib.ei) >/dev/null 2>&1

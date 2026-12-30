@@ -31,13 +31,17 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   compile, and `error = true` makes it an error (E0823). `[lints] deprecated = "deny"` or `"allow"` in `eider.toml` changes the warnings. The editor
   offers the new name when it is a plain rename, and the documentation shows the text.
 - In an editor, "go to definition" on a type alias goes to the alias.
+- **`eider test` runs only the tests that a change affects.** It remembers which tests passed and knows which functions each one uses, so the others
+  are reported as `ok (unchanged)`. Tests that use files, the clock, the network or threads always run. `--all` runs everything.
+- **`eider test` runs programs with recorded output.** A program `tests/x.ei` with its expected output in `tests/x.out` is a test. If your package already
+  has such files, `eider test` now runs them too.
 - **A failed test tells how to repeat it** (#317). A property or fuzz test gives a replay code: `eider test order.ei --replay CODE` runs just the value that
   failed, on any machine. `--seed N` and `--seeds FROM:COUNT` try other values, `--failed` runs only the tests that failed last time, and
   `--slowest N` names the slowest.
 - On macOS, catching a trap (`Task.catch`, a failed test) no longer touches the thread's signal settings. On macOS 15 it could leave them wrong,
   and a program built with `--sanitize` then ended in an error of AddressSanitizer.
 - `eiderc graph <file>` prints what a program is made of: a key for everything it can run, and each function with its hash and what it uses.
-  Eider's own tests use it to run again only the programs that a change reaches.
+  `eider test` uses the same to find the tests that a change reaches.
 
 ## 0.11.5
 

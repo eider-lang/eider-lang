@@ -1,5 +1,5 @@
 #!/bin/sh
-# Which programs passed their test, so that a run repeats only those that a change reaches (docs/compiler.md, "C8.138: the graph").
+# Which programs passed their test, so that a run repeats only those that a change reaches (docs/compiler.md, "C8.139: the graph, and unchanged tests").
 #
 #   sh scripts/test-passes.sh tools   the hash of what every test depends on besides its program: the C compilers, the C library, the
 #                                     system, the C core, the compiler's driver (it links and starts the programs), the settings, and
@@ -20,16 +20,13 @@ if [ "$1" = tools ]; then
   exit
 fi
 
-# What of the runtime and of C gives the same result every time. A program that can call anything else (a file, the clock, the network, a
-# thread, a C function not listed) is run every time; so is one that needs something new, until it is listed here
-REPEATABLE='ei_(set_files?|main|main_body|main_error(_i)?|tests_done|check_leaks|trap|trap_owned|print_[a-z0-9]+|drop_[A-Za-z]+|share_[A-Za-z]+|str_[a-z0-9_]+|buf_[a-z]+|grow_cap|alloc(_n)?|free|trace_[a-z]+|map_seed|test|test_fail|test_skip(_now)?|sip13_[a-z0-9]+|hash_[a-z0-9]+|bytes_eq|list_[a-z]+|utf8_check|try|h_(new|free|dec|inc|data)|caller_[a-z]+)|ec_((in|out)_[a-z0-9_]+|str_len|f(32|64)_bits)|strcmp|strlen|memcmp|memcpy|memmove|memset|abs'
-
 # prints the file that says it passed (there or not); nothing when that can't be known
 pass_key() {
   [ -z "$BLESS" ] && [ "${VERIFY_ALL:-0}" != 1 ] && [ -n "$TC_TOOLS" ] && [ "${EIDER_CACHE:-off}" != off ] || return 0
   m=; [ "$2" = test ] && m=--test
   $new graph "$1" $m >$tmp/graph 2>$tmp/graph.said || return 0
-  sed -n 's/^outside//p' $tmp/graph | tr ' ' '\n' | grep . | grep -qvxE "$REPEATABLE" && return 0
+  # it can call what may give another result each time (a file, the clock, the network, a thread, C): it always runs
+  grep -qx varies $tmp/graph || return 0
   o=${1%.ei}.out; [ "$2" = test ] && o=${1%.ei}.test.out
   k=$({ echo "$TC_TOOLS $2 $1 $sans"; sed -n 1p $tmp/graph; cat $tmp/graph.said; sed -n 's|^// nosan: ||p' "$1"
         [ -f "$o" ] && cat "$o"; echo "--"; want_of "$1" "$2"; } | git hash-object --stdin)

@@ -1,4 +1,4 @@
-$ eiderc test testopts.ei 
+$ eiderc test testopts.ei --all
 test alpha: plain ... ok
 test alpha: bench runs once, or as often as it says with --bench ... benching: false, runs: 1
 ok
@@ -46,6 +46,14 @@ to run a failed test again:
   eider test compiler/tests/driver/testopts.ei --replay a25549f9-p17fc16ccb9b35c31-02
 --- exit 1
 $ eiderc test testopts.ei --filter alpha
+test alpha: plain ... ok
+test alpha: bench runs once, or as often as it says with --bench ... benching: false, runs: 1
+ok
+
+2 tests, 0 failed, 3 filtered out
+--- stderr
+--- exit 0
+$ eiderc test testopts.ei --filter alpha --all
 test alpha: plain ... ok
 test alpha: bench runs once, or as often as it says with --bench ... benching: false, runs: 1
 ok

@@ -26,6 +26,7 @@ import eiderc.intern
 import eiderc.lex
 import eiderc.diag
 import eiderc.parse
+import eiderc.passes
 import eiderc.dump
 import eiderc.resolve
 import eiderc.check
@@ -74,6 +75,10 @@ type Args = {
     bench: bool,
     /// `test --strict`: a skipped test is a failure (the runtime's EIDER_TEST_STRICT)
     strict: bool,
+    /// `test --all`: also the tests that passed before and that no change reaches (passes.ei)
+    all: bool,
+    /// `test` of a program that has its expected output beside it (`x.ei`, `x.out`): the whole program is one test
+    prog: Option[driver.Program],
     fuzz: u64,
     /// `test --seed`, `--seeds`, `--replay`, `--failed`, `--slowest` (testlog.ei)
     rerun: testlog.Opts,
@@ -164,6 +169,7 @@ fn usage_text() -> List[u8] {
         "  eiderc test [<dir>]                        run the tests of every module of the package in this directory (or <dir>)",
         "  eiderc test ... --seed N | --seeds FROM:COUNT  other values for property and fuzz tests; `--replay CODE`: the one that failed",
         "  eiderc test ... --failed | --slowest N     only the tests that failed when they last ran; name the N slowest",
+        "  eiderc test ... --all                      also the tests that passed before and whose code did not change",
         "  eiderc test ... --strict                   a skipped test (`skip(reason)`) is a failure: for CI",
         "  eiderc test [<dir>] --jobs N               run up to N test files of the package at once, each with a TMPDIR of its own",
         "  eiderc build|run|test ... -j N             compile at most N units at once (default $EIDER_JOBS, else one per CPU)",
@@ -421,6 +427,7 @@ fn parse_args() -> Args uses io, fs {
     let mut cov_min: u64 = 0
     let mut bench = false
     let mut strict = false
+    let mut all = false
     let mut fuzz: u64 = 0
     let mut rerun = testlog.no_opts()
     let mut filter: List[u8] = List.new()
@@ -551,6 +558,8 @@ fn parse_args() -> Args uses io, fs {
             bench = true
         } else if is(a, "--strict") {
             strict = true
+        } else if is(a, "--all") {
+            all = true
         } else if is(a, "--fuzz") {
             if i >= argv.len() { usage_error(sys.lit("`--fuzz` needs a number of cases")) }
             match bytes.parse_u64(argv[i]) {
@@ -663,6 +672,7 @@ fn parse_args() -> Args uses io, fs {
     if wasm_core && (wasm || lib) { usage_error(sys.lit("`--wasm-core` builds a program: not with --wasm or --lib")) }
     if wasm { lib = true }
     if profile > 0 && (lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "test") || is(cmd, "emit-llvm"))) { usage_error(sys.lit("`--profile` goes with build, run, test or emit-llvm, without --lib or --wasm")) }
+    if all && !is(cmd, "test") { usage_error(sys.lit("`--all` goes with `test`")) }
     if strict && !is(cmd, "test") { usage_error(sys.lit("`--strict` goes with `test`")) }
     if test_jobs != 1 && !is(cmd, "test") { usage_error(sys.lit("`--jobs` goes with `test` (for compile jobs: `-j`)")) }
     if (bench || fuzz > 0) && !is(cmd, "test") { usage_error(sys.lit("`--bench` and `--fuzz` go with `test`")) }
@@ -695,7 +705,7 @@ fn parse_args() -> Args uses io, fs {
     if coverage && (profile > 0) { usage_error(sys.lit("`--coverage` and `--profile` don't go together")) }
     if sandbox > 0 && (tests || lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "emit-llvm"))) { usage_error(sys.lit("`--sandbox` and `--no-sandbox` go with build, run or emit-llvm of a program (not a test driver, --lib or --wasm)")) }
     if sandbox == 1 && profile > 0 { usage_error(sys.lit("`--sandbox` and `--profile` don't go together: the profiler writes its file when the program ends")) }
-    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, portable, filter, bench, strict, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
+    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, portable, filter, bench, strict, all, None, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
 }
 
 /// Print `d` as tests/oracle records: JSON on stdout, or the rendered form (against the source of
@@ -860,6 +870,41 @@ fn test_env(a: Args) -> List[List[u8]] {
     out
 }
 
+/// Whether the tests that passed before and that no change reaches are left out (passes.ei): not when every test is asked for,
+/// or some by name of their failure, nor when the run measures or tries other values.
+fn only_changed(a: Args) -> bool uses io {
+    if !is(a.cmd, "test") || a.all || a.bench || a.fuzz > 0 || a.coverage || a.profile > 0 || a.pargs.len() > 0 { return false }
+    if a.rerun.only.len() > 0 || a.rerun.seeds.len() > 0 || a.rerun.replay.len() > 0 || a.rerun.slowest > 0 { return false }
+    match env.get(sys.lit("EIDER_TEST_ALL")) {
+        Some(v) => v.len() == 0 || bytes.eq(v, sys.lit("0"))
+        None => true
+    }
+}
+
+/// The tests of the module `out` whose results can be kept.
+fn tests_of(a: Args, out: llvm.Out, libs: List[List[u8]]) -> passes.Tests {
+    match a.prog {
+        Some(p) => passes.one(p.name, graph.program(out, libs))
+        None => passes.of(out.tests, graph.tests(out, libs))
+    }
+}
+
+/// The test that the program `file` is as a whole: it has no `test` block, and its expected output is beside it.
+fn whole_program(file: List[u8]) -> Option[driver.Program] uses fs {
+    if !pkgtest.is_program_test(file) { return None }
+    let o = pkgtest.expected(file)
+    match fs.read(o) {
+        Ok(want) => {
+            let base = match bytes.rfind_byte(file, 47) {
+                Some(i) => i + 1
+                None => 0
+            }
+            Some(driver.Program(bytes.slice(file, base, file.len() - 3), o, want))
+        }
+        Err(_) => None
+    }
+}
+
 /// The test options `eiderc test` with no file passes on to each file's run.
 fn test_flags(a: Args) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
@@ -869,6 +914,8 @@ fn test_flags(a: Args) -> List[List[u8]] {
     }
     if a.bench { out.push(sys.lit("--bench")) }
     if a.strict { out.push(sys.lit("--strict")) }
+    // (times are asked for: every test has to have one)
+    if a.all || a.rerun.slowest > 0 { out.push(sys.lit("--all")) }
     if a.fuzz > 0 {
         out.push(sys.lit("--fuzz"))
         out.push(bytes.from_u64(a.fuzz))
@@ -1170,6 +1217,7 @@ fn manifest_key(a: Args) -> List[u8] uses io, fs {
     key_text(inout parts, "file", a.file)
     key_flag(inout parts, "test", is(a.cmd, "test"))
     key_flag(inout parts, "tests", a.tests)
+    key_flag(inout parts, "whole", a.prog.is_some())
     key_flag(inout parts, "release", if is(a.cmd, "build") { !a.no_opt } else { a.release })
     key_flag(inout parts, "debug", a.debug)
     key_text(inout parts, "profile", bytes.from_u64(a.profile as u64))
@@ -1210,7 +1258,7 @@ fn serve_cached(a: Args, key: List[u8], cross: driver.Cross) -> bool uses io, fs
     }
     if (libs.len() > 0) != st.any_libs { return false }
     if is(a.cmd, "build") { return driver.build_cached(st, a.file, a.out, libs, a.debug, a.profile > 0, a.jobs, !a.no_opt, a.target, cross, said) }
-    match driver.run_cached(st, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, said) {
+    match driver.run_cached(st, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, only_changed(a), a.prog, said) {
         Some(r) => ran(a, r)
         None => {}
     }
@@ -1238,6 +1286,21 @@ fn main() uses io, fs, net, clock {
         if a.rerun.only.len() == 0 {
             testlog.nothing_failed(a.file, known)
             env.exit(if known { 0 } else { 2 })
+        }
+    }
+    if is(a.cmd, "test") {
+        // the program prints its name in a trap: the same in a package run
+        let f = if bytes.starts_with(a.file, sys.lit("./")) { bytes.slice(a.file, 2, a.file.len()) } else { a.file.copy() }
+        a.prog = whole_program(f)
+        match a.prog {
+            Some(p) => {
+                a.file = f
+                if a.rerun.replay.len() > 0 || a.filter.len() > 0 && bytes.find(p.name, a.filter, 0).is_none() {
+                    io.outln(sys.lit("\n0 tests, 0 failed, 1 filtered out"))
+                    ran(a, driver.Ran(0, List.new(), List.new()))
+                }
+            }
+            None => {}
         }
     }
     if is(a.cmd, "cache") {
@@ -1357,7 +1420,7 @@ fn main() uses io, fs, net, clock {
     for d in k.diags {
         // a module with no `main` can be checked, tested and linted (`check`, `test`, `lint`): it is only a
         // program that needs one (docs/compiler.md, "Library modules")
-        let module_ok = (is(a.cmd, "check") || is(a.cmd, "test") || is(a.cmd, "lint")) && !a.lib && !a.wasm && !a.wasm_core
+        let module_ok = (is(a.cmd, "check") || is(a.cmd, "test") && a.prog.is_none() || is(a.cmd, "lint") || is(a.cmd, "graph") && a.tests) && !a.lib && !a.wasm && !a.wasm_core
         if module_ok && bytes.eq(sys.lit(d.code), sys.lit("E0112")) && d.line == 1 && d.col == 1 && bytes.eq(d.msg, sys.lit("no `main` function")) { continue }
         diags.push(d)
     }
@@ -1390,7 +1453,7 @@ fn main() uses io, fs, net, clock {
     // a program with warnings is not served from the cache: the next build shows them again
     if warn_deprecated(c, a) { mf.on = false }
     if backend {
-        let tests = a.tests || is(a.cmd, "test")
+        let tests = a.tests || is(a.cmd, "test") && a.prog.is_none()
         let mut lp = lower.P(c.ir, c.t, c.p.names)
         // `test --coverage`: probes in the modules of the test file's package (cover.ei)
         let mut plan = cover.no_plan()
@@ -1427,7 +1490,7 @@ fn main() uses io, fs, net, clock {
         // package's eider.toml for the programs `build` and `run` make (never a test driver, a library,
         // a WebAssembly module or a profiling build); 2 when C code other than the core's is linked
         let mut sandbox: u32 = 0
-        let program = !tests && !a.lib && !wt && (is(a.cmd, "build") || is(a.cmd, "run") || is(a.cmd, "emit-llvm") || is(a.cmd, "graph"))
+        let program = !tests && !a.lib && !wt && (is(a.cmd, "build") || is(a.cmd, "run") || is(a.cmd, "emit-llvm") || is(a.cmd, "graph") || a.prog.is_some() && !a.coverage)
         if program && (a.sandbox == 1 || (a.sandbox == 0 && a.profile == 0 && resolve.entry_sandbox(c.p))) {
             sandbox = if libs.len() > 0 || resolve.unmanaged_outside_core(c.p) { 2 } else { 1 }
         }
@@ -1501,12 +1564,13 @@ fn main() uses io, fs, net, clock {
             } else if is(a.cmd, "build") {
                 driver.build_llvm(lnames, lls, a.file, a.out, libs, a.debug, a.profile > 0, a.jobs, !a.no_opt, a.target, cross, mf)
             } else if a.coverage {
-                let r = driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, true, manifest.none())
+                let r = driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, true, None, a.prog, manifest.none())
                 let enough = finish_coverage(a, plan, r.cov)
                 // below `--coverage-min`: a failure of its own when the tests passed
                 ran(a, driver.Ran(if r.code == 0 && !enough { 1 } else { r.code }, List.new(), r.log))
             } else {
-                ran(a, driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, false, mf))
+                let ts = if only_changed(a) { Some(tests_of(a, out, libs)) } else { None }
+                ran(a, driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, false, ts, a.prog, mf))
             }
         }
     } else if is(a.cmd, "ir") {

@@ -1,7 +1,8 @@
 // pkgtest: `eiderc test` with no file (or with a directory), in a package directory (a directory with eider.toml):
 // every module's `test` blocks and those of tests/*.ei, one `eiderc test <file>` each, and one
 // summary. A file is a program or a library module with no `main` (docs/compiler.md,
-// "Library modules"); only files with a `test` block at the start of a line are run.
+// "Library modules"); only files with a `test` block at the start of a line are run, and the programs
+// of tests/ that have their expected output beside them (`x.ei`, `x.out`): each is one test.
 // Skipped, like a dependency's modules are (decision C547): target/, deps/, hidden directories,
 // examples/, bench/, benches/, scripts/, docs/, node_modules/ and nested packages.
 
@@ -35,7 +36,16 @@ fn has_test(src: List[u8]) -> bool {
     false
 }
 
+/// The file that would have the expected output of the program `file`: `x.out` for `x.ei`.
+pub fn expected(file: List[u8]) -> List[u8] { bytes.concat(bytes.slice(file, 0, file.len() - 3), s(".out")) }
+
+/// Whether `file` is a program that is a test as a whole: no `test` block, and its expected output beside it.
+pub fn is_program_test(file: List[u8]) -> bool uses fs {
+    bytes.ends_with(file, s(".ei")) && fs.exists(expected(file)) && !has_test(fs.read(file).unwrap_or(List.new()))
+}
+
 fn collect(dir: List[u8], inout out: List[List[u8]]) uses fs {
+    let in_tests = bytes.eq(dir, s("tests")) || bytes.ends_with(dir, s("/tests"))
     let none: List[List[u8]] = List.new()
     let names = match fs.list(dir) {
         Ok(x) => x
@@ -53,13 +63,25 @@ fn collect(dir: List[u8], inout out: List[List[u8]]) uses fs {
                 Ok(x) => x
                 Err(_) => nosrc
             }
-            if has_test(src) { out.push(path) }
+            if has_test(src) || in_tests && fs.exists(expected(path)) { out.push(path) }
         }
     }
 }
 
-/// "N tests, M failed[, S skipped][, K filtered out]" is the last line a test run prints: (N, M, S), or None.
-fn summary(out: List[u8]) -> Option[(u64, u64, u64)] {
+/// The number before `word` in the line `l`; 0 when it isn't there.
+fn count(l: List[u8], word: str) -> u64 {
+    match bytes.find(l, s(word), 0) {
+        Some(e) => {
+            let mut st = e
+            while st > 0 && l[st - 1] >= 48 && l[st - 1] <= 57 { st -= 1 }
+            bytes.parse_u64(bytes.slice(l, st, e)).unwrap_or(0)
+        }
+        None => 0
+    }
+}
+
+/// "N tests, M failed[, S skipped][, U unchanged][, K filtered out]" is the last line a test run prints: (N, M, S, U), or None.
+fn summary(out: List[u8]) -> Option[(u64, u64, u64, u64)] {
     let ls = bytes.lines(out)
     let mut i = ls.len()
     while i > 0 {
@@ -72,17 +94,7 @@ fn summary(out: List[u8]) -> Option[(u64, u64, u64)] {
         let a = bytes.parse_u64(bytes.slice(l, 0, sp.unwrap()))
         let b = bytes.parse_u64(bytes.slice(l, sp.unwrap() + 8, tail.unwrap()))
         if a.is_none() || b.is_none() { return None }
-        let mut sk: u64 = 0
-        match bytes.find(l, s(" skipped"), 0) {
-            Some(e) => {
-                // the number after the ", " before it
-                let mut st = e
-                while st > 0 && l[st - 1] >= 48 && l[st - 1] <= 57 { st -= 1 }
-                sk = bytes.parse_u64(bytes.slice(l, st, e)).unwrap_or(0)
-            }
-            None => {}
-        }
-        return Some((a.unwrap(), b.unwrap(), sk))
+        return Some((a.unwrap(), b.unwrap(), count(l, " skipped"), count(l, " unchanged")))
     }
     None
 }
@@ -156,6 +168,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: b
     let mut total: u64 = 0
     let mut failed: u64 = 0
     let mut skipped: u64 = 0
+    let mut same: u64 = 0
     let mut broken: u64 = 0
     // `--coverage`: each file's run writes its lines to a file here, and one report merges them
     let covdir = if coverage { driver.try_work_dir() } else { List.new() }
@@ -253,6 +266,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: b
                         total += t.0
                         failed += t.1
                         skipped += t.2
+                        same += t.3
                         if o.code != 0 && t.1 == 0 { broken += 1 }
                     }
                     None => {
@@ -278,6 +292,11 @@ pub fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: b
         bytes.append(inout m, s(", "))
         bytes.append(inout m, bytes.from_u64(skipped))
         bytes.append(inout m, s(" skipped"))
+    }
+    if same > 0 {
+        bytes.append(inout m, s(", "))
+        bytes.append(inout m, bytes.from_u64(same))
+        bytes.append(inout m, s(" unchanged"))
     }
     if broken > 0 {
         bytes.append(inout m, s(", "))

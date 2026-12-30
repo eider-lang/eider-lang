@@ -3426,8 +3426,10 @@ void ei_main_error_u(uint64_t v) {
 }
 
 /* EIDER_TEST_FILTER (`eiderc test --filter NAME`): only the tests whose name contains it run;
-   EIDER_TEST_ONLY (`--failed`, `--replay`): only those whose hash (test_hash) is in the list */
+   EIDER_TEST_ONLY (`--failed`, `--replay`): only those whose hash (test_hash) is in the list;
+   EIDER_TEST_SAME: those in this list passed before with the same code (compiler/passes.ei) and don't run */
 static int32_t ei_tests_filtered = 0;
+static int32_t ei_tests_same = 0;
 
 /* What the running test has done besides trapping: 1 an assert in its own body failed (reported by
    ei_test_fail; the test returned through its defers), 2 it asked to be skipped. */
@@ -3547,6 +3549,12 @@ int32_t ei_test(const char *name, void (*fn)(void)) {
     ei_tests_filtered++;
     return 0;
   }
+  const char *same = getenv("EIDER_TEST_SAME");
+  if (same && strstr(same, hash)) {
+    ei_tests_same++;
+    printf("test %s ... ok (unchanged)\n", name);
+    return 0;
+  }
   test_log_start(name, hash);
   int64_t t0 = mono_ns();
   int32_t failed = test_run(name, fn);
@@ -3557,6 +3565,7 @@ int32_t ei_test(const char *name, void (*fn)(void)) {
 int32_t ei_tests_done(int32_t total, int32_t failed) {
   printf("\n%" PRId32 " tests, %" PRId32 " failed", total - ei_tests_filtered, failed);
   if (ei_tests_skipped) printf(", %" PRId32 " skipped", ei_tests_skipped);
+  if (ei_tests_same) printf(", %" PRId32 " unchanged", ei_tests_same);
   if (ei_tests_filtered) printf(", %" PRId32 " filtered out", ei_tests_filtered);
   printf("\n");
   if (!failed && !ei_tests_unwound) ei_check_leaks();

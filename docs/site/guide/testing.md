@@ -132,6 +132,36 @@ In a package, `eider test` finds the `test` blocks in all modules and in `tests/
 outside, as its users do. The directories `examples/`, `bench/`, `scripts/` and `docs/` are left out. The tests of a module run once
 for each file that imports it, and count each time.
 
+## Only what changed runs again
+
+`eider test` remembers which tests passed. The next time, it runs only the tests that your change can affect:
+
+```text
+test add ... ok (unchanged)
+test area ... ok
+
+2 tests, 0 failed, 1 unchanged
+```
+
+You don't need to set anything up. Eider knows which functions each test uses, also in other modules and packages. A test that uses something
+outside your code, such as a file, the clock, the network or a thread, runs every time, and so do property tests and fuzz tests. To run
+everything, use `eider test --all`.
+
+## Test what a program prints
+
+When the result is a longer text, write a program in `tests/` and put the output you expect beside it, in a file with the same name and the
+ending `.out`:
+
+```text
+tests/report_test.ei
+tests/report_test.out
+```
+
+`eider test` runs the program and compares everything it prints with that file. When they differ, it shows the first lines that do. To write
+the file, run the program once, `eider run tests/report_test.ei > tests/report_test.out 2>&1`, and read the result before you keep it.
+
+## Many test files
+
 With many files, `eider test --jobs 4` runs four at a time. The output stays in the same order. To see what takes so long, use
 `eider test --slowest 5`.
 

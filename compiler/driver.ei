@@ -45,11 +45,14 @@ import std.bytes
 import std.fs
 import std.io
 import std.env
+import std.child
 import std.proc
+import std.time
 import eiderc.build
 import eiderc.llvm
 import eiderc.lock
 import eiderc.manifest
+import eiderc.passes
 import eiderc.toolchain
 
 fn s(x: str) -> List[u8] { sys.lit(x) }
@@ -1443,7 +1446,11 @@ fn thin_lto(cc: List[u8], dir: List[u8]) -> bool uses io, fs, net {
 /// <cache>/lto (pruned by lld: a quarter of EIDER_CACHE_MAX, a week). Otherwise, and at -O0
 /// (also when EIDER_CFLAGS ends with -O0), native objects linked by $CC.
 fn compile_llvm(lnames: List[List[u8]], lls: List[List[u8]], dir: List[u8], exe: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, quiet: bool, tgt: List[u8], x: Cross, mf: manifest.Pending) -> List[u8] uses io, fs, net, clock {
-    let pl = plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, not_asked())
+    compile_plan(plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, not_asked()), lnames, lls, dir, exe, jobs, quiet, mf)
+}
+
+/// `compile_llvm` with what it decides decided.
+fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], dir: List[u8], exe: List[u8], jobs: u64, quiet: bool, mf: manifest.Pending) -> List[u8] uses io, fs, net, clock {
     let mut units: List[build.Unit] = List.new()
     let none: List[List[u8]] = List.new()
     for i in 0..lls.len() {
@@ -1482,14 +1489,26 @@ fn units_cmd(pl: Plan) -> List[u8] {
     build.key(parts)
 }
 
+/// What a program of `pl` is built with, besides its own code (passes.ei).
+fn run_key(pl: Plan) -> List[u8] {
+    let mut parts: List[List[u8]] = List.new()
+    parts.push(units_cmd(pl))
+    parts.push(pl.tool)
+    for u in pl.core { parts.push(build.unit_key(u)) }
+    for x in [pl.extra_keys, pl.ld, pl.post] {
+        parts.push(bytes.from_u64(x.len() as u64))
+        for k in x { parts.push(k) }
+    }
+    build.key(parts)
+}
+
 /// The program of a build whose front end the manifest `st` stands for, from the cache, or ""
 /// when it is not there: every key but the LLVM units' is computed as `compile_llvm` computes
 /// it (the compilers as they are now, the flags, the C core's sources, the libraries), and the
 /// units' keys are the manifest's when the units would be compiled by the same command.
-fn cached_llvm(st: manifest.Stored, dir: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, tgt: List[u8], x: Cross, said: Said) -> List[u8] uses io, fs, net {
+fn cached_llvm(st: manifest.Stored, pl: Plan) -> List[u8] uses io, fs, net {
     let cache = cache_dir()
     if cache.len() == 0 { return List.new() }
-    let pl = plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, said)
     if !bytes.eq(units_cmd(pl), st.cmd) { return List.new() }
     let mut keys = st.keys.copy()
     let mut ckeys: List[List[u8]] = List.new()
@@ -1711,7 +1730,7 @@ pub fn build_cached(st: manifest.Stored, file: List[u8], out: List[u8], libs: Li
     if tgt.len() == 0 { dest = exe_name(dest) }
     let _ = fs.mkdir_all(fs.dirname(dest))
     let dir = work_dir()
-    let path = cached_llvm(st, dir, release, libs, debug, prof, jobs, tgt, x, said)
+    let path = cached_llvm(st, plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, said))
     if path.len() > 0 { copy_out(path, dest) }
     fs.remove_all(dir)
     path.len() > 0
@@ -1724,23 +1743,57 @@ pub type Ran = { code: i32, cov: List[u8], log: List[u8] }
 /// it). `args` are the program's arguments (`eiderc run x.ei [--] args...`; none for `test`); `envs`: `NAME=value`
 /// settings the program starts with. With `cov`, the program is started with
 /// EIDER_COVERAGE naming a file in the work directory (the runtime's ei_cov_hit writes its
-/// counters there at exit) and `Ran.cov` is that file's text.
-pub fn run_llvm_ran(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, cov: bool, mf: manifest.Pending) -> Ran uses io, fs, net, clock {
+/// counters there at exit) and `Ran.cov` is that file's text. `tests`: a test program of which only what changed is run.
+pub fn run_llvm_ran(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, cov: bool, tests: Option[passes.Tests], prog: Option[Program], mf: manifest.Pending) -> Ran uses io, fs, net, clock {
     let dir = work_dir()
-    let exe = compile_llvm(lnames, lls, dir, fs.join(dir, exe_name(stem(file))), release, libs, debug, prof, jobs, false, List.new(), no_cross(), mf)
-    run_exe(exe, dir, args, envs, cov)
+    let pl = plan_llvm(dir, release, libs, debug, prof, jobs, List.new(), no_cross(), not_asked())
+    let exe = compile_plan(pl, lnames, lls, dir, fs.join(dir, exe_name(stem(file))), jobs, false, mf)
+    match tests {
+        Some(ts) => {
+            if cache_dir().len() > 0 {
+                passes.store(cache_dir(), exe, ts)
+                return run_tests(exe, dir, envs, run_key(pl), ts, prog)
+            }
+        }
+        None => {}
+    }
+    run_exe(exe, dir, args, envs, cov, prog)
+}
+
+/// Runs the test program `exe`, but for the tests that passed as they are (`ts`; EIDER_TEST_SAME, the runtime's ei_test), and
+/// keeps which passed now.
+fn run_tests(exe: List[u8], dir: List[u8], envs: List[List[u8]], run0: List[u8], ts: passes.Tests, prog: Option[Program]) -> Ran uses io, fs, net, clock {
+    let mut run = run0.copy()
+    let mut es = envs.copy()
+    match prog {
+        Some(p) => {
+            // other expected output is another test
+            run = build.key(List[run0, p.want])
+            if passes.known(cache_dir(), run, ts).len() > 0 {
+                io.out(bytes.concat(s("test "), bytes.concat(p.name, s(" ... ok (unchanged)\n\n1 tests, 0 failed, 1 unchanged\n"))))
+                fs.remove_all(dir)
+                return Ran(0, List.new(), List.new())
+            }
+        }
+        None => es.push(bytes.concat(s("EIDER_TEST_SAME="), passes.known(cache_dir(), run, ts)))
+    }
+    let r = run_exe(exe, dir, List.new(), es, false, prog)
+    if r.code == 0 { passes.keep(cache_dir(), run, ts, r.log) }
+    r
 }
 
 /// `run_llvm` for a program whose front end the manifest `st` stands for: when its program is
-/// in the cache it is run; otherwise None, nothing done.
-pub fn run_cached(st: manifest.Stored, release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, said: Said) -> Option[Ran] uses io, fs, net, clock {
+/// in the cache it is run (`unchanged`: but for the tests that passed as they are); otherwise None, nothing done.
+pub fn run_cached(st: manifest.Stored, release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, unchanged: bool, prog: Option[Program], said: Said) -> Option[Ran] uses io, fs, net, clock {
     let dir = work_dir()
-    let exe = cached_llvm(st, dir, release, libs, debug, prof, jobs, List.new(), no_cross(), said)
+    let pl = plan_llvm(dir, release, libs, debug, prof, jobs, List.new(), no_cross(), said)
+    let exe = cached_llvm(st, pl)
     if exe.len() == 0 {
         fs.remove_all(dir)
         return None
     }
-    Some(run_exe(exe, dir, args, envs, false))
+    if !unchanged { return Some(run_exe(exe, dir, args, envs, false, prog)) }
+    Some(run_tests(exe, dir, envs, run_key(pl), passes.load(cache_dir(), exe), prog))
 }
 
 /// `sp` with the `NAME=value` setting `x`.
@@ -1751,8 +1804,64 @@ pub fn with_setting(sp: proc.Spec, x: List[u8]) -> proc.Spec {
     }
 }
 
-/// Run the program `exe` (built in, or beside, the work directory `dir`, which is removed).
-fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u8]], cov: bool) -> Ran uses io, fs, net {
+/// A program that is a test as a whole: it passes when it ends with 0 and what it prints (both outputs, as they come) is `want`, the
+/// text of the file `file`. `name`: what the test is called.
+pub type Program = { name: List[u8], file: List[u8], want: List[u8] }
+
+/// `t` without the line ends at its end.
+fn trimmed(t: List[u8]) -> List[u8] {
+    let mut n = t.len()
+    while n > 0 && (t[n - 1] == 10 || t[n - 1] == 13) { n -= 1 }
+    bytes.slice(t, 0, n)
+}
+
+/// Reports the test `p`, whose program printed `got` and ended with `code`, as the runtime reports a test; whether it passed.
+fn judge(p: Program, got: List[u8], code: i32) -> bool uses io {
+    let mut m = s("test ")
+    bytes.append(inout m, p.name)
+    let ws = bytes.lines(trimmed(p.want))
+    let gs = bytes.lines(trimmed(got))
+    let mut at: usize = 0
+    while at < ws.len() && at < gs.len() && bytes.eq(ws[at], gs[at]) { at += 1 }
+    let same = at == ws.len() && at == gs.len()
+    if same && code == 0 {
+        bytes.append(inout m, s(" ... ok\n\n1 tests, 0 failed\n"))
+        io.out(m)
+        return true
+    }
+    bytes.append(inout m, s(" ... FAILED\n"))
+    if !same {
+        bytes.append(inout m, s("    line "))
+        bytes.append(inout m, bytes.from_u64(at as u64 + 1))
+        bytes.append(inout m, s(" is not what "))
+        bytes.append(inout m, p.file)
+        bytes.append(inout m, s(" has\n"))
+        // the lines from there, a few of each
+        for (label, ls) in [("   got: ", gs), ("  want: ", ws)] {
+            if at >= ls.len() {
+                bytes.append(inout m, s(label))
+                bytes.append(inout m, s("(the end)\n"))
+            }
+            for i in at..ls.len() {
+                if i == at + 5 { break }
+                bytes.append(inout m, s(if i == at { label } else { "        " }))
+                bytes.append(inout m, ls[i])
+                m.push(10)
+            }
+        }
+    }
+    if code != 0 {
+        bytes.append(inout m, s("    the program ended with exit code "))
+        bytes.append(inout m, bytes.from_u64(code as u64))
+        m.push(10)
+    }
+    bytes.append(inout m, s("\n1 tests, 1 failed\n"))
+    io.out(m)
+    false
+}
+
+/// Run the program `exe` (built in, or beside, the work directory `dir`, which is removed); `prog`: as the test it is.
+fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u8]], cov: bool, prog: Option[Program]) -> Ran uses io, fs, net, clock {
     let mut argv: List[List[u8]] = List.new()
     let covfile = fs.join(dir, s("coverage.txt"))
     // `NAME=value` settings for the program (`eiderc test --filter`, --bench, --fuzz)
@@ -1771,8 +1880,19 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
     if cov { sp = sp.with_env(s("EIDER_COVERAGE"), covfile.copy()) }
     argv.push(exe)
     for x in args { argv.push(x) }
-    let code = match proc.run_spec(argv, proc.Options(false, false, 0), sp) {
-        Ok(o) => o.code
+    let outfile = fs.join(dir, s("output.txt"))
+    let t0 = time.mono_ns()
+    let ended = if prog.is_some() {
+        // no input, and both outputs in one file, in the order they come
+        match child.start_with(argv, sp.spawn.with_stdin(child.Null).with_stdout(child.File(outfile)).with_stderr(child.Stdout)) {
+            Ok(c) => child.wait(c.pid).map(|x: child.Exit| -> i32 if x.signal != 0 { 128 + x.signal } else { x.code })
+            Err(e) => Err(e)
+        }
+    } else {
+        proc.run_spec(argv, proc.Options(false, false, 0), sp).map(|o: proc.Output| -> i32 o.code)
+    }
+    let mut code = match ended {
+        Ok(c) => c
         Err(_) => {
             fs.remove_all(dir)
             fail(s("cannot run the compiled program"), 3)
@@ -1786,7 +1906,22 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
             Err(_) => {}
         }
     }
-    let log = if logged { fs.read(logfile).unwrap_or(List.new()) } else { List.new() }
+    let mut log = if logged { fs.read(logfile).unwrap_or(List.new()) } else { List.new() }
+    match prog {
+        Some(p) => {
+            let ns = time.mono_ns() - t0
+            let ok = judge(p, fs.read(outfile).unwrap_or(List.new()), code)
+            code = if ok { 0 } else { 1 }
+            log = s("test ")
+            bytes.append(inout log, passes.name_hash(p.name))
+            log.push(32)
+            bytes.append(inout log, p.name)
+            bytes.append(inout log, s(if ok { "\nok " } else { "\nfail " }))
+            bytes.append(inout log, bytes.from_u64(ns as u64))
+            log.push(10)
+        }
+        None => {}
+    }
     fs.remove_all(dir)
     Ran(code, counts, log)
 }

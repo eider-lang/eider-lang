@@ -7040,3 +7040,30 @@ string in place of `key = value` in any attribute (AttrArg c=1), and every other
 - `eiderc doc` starts the item's doc with `Deprecated since 0.12: text`.
 
 Tests: compiler/tests/pkgs/lints/unused.ei, compiler/tests/check/multi/e0822.ei, tests/checks/fail/e0823_deprecated.ei, compiler/tests/ide/lint.ei.
+
+## C8.139: the graph, and unchanged tests
+
+Decision C1013. Code: graph.ei, passes.ei, driver.ei (`run_key`, `run_tests`, `judge`), pkgtest.ei, `ei_test` in core/eider_rt.c.
+
+`eiderc graph <file> [--test]` prints what a program is made of: a key for all of it, the functions outside Eider that it can call, those of
+them that may give another result in another run, and each function it can reach with its hash and what it uses. It is made of the LLVM IR, so
+it holds what generics, traits and comptime came to.
+
+`eiderc test` uses the same for each test (`graph.tests`):
+
+- A test's key is the hash of everything the test can run. With the key of what the program is built with (the C core, the compilers, the
+  options, the libraries) it names a file in `<cache>/pass`. When the file is there, the test passed as it is: the runtime prints
+  `ok (unchanged)` and doesn't run it (EIDER_TEST_SAME).
+- Only the passes of a run that ended with 0 are kept: the leak check comes last, and only after a run without a failure. Never a skip.
+- A test that can call something outside `graph.repeatable` always runs: files, the clock, the network, threads, the environment (so also
+  `testing.property` and `testing.fuzz`), every C function. A new runtime function is not repeatable until it is listed.
+- A trap says its line, and the line is part of the function. So a line added above a test makes it run once more.
+- For a program that the manifest serves (C8.118) there is no IR: its tests' keys are kept by the linked program.
+- Every test runs with `--all` or `EIDER_TEST_ALL=1`, and with `--bench`, `--fuzz`, `--seed`, `--replay`, `--failed`, `--slowest`, `--coverage`
+  and `--profile`.
+- `graph` and `pass` entries go after 30 days without use (`build.trim`).
+
+A program in `tests/` with its expected output beside it (`x.ei`, `x.out`) and without a `test` block is one test, `x`. It passes when it
+ends with 0 and both outputs together are the text of `x.out`, but for line ends at the end. Its key is the program's, with that text.
+
+Tests: scripts/test-compiler.sh, `usage` (the package `pk`) and `testopts`.

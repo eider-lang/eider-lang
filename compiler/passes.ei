@@ -1,0 +1,128 @@
+// passes: which tests passed before with exactly this code, so that `eiderc test` runs only those that a change
+// reaches (docs/compiler.md, "C8.139: the graph, and unchanged tests").
+//
+// A test's key (graph.tests) is the hash of everything it can run, as compiled. Together with what the program
+// is built with (`run`: the C core, the compilers, the options, the libraries; driver.run_key) it names a file:
+//
+//   <cache>/pass/<k2>/<key>   that test passed; empty
+//   <cache>/pass/<k2>/<key>   for a linked program: its tests' hashes and keys, for a run that the manifest serves
+//
+// So there is nothing to forget: other code is another name. Only passes of a run without a failure are kept (the
+// leak check comes after the last test, and only then), never a skip; and only of tests that can use nothing that
+// changes from run to run (graph.repeatable).
+
+import core.sys
+import std.bytes
+import std.fd
+import std.fs
+import eiderc.build
+import eiderc.llvm
+
+fn s(x: str) -> List[u8] { sys.lit(x) }
+
+/// The tests of a program whose result can be kept: the runtime's hash of the name (EIDER_TEST_SAME, the log), and the key.
+pub type Tests = { hashes: List[List[u8]], keys: List[List[u8]] }
+
+pub fn none() -> Tests { Tests(List.new(), List.new()) }
+
+/// The runtime's test_hash: FNV-1a as 8 hex digits.
+pub fn name_hash(name: List[u8]) -> List[u8] {
+    let mut h: u32 = 2166136261
+    for b in name {
+        if b == 0 { break }
+        h = (h ^ (b as u32)) *% 16777619
+    }
+    let mut out: List[u8] = List.new()
+    for i in 0..8 {
+        let d = ((h >> ((7 - i) * 4) as u32) & 15) as u8
+        out.push(if d < 10 { d + 48 } else { d + 87 })
+    }
+    out
+}
+
+/// `keys`: graph.tests of `tests`. Two tests with one name can't be told apart in a run: neither is kept.
+pub fn of(tests: List[llvm.Test], keys: List[List[u8]]) -> Tests {
+    let mut times: Map[List[u8], u32] = Map.new()
+    let mut hs: List[List[u8]] = List.new()
+    for t in tests {
+        let h = name_hash(t.name)
+        times.insert(h, times.get(h).unwrap_or(0) + 1)
+        hs.push(h)
+    }
+    let mut out = none()
+    for i in 0..hs.len() {
+        if keys[i].len() == 0 || times.get(hs[i]).unwrap_or(0) != 1 { continue }
+        out.hashes.push(hs[i])
+        out.keys.push(keys[i])
+    }
+    out
+}
+
+/// A program that is a test as a whole (driver.Program).
+pub fn one(name: List[u8], key: List[u8]) -> Tests { of(List[llvm.Test(name, List.new())], List[key]) }
+
+fn pass(cache: List[u8], run: List[u8], key: List[u8]) -> List[u8] { build.entry(cache, "pass", build.key(List[s("test"), run, key]), "") }
+
+/// The hashes of the tests that passed as they are, separated by commas; `run`: what the program is built with. No more than fit
+/// in a variable of any system: the rest run.
+pub fn known(cache: List[u8], run: List[u8], ts: Tests) -> List[u8] uses fs {
+    let mut out: List[u8] = List.new()
+    for i in 0..ts.keys.len() {
+        if out.len() > 30000 { break }
+        // (touched: `trim` removes what was not used for long)
+        if fd.touch(pass(cache, run, ts.keys[i])).is_err() { continue }
+        if out.len() > 0 { out.push(44) }
+        bytes.append(inout out, ts.hashes[i])
+    }
+    out
+}
+
+fn make(p: List[u8], text: List[u8]) uses fs {
+    // (what can't be kept runs again)
+    if fs.mkdir_all(fs.dirname(p)).is_ok() { fs.write(p, text).is_ok() }
+}
+
+/// Keeps the passes of a run that ended with 0 and left `log` (testlog.ei).
+pub fn keep(cache: List[u8], run: List[u8], ts: Tests, log: List[u8]) uses fs {
+    let mut at: Map[List[u8], usize] = Map.new()
+    for i in 0..ts.hashes.len() { at.insert(ts.hashes[i], i) }
+    let mut cur: List[u8] = List.new()
+    for l in bytes.split(log, 10) {
+        if bytes.starts_with(l, s("test ")) && l.len() >= 13 { cur = bytes.slice(l, 5, 13) }
+        if !bytes.starts_with(l, s("ok ")) { continue }
+        match at.get(cur) {
+            Some(i) => make(pass(cache, run, ts.keys[i]), List.new())
+            None => {}
+        }
+    }
+}
+
+fn list_of(cache: List[u8], exe: List[u8]) -> List[u8] { build.entry(cache, "pass", build.key(List[s("tests of"), exe]), "") }
+
+/// Keeps `ts` for the linked program `exe` (a path in the cache, which its contents name).
+pub fn store(cache: List[u8], exe: List[u8], ts: Tests) uses fs {
+    let mut out: List[u8] = List.new()
+    for i in 0..ts.keys.len() {
+        bytes.append(inout out, ts.hashes[i])
+        out.push(32)
+        bytes.append(inout out, ts.keys[i])
+        out.push(10)
+    }
+    out.push(46)
+    make(list_of(cache, exe), out)
+}
+
+/// What `store` kept for `exe`; none when there is nothing, or not all of it.
+pub fn load(cache: List[u8], exe: List[u8]) -> Tests uses fs {
+    let p = list_of(cache, exe)
+    let t = fs.read(p).unwrap_or(List.new())
+    let mut out = none()
+    if t.len() == 0 || t[t.len() - 1] != 46 { return out }
+    fd.touch(p).is_ok()
+    for l in bytes.split(t, 10) {
+        if l.len() != 73 { continue }
+        out.hashes.push(bytes.slice(l, 0, 8))
+        out.keys.push(bytes.slice(l, 9, 73))
+    }
+    out
+}

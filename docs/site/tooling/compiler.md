@@ -91,6 +91,7 @@ eider test --filter login       # only tests with "login" in their name
 | Option | Meaning |
 |---|---|
 | `--filter <text>` | run only the tests whose name contains the text |
+| `--all` | run also the tests that passed before and whose code did not change |
 | `--jobs <n>` | run up to `n` test files at the same time |
 | `--failed` | run only the tests that failed when they last ran |
 | `--replay <code>` | run one failed property or fuzz test again, with the value that failed. The failure prints the code |

@@ -62,6 +62,8 @@ pub type Built = { objs: List[List[u8]], keys: List[List[u8]], compiled: List[us
 
 /// Never evict an entry used this recently (a build in progress may be about to link it).
 pub const GRACE_MS: i64 = 600000
+/// How long a graph or a test's pass that no run used stays.
+const KEEP_MS: i64 = 2592000000
 
 /// How often a build applies the size limit (`maybe_trim`).
 pub const TRIM_EVERY_MS: i64 = 900000
@@ -708,6 +710,15 @@ pub fn trim(cache: List[u8], max: u64) -> Trimmed uses fs, clock {
         }
     }
     if core_n > 0 { fs.remove_all(fs.join(cache, s("core"))) }
+    // small and many: by age, not size
+    for k in ["graph", "pass"] {
+        for f in files(cache, k) {
+            if now - f.mtime_ns > KEEP_MS * 1000000 && fs.remove_all(f.path).is_ok() {
+                removed += 1
+                freed += f.size
+            }
+        }
+    }
     if max == 0 || size <= max { return Trimmed(removed, freed, size) }
     let low = max / 10 * 9
     let grace = GRACE_MS * 1000000
@@ -780,12 +791,12 @@ pub fn maybe_trim(cache: List[u8]) uses io, fs, clock {
     trim(cache, max)
 }
 
-/// `eiderc cache clean`: remove every entry (obj, bin, man, lto, core) and the work directories
+/// `eiderc cache clean`: remove every entry (obj, bin, man, graph, pass, lto, core) and the work directories
 /// of processes that are gone (older than a day); returns the files and bytes removed.
 pub fn clean(cache: List[u8]) -> Trimmed uses fs, clock {
     let mut removed: u64 = 0
     let mut freed: u64 = 0
-    for k in ["obj", "bin", "man", "lto", "core", "tests"] {
+    for k in ["obj", "bin", "man", "graph", "pass", "lto", "core", "tests"] {
         let fl = files(cache, k)
         removed += fl.len() as u64
         freed += total(fl)

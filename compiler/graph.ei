@@ -1,9 +1,10 @@
-// graph: what a program is made of, function by function (docs/compiler.md, "C8.138: the graph").
+// graph: what a program is made of, function by function (docs/compiler.md, "C8.139: the graph, and unchanged tests").
 //
 // `eiderc graph <file.ei> [--test]` prints, and keeps in the cache beside the objects and programs:
 //
 //   program <key>                      one hash for everything the program can run
 //   outside <function>...              the functions it can call that are not Eider code: the runtime's, C's
+//   varies <function>...               those of them that may give another result in another run (`repeatable`)
 //   <function> <hash> <used>...        each function it can reach from its entry points: the hash of its own
 //                                      compiled text, then the functions that text names
 //
@@ -13,6 +14,8 @@
 // line, so moving a function within its file does.) The entry points are `main` and every function C code could
 // name: all that are not internal and not Eider's own (`f_...`, closures, which are only reached by address).
 // A function that nothing reached names is not in the graph, and its edit does not change the key.
+//
+// `eiderc test` asks for the same of each test (`tests`), to run only those that a change reaches (passes.ei).
 //
 //   <cache>/graph/<k2>/<key>           the last graph of a file; the key is the SHA-256 of its path and mode
 
@@ -109,8 +112,39 @@ fn const_of(inout m: Module, c: usize) -> List[u8] {
     m.const_hash[c].copy()
 }
 
-/// The graph of the module `o`; `with`: what else the program is made of (the libraries it links).
-pub fn text(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
+/// A module that was read: what is part of every program (`parts`), the functions that C code could name, and those that text
+/// outside every function names.
+type Read = { m: Module, parts: List[List[u8]], entries: llvm_units.Names, always: llvm_units.Names }
+
+/// Whether a function that is not Eider code gives the same result every time. What is not listed (a file, the clock, the network, a
+/// thread, a C function) makes a program or test one that always runs, and so does what is new, until it is listed here.
+pub fn repeatable(name: List[u8]) -> bool {
+    for x in ["llvm.", "ei_print_", "ei_drop_", "ei_share_", "ei_str_", "ei_buf_", "ei_trace_", "ei_sip13_", "ei_hash_", "ei_list_", "ei_caller_", "ec_in_", "ec_out_"] {
+        if bytes.starts_with(name, s(x)) { return true }
+    }
+    for x in [
+        "ei_set_file", "ei_set_files", "ei_main", "ei_main_body", "ei_main_error", "ei_main_error_i", "ei_tests_done", "ei_check_leaks",
+        "ei_trap", "ei_trap_owned", "ei_grow_cap", "ei_alloc", "ei_alloc_n", "ei_free", "ei_map_seed", "ei_test", "ei_test_fail", "ei_test_skip",
+        "ei_test_skip_now", "ei_bytes_eq", "ei_utf8_check", "ei_try", "ei_h_new", "ei_h_free", "ei_h_dec", "ei_h_inc", "ei_h_data",
+        "ec_str_len", "ec_f32_bits", "ec_f64_bits", "ec_f32_from_bits", "ec_f64_from_bits",
+        // (a descriptor that is not an output of the program comes from a function that is not here)
+        "ec_write_fd", "strcmp", "strlen", "memcmp", "memcpy", "memmove", "memset", "abs",
+    ] {
+        if bytes.eq(name, s(x)) { return true }
+    }
+    false
+}
+
+/// A function's own text: its definition, else its declaration.
+fn own_text(m: Module, nm: List[u8]) -> List[u8] {
+    let d = llvm_units.find(m.defs, nm)
+    if d >= 0 { return m.def_text[d as usize].copy() }
+    let x = llvm_units.find(m.decls, nm)
+    // (a name with neither: LLVM's own)
+    if x >= 0 { m.decl_text[x as usize].copy() } else { List.new() }
+}
+
+fn read(o: llvm.Out, with: List[List[u8]]) -> Read {
     let mut m = Module(
         llvm_units.names_new(), List.new(), List.new(),
         llvm_units.names_new(), List.new(), List.new(), List.new(),
@@ -149,7 +183,8 @@ pub fn text(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
         }
     }
     // the functions: llvm.ei gives each in several parts, so the text is cut where a line begins one
-    let mut work = llvm_units.names_new()
+    let mut entries = llvm_units.names_new()
+    let mut always = llvm_units.names_new()
     let mut body: List[u8] = List.new()
     for k in 0..o.owner.len() { bytes.append(inout body, o.ll[k]) }
     let mut rest: List[u8] = List.new()
@@ -160,7 +195,7 @@ pub fn text(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
             llvm_units.add(inout m.defs, nm)
             m.def_text.push(List.new())
             inside = true
-            if !bytes.starts_with(line, s("define internal ")) && !bytes.starts_with(nm, s("f_")) { llvm_units.add(inout work, nm) }
+            if !bytes.starts_with(line, s("define internal ")) && !bytes.starts_with(nm, s("f_")) { llvm_units.add(inout entries, nm) }
         }
         if inside {
             let last = m.def_text.len() - 1
@@ -173,23 +208,27 @@ pub fn text(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
         }
     }
     // (none today: text outside every function counts for every program, with all it names)
-    parts.push(plain(inout m, rest, inout work))
+    parts.push(plain(inout m, rest, inout always))
+    Read(m, parts, entries, always)
+}
+
+/// The graph of the module `o`; `with`: what else the program is made of (the libraries it links).
+pub fn text(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
+    let r = read(o, with)
+    let mut m = r.m.copy()
+    let mut parts = r.parts.copy()
+    let mut work = r.entries.copy()
+    for x in r.always.texts { llvm_units.add(inout work, x) }
     // `work` grows by what each function names; its order is that of the texts, so it is the same every time
     let mut lines: List[u8] = List.new()
     let mut outside = s("outside")
+    let mut varies = s("varies")
     let mut i: usize = 0
     while i < work.texts.len() {
         let nm = work.texts[i].copy()
         i += 1
         let d = llvm_units.find(m.defs, nm)
-        let mut own: List[u8] = List.new()
-        if d >= 0 {
-            own = m.def_text[d as usize].copy()
-        } else {
-            let x = llvm_units.find(m.decls, nm)
-            // (a name with neither: LLVM's own)
-            if x >= 0 { own = m.decl_text[x as usize].copy() }
-        }
+        let own = own_text(m, nm)
         let mut named = llvm_units.names_new()
         let h = build.key(List[plain(inout m, own, inout named)])
         parts.push(nm)
@@ -198,6 +237,10 @@ pub fn text(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
             if !bytes.starts_with(nm, s("llvm.")) {
                 outside.push(32)
                 bytes.append(inout outside, nm)
+                if !repeatable(nm) {
+                    varies.push(32)
+                    bytes.append(inout varies, nm)
+                }
             }
             continue
         }
@@ -218,7 +261,67 @@ pub fn text(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
     out.push(10)
     bytes.append(inout out, outside)
     out.push(10)
+    bytes.append(inout out, varies)
+    out.push(10)
     bytes.append(inout out, lines)
+    out
+}
+
+/// The program's key in `text`; "" when it can call what is not `repeatable`.
+pub fn program(o: llvm.Out, with: List[List[u8]]) -> List[u8] {
+    let ls = bytes.lines(text(o, with))
+    if bytes.eq(ls[2], s("varies")) { bytes.slice(ls[0], 8, ls[0].len()) } else { List.new() }
+}
+
+/// For each test of the module (`o.tests`) one hash for everything it can run, as `text` has it for a program; "" for a test that can
+/// call what is not `repeatable`.
+pub fn tests(o: llvm.Out, with: List[List[u8]]) -> List[List[u8]] {
+    let r = read(o, with)
+    let mut m = r.m.copy()
+    let base = build.key(r.parts)
+    // each function once, however many tests reach it: its name, its hash and the functions it names, by number
+    let mut fns = llvm_units.names_new()
+    let mut hashes: List[List[u8]] = List.new()
+    let mut uses_: List[List[u32]] = List.new()
+    let mut seen: List[usize] = List.new()
+    let mut out: List[List[u8]] = List.new()
+    for t in 0..o.tests.len() {
+        let mut work: List[u32] = List.new()
+        work.push(llvm_units.add(inout fns, o.tests[t].f))
+        for x in r.always.texts { work.push(llvm_units.add(inout fns, x)) }
+        let mut parts: List[List[u8]] = List.new()
+        parts.push(base)
+        let mut same = true
+        let mut i: usize = 0
+        while i < work.len() {
+            let k = work[i] as usize
+            i += 1
+            while hashes.len() < fns.texts.len() {
+                hashes.push(List.new())
+                uses_.push(List.new())
+                seen.push(0)
+            }
+            if seen[k] == t + 1 { continue }
+            seen[k] = t + 1
+            let nm = fns.texts[k].copy()
+            if llvm_units.find(m.defs, nm) < 0 && !repeatable(nm) {
+                same = false
+                break
+            }
+            if hashes[k].len() == 0 {
+                let own = own_text(m, nm)
+                let mut named = llvm_units.names_new()
+                hashes[k] = build.key(List[plain(inout m, own, inout named)])
+                let mut us: List[u32] = List.new()
+                for u in named.texts { us.push(llvm_units.add(inout fns, u)) }
+                uses_[k] = us
+            }
+            parts.push(nm)
+            parts.push(hashes[k].copy())
+            for u in uses_[k] { work.push(u) }
+        }
+        out.push(if same { build.key(parts) } else { List.new() })
+    }
     out
 }
 

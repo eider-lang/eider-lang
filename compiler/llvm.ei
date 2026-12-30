@@ -52,7 +52,10 @@ const PTR: u32 = 2147483648
 /// `owner[i]` is the IR function whose text `ll[i]` is, or GLUE for the glue and the entry
 /// points (the parts after the last owned one are the trailer: constants and declarations),
 /// which llvm_units.split uses to cut the module into units ("C8.27: incremental builds").
-pub type Out = { head: List[u8], ll: List[List[u8]], owner: List[u32] }
+/// `tests`: with the test driver, each test's name and function.
+pub type Out = { head: List[u8], ll: List[List[u8]], owner: List[u32], tests: List[Test] }
+
+pub type Test = { name: List[u8], f: List[u8] }
 
 /// The owner of the glue's and the entry points' parts (one unit of their own).
 pub const GLUE: u32 = 4294967295
@@ -7911,7 +7914,14 @@ pub fn program_prof(p: lower.P, file: List[u8], tests: bool, lib: bool, paths: L
         bytes.append(inout ll, e.md)
     }
     e.fns.push(ll)
-    Ok(Out(head, e.fns, owner))
+    let mut ts: List[Test] = List.new()
+    if tests {
+        for f in 0..p.ir.fns.len() {
+            let fd = p.ir.fns[f]
+            if fd.body != 0 && fd.is_test { ts.push(Test(fd.name, iname(e, f as u32))) }
+        }
+    }
+    Ok(Out(head, e.fns, owner, ts))
 }
 
 fn is_closure_name(s: List[u8]) -> bool {
