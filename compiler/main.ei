@@ -972,6 +972,33 @@ fn run_interpreted(c: check.C) uses io {
     }
 }
 
+/// Print findings, human form on stderr or JSON lines on stdout; how many are denied.
+fn show_findings(found: List[lint.Finding], a: Args) -> u64 uses io {
+    let mut denied: u64 = 0
+    for f in found {
+        if f.level == lint.DENY { denied += 1 }
+        let mut g = f.copy()
+        g.d.msg = diag.demangle(f.d.msg)
+        g.d.help = diag.demangle(f.d.help)
+        if a.json { io.outln(lint.json(g)) } else { io.err(lint.render(g)) }
+    }
+    denied
+}
+
+/// The warnings of `check`, `build`, `run` and `test`: uses of deprecated names in the entry file's package (`test`:
+/// in the entry file, as a package's files are tested one by one). Ends the process if eider.toml denies them; true if there are any.
+fn warn_deprecated(c: check.C, a: Args) -> bool uses io {
+    if !(is(a.cmd, "check") || is(a.cmd, "build") || is(a.cmd, "run") || is(a.cmd, "test")) { return false }
+    let mut found = lint.deprecations(c.p, c.lint, c.p.mods[0].pkg)
+    if is(a.cmd, "test") { found = found.filter(|f: lint.Finding| -> bool { bytes.eq(f.file, c.p.mods[0].path) }) }
+    let denied = show_findings(found, a)
+    if denied > 0 {
+        if !a.json { io.errln(diag.summary(denied)) }
+        env.exit(1)
+    }
+    found.len() > 0
+}
+
 /// `eiderc lint` (lint.ei): the findings for the modules of the entry file's package, in
 /// module order, human form on stderr or JSON lines on stdout; exit 1 if a denied lint hit.
 fn run_lint(c: check.C, a: Args) uses io {
@@ -993,23 +1020,11 @@ fn run_lint(c: check.C, a: Args) uses io {
         env.exit(2)
         return
     }
-    let mut denied: u64 = 0
-    let mut warned: u64 = 0
-    for f in fs2 {
-        if f.level == lint.DENY { denied += 1 } else { warned += 1 }
-        let mut g = f.copy()
-        g.d.msg = diag.demangle(f.d.msg)
-        g.d.help = diag.demangle(f.d.help)
-        if a.json {
-            io.outln(lint.json(g))
-        } else {
-            io.err(lint.render(g))
-        }
-    }
+    let denied = show_findings(fs2, a)
     if !a.json {
         let mut m = bytes.from_u64(denied)
         bytes.append(inout m, sys.lit(" denied, "))
-        bytes.append(inout m, bytes.from_u64(warned))
+        bytes.append(inout m, bytes.from_u64(fs2.len() as u64 - denied))
         bytes.append(inout m, sys.lit(" warnings"))
         io.errln(m)
     }
@@ -1369,6 +1384,8 @@ fn main() uses io, fs, net, clock {
         return
     }
     let c = k.c
+    // a program with warnings is not served from the cache: the next build shows them again
+    if warn_deprecated(c, a) { mf.on = false }
     if backend {
         let tests = a.tests || is(a.cmd, "test")
         let mut lp = lower.P(c.ir, c.t, c.p.names)

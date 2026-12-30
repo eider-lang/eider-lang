@@ -6989,10 +6989,7 @@ also a local's is missed.
 - An import is not reported when its module does something by being there (`has_effect`: an `export fn`, or an impl for a type of another
   module), nor when the file names none of its imports.
 
-**Deprecated** (group `correctness`, warn). The mark is a line `Deprecated: text` in a doc comment, up to the end of its paragraph. The lint
-goes through the checker's recorded references (`c.rec`, which only `lint` and the IDE turn on). A use inside a deprecated item is not
-reported. The fix is a rename, offered when the text is `use name`, that name is declared next to the old one, and both have the same tokens
-from the name to the body (a type: the old name is an alias of the new).
+**Deprecated**: C8.138.
 
 Tests: compiler/tests/pkgs/lints/unused.ei, compiler/tests/ide/lint.ei; the compiler's sources deny both groups.
 
@@ -7016,3 +7013,23 @@ its `Show` refuses the code. An input over 2,000 bytes gives no code; then the c
 `--seed N` is `--seeds N:1`: EIDER_TEST_SEEDS replaces the seed in the source.
 
 Tests: compiler/tests/driver/testopts.ei.
+
+## C8.138: `@[deprecated("text", since = "...", error = true)]` (#329, #356)
+
+Decision C1011. Code: unused.ei (`mark`, `deprecated`), check.ei (`check_attr_use`, `note_names`), main.ei (`warn_deprecated`), doc.ei (`marked`).
+
+A built-in attribute of a function, method, type, trait, constant, field or variant. Its first argument is a text alone: the parser allows a
+string in place of `key = value` in any attribute (AttrArg c=1), and every other attribute rejects it (E0822).
+
+- The uses come from the checker's recorded references (`c.rec`). `lint` and the IDE always record; `check`, `build`, `run` and `test` only when some
+  module of the program has a mark (`any_marks`), so a program without one pays nothing.
+- A use of an item with `error = true` is E0823, a compile error that no lint setting silences. Any other use is the lint `deprecated`, a warning
+  by default, with the level of the entry package's `[lints]`. `test` shows those in the test file itself, as a package's files are tested one by one.
+- Only uses in the entry file's package are reported: who builds a program can't change its dependencies. `lint --deps` shows the warnings there.
+- Not reported: a use inside an item that is deprecated itself, and in an impl of the deprecated type.
+- A program with such warnings gets no manifest in the build cache (C8.118), so the next build shows them again.
+- The fix is a rename, offered when the text is `use name`, that name is declared next to the old one, and both have the same tokens from the
+  name to the body (a type: the old name is an alias of the new).
+- `eiderc doc` starts the item's doc with `Deprecated since 0.12: text`.
+
+Tests: compiler/tests/pkgs/lints/unused.ei, compiler/tests/check/multi/e0822.ei, tests/checks/fail/e0823_deprecated.ei, compiler/tests/ide/lint.ei.

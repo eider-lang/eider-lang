@@ -432,7 +432,7 @@ pub fn node(inout out: List[u8], p: parse.P, id: u32, depth: u32) {
             kids(inout out, p, "arg", n.c, n.d, d)
         }
         ast.AttrArg => {
-            sym(inout out, p, "key", n.a)
+            if n.c == 0 { sym(inout out, p, "key", n.a) }
             opt(inout out, p, "value", n.b, d)
         }
         ast.EReflect => {

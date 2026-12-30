@@ -58,7 +58,7 @@ fn variables() -> i32 uses io {
     f()
 }
 
-/// Deprecated: use `m.sum`
+@[deprecated("use `m.sum`")]
 fn old() -> i32 { m.add(1, 2) }
 
 @[allow(deprecated)]
@@ -66,8 +66,14 @@ fn quiet() -> i32 { m.add(1, 2) }
 
 fn main() uses io {
     print(variables() + again(1) + quiet() + old())
-    print(m.add(1, 2) + m.scale(2, 3) + m.fine() + m.MAX)
+    print(m.add(1, 2) + m.scale(2, 3) + m.MAX)
     let s: m.Extent = m.Size(1, 2)
     print(s.surface())
+    let c = m.Circle(1)
+    match c {
+        m.Circle(r) => print(r)
+        m.Round(r) => print(r)
+    }
+    print(m.Point(1, 2).left)
     print(bytes.from_u64(3).len())
 }

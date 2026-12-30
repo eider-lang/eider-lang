@@ -213,6 +213,39 @@ helper, or an SSH address.
 
 A published version never changes. To fix one, release a new version. The registry's README says how to withdraw one.
 
+### Retire a part of your library
+
+You want to rename a function or drop one, and other programs use it. Give them time, one step in each version:
+
+1. **Warn.** Add the new function, keep the old one, and mark it:
+
+   ```eider
+   @[deprecated("use `sum`", since = "1.3")]
+   pub fn add(a: i32, b: i32) -> i32 { sum(a, b) }
+
+   pub fn sum(a: i32, b: i32) -> i32 { a + b }
+
+   fn main() uses io { print(sum(1, 2)) }
+   ```
+
+   Whoever updates sees this each time they compile, and their program still works:
+
+   ```text
+   warning[deprecated]: `add` is deprecated since 1.3: use `sum`
+     --> main.ei:4:17
+     |
+   4 |     print(maths.add(1, 2))
+     |                 ^
+     fix: at 4:17 delete 3 insert "sum"
+   ```
+
+2. **Make it an error.** In the next version that may break something, add `error = true`. Programs that still use the old name don't compile, and the
+   message says what to use.
+3. **Remove it** in the version after that.
+
+This works for functions, methods, types, traits, constants, fields and variants. Write what to do instead: when the text is only "use" and
+a name with the same parameters and result, editors offer to put it in.
+
 ## Check your dependencies
 
 ### Known vulnerabilities: `eider audit`

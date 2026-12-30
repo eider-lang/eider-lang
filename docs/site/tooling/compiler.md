@@ -211,21 +211,9 @@ A setting names a lint, a group or `all`, and the more exact one wins. For one r
 A name that starts with `_` is meant to be unused, so `_guard` and `_reserved` are not reported. Neither are parameters, loop
 variables and anything `pub`.
 
-### Mark something as deprecated
-
-Write `Deprecated:` in the doc comment, and say what to use instead:
-
-```eider
-/// The sum of two numbers.
-///
-/// Deprecated: use `sum`
-pub fn add(a: i32, b: i32) -> i32 { sum(a, b) }
-
-pub fn sum(a: i32, b: i32) -> i32 { a + b }
-```
-
-The code of others still compiles, `eider lint` shows them your text, and so does the documentation. When the text is only
-"use" and a name, and both have the same parameters and result, your editor can put in the new name.
+`deprecated` is also shown by `eider check`, `build`, `run` and `test`, because a library that you update tells you there what will go away.
+The program is still built. `deprecated = "deny"` in `eider.toml` makes these uses errors, and `"allow"` hides them. To mark something in
+your own library, see [Retire a part of your library](eider-pkg.md#retire-a-part-of-your-library).
 
 `eider lint --deps` also looks at your dependencies. A `deny` in a dependency's own `eider.toml` is shown as a warning there.
 `eider lint --list` prints all lints, and `--json` is for tools.

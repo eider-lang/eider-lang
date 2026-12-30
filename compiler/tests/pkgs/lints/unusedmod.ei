@@ -1,27 +1,44 @@
 /// The old way to add. Its shape is `sum`'s.
-///
-/// Deprecated: use `sum`
+@[deprecated("use `sum`")]
 pub fn add(a: i32, b: i32) -> i32 { sum(a, b) }
 
 pub fn sum(a: i32, b: i32) -> i32 { a + b }
 
-/// Deprecated: use `scaled`, which takes the factor first
+@[deprecated("use `scaled`, which takes the factor first")]
 pub fn scale(a: i32, by: i32) -> i32 { a * by }
 
-/// Deprecated: use Size
+@[deprecated("use Size")]
 pub type Extent = Size
 
 pub type Size = { w: i32, h: i32 }
 
 impl Size {
-    /// Deprecated: use area
+    @[deprecated("use area")]
     fn surface(self) -> i32 { self.w * self.h }
     fn area(self) -> i32 { self.w * self.h }
 }
 
-/// Deprecated: use LIMIT
+@[deprecated("use LIMIT", since = "0.3")]
 pub const MAX: i32 = 10
 pub const LIMIT: i32 = 10
 
-/// Not marked: this only says it is not Deprecated: anything.
-pub fn fine() -> i32 { 1 }
+pub type Shape =
+    | Round(i32)
+    | @[deprecated("use Round")] Circle(i32)
+
+pub type Point = {
+    x: i32,
+    @[deprecated("use x")]
+    left: i32,
+}
+
+/// What an author still writes for a name that is about to go.
+@[deprecated("use `sum`", since = "0.4", error = true)]
+pub fn plus(a: i32, b: i32) -> i32 { sum(a, b) }
+
+@[deprecated("use Size")]
+pub type Area = { w: i32 }
+
+impl Area {
+    fn twice(self) -> Area { Area(self.w * 2) }
+}

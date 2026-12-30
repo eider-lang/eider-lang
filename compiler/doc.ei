@@ -34,6 +34,7 @@ import eiderc.ast
 import eiderc.parse
 import eiderc.diag
 import eiderc.resolve
+import eiderc.unused
 import eiderc.lock
 import eiderc.front
 
@@ -610,6 +611,40 @@ fn fn_sig(b: B, m: u32, id: u32, bare: bool) -> FnSig {
 
 // ---- doc comments
 
+/// Where node `id` starts, its attributes included.
+fn start_of(b: B, m: u32, id: u32) -> (u32, u32) {
+    let a = b.p.mods[m as usize].ast
+    let mut line = a.nodes[id as usize].line
+    let mut col = a.nodes[id as usize].col
+    for at in ast.attrs_of(a, id) {
+        let x = a.nodes[at as usize]
+        if x.line < line || x.line == line && x.col < col {
+            line = x.line
+            // (`@[` stands before the first one)
+            col = if x.col > 2 { x.col - 2 } else { 1 }
+        }
+    }
+    (line, col)
+}
+
+/// The doc of node `id`: the `///` block above it and its attributes, after a paragraph that says so if it is deprecated.
+fn doc_of(b: B, m: u32, id: u32, lines: List[List[u8]]) -> List[u8] {
+    let (line, _) = start_of(b, m, id)
+    marked(b, m, id, doc_above(lines, line))
+}
+
+fn marked(b: B, m: u32, id: u32, text: List[u8]) -> List[u8] {
+    match unused.mark_on(b.p, m, id) {
+        Some(k) => {
+            let mut out = unused.says(k)
+            out[0] = 68
+            if text.len() > 0 { bytes.append(inout out, s("\n\n")) }
+            bytes.concat(out, text)
+        }
+        None => text
+    }
+}
+
 /// The source lines of module m (without their newlines).
 fn lines_of(b: B, m: u32) -> List[List[u8]] { bytes.split(b.p.mods[m as usize].src, 10) }
 
@@ -692,10 +727,12 @@ fn starts_line(lines: List[List[u8]], line: u32, col: u32) -> bool {
 
 /// The doc of member n (a field or variant, which must start its line so that a one-line
 /// record's fields don't take the record's doc; or a method) of the item on `parent_line`.
-fn member_doc(lines: List[List[u8]], parent_line: u32, n: ast.Node) -> List[u8] {
+fn member_doc(b: B, m: u32, lines: List[List[u8]], parent_line: u32, id: u32) -> List[u8] {
+    let n = node(b, m, id)
     let field = n.kind == ast.Field || n.kind == ast.Variant
-    if n.line == parent_line || (field && !starts_line(lines, n.line, n.col)) { return List.new() }
-    doc_above(lines, n.line)
+    let (line, col) = start_of(b, m, id)
+    if line == parent_line || (field && !starts_line(lines, line, col)) { return marked(b, m, id, List.new()) }
+    doc_of(b, m, id, lines)
 }
 
 // ---- items
@@ -741,7 +778,7 @@ fn module_api(inout b: B, m: u32) -> Module {
             ast.IFn => {
                 if !shown { continue }
                 let f = fn_sig(b, m, iid, false)
-                let mut it = item("fn", nm(b, n.a), anchor, f.g, doc_above(lines, n.line), n.line, public)
+                let mut it = item("fn", nm(b, n.a), anchor, f.g, doc_of(b, m, iid, lines), n.line, public)
                 it.generics = f.gens
                 it.caps = f.caps
                 if f.flags.len() > 0 {
@@ -761,7 +798,7 @@ fn module_api(inout b: B, m: u32) -> Module {
                 if m != b.p.prelude && public { put(inout g, "pub ") }
                 put(inout g, "trait ")
                 putb(inout g, nm(b, n.a))
-                let mut it = item("trait", nm(b, n.a), anchor.copy(), g, doc_above(lines, n.line), n.line, public)
+                let mut it = item("trait", nm(b, n.a), anchor.copy(), g, doc_of(b, m, iid, lines), n.line, public)
                 for i in 0..n.d {
                     let fid = at(b, m, n.c, i)
                     let fnode = node(b, m, fid)
@@ -769,14 +806,14 @@ fn module_api(inout b: B, m: u32) -> Module {
                     a.push(46)
                     bytes.append(inout a, nm(b, fnode.a))
                     let a2 = claim(inout b.taken, a)
-                    let k = method(inout b, m, fid, a2, member_doc(lines, n.line, fnode), public)
+                    let k = method(inout b, m, fid, a2, member_doc(b, m, lines, n.line, fid), public)
                     it.kids.push(k)
                 }
                 out.push(add(inout b, it))
             }
             ast.IConst => {
                 if !shown || n.g > 0 { continue }
-                out.push(const_item(inout b, m, iid, anchor, doc_above(lines, n.line), public))
+                out.push(const_item(inout b, m, iid, anchor, doc_of(b, m, iid, lines), public))
             }
             ast.IImpl => {
                 if n.f == 1 && ast.has(node(b, m, at(b, m, n.e, 0)).b, ast.FN_GEN) { continue }
@@ -840,7 +877,7 @@ fn type_item(inout b: B, m: u32, id: u32, anchor: List[u8], lines: List[List[u8]
             if node(b, m, at(b, m, n.e, i)).kind == ast.Variant { kind = "enum" }
         }
     }
-    let mut it = item(kind, nm(b, n.a), anchor.copy(), g, doc_above(lines, n.line), n.line, public)
+    let mut it = item(kind, nm(b, n.a), anchor.copy(), g, doc_of(b, m, id, lines), n.line, public)
     it.generics = gens
     for i in 0..n.f {
         let mid = at(b, m, n.e, i)
@@ -848,7 +885,7 @@ fn type_item(inout b: B, m: u32, id: u32, anchor: List[u8], lines: List[List[u8]
         let mut a = anchor.copy()
         a.push(46)
         bytes.append(inout a, nm(b, mn.a))
-        let doc = member_doc(lines, n.line, mn)
+        let doc = member_doc(b, m, lines, n.line, mid)
         a = claim(inout b.taken, a)
         let mut mg = sig()
         if mn.kind == ast.Variant {
@@ -933,7 +970,7 @@ fn impl_item(inout b: B, m: u32, id: u32, lines: List[List[u8]], types: Map[u32,
             None => {}
         }
     }
-    let mut it = item("impl", for_name.copy(), anchor.copy(), g, doc_above(lines, n.line), n.line, public)
+    let mut it = item("impl", for_name.copy(), anchor.copy(), g, doc_of(b, m, id, lines), n.line, public)
     it.generics = gens
     it.keys.push(s("trait"))
     it.vals.push(trait_text.copy())
@@ -952,7 +989,7 @@ fn impl_item(inout b: B, m: u32, id: u32, lines: List[List[u8]], types: Map[u32,
         a.push(46)
         bytes.append(inout a, nm(b, cnode.g - 1))
         let a2 = claim(inout b.taken, a)
-        let k = const_item(inout b, m, cid, a2, member_doc(lines, n.line, cnode), cpub)
+        let k = const_item(inout b, m, cid, a2, member_doc(b, m, lines, n.line, cid), cpub)
         it.kids.push(k)
     }
     for i in 0..n.f {
@@ -962,7 +999,7 @@ fn impl_item(inout b: B, m: u32, id: u32, lines: List[List[u8]], types: Map[u32,
         a.push(46)
         bytes.append(inout a, nm(b, fnode.a))
         let a2 = claim(inout b.taken, a)
-        let k = method(inout b, m, fid, a2, member_doc(lines, n.line, fnode), public)
+        let k = method(inout b, m, fid, a2, member_doc(b, m, lines, n.line, fid), public)
         it.kids.push(k)
     }
     add(inout b, it)

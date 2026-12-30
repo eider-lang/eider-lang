@@ -4,7 +4,7 @@ fn quiet() uses io, clock { print(1) }
 
 fn r() -> Result[i32, String] { Ok(1) }
 
-/// Deprecated: use newer
+@[deprecated("use newer")]
 fn older() -> i32 { 1 }
 fn newer() -> i32 { 1 }
 

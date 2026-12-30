@@ -5056,7 +5056,10 @@ pub fn check(p: resolve.Program) -> Result[C, diag.Diag] { check_mode(p, false) 
 
 /// Check the program as a program (`lib` = false) or as a library of `export fn`s: the
 /// first diagnostic of check_all, if any.
-pub fn check_mode(p: resolve.Program, lib: bool) -> Result[C, diag.Diag] { first(check_all(p, lib, false)) }
+pub fn check_mode(p: resolve.Program, lib: bool) -> Result[C, diag.Diag] {
+    let mut c = new_checker(p, lib)
+    first(finish(inout c))
+}
 
 /// Check the program as a WebAssembly module (`--wasm`): a library
 /// whose exports cross the boundary as integers and bool only, without threads (E0806).
@@ -5073,20 +5076,25 @@ pub type Checked = { c: C, diags: List[diag.Diag] }
 
 /// Check the program (as a library with `lib`, as a WebAssembly module with `wasm`),
 /// recovering from errors (see "Recovery").
-pub fn check_all(p: resolve.Program, lib: bool, wasm: bool) -> Checked {
-    let mut c = new_checker(p, lib)
-    c.wasm = wasm
-    finish(inout c)
-}
+pub fn check_all(p: resolve.Program, lib: bool, wasm: bool) -> Checked { check_names(p, lib, wasm, unused.any_marks(p)) }
 
 /// `check_all` with the names it resolves recorded in `c.lint.names`, for the lints that need them (unused.ei).
-pub fn check_lint(p: resolve.Program, lib: bool, wasm: bool) -> Checked {
+pub fn check_lint(p: resolve.Program, lib: bool, wasm: bool) -> Checked { check_names(p, lib, wasm, true) }
+
+fn check_names(p: resolve.Program, lib: bool, wasm: bool, record: bool) -> Checked {
     let mut c = new_checker(p, lib)
     c.wasm = wasm
-    c.rec.on = true
+    c.rec.on = record
     let mut k = finish(inout c)
-    k.c.lint.names = k.c.rec.refs
+    note_names(inout k)
     k
+}
+
+/// Keep the recorded names for the lints, and report the uses of what is deprecated with `error = true`.
+fn note_names(inout k: Checked) {
+    if !k.c.rec.on { return }
+    k.c.lint.names = k.c.rec.refs
+    for d in unused.ended(k.c.p, k.c.lint.names, k.c.p.mods[0].pkg) { k.diags.push(d) }
 }
 
 /// Run the passes on c; its diagnostics, with an `unsupported` that ended the run reported
@@ -5116,7 +5124,7 @@ pub fn check_ide(p: resolve.Program) -> Recorded {
     let mut c = new_checker(p, false)
     c.rec.on = true
     let mut k = finish(inout c)
-    k.c.lint.names = k.c.rec.refs
+    note_names(inout k)
     Recorded(k.c, k.diags)
 }
 
@@ -13590,6 +13598,19 @@ fn lint_names() -> List[List[u8]] {
 fn check_attr_use(inout c: C, m: u32, owner: u32, an: ast.Node, inout seen: List[u32]) -> Result[bool, diag.Diag] {
     let di = attr_named(c, m, an)
     let name = nm(c, an.a)
+    // `@[deprecated("text", since = "...", error = true)]` is built in (docs/compiler.md, "C8.138")
+    if di == NONE && an.b == 0 && bytes.eq(name, s("deprecated")) {
+        let k = ndm(c, m, owner)
+        if !(k.kind == ast.IFn || k.kind == ast.IType && k.h != 1 || k.kind == ast.ITrait || k.kind == ast.IConst || k.kind == ast.Field || k.kind == ast.Variant) {
+            return Err(err("E0822", an.line, an.col, s("`deprecated` goes on a function, method, type, trait, constant, field or variant")))
+        }
+        let _ = unused.mark(c.p, m, an)?
+        return Ok(true)
+    }
+    for j in 0..an.d {
+        let x = ndm(c, m, atm(c, m, an.c, j))
+        if x.c == 1 { return Err(err("E0822", x.line, x.col, q("attribute `", name, "` takes no text alone, only `key = value`"))) }
+    }
     // `@[track_caller]` on a function is built in (docs/compiler.md, "Caller locations")
     if di == NONE && an.b == 0 && bytes.eq(name, s("track_caller")) {
         if ndm(c, m, owner).kind != ast.IFn {

@@ -33,7 +33,7 @@ pub fn defs() -> List[Def] {
     out.push(Def("unused_item", "unused", WARN, "a private function, type, trait or constant that nothing uses"))
     out.push(Def("unused_variable", "unused", WARN, "a variable that is never read"))
     out.push(Def("unused_import", "unused", WARN, "an imported module the file never names"))
-    out.push(Def("deprecated", "correctness", WARN, "a use of a name whose doc comment says `Deprecated: ...`"))
+    out.push(Def("deprecated", "correctness", WARN, "a use of a name marked `@[deprecated(...)]`"))
     out.push(Def("needless_copy", "perf", WARN, "`.copy()` of a value that is already a fresh copy"))
     out.push(Def("escape_copy", "perf", WARN, "a write that copies a whole buffer because the variable's value was stored or passed on earlier and still shares it"))
     out.push(Def("ref_cycle", "correctness", WARN, "a type that can hold a `Ref` leading back to a value of the same type: a cycle of them is never freed"))
@@ -389,6 +389,22 @@ pub fn findings(p: resolve.Program, col: Collected, pkg: u32, cli: List[Setting]
     for h in unused_uses(p, col) { all.push(h) }
     for h in undeclared_ffi(p) { all.push(h) }
     for f in unused.findings(p, col.names, pkg) { all.push(Hit(f.lint, f.m, f.item, f.d)) }
+    graded(p, all, pkg, settings, cli, dep)
+}
+
+/// The uses of deprecated names in package `pkg`, for the commands that compile: the lint `deprecated` alone, with the
+/// level the package's eider.toml gives it.
+pub fn deprecations(p: resolve.Program, col: Collected, pkg: u32) -> List[Finding] {
+    if col.names.len() == 0 { return List.new() }
+    let mut errs: List[List[u8]] = List.new()
+    let settings = if pkg != resolve.NOPKG { package_settings(p.pkgs[pkg as usize], inout errs) } else { List.new() }
+    let mut all: List[Hit] = List.new()
+    for f in unused.deprecations(p, col.names, pkg) { all.push(Hit(f.lint, f.m, f.item, f.d)) }
+    graded(p, all, pkg, settings, List.new(), false)
+}
+
+/// `all` in order, each with its level, without what is allowed (`findings` has the parameters).
+fn graded(p: resolve.Program, all: List[Hit], pkg: u32, settings: List[Setting], cli: List[Setting], dep: bool) -> List[Finding] {
     // module order of the program, then position
     let mut ordered: List[Hit] = List.new()
     for h in all {

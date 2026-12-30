@@ -128,7 +128,8 @@ fn open_item(p: resolve.Program, a: ast.Ast, id: u32, n: ast.Node) -> bool {
         if ast.has(n.b, ast.FN_PUBLIC) || ast.has(n.b, ast.FN_PKG) || ast.has(n.b, ast.FN_EXPORT) { return true }
         if bytes.eq(intern.name(p.names, n.a), sys.lit("main")) { return true }
         for at in ast.attrs_of(a, id) {
-            if !bytes.eq(intern.name(p.names, a.nodes[at as usize].a), sys.lit("allow")) { return true }
+            let w = intern.name(p.names, a.nodes[at as usize].a)
+            if !bytes.eq(w, sys.lit("allow")) && !bytes.eq(w, sys.lit("deprecated")) { return true }
         }
         return false
     }
@@ -353,35 +354,67 @@ fn imports(p: resolve.Program, m: u32, inout out: List[Found]) {
 
 // ---- deprecated names
 
-/// The text after `Deprecated:` in the doc comment above line `line` (1-based), attributes
-/// between them skipped; the lines that follow it in the same paragraph belong to it.
-pub fn deprecation(lines: List[List[u8]], line: u32) -> Option[List[u8]] {
-    let mut i = line as usize
-    let mut text: List[List[u8]] = List.new()
-    while i >= 2 && i - 2 < lines.len() {
-        let t = bytes.trim(lines[i - 2])
-        i -= 1
-        if bytes.starts_with(t, sys.lit("@[")) && text.len() == 0 { continue }
-        if !bytes.starts_with(t, sys.lit("///")) || bytes.starts_with(t, sys.lit("////")) { break }
-        let x = bytes.trim(bytes.slice(t, 3, t.len()))
-        if x.len() == 0 {
-            text = List.new()
+/// What `@[deprecated("text", since = "0.12", error = true)]` says.
+pub type Mark = { text: List[u8], since: List[u8], error: bool }
+
+/// The mark that attribute `an` of module `m` makes; Err says what is wrong with its arguments.
+pub fn mark(p: resolve.Program, m: u32, an: ast.Node) -> Result[Mark, diag.Diag] {
+    let md = p.mods[m as usize]
+    let mut out = Mark(List.new(), List.new(), false)
+    let mut given: List[List[u8]] = List.new()
+    for j in 0..an.d {
+        let x = md.ast.nodes[ast.at(md.ast, an.c, j) as usize]
+        let key = if x.c == 1 { sys.lit("the text") } else { intern.name(p.names, x.a) }
+        if given.contains(key) { return Err(diag.new("E0822", x.line, x.col, say("`deprecated` has ", if x.c == 1 { key } else { say("`", key, "`") }, " twice"))) }
+        given.push(key)
+        let flag = x.c == 0 && bytes.eq(key, sys.lit("error"))
+        if x.c == 0 && !flag && !bytes.eq(key, sys.lit("since")) {
+            let mut d = diag.new("E0821", x.line, x.col, say("attribute `deprecated` has no key `", key, "`"))
+            d.help = sys.lit("it takes the text, and the keys `since` and `error`: `@[deprecated(\"use `sum`\", since = \"0.12\", error = true)]`")
+            return Err(d)
+        }
+        if flag && x.b == 0 {
+            out.error = true
             continue
         }
-        if bytes.starts_with(x, sys.lit("Deprecated:")) {
-            let mut out = bytes.trim(bytes.slice(x, 11, x.len()))
-            while text.len() > 0 {
-                if out.len() > 0 { out.push(32) }
-                match text.pop() {
-                    Some(l) => bytes.append(inout out, l)
-                    None => {}
-                }
-            }
-            return Some(out)
+        let v = if x.b > 0 { md.ast.nodes[(x.b - 1) as usize] } else { x }
+        let want = if flag { ast.EBool } else { ast.EStr }
+        if v.kind != want {
+            return Err(diag.new("E0822", v.line, v.col, say("`deprecated`: ", if x.c == 1 { key } else { say("`", key, "`") }, if flag { " must be `true` or `false`" } else { " must be a string literal" })))
         }
-        text.push(x)
+        if flag { out.error = v.a == 1 } else if x.c == 1 { out.text = bytes.trim(md.strs[v.a as usize]) } else { out.since = bytes.trim(md.strs[v.a as usize]) }
+    }
+    if out.text.len() == 0 {
+        let mut d = diag.new("E0822", an.line, an.col, sys.lit("`deprecated` needs a text that tells what to do instead"))
+        d.help = sys.lit("write `@[deprecated(\"use `sum`\")]`")
+        return Err(d)
+    }
+    Ok(out)
+}
+
+/// The mark on node `id` of module `m`, if it has a valid one.
+pub fn mark_on(p: resolve.Program, m: u32, id: u32) -> Option[Mark] {
+    let a = p.mods[m as usize].ast
+    for at in ast.attrs_of(a, id) {
+        let an = a.nodes[at as usize]
+        if an.b == 0 && bytes.eq(intern.name(p.names, an.a), sys.lit("deprecated")) { return mark(p, m, an).ok() }
     }
     None
+}
+
+/// Whether anything in the program is marked: only then the checker has to record the names it resolves.
+pub fn any_marks(p: resolve.Program) -> bool {
+    for m in 0..p.mods.len() {
+        for (id, _) in p.mods[m].ast.attrs { if mark_on(p, m as u32, id).is_some() { return true } }
+    }
+    false
+}
+
+/// `is deprecated since 0.12: use `sum``
+pub fn says(k: Mark) -> List[u8] {
+    let mut out = sys.lit("deprecated")
+    if k.since.len() > 0 { out = bytes.concat(out, say(" since ", k.since, "")) }
+    bytes.concat(out, say(": ", k.text, ""))
 }
 
 /// The name in a text that is only `use name` or ``use `name` `` (and perhaps a period).
@@ -435,14 +468,21 @@ fn same_shape(p: resolve.Program, m: u32, old: Span, new: Span) -> bool {
     true
 }
 
-/// What module `m` marks as deprecated: the line of a declaration and the author's text.
-type Marks = { lines: List[List[u8]], members: List[Span], any: bool, texts: Map[u32, List[u8]], none: Map[u32, bool] }
+/// What module `m` marks as deprecated, by the place of the declaration.
+type Marks = { members: List[Span], at: Map[u64, Mark] }
+
+fn place(line: u32, col: u32) -> u64 { (line as u64) * 4294967296 + col as u64 }
 
 fn marks_of(p: resolve.Program, m: u32) -> Marks {
-    let md = p.mods[m as usize]
-    let any = bytes.find(md.src, sys.lit("Deprecated:"), 0).is_some()
-    if !any { return Marks(List.new(), List.new(), false, Map.new(), Map.new()) }
-    Marks(bytes.split(md.src, 10), member_spans(md.ast), true, Map.new(), Map.new())
+    let a = p.mods[m as usize].ast
+    let mut at: Map[u64, Mark] = Map.new()
+    for (id, _) in a.attrs {
+        match mark_on(p, m, id) {
+            Some(k) => { at.insert(place(a.nodes[id as usize].line, a.nodes[id as usize].col), k) }
+            None => {}
+        }
+    }
+    Marks(if at.len() > 0 { member_spans(a) } else { List.new() }, at)
 }
 
 /// The node of the impl or trait of `a` that member `id` is in, else 0.
@@ -496,9 +536,22 @@ fn rename(p: resolve.Program, u: Use, k: Marks, text: List[u8]) -> Option[diag.F
     Some(diag.Fix(t.line, t.col, (t.end - t.start) as u64, to))
 }
 
-/// The uses in package `pkg` of names whose doc comment says `Deprecated: ...`. Code that is
-/// itself deprecated may use them.
-fn deprecated(p: resolve.Program, recorded: List[Use], pkg: u32, inout out: List[Found]) {
+/// Whether use `u` stands in code that is itself deprecated, or in an impl of the deprecated type it names.
+fn in_marked(p: resolve.Program, u: Use, here: u32, used: lex.Tok) -> bool {
+    if here == resolve.NOSYM { return false }
+    let a = p.mods[u.m as usize].ast
+    let h = owner(a, here)
+    if mark_on(p, u.m, here).is_some() || h != 0 && mark_on(p, u.m, h).is_some() { return true }
+    let it = if h != 0 { h } else { here }
+    let n = a.nodes[it as usize]
+    if n.kind != ast.IImpl || u.m != u.tm { return false }
+    let t = a.nodes[n.b as usize]
+    (t.kind == ast.TName || t.kind == ast.TGeneric) && t.b == 0 && t.a as u64 == used.val
+}
+
+/// The uses in package `pkg` of names marked `@[deprecated(...)]`: those marked `error` (as E0823), or the others.
+fn deprecated(p: resolve.Program, recorded: List[Use], pkg: u32, errors: bool) -> List[Found] {
+    let mut out: List[Found] = List.new()
     let mut marks: Map[u32, Marks] = Map.new()
     let mut seen: Map[u64, bool] = Map.new()
     for u in recorded {
@@ -508,39 +561,44 @@ fn deprecated(p: resolve.Program, recorded: List[Use], pkg: u32, inout out: List
             Some(x) => x
             None => { continue }
         }
-        if !k.any { continue }
-        let text = match deprecation(k.lines, u.tline) {
-            Some(t) => t
+        let mk = match k.at.get(place(u.tline, u.tcol)) {
+            Some(x) => x
             None => { continue }
         }
+        if mk.error != errors { continue }
         // (a generic body is checked once per instance)
-        let place = (u.m as u64) * 1099511627776 + (u.line as u64) * 65536 + u.col as u64
-        if seen.contains(place) { continue }
-        seen.insert(place, true)
+        let here_key = (u.m as u64) * 1099511627776 + (u.line as u64) * 65536 + u.col as u64
+        if seen.contains(here_key) { continue }
+        seen.insert(here_key, true)
         let toks = p.mods[u.m as usize].toks
         let i = match name_tok(p, u) {
             Some(x) => x
             None => { continue }
         }
-        let a = p.mods[u.m as usize].ast
-        let here = node_at(member_spans(a), u.line, u.col)
-        if here != resolve.NOSYM {
-            let lines = bytes.split(p.mods[u.m as usize].src, 10)
-            let h = owner(a, here)
-            if deprecation(lines, a.nodes[here as usize].line).is_some() || h != 0 && deprecation(lines, a.nodes[h as usize].line).is_some() { continue }
-        }
+        let here = node_at(member_spans(p.mods[u.m as usize].ast), u.line, u.col)
+        if in_marked(p, u, here, toks[i]) { continue }
         let name = bytes.slice(p.mods[u.m as usize].src, toks[i].start as usize, toks[i].end as usize)
-        let mut msg = say("`", name, "` is deprecated")
-        if text.len() > 0 {
-            bytes.append(inout msg, sys.lit(": "))
-            bytes.append(inout msg, text)
-        }
-        let mut d = diag.new("deprecated", toks[i].line, toks[i].col, msg)
-        d.help = sys.lit("it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function")
-        d.fix = rename(p, u, k, text)
+        let mut d = diag.new(if errors { "E0823" } else { "deprecated" }, toks[i].line, toks[i].col, bytes.concat(say("`", name, "` is "), says(mk)))
+        d.help = sys.lit(if errors { "its author ended the support for it; the next version may not have it at all" } else { "it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function" })
+        d.fix = rename(p, u, k, mk.text)
         out.push(Found("deprecated", u.m, here, d))
     }
+    out
 }
+
+/// The errors (E0823) for uses in package `pkg` of names marked `error = true`.
+pub fn ended(p: resolve.Program, recorded: List[Use], pkg: u32) -> List[diag.Diag] {
+    let mut out: List[diag.Diag] = List.new()
+    for f in deprecated(p, recorded, pkg, true) {
+        let mut d = f.d.copy()
+        d.file = p.mods[f.m as usize].path
+        out.push(d)
+    }
+    out
+}
+
+/// The lint: uses in package `pkg` of names that are deprecated and still work.
+pub fn deprecations(p: resolve.Program, recorded: List[Use], pkg: u32) -> List[Found] { deprecated(p, recorded, pkg, false) }
 
 // ---- all of them
 
@@ -558,6 +616,6 @@ pub fn findings(p: resolve.Program, recorded: List[Use], pkg: u32) -> List[Found
         variables(p, m, member_spans(p.mods[mi].ast), inout out)
         imports(p, m, inout out)
     }
-    deprecated(p, recorded, pkg, inout out)
+    for f in deprecations(p, recorded, pkg) { out.push(f) }
     out
 }

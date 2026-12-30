@@ -38,7 +38,7 @@ sep = NL | ";"
 file        = { sep } { attrs item { sep } }
 attrs       = { "@" "[" attribute { "," attribute } [","] "]" { NEWLINE } }
 attribute   = IDENT ["." IDENT] [ "(" [ attr_arg { "," attr_arg } [","] ] ")" ]
-attr_arg    = IDENT ["=" expr]
+attr_arg    = IDENT ["=" expr] | string
 item        = import | module_line
             | [vis] type_item
             | [vis] attr_item

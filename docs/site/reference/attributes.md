@@ -29,7 +29,7 @@ name
 An attribute does nothing by itself. It is typed data; code that reads it with
 [comptime reflection](reflection.md), as `labels` does here, gives it a meaning. Most programs only use the
 attributes a library declares: [Read and write JSON](../guide/json.md) is the guide to start with. Declare your own when you
-write such a library. Three attributes are [built in](#the-built-in-attributes).
+write such a library. Four attributes are [built in](#the-built-in-attributes).
 
 ## Declaring an attribute
 
@@ -137,7 +137,7 @@ Which attribute `name` in a group means:
 ```text
 attr_decl       = ["pub"] "attr" name "{" { key ":" type ["=" literal] "," } "}"
 attribute_group = "@" "[" attribute { "," attribute } [","] "]"
-attribute       = name ["." name] ["(" { key ["=" expr] "," } ")"]
+attribute       = name ["." name] ["(" { ( key ["=" expr] | string ) "," } ")"]
 ```
 
 ## Errors
@@ -146,7 +146,8 @@ attribute       = name ["." name] ["(" { key ["=" expr] "," } ")"]
 |---|---|
 | E0820 | no attribute of that name (the fix renames a close one) |
 | E0821 | the attribute has no such key (the fix renames a close one) |
-| E0822 | a key type that isn't an integer, f64, bool or str; a value that isn't a constant; a key or an attribute given twice; a bare non-bool key; a required key left out |
+| E0822 | a key type that isn't an integer, f64, bool or str; a value that isn't a constant; a key or an attribute given twice; a bare non-bool key; a required key left out; `deprecated` without a text |
+| E0823 | a use of an item marked `@[deprecated("...", error = true)]` |
 | E0401 | a value of the wrong type |
 | E0801 | an attribute that is private to its module |
 
@@ -164,7 +165,27 @@ The fix here renames `nmae` to `name`.
 
 ## The built-in attributes
 
-Three attributes need no declaration.
+Four attributes need no declaration.
+
+**`@[deprecated("...")]`** tells the people who use an item what to use instead. Put it before a function, method, type, trait,
+constant, field or variant. Every use of it is a warning when a program is compiled, and with `error = true` it is an error (E0823):
+
+```eider
+@[deprecated("use `sum`", since = "0.12")]
+pub fn add(a: i32, b: i32) -> i32 { sum(a, b) }
+
+pub fn sum(a: i32, b: i32) -> i32 { a + b }
+
+fn main() uses io { print(sum(1, 2)) }
+```
+
+| Key | Meaning |
+|---|---|
+| the text | what to do instead; it is required |
+| `since` | the version in which you marked it, shown in the message |
+| `error` | `true` makes a use an error; the default is a warning |
+
+[Retire a part of your library](../tooling/eider-pkg.md#retire-a-part-of-your-library) shows how to use it over several versions.
 
 **`@[track_caller]`** on a function makes its `panic` and `assert` report the line of the call, not their own
 line, so an assertion helper points at the test that used it:

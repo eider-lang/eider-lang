@@ -1,0 +1,14 @@
+// expect: E0823 11:15
+type Size = { w: i32 }
+
+impl Size {
+    @[deprecated("use `width`", since = "0.2", error = true)]
+    fn wide(self) -> i32 { self.w }
+    fn width(self) -> i32 { self.w }
+}
+
+fn main() uses io {
+    print(s().wide())
+}
+
+fn s() -> Size { Size(1) }

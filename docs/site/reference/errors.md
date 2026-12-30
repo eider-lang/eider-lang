@@ -160,6 +160,7 @@ An error marked `unsupported` instead of a code means that this version of Eider
 | [E0820](#e0820) | an unknown attribute |
 | [E0821](#e0821) | an unknown attribute key |
 | [E0822](#e0822) | a wrong attribute value or declaration |
+| [E0823](#e0823) | something that its author has retired |
 | [E0830](#e0830) | reflection on the wrong kind of type |
 | [E0831](#e0831) | a compile-time name used as a value |
 | [E0832](#e0832) | a condition not known at compile time |
@@ -2721,6 +2722,24 @@ fn main() {}
 - a key without a value (`@[json(skip)]`) that isn't a `bool`;
 - in a declaration, a key whose type isn't an integer type, `f64`, `bool` or `str`;
 - a value outside a key's [`values`, or on the wrong kind of field](attributes.md#a-key-with-a-set-of-values-or-for-one-kind-of-field).
+
+## E0823
+
+**You use something that its author has retired.** The message has the author's advice.
+
+**Why:** a library that changes warns you first (the [lint `deprecated`](../tooling/compiler.md#lints)). In a later version it makes the use
+an error, so that you still learn what to use instead. After that the name is gone.
+
+```eider,compile_fail=E0823
+@[deprecated("use `sum`", since = "0.12", error = true)]
+fn add(a: i32, b: i32) -> i32 { sum(a, b) }
+
+fn sum(a: i32, b: i32) -> i32 { a + b }
+
+fn main() uses io { print(add(1, 2)) }
+```
+
+**Fix:** do what the message says. If you can't yet, stay on the version of the library before this one.
 
 ## E0830
 
