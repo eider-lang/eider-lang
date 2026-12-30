@@ -234,7 +234,7 @@ write_here() {
 rewrite_series() {
   # (paths are matched relative to <dir>: a checkout that is itself under .claude/worktrees/ is
   # searched, and the repository's own .claude/, which holds other worktrees, is not)
-  (cd "$1" && find . -name eider.toml -not -path '*/target/*' -not -path './.claude/*' -not -path '*/node_modules/*' -not -path './.git/*') |
+  (cd "$1" && find . -name eider.toml -not -path '*/target/*' -not -path './.claude/*' -not -path '*/node_modules/*' -not -path './.git/*' -not -path './.vendor/*') |
     while read -r f; do
       f="$1/${f#./}"
       grep -q "^eider = \"$OLDS\"\$" "$f" && rewrite "$f" '$0 == "eider = \"" o "\"" { print "eider = \"" s "\""; next } { print }'
@@ -281,7 +281,7 @@ rewrite_text() {
   # `eider add json --git .../eider-json.git --version 0.6.0`: a library follows the toolchain on a minor/major bump.
   # Its version is the library's, not eider-lang's: after a patch release (0.7.1) the docs still name 0.7.0, so
   # any patch of the old series is rewritten
-  [ "$rt_kind" = patch ] || [ "$rt_os" = "$rt_ns" ] || echo "/eider-lang\\/eider-[a-z]+\\.git/ s/(--version )$os\\.[0-9]+( |\$)/\\1$rt_nv\\2/g" >> "$sedf"
+  [ "$rt_kind" = patch ] || [ "$rt_os" = "$rt_ns" ] || echo "/eider-lang\\/eider-[a-z]+\\.git/ s/(--version )$os\\.[0-9]+( |\`|\$)/\\1$rt_nv\\2/g" >> "$sedf"
   says="(eider = \\\\?\"|toolchain is |port it to |asks for Eider |toolchain install )$os|\"toolchain\": ?\"$ov\"|\"name\": ?\"eider-analyzer\"|eider-lang/eider-[a-z]+\.git|^$ov\$"
   for f in $(with_text "$rt_d" "$says"); do
     f="$rt_d/$f"

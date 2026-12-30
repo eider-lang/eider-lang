@@ -5,7 +5,7 @@ share `VERSION`. eider-analyzer, tree-sitter-eider and eider-profiler have the s
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
-## Unreleased
+## 0.12.0
 
 - **Breaking: the standard library's errors have a kind** (#334). Everything that asks the system for something (`std/fs`, `fd`, `net`, `child`, `proc`,
   `io`, `stream` and others) fails with an `ioerror.Error` of the new `std/ioerror`: `kind` (`ioerror.NotFound`, `ioerror.PermissionDenied`, ...) to act on,

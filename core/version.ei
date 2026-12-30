@@ -21,11 +21,11 @@
 // line is `<tool> <VERSION>` (`eiderc 0.1.0`): `sys.lit("eiderc ")` + `sys.lit(VERSION)`.
 
 /// The toolchain version, MAJOR.MINOR.PATCH.
-pub const VERSION: str = "0.11.5"
+pub const VERSION: str = "0.12.0"
 pub const MAJOR: u64 = 0
-pub const MINOR: u64 = 11
-pub const PATCH: u64 = 5
+pub const MINOR: u64 = 12
+pub const PATCH: u64 = 0
 
 /// MAJOR.MINOR: what a package's `eider = "..."` must equal, or its range (`">=X.Y"`,
 /// `">=X.Y, <A.B"`) must accept.
-pub const SERIES: str = "0.11"
+pub const SERIES: str = "0.12"

@@ -7,7 +7,7 @@
 # A minor bump must move, with no hand edit: VERSION and its copies, `eider` in every manifest,
 # a library's own `version` line (also where it has no scripts/version.sh, and a second package
 # of it), the `[deps.*]` pins on other siblings (git before or after version), the series text of
-# docs, tests and goldens (including a quoted `eider = \"0.11\"`), the `eiderc doc` goldens'
+# docs, tests and goldens (including a quoted `eider = \"0.12\"`), the `eiderc doc` goldens'
 # toolchain version, the releases page's version output block and `eider add --version` lines;
 # leave a range (`eider = ">=X.Y"`, `">=X.Y, <A.B"`) as written, check-siblings accepting it
 # while it covers the series and naming it once a bump passes its ceiling (#269);
@@ -118,7 +118,7 @@ has "quoted eider = in a script" "$L/tests/pkg/run.sh" "eider = \\\"$NEWS\\\""
 has "releases page output block" "$L/docs/site/tooling/releases.md" "$NEW"
 awk -v v="$NEW" -v s="$NEWS" 'prev == v && $0 == s { f = 1 } { prev = $0 } END { exit !f }' "$L/docs/site/tooling/releases.md" && ok || no "releases page prints VERSION then SERIES"
 has "toolchain install text" "$L/docs/site/tooling/eider.md" "eider toolchain install $NEWS"
-has "eider add --version (docs)" "$L/docs/site/tooling/eider.md" "--version $NEW"
+has "eider add --version (docs)" "$L/docs/site/tooling/eider-pkg.md" "--version $NEW"
 lacks "the changelog is history" "$L/CHANGELOG.md" "## $NEW"
 has "decisions are history" "$L/docs/decisions.md" "| C874 |"
 

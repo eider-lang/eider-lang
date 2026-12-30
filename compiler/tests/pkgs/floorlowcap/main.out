@@ -1,5 +1,5 @@
 --- stderr
-error[E0811]: package `floorlowcap` needs Eider from 98.0 up to, not including, 99.0 (`eider = ">=98.0, <99.0"` in <root>/compiler/tests/pkgs/floorlowcap/eider.toml), but this toolchain is 0.11
+error[E0811]: package `floorlowcap` needs Eider from 98.0 up to, not including, 99.0 (`eider = ">=98.0, <99.0"` in <root>/compiler/tests/pkgs/floorlowcap/eider.toml), but this toolchain is 0.12
   --> compiler/tests/pkgs/floorlowcap/main.ei:1:1
   |
 1 | // pkgtest: check

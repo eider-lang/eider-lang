@@ -1044,7 +1044,7 @@ pub fn migrate_imports(file: List[u8], src: List[u8], json: bool) -> List[u8] us
 //
 // A package's eider.toml may say which toolchain it needs, under [package]:
 //
-//     eider = "0.11"            exactly 0.10.x
+//     eider = "0.12"            exactly 0.12.x
 //     eider = ">=0.10"          0.10 or any later toolchain
 //     eider = ">=0.10, <0.12"   from 0.10 up to, not including, 0.12
 //     eider = ">=0.10.3"        0.10.3 or any later toolchain (a floor may name a patch:

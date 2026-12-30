@@ -5,18 +5,18 @@ version = 1
 
 [[package]]
 name = "json"
-version = "0.11.1"
-source = "git+https://github.com/eider-lang/eider-json.git#91d10d95c077b63c1340a9c1dcb0c3baf28b4692"
-hash = "sha256-adc70fb8eb40df11d06810f40e2384a1a34e65daed8fe9b868d452fe0872c66b"
+version = "0.12.0"
+source = "git+https://github.com/eider-lang/eider-json.git#14814cc82bc55bf34c92bf7f07d6e0ce32ebb714"
+hash = "sha256-c5967f19ed90ddb2df847c4bb9146a3069bbf3481c70e58feaef0fdf054d22bc"
 
 [[package]]
 name = "markdown"
-version = "0.11.1"
-source = "git+https://github.com/eider-lang/eider-markdown.git#2a0e534a2c730269e95f6b167f2b450d302478a0"
-hash = "sha256-98b59f9d117ca2f8cc31cd94b82fbb977091c75138b18e1ec1ac24fb7b10abbb"
+version = "0.12.0"
+source = "git+https://github.com/eider-lang/eider-markdown.git#b4235d39fc3271501fa8023030e7a2890bf73f95"
+hash = "sha256-99ed6d08f1d9ba5696d3944870fa9e8ab39381c03bc17186b63ee1a9be623eb4"
 
 [[package]]
 name = "toml"
-version = "0.11.1"
-source = "git+https://github.com/eider-lang/eider-toml.git#7e2a7489f6a322b232a1790f9bb80f05147c0098"
-hash = "sha256-c4a0f9f75da0c58227375ce4fc6c6069b134c1b490d62c3b9fcde67f72d4373f"
+version = "0.12.0"
+source = "git+https://github.com/eider-lang/eider-toml.git#8c4e081cb2eb7ef894d83023d6f8185eac744d00"
+hash = "sha256-f3bf288c0ba423037ffe6e3170ed5e4f0af4e4051bb1eb659f6588df3d62a9ad"

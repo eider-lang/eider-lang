@@ -21,8 +21,8 @@ eider add http
 `eider add` finds the newest version that fits your Eider, writes it to `eider.toml`, and says what the library may use:
 
 ```text
-found http 0.11.1 at https://github.com/eider-lang/eider-http.git
-added http 0.11.1 — it uses: clock, fs, io, net, threads (granted)
+found http 0.12.0 at https://github.com/eider-lang/eider-http.git
+added http 0.12.0 — it uses: clock, fs, io, net, threads (granted)
 ```
 
 `eider new notes --template service` starts you with a one-route server instead. Run `eider fetch` in it once, to download http.

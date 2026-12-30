@@ -11,7 +11,7 @@ eider-profiler report eider.prof
 ## Install eider-profiler
 
 `--profile` is a part of Eider. The program that reads the result, `eider-profiler`, is separate, and for now you build it yourself. You
-need Eider 0.11, git and clang:
+need Eider 0.12, git and clang:
 
 ```sh
 git clone https://github.com/eider-lang/eider-profiler.git

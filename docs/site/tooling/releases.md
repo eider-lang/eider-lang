@@ -53,8 +53,8 @@ fn main() uses io {
 ```
 
 ```output
-0.11.5
-0.11
+0.12.0
+0.12
 ```
 
 `version.MAJOR`, `version.MINOR` and `version.PATCH` are the numbers.
@@ -67,12 +67,12 @@ A package's `eider.toml` can say which toolchain it needs:
 [package]
 name = "warehouse"
 version = "1.4.2"   # the package's own version
-eider = "0.11"       # the toolchain it needs: exactly 0.11.x
+eider = "0.12"       # the toolchain it needs: exactly 0.12.x
 ```
 
 | Form | Accepts |
 |---|---|
-| `eider = "0.11"` | exactly 0.11.x |
+| `eider = "0.12"` | exactly 0.12.x |
 | `eider = ">=0.10"` | 0.10 and every later toolchain |
 | `eider = ">=0.10, <0.12"` | from 0.10 up to, not including, 0.12 |
 | `eider = ">=0.10.3"` | 0.10.3 and every later toolchain (a floor that names a patch) |
@@ -97,12 +97,12 @@ The compiler checks the field on every build. A package whose `eider` does not a
 running toolchain is error E0811:
 
 ```text
-error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.11
+error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.12
   --> e0811_toolchain_series.ei:3:1
   |
 3 | import lib.newer.newer
   | ^
-  help: build it with an Eider 9.9.x toolchain, or port it to 0.11 and set `eider = "0.11"` in <dir>/lib/newer/eider.toml
+  help: build it with an Eider 9.9.x toolchain, or port it to 0.12 and set `eider = "0.12"` in <dir>/lib/newer/eider.toml
 ```
 
 `eider-pkg init` writes the field (the plain form, for the toolchain that ran it), and
