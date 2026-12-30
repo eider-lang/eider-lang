@@ -15,4 +15,9 @@ test last one passes ... ok
 
 8 tests, 3 failed
 --- stderr
+
+to run a failed test again:
+  eider test compiler/tests/run/tests.ei --filter "fails on an assert"
+  eider test compiler/tests/run/tests.ei --filter "traps deep in a call"
+  eider test compiler/tests/run/tests.ei --filter panics
 --- exit 1

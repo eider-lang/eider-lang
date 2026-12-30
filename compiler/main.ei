@@ -45,6 +45,7 @@ import eiderc.cover
 import eiderc.watch
 import eiderc.sanitize
 import eiderc.suite
+import eiderc.testlog
 import eiderc.ide
 import eiderc.front
 import eiderc.doc
@@ -73,6 +74,8 @@ type Args = {
     /// `test --strict`: a skipped test is a failure (the runtime's EIDER_TEST_STRICT)
     strict: bool,
     fuzz: u64,
+    /// `test --seed`, `--seeds`, `--replay`, `--failed`, `--slowest` (testlog.ei)
+    rerun: testlog.Opts,
     /// `lint --deny|--warn|--allow <name>` (lint.ei), in order
     lints: List[lint.Setting],
     /// `lint --list`
@@ -157,6 +160,8 @@ fn usage_text() -> List[u8] {
         "  eiderc test [<file.ei>] --coverage-functions  that report, and the lines run of each function",
         "  eiderc test [<file.ei>] --coverage-min PERCENT  that report, and exit 1 when the total is below PERCENT",
         "  eiderc test [<dir>]                        run the tests of every module of the package in this directory (or <dir>)",
+        "  eiderc test ... --seed N | --seeds FROM:COUNT  other values for property and fuzz tests; `--replay CODE`: the one that failed",
+        "  eiderc test ... --failed | --slowest N     only the tests that failed when they last ran; name the N slowest",
         "  eiderc test ... --strict                   a skipped test (`skip(reason)`) is a failure: for CI",
         "  eiderc test [<dir>] --jobs N               run up to N test files of the package at once, each with a TMPDIR of its own",
         "  eiderc build|run|test ... -j N             compile at most N units at once (default $EIDER_JOBS, else one per CPU)",
@@ -414,6 +419,7 @@ fn parse_args() -> Args uses io, fs {
     let mut bench = false
     let mut strict = false
     let mut fuzz: u64 = 0
+    let mut rerun = testlog.no_opts()
     let mut filter: List[u8] = List.new()
     let mut dashes = false
     let mut i: usize = 1
@@ -549,6 +555,36 @@ fn parse_args() -> Args uses io, fs {
                 None => usage_error(quoted("`--fuzz` needs a number of cases, not ", argv[i]))
             }
             i += 1
+        } else if is(a, "--seed") || is(a, "--seeds") {
+            if i >= argv.len() { usage_error(sys.lit("`--seed` needs a number, and `--seeds` FROM:COUNT")) }
+            let one = is(a, "--seed")
+            let t = if one { bytes.concat(argv[i], sys.lit(":1")) } else { argv[i].copy() }
+            let c = bytes.find(t, sys.lit(":"), 0).unwrap_or(0)
+            let from = bytes.parse_u64(bytes.slice(t, 0, c))
+            let count = bytes.parse_u64(bytes.slice(t, if c < t.len() { c + 1 } else { c }, t.len()))
+            if from.is_none() || count.unwrap_or(0) == 0 {
+                usage_error(quoted(if one { "`--seed` needs a number, not " } else { "`--seeds` needs FROM:COUNT, such as 1:50, not " }, argv[i]))
+            }
+            rerun.seeds = t
+            i += 1
+        } else if is(a, "--replay") {
+            if i >= argv.len() { usage_error(sys.lit("`--replay` needs the code that a failed test printed")) }
+            if !testlog.is_code(argv[i]) { usage_error(quoted("`--replay` needs the code that a failed test printed, whole; this is none: ", argv[i])) }
+            rerun.replay = argv[i]
+            rerun.only = bytes.slice(argv[i], 0, 8)
+            i += 1
+        } else if is(a, "--failed") {
+            rerun.failed = true
+        } else if is(a, "--slowest") {
+            let n = if i < argv.len() { bytes.parse_u64(argv[i]).unwrap_or(0) } else { 0 }
+            if n == 0 { usage_error(sys.lit("`--slowest` needs a number of tests")) }
+            rerun.slowest = n
+            i += 1
+        } else if is(a, "--test-data") {
+            // from a package run (pkgtest.ei)
+            if i >= argv.len() { usage_error(sys.lit("`--test-data` needs a file")) }
+            rerun.data = argv[i]
+            i += 1
         } else if is(a, "--filter") {
             if i >= argv.len() { usage_error(sys.lit("`--filter` needs a name")) }
             filter = argv[i]
@@ -627,6 +663,8 @@ fn parse_args() -> Args uses io, fs {
     if strict && !is(cmd, "test") { usage_error(sys.lit("`--strict` goes with `test`")) }
     if test_jobs != 1 && !is(cmd, "test") { usage_error(sys.lit("`--jobs` goes with `test` (for compile jobs: `-j`)")) }
     if (bench || fuzz > 0) && !is(cmd, "test") { usage_error(sys.lit("`--bench` and `--fuzz` go with `test`")) }
+    if (rerun.seeds.len() > 0 || rerun.replay.len() > 0 || rerun.failed || rerun.slowest > 0 || rerun.data.len() > 0) && !is(cmd, "test") { usage_error(sys.lit("`--seed`, `--seeds`, `--replay`, `--failed` and `--slowest` go with `test`")) }
+    if rerun.replay.len() > 0 && (rerun.failed || rerun.seeds.len() > 0) { usage_error(sys.lit("`--replay` runs one test on one value: not with `--failed` or `--seed`")) }
     if filter.len() > 0 && !(is(cmd, "test") || is(cmd, "expand")) { usage_error(sys.lit("`--filter` goes with `test`")) }
     if (lints.len() > 0 || list || lint_deps) && !is(cmd, "lint") { usage_error(sys.lit("`--deny`, `--warn`, `--allow`, `--deps` and `--list` go with `lint`")) }
     if (write || check) && !(is(cmd, "fmt") || is(cmd, "migrate")) { usage_error(sys.lit("`--write` and `--check` go with `fmt` and `migrate`")) }
@@ -654,7 +692,7 @@ fn parse_args() -> Args uses io, fs {
     if coverage && (profile > 0) { usage_error(sys.lit("`--coverage` and `--profile` don't go together")) }
     if sandbox > 0 && (tests || lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "emit-llvm"))) { usage_error(sys.lit("`--sandbox` and `--no-sandbox` go with build, run or emit-llvm of a program (not a test driver, --lib or --wasm)")) }
     if sandbox == 1 && profile > 0 { usage_error(sys.lit("`--sandbox` and `--profile` don't go together: the profiler writes its file when the program ends")) }
-    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, portable, filter, bench, strict, fuzz, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
+    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, portable, filter, bench, strict, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
 }
 
 /// Print `d` as tests/oracle records: JSON on stdout, or the rendered form (against the source of
@@ -811,6 +849,11 @@ fn test_env(a: Args) -> List[List[u8]] {
     if a.bench { out.push(sys.lit("EIDER_TEST_BENCH=1")) }
     if a.strict { out.push(sys.lit("EIDER_TEST_STRICT=1")) }
     if a.fuzz > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_FUZZ="), bytes.from_u64(a.fuzz))) }
+    if a.rerun.seeds.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_SEEDS="), a.rerun.seeds)) }
+    if a.rerun.replay.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_REPLAY="), a.rerun.replay)) }
+    if a.rerun.only.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_ONLY="), a.rerun.only)) }
+    // (the driver names the file: run_exe)
+    out.push(sys.lit("EIDER_TEST_LOG="))
     out
 }
 
@@ -827,7 +870,21 @@ fn test_flags(a: Args) -> List[List[u8]] {
         out.push(sys.lit("--fuzz"))
         out.push(bytes.from_u64(a.fuzz))
     }
+    if a.rerun.seeds.len() > 0 {
+        out.push(sys.lit("--seeds"))
+        out.push(a.rerun.seeds)
+    }
+    if a.rerun.replay.len() > 0 {
+        out.push(sys.lit("--replay"))
+        out.push(a.rerun.replay)
+    }
+    if a.rerun.failed { out.push(sys.lit("--failed")) }
     out
+}
+
+/// Ends the process after a program ran: with its code, after a test run's report (testlog.ei).
+fn ran(a: Args, r: driver.Ran) uses io, fs {
+    env.exit(if is(a.cmd, "test") { testlog.finish(a.rerun, a.file, a.filter.len() == 0, a.release, r.log, r.code) } else { r.code })
 }
 
 /// After a `test --coverage` run: its lines go to `--coverage-data` (a package run merges
@@ -1135,20 +1192,35 @@ fn serve_cached(a: Args, key: List[u8], cross: driver.Cross) -> bool uses io, fs
     }
     if (libs.len() > 0) != st.any_libs { return false }
     if is(a.cmd, "build") { return driver.build_cached(st, a.file, a.out, libs, a.debug, a.profile > 0, a.jobs, !a.no_opt, a.target, cross, said) }
-    driver.run_cached(st, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, said)
+    match driver.run_cached(st, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, said) {
+        Some(r) => ran(a, r)
+        None => {}
+    }
     false
 }
 
 fn main() uses io, fs, net, clock {
     sanitize.run_if_asked()
-    let a = parse_args()
+    let mut a = parse_args()
     if a.watch { env.exit(run_watch(a)) }
     if a.compile_fail { env.exit(suite.run(a.file)) }
     // `test` with no file, or with a directory: every test of the package there (pkgtest.ei)
     if is(a.cmd, "test") && (a.file.len() == 0 || fs.is_dir(a.file)) {
         let pdir = if a.file.len() == 0 { sys.lit(".") } else { a.file.copy() }
-        env.exit(pkgtest.run(env.args()[0], test_flags(a), a.coverage, a.lcov, pdir, a.test_jobs, a.cov_fns, a.cov_min))
+        env.exit(pkgtest.run(env.args()[0], test_flags(a), a.rerun, a.coverage, a.lcov, pdir, a.test_jobs, a.cov_fns, a.cov_min))
         return
+    }
+    if a.rerun.failed {
+        let hs = testlog.recorded(a.file)
+        let known = hs.is_some()
+        for h in hs.unwrap_or(List.new()) {
+            if a.rerun.only.len() > 0 { a.rerun.only.push(44) }
+            bytes.append(inout a.rerun.only, h)
+        }
+        if a.rerun.only.len() == 0 {
+            testlog.nothing_failed(a.file, known)
+            env.exit(if known { 0 } else { 2 })
+        }
     }
     if is(a.cmd, "cache") {
         run_cache(a)
@@ -1396,9 +1468,9 @@ fn main() uses io, fs, net, clock {
                 let r = driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, true, manifest.none())
                 let enough = finish_coverage(a, plan, r.cov)
                 // below `--coverage-min`: a failure of its own when the tests passed
-                env.exit(if r.code == 0 && !enough { 1 } else { r.code })
+                ran(a, driver.Ran(if r.code == 0 && !enough { 1 } else { r.code }, List.new(), r.log))
             } else {
-                driver.run_llvm(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, mf)
+                ran(a, driver.run_llvm_ran(lnames, lls, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, false, mf))
             }
         }
     } else if is(a.cmd, "ir") {

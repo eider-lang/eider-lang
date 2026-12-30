@@ -1732,18 +1732,12 @@ pub fn build_cached(st: manifest.Stored, file: List[u8], out: List[u8], libs: Li
     path.len() > 0
 }
 
-/// `eiderc run|test`: build (or take from the cache), run, exit with the program's exit code
-/// (a program killed by signal n exits 128 + n). `args` are the program's arguments (`eiderc
-/// run x.ei [--] args...`; none for `test`); `envs`: `NAME=value` settings the program starts with.
-pub fn run_llvm(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, mf: manifest.Pending) uses io, fs, net, clock {
-    let r = run_llvm_ran(lnames, lls, file, release, libs, debug, prof, args, envs, jobs, false, mf)
-    env.exit(r.code)
-}
+/// What a run left: the exit code, and (when asked) the coverage counts and the test log (testlog.ei) the program wrote.
+pub type Ran = { code: i32, cov: List[u8], log: List[u8] }
 
-/// What a run left: the exit code, and (when asked) the coverage counts the program wrote.
-pub type Ran = { code: i32, cov: List[u8] }
-
-/// `run_llvm` that returns instead of exiting. With `cov`, the program is started with
+/// `eiderc run|test`: build (or take from the cache) and run; the program's exit code (128 + n when signal n killed
+/// it). `args` are the program's arguments (`eiderc run x.ei [--] args...`; none for `test`); `envs`: `NAME=value`
+/// settings the program starts with. With `cov`, the program is started with
 /// EIDER_COVERAGE naming a file in the work directory (the runtime's ei_cov_hit writes its
 /// counters there at exit) and `Ran.cov` is that file's text.
 pub fn run_llvm_ran(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, cov: bool, mf: manifest.Pending) -> Ran uses io, fs, net, clock {
@@ -1753,16 +1747,15 @@ pub fn run_llvm_ran(lnames: List[List[u8]], lls: List[List[u8]], file: List[u8],
 }
 
 /// `run_llvm` for a program whose front end the manifest `st` stands for: when its program is
-/// in the cache it is run and this exits with its code; otherwise this returns, nothing done.
-pub fn run_cached(st: manifest.Stored, release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, said: Said) uses io, fs, net, clock {
+/// in the cache it is run; otherwise None, nothing done.
+pub fn run_cached(st: manifest.Stored, release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, said: Said) -> Option[Ran] uses io, fs, net, clock {
     let dir = work_dir()
     let exe = cached_llvm(st, dir, release, libs, debug, prof, jobs, List.new(), no_cross(), said)
     if exe.len() == 0 {
         fs.remove_all(dir)
-        return
+        return None
     }
-    let r = run_exe(exe, dir, args, envs, false)
-    env.exit(r.code)
+    Some(run_exe(exe, dir, args, envs, false))
 }
 
 /// `sp` with the `NAME=value` setting `x`.
@@ -1779,7 +1772,17 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
     let covfile = fs.join(dir, s("coverage.txt"))
     // `NAME=value` settings for the program (`eiderc test --filter`, --bench, --fuzz)
     let mut sp = proc.spec()
-    for x in envs { sp = with_setting(sp, x) }
+    // `EIDER_TEST_LOG=`: a log in the work directory, read after the run
+    let logfile = fs.join(dir, s("tests.log"))
+    let mut logged = false
+    for x in envs {
+        if bytes.eq(x, s("EIDER_TEST_LOG=")) {
+            logged = true
+            sp = sp.with_env(s("EIDER_TEST_LOG"), logfile)
+        } else {
+            sp = with_setting(sp, x)
+        }
+    }
     if cov { sp = sp.with_env(s("EIDER_COVERAGE"), covfile.copy()) }
     argv.push(exe)
     for x in args { argv.push(x) }
@@ -1798,8 +1801,9 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
             Err(_) => {}
         }
     }
+    let log = if logged { fs.read(logfile).unwrap_or(List.new()) } else { List.new() }
     fs.remove_all(dir)
-    Ran(code, counts)
+    Ran(code, counts, log)
 }
 
 /// `eiderc build --lib`: the library's IR compiled with -O2 -fPIC, with the C core.

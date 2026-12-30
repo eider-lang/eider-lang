@@ -222,4 +222,12 @@ test passes at the end ... ok
 
 112 tests, 109 failed
 --- stderr
+
+to run a failed test again:
+  eider test compiler/tests/run/traps.ei --filter "i32 add overflows"
+  eider test compiler/tests/run/traps.ei --filter "i32 sub overflows"
+  eider test compiler/tests/run/traps.ei --filter "i32 mul overflows"
+  eider test compiler/tests/run/traps.ei --filter "i32 div by zero"
+  eider test compiler/tests/run/traps.ei --filter "i32 rem by zero"
+  eider test compiler/tests/run/traps.ei --failed          # all 109
 --- exit 1

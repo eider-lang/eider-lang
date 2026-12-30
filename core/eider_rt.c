@@ -3431,7 +3431,8 @@ void ei_main_error_u(uint64_t v) {
   trace_print();
 }
 
-/* EIDER_TEST_FILTER (`eiderc test --filter NAME`): only the tests whose name contains it run */
+/* EIDER_TEST_FILTER (`eiderc test --filter NAME`): only the tests whose name contains it run;
+   EIDER_TEST_ONLY (`--failed`, `--replay`): only those whose hash (test_hash) is in the list */
 static int32_t ei_tests_filtered = 0;
 
 /* What the running test has done besides trapping: 1 an assert in its own body failed (reported by
@@ -3488,14 +3489,40 @@ static int32_t ei_test_report_skip(void) {
   return 0;
 }
 
-int32_t ei_test(const char *name, void (*fn)(void)) {
+/* A test's name as 8 hex digits (FNV-1a), for EIDER_TEST_ONLY and the log. */
+static void test_hash(const char *name, char out[9]) {
+  uint32_t h = 2166136261u;
+  for (const unsigned char *p = (const unsigned char *)name; *p; p++) h = (h ^ *p) * 16777619u;
+  snprintf(out, 9, "%08" PRIx32, h);
+}
+
+/* EIDER_TEST_LOG: the file the run's log goes to, from which `eiderc test` tells how to repeat a failure
+   and which tests were slow (compiler/testlog.ei). A line is written before a test and one after it, so
+   a run that ends in a test leaves that test without an end. */
+static FILE *test_log(void) {
+  const char *path = getenv("EIDER_TEST_LOG");
+  return path && *path ? rt_fopen(path, "a") : NULL;
+}
+
+static void test_log_start(const char *name, const char *hash) {
+  FILE *f = test_log();
+  if (!f) return;
+  fprintf(f, "test %s ", hash);
+  for (const unsigned char *p = (const unsigned char *)name; *p; p++) fputc(*p < 32 ? ' ' : *p, f);
+  fputc('\n', f);
+  fclose(f);
+}
+
+static void test_log_end(const char *what, int64_t ns) {
+  FILE *f = test_log();
+  if (!f) return;
+  fprintf(f, "%s %" PRId64 "\n", what, ns);
+  fclose(f);
+}
+
+static int32_t test_run(const char *name, void (*fn)(void)) {
   /* static: a failing test's trap longjmps back here, while ei_test runs */
   static jmp_buf jb;
-  const char *filter = getenv("EIDER_TEST_FILTER");
-  if (filter && *filter && !strstr(name, filter)) {
-    ei_tests_filtered++;
-    return 0;
-  }
   printf("test %s ... ", name);
   fflush(stdout);
   ei_test_state = 0;
@@ -3515,6 +3542,22 @@ int32_t ei_test(const char *name, void (*fn)(void)) {
 #endif
   if (ei_test_state == 2) return ei_test_report_skip(); /* skipped from a helper */
   return 1;
+}
+
+int32_t ei_test(const char *name, void (*fn)(void)) {
+  const char *filter = getenv("EIDER_TEST_FILTER");
+  const char *only = getenv("EIDER_TEST_ONLY");
+  char hash[9];
+  test_hash(name, hash);
+  if ((filter && *filter && !strstr(name, filter)) || (only && *only && !strstr(only, hash))) {
+    ei_tests_filtered++;
+    return 0;
+  }
+  test_log_start(name, hash);
+  int64_t t0 = mono_ns();
+  int32_t failed = test_run(name, fn);
+  test_log_end(failed ? "fail" : ei_test_state == 2 ? "skip" : "ok", mono_ns() - t0);
+  return failed;
 }
 
 int32_t ei_tests_done(int32_t total, int32_t failed) {

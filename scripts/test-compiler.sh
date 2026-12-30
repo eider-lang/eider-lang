@@ -719,17 +719,18 @@ if part testopts; then
 # test options (#30; docs/compiler.md "C8.58"): `--filter NAME` runs the tests whose name has NAME and counts
 # the others, `--bench` makes `testing.bench` run as often as it says (the time is written N), `--fuzz N`
 # sets the generated inputs of `testing.fuzz`, whose failure names the input; compiler/tests/driver/testopts.out
-# has the four runs
+# has the runs. Then a failed property test again by the replay code it printed, `--seed` and `--failed` (C8.137)
 to_ok=1
 : >$tmp/topts
-for opts in "" "--filter alpha" "--filter alpha --bench" "--filter beta --fuzz 2"; do
+for opts in "" --failed "--filter alpha" "--filter alpha --bench" "--filter beta --fuzz 2" "--filter gamma --seed 8" --replay "--replay 00000000-p0000000000000000-00"; do
+  [ "$opts" = --replay ] && opts="--replay $(sed -n 's/.*gamma.*//; s/.* --replay //p' $tmp/out)"
   outcome $new test compiler/tests/driver/testopts.ei $opts
   { echo "\$ eiderc test testopts.ei $opts"; sed 's/[0-9][0-9]* ns\/run/N ns\/run/; s|std/testing\.ei:[0-9]*|std/testing.ei:N|' $tmp/out; } >>$tmp/topts
 done
 if [ -n "$BLESS" ]; then cp $tmp/topts compiler/tests/driver/testopts.out; fi
 cmp -s $tmp/topts compiler/tests/driver/testopts.out || { echo "FAIL test options"; diff compiler/tests/driver/testopts.out $tmp/topts | head -10; to_ok=0; fail=1; }
 if [ $to_ok = 1 ]; then v="ok  "; else v="FAIL"; fi
-echo "$v test options: test --filter, --bench and --fuzz N give the recorded runs (compiler/tests/driver/testopts.ei)"
+echo "$v test options: test --filter, --bench, --fuzz N, --seed, --replay and --failed give the recorded runs (compiler/tests/driver/testopts.ei)"
 fi
 if part migration; then
 # migration: the staged rewrites to package imports (scripts/migrate-imports.sh) and away

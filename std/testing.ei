@@ -16,6 +16,8 @@
 //! Printing needs `io`; the stream doubles need `io` through the generic stream code as
 //! every stream does (std/stream), never when called directly.
 
+import core.os
+import core.sys
 import std.io
 import std.bytes
 import std.encoding
@@ -528,17 +530,138 @@ fn next_rand(inout s: u64) -> u64 {
     x *% 2685821657736338717
 }
 
+// ---- seeds and replay codes (`eiderc test --seed`, `--replay`; docs/compiler.md "C8.137")
+
+/// The seeds to try and how many from the first on: the test's own, or what `--seed N` or `--seeds FROM:COUNT` says.
+fn seeds(own: u64) -> (u64, u64) uses io {
+    match env_flag("EIDER_TEST_SEEDS") {
+        Some(v) => {
+            match bytes.find(v, ":".bytes(), 0) {
+                Some(i) => {
+                    match (bytes.parse_u64(bytes.slice(v, 0, i)), bytes.parse_u64(bytes.slice(v, i + 1, v.len()))) {
+                        (Some(from), Some(count)) => (from, count)
+                        _ => (own, 1)
+                    }
+                }
+                None => (own, 1)
+            }
+        }
+        None => (own, 1)
+    }
+}
+
+fn start_state(seed: u64) -> u64 { if seed == 0 { 88172645463325252 } else { seed } }
+
+fn checksum(b: List[u8]) -> u32 {
+    let mut h: u32 = 2166136261
+    for x in b { h = (h ^ (x as u32)) *% 16777619 }
+    h
+}
+
+fn hex32(n: u32) -> String { encoding.hex(List[(n >> 24) as u8, ((n >> 16) & 255) as u8, ((n >> 8) & 255) as u8, (n & 255) as u8]) }
+
+/// Tells the driver something about the running test.
+fn note(line: String) uses io {
+    match env_flag("EIDER_TEST_LOG") {
+        Some(path) => {
+            sys.send_all(List[path, "{line}\n".bytes()])
+            os.test_note()
+        }
+        None => {}
+    }
+}
+
+/// The largest input a replay code holds; a larger one would not fit on a command line everywhere.
+const MAX_CODE: usize = 2000
+
+/// Leaves the replay code of a failure: what kind of test, a checksum of its name and of the value that
+/// failed, and the bytes the value is made from.
+fn note_code(kind: str, name: String, value: List[u8], data: List[u8]) uses io {
+    if data.len() > MAX_CODE { return }
+    note("code {kind}{hex32(checksum(name.bytes()))}{hex32(checksum(value))}-{encoding.hex(data)}")
+}
+
+type Replay = { value: String, data: List[u8] }
+
+/// The replay code this run was asked for, when it was made by the `kind` test `name`.
+fn replay_of(kind: str, name: String) -> Option[Replay] uses io {
+    let parts = bytes.split(env_flag("EIDER_TEST_REPLAY")?, 45)
+    if parts.len() != 3 { return None }
+    let who = "{kind}{hex32(checksum(name.bytes()))}".bytes()
+    if !bytes.starts_with(parts[1], who) { return None }
+    let data = encoding.unhex(parts[2]).unwrap_or(List.new())
+    note(String.from("replayed"))
+    Some(Replay(String.from_bytes(bytes.slice(parts[1], who.len(), parts[1].len())).unwrap_or(String.from("")), data))
+}
+
+fn replaying() -> bool uses io { env_flag("EIDER_TEST_REPLAY").is_some() }
+
+// a property's choices as bytes: 7 bits each, the low ones first, the top bit set when more follow; trailing zeros are left
+// out, since a value reads 0 once the choices run out
+fn pack(tape: List[u64]) -> List[u8] {
+    let mut n = tape.len()
+    while n > 0 && tape[n - 1] == 0 { n -= 1 }
+    let mut out: List[u8] = List.new()
+    for i in 0..n {
+        let mut v = tape[i]
+        while v >= 128 {
+            out.push((v % 128) as u8 + 128)
+            v = v / 128
+        }
+        out.push(v as u8)
+    }
+    out
+}
+
+fn unpack(b: List[u8]) -> List[u64] {
+    let mut out: List[u64] = List.new()
+    let mut v: u64 = 0
+    let mut shift: u64 = 0
+    for x in b {
+        if shift < 64 { v = v | ((x % 128) as u64 << shift) }
+        shift += 7
+        if x < 128 {
+            out.push(v)
+            v = 0
+            shift = 0
+        }
+    }
+    out
+}
+
 /// A fuzz target: `f` is run on the `corpus` inputs first, then on `fuzz_cases()` generated
 /// inputs (the empty input, then random bytes of random length up to 64, from `seed`: the same
-/// every run). A trap in `f` is contained; the input that caused it is printed as hex with the
-/// seed and the case number, and the test fails once, so a failure can be replayed by adding
-/// the input to `corpus`.
+/// every run; `eiderc test --seed N` takes another). A trap in `f` is contained; the input that caused it is
+/// printed as hex with the seed and the case number, and the test fails once. `eiderc test --replay CODE`, with the code
+/// printed at the end, runs that input again; add it to `corpus` to keep it.
 ///
 ///     test "fuzz: decode never traps" { testing.fuzz("decode", 1, corpus, |b: List[u8]| { decode(b) }) }
 pub fn fuzz[N: strings.Text](name: N, seed: u64, corpus: List[List[u8]], f: fn(List[u8])) uses io {
+    if replaying() {
+        match replay_of("f", name.text()) {
+            Some(r) => {
+                match task.catch(|| -> () { f(r.data.copy()) }) {
+                    Ok(_) => io.errln("{name.text()}: the input of the replay code passes".bytes())
+                    Err(why) => {
+                        io.errln("FAIL {name.text()}, input {encoding.hex(r.data)}: {why}".bytes())
+                        note_code("f", name.text(), r.data, r.data)
+                        panic("fuzz target failed")
+                    }
+                }
+            }
+            None => {}
+        }
+        return
+    }
+    let (first, count) = seeds(seed)
+    let mut seed = first
+    let mut left = count
     let total = fuzz_cases()
-    let mut st: u64 = if seed == 0 { 88172645463325252 } else { seed }
+    let mut st = start_state(seed)
     let mut failed = 0
+    let mut tried: u64 = 0
+    // the shortest input that failed: what the replay code runs
+    let mut short: List[u8] = List.new()
     let mut n: u64 = 0
     let clen = corpus.len() as u64
     let all = clen + total
@@ -559,6 +682,7 @@ pub fn fuzz[N: strings.Text](name: N, seed: u64, corpus: List[List[u8]], f: fn(L
             Ok(_) => {}
             Err(why) => {
                 failed += 1
+                if failed == 1 || input.len() < short.len() { short = input.copy() }
                 if failed <= 3 {
                     let mut m = String.from("FAIL ")
                     m.append(name.text())
@@ -575,13 +699,22 @@ pub fn fuzz[N: strings.Text](name: N, seed: u64, corpus: List[List[u8]], f: fn(L
             }
         }
         n += 1
+        tried += 1
+        if n == all && left > 1 {
+            // the next seed: other generated inputs (the corpus and the empty input were tried)
+            left -= 1
+            seed += 1
+            st = start_state(seed)
+            n = clen + 1
+        }
     }
     if failed > 0 {
+        note_code("f", name.text(), short, short)
         let mut m = name.text()
         m.push_str(": ")
         m.append(failed.to_string())
         m.push_str(" of ")
-        m.append(all.to_string())
+        m.append(tried.to_string())
         m.push_str(" inputs made it trap")
         io.errln(m.bytes())
         panic("fuzz target failed")
@@ -721,10 +854,32 @@ fn show_of[T: Show](v: T) -> String {
     out
 }
 
+/// `property` for `--replay`: the one value the code holds. The code has a checksum of that value's text, so one made
+/// for another input type is refused, not taken for a different value.
+@[track_caller]
+fn replay_value[T: Arbitrary + Show](name: String, r: Replay, f: fn(T)) uses io {
+    let mut g = Gen(0, unpack(r.data), 0, true)
+    let v: T = T.arbitrary(inout g)
+    let text = show_of(v)
+    if hex32(checksum(text.bytes())) != r.value {
+        io.errln("FAIL {name}: the replay code no longer fits: it was made when the input type, or the way it is generated, was different. It gives {text} now, which is not the value that failed".bytes())
+        panic("the replay code no longer fits")
+    }
+    match task.catch(|| -> () { f(v) }) {
+        Ok(_) => io.errln("{name}: the value of the replay code passes: {text}".bytes())
+        Err(why) => {
+            io.errln("FAIL {name}\n  counterexample: {text}\n  {why}".bytes())
+            note_code("p", name, text.bytes(), r.data)
+            panic("property failed")
+        }
+    }
+}
+
 /// A property: `f` is run on `runs` generated values of `T` (from `seed`: the same seed gives the
 /// same values everywhere; 0 is a fixed seed too). If a value makes `f` trap (an `assert`, a
 /// `panic`, an overflow), a smaller one that still does is looked for, and the test fails after
-/// printing it:
+/// printing it. `eiderc test` ends with a `--replay` code that runs that one value again, on any machine; `--seed N` and
+/// `--seeds FROM:COUNT` try other values:
 ///
 ///     test "sort keeps the length" {
 ///         testing.property("sort length", 1, 200, |xs: List[i64]| { assert sort.sorted(xs.copy()).len() == xs.len() })
@@ -734,9 +889,26 @@ fn show_of[T: Show](v: T) -> String {
 /// with `@[derive(Arbitrary)]`.
 @[track_caller]
 pub fn property[T: Arbitrary + Show, N: strings.Text](name: N, seed: u64, runs: u64, f: fn(T)) uses io {
-    let mut st: u64 = if seed == 0 { 88172645463325252 } else { seed }
+    if replaying() {
+        match replay_of("p", name.text()) {
+            Some(r) => replay_value(name.text(), r, f)
+            None => {}
+        }
+        return
+    }
+    let (first, count) = seeds(seed)
+    let mut seed = first
+    let mut left = count
+    let mut st = start_state(seed)
     let mut n: u64 = 0
-    while n < runs {
+    while n < runs || left > 1 {
+        if n >= runs {
+            left -= 1
+            seed += 1
+            st = start_state(seed)
+            n = 0
+            if runs == 0 { return }
+        }
         let mut g = Gen(next_rand(inout st), List.new(), 0, false)
         let v: T = T.arbitrary(inout g)
         let mut tape = g.tape.copy()
@@ -804,6 +976,7 @@ pub fn property[T: Arbitrary + Show, N: strings.Text](name: N, seed: u64, runs: 
                 }
                 let mut g2 = Gen(0, tape, 0, true)
                 let small: T = T.arbitrary(inout g2)
+                note_code("p", name.text(), show_of(small).bytes(), pack(tape))
                 let mut m = String.from("FAIL ")
                 m.append(name.text())
                 m.push_str(": case ")

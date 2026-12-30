@@ -92,6 +92,10 @@ eider test --filter login       # only tests with "login" in their name
 |---|---|
 | `--filter <text>` | run only the tests whose name contains the text |
 | `--jobs <n>` | run up to `n` test files at the same time |
+| `--failed` | run only the tests that failed when they last ran |
+| `--replay <code>` | run one failed property or fuzz test again, with the value that failed. The failure prints the code |
+| `--seed <n>`, `--seeds <from>:<count>` | make property and fuzz tests try other values |
+| `--slowest <n>` | name the slowest tests at the end |
 | `--strict` | a skipped test is a failure, for CI |
 | `--release` | test the optimized program |
 | `--coverage` | show which lines the tests ran |

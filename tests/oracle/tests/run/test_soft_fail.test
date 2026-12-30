@@ -15,4 +15,9 @@ test later tests still run ... ok
 
 7 tests, 3 failed, 2 skipped
 --- stderr
+
+to run a failed test again:
+  eider test tests/run/test_soft_fail.ei --filter "defer runs when an assert fails"
+  eider test tests/run/test_soft_fail.ei --filter "defers run in order and drops too"
+  eider test tests/run/test_soft_fail.ei --filter "an assert in a helper is still a trap"
 --- exit 1

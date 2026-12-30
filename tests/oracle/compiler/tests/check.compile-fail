@@ -198,11 +198,13 @@ compile-fail tests (compiler/tests/check/fail)
   ok   e0802_ffi_in_test_block.ei   E0802 at 5:13
   ok   e0802_ffi_mod_wrapper.ei     E0802 at 6:11
   ok   e0803_ffi_export_enum.ei     E0803 at 3:13
+  ok   e0803_ffi_export_generic_handle.ei E0803 at 3:13
   ok   e0803_ffi_export_nested_bad.ei E0803 at 4:13
   ok   e0803_ffi_export_ref.ei      E0803 at 3:13
   ok   e0803_ffi_extern_inout.ei    E0803 at 2:26
   ok   e0803_ffi_mod_extern.ei      E0803 at 3:19
   ok   e0804_mod_missing_nested.ei  E0804 at 2:1
+  ok   e0805_ffi_export_added_name.ei E0805 at 6:11
   ok   e0805_ffi_generic_export_bounded.ei E0805 at 3:11
   ok   e0805_ffi_generic_export_mod.ei E0805 at 2:11
   ok   e0807_comptime_add_u8.ei     E0807 at 7:7
@@ -328,6 +330,6 @@ compile-pass tests (compiler/tests/check/pass)
   ok   v0_modules.ei
   ok   var_is_a_name.ei
 
-326 passed, 0 failed; error-code coverage 47/80
+328 passed, 0 failed; error-code coverage 47/80
 codes without a compile-fail test: E0102 E0113 E0114 E0116 E0117 E0118 E0119 E0120 E0121 E0122 E0124 E0203 E0302 E0310 E0402 E0405 E0406 E0409 E0503 E0504 E0505 E0603 E0604 E0606 E0607 E0608 E0701 E0806 E0808 E0812 E0813 E0814 E0830
 --- exit 0

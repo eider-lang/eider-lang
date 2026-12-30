@@ -151,6 +151,9 @@ pub fn write_file_mode(append: bool, mode: i32) -> i64 uses fs, ffi {
     let a = if append { 1 } else { 0 }
     unsafe { ec_write_file_mode(a, mode) }
 }
+/// Appends to the test run's log (EIDER_TEST_LOG; path NUL line in the input buffer), which `eiderc test` made for this
+/// run: like a line on stderr, it is the harness's and asks for no `fs`.
+pub fn test_note() uses ffi { unsafe { ec_write_file_mode(1, 384) } }
 /// Close a descriptor the caller holds, with no capability of its own: for a `Drop` (which can't
 /// declare any) that releases a handle made by a function that did (std/fs's `Lock`).
 pub fn fd_release(fd: i32) uses ffi { unsafe { ec_fd_close(fd) } }

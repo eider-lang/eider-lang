@@ -1,4 +1,5 @@
-// `eiderc test --filter NAME`, `--bench` and `--fuzz N` (docs/compiler.md, "C8.58"): what each option
+// `eiderc test --filter NAME`, `--bench`, `--fuzz N` (docs/compiler.md, "C8.58"), `--seed`, `--replay` and `--failed`
+// ("C8.137"): what each option
 // changes shows in what the tests print (scripts/test-compiler.sh, "test options")
 import std.testing
 
@@ -38,5 +39,11 @@ test "beta: fuzz reports the input that traps" {
     let corpus: List[List[u8]] = List.new()
     testing.fuzz("first byte", 11, corpus, |b: List[u8]| {
         assert(b.len() < 3)
+    })
+}
+
+test "gamma: property" {
+    testing.property("short lists", 3, 50, |xs: List[u16]| {
+        assert(xs.len() < 2)
     })
 }

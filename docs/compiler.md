@@ -6995,3 +6995,24 @@ reported. The fix is a rename, offered when the text is `use name`, that name is
 from the name to the body (a type: the old name is an alias of the new).
 
 Tests: compiler/tests/pkgs/lints/unused.ei, compiler/tests/ide/lint.ei; the compiler's sources deny both groups.
+
+## C8.137: repeating a failed test (#317)
+
+Decision C1009. Code: testlog.ei (the log, the record, the report), main.ei (`ran`, the options), pkgtest.ei; core/eider_rt.c (`ei_test`,
+`test_log_*`); std/testing.ei (`seeds`, `note_code`, `replay_of`, `replay_value`).
+
+The driver starts a test program with EIDER_TEST_LOG naming a file in the work directory (`run_exe`). The runtime appends a line before and
+after each test, with its time; std/testing appends the replay code of a failure through core/os `test_note`, which needs no `fs`: a test's
+`uses` doesn't change. After the run `testlog.finish` reads the log, prints the commands that repeat the failures on stderr (stdout stays as
+it was), and keeps the names' hashes of the failed tests in `<cache>/tests`, one file per test file. A test with no end in the log is the one
+the program stopped in, and counts as failed. A package run passes `--test-data FILE`, so that a file's run leaves its log for `--slowest`.
+
+**Replay code**: `<test>-<kind><name><value>-<data>`. `<test>` is the FNV-1a hash of the test's name, by which the runtime picks the test
+(EIDER_TEST_ONLY, also used by `--failed`); `<kind>` is `p` or `f`, `<name>` the hash of the property's or fuzz target's name, `<value>` that of the
+failing value's text. `<data>` is the shrunk choices of a property (7 bits a byte, trailing zeros left out) or the input of a fuzz target,
+in hex. A property builds the value from the choices and compares its text with `<value>`, so any change of the type, of its `Arbitrary` or of
+its `Show` refuses the code. An input over 2,000 bytes gives no code; then the command has `--filter`.
+
+`--seed N` is `--seeds N:1`: EIDER_TEST_SEEDS replaces the seed in the source.
+
+Tests: compiler/tests/driver/testopts.ei.

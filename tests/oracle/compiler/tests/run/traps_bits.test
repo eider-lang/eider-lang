@@ -29,4 +29,12 @@ test str slice ending inside a character ... FAILED
 
 15 tests, 13 failed
 --- stderr
+
+to run a failed test again:
+  eider test compiler/tests/run/traps_bits.ei --filter "u8 shift by 8"
+  eider test compiler/tests/run/traps_bits.ei --filter "u32 shift by 32"
+  eider test compiler/tests/run/traps_bits.ei --filter "u64 shift by 64"
+  eider test compiler/tests/run/traps_bits.ei --filter "usize shift by 200"
+  eider test compiler/tests/run/traps_bits.ei --filter "i32 shift by 32"
+  eider test compiler/tests/run/traps_bits.ei --failed          # all 13
 --- exit 1

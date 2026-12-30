@@ -17,4 +17,12 @@ test passes after the traps ... ok
 
 9 tests, 7 failed
 --- stderr
+
+to run a failed test again:
+  eider test compiler/tests/run/llvm_opt.ei --filter "u8 counter overflows in a loop"
+  eider test compiler/tests/run/llvm_opt.ei --filter "i32 sum of squares overflows in a loop"
+  eider test compiler/tests/run/llvm_opt.ei --filter "i64 doubling overflows in a loop"
+  eider test compiler/tests/run/llvm_opt.ei --filter "usize countdown underflows in a loop"
+  eider test compiler/tests/run/llvm_opt.ei --filter "negation of the minimum in a loop"
+  eider test compiler/tests/run/llvm_opt.ei --failed          # all 7
 --- exit 1

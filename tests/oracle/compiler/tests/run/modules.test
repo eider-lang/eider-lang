@@ -5,4 +5,7 @@ test entry passes ... ok
 
 3 tests, 1 failed
 --- stderr
+
+to run a failed test again:
+  eider test compiler/tests/run/modules.ei --filter "geo fails"
 --- exit 1

@@ -12,4 +12,10 @@ test passes ... ok
 
 5 tests, 4 failed
 --- stderr
+
+to run a failed test again:
+  eider test compiler/tests/run/assert_computed.ei --filter "a computed message"
+  eider test compiler/tests/run/assert_computed.ei --filter "a str value"
+  eider test compiler/tests/run/assert_computed.ei --filter "a call"
+  eider test compiler/tests/run/assert_computed.ei --filter "in a called function it is a trap"
 --- exit 1

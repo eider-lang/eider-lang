@@ -103,6 +103,15 @@ the hook and returns 1 when the test failed; `int32_t ei_tests_done(int32_t tota
 failed)` prints the summary, reports leaks when none failed, and returns the exit code. In a
 `--profile` build a failed test is unwound in the shadow stack (`ei_prof_unwind(0)`).
 
+`eiderc test` steers a run through the environment (docs/compiler.md "C8.137"):
+
+| Variable | Effect in `ei_test` |
+|---|---|
+| `EIDER_TEST_FILTER` | only tests whose name contains it run |
+| `EIDER_TEST_ONLY` | only tests whose name's hash (FNV-1a, 8 hex digits) is in this list run |
+| `EIDER_TEST_STRICT` | a skipped test counts as failed |
+| `EIDER_TEST_LOG` | the file that gets a line before and after each test, with its result and time; a test without an end is the one the program stopped in |
+
 The hook is thread-local: a trap on a thread spawned by a test exits the whole test binary
 with 101. A `longjmp` out of a failed test does not run drops, so values owned
 by the failed test leak, and a lock held at the moment of the trap stays held (for example a

@@ -14,6 +14,7 @@ import std.child
 import std.time
 import eiderc.cover
 import eiderc.driver
+import eiderc.testlog
 
 fn s(x: str) -> List[u8] { sys.lit(x) }
 
@@ -108,11 +109,20 @@ fn start_job(argv: List[List[u8]], tmp: List[u8]) -> Job uses io, fs, net {
     }
 }
 
+fn log_of(dir: List[u8], i: usize) -> List[u8] { fs.join(dir, bytes.concat(bytes.from_u64(i as u64), s(".log"))) }
+
+/// The option that makes file `i`'s run leave its log in `dir`.
+fn log_to(inout argv: List[List[u8]], dir: List[u8], i: usize) {
+    if dir.len() == 0 { return }
+    argv.push(s("--test-data"))
+    argv.push(log_of(dir, i))
+}
+
 /// Runs every test of the package in directory `dir` ("." for the current one); the exit code (0: all passed).
 /// `jobs` files run at once (`--jobs`; 1: one after the other, as ever). Each file's output is
 /// printed whole, in the order of the files, whatever order they finish in. `cov_fns` and `cov_min`:
 /// `--coverage-functions` and `--coverage-min` (cover.output), for the one report over all the files.
-pub fn run(me: List[u8], flags: List[List[u8]], coverage: bool, lcov: List[u8], dir: List[u8], jobs: u64, cov_fns: bool, cov_min: u64) -> i32 uses io, fs, net, clock {
+pub fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: bool, lcov: List[u8], dir: List[u8], jobs: u64, cov_fns: bool, cov_min: u64) -> i32 uses io, fs, net, clock {
     if !fs.exists(fs.join(dir.copy(), s("eider.toml"))) {
         io.errln(s("eiderc: `test` with no file runs a package's tests: there is no eider.toml in the directory"))
         return 2
@@ -120,6 +130,28 @@ pub fn run(me: List[u8], flags: List[List[u8]], coverage: bool, lcov: List[u8], 
     let mut files: List[List[u8]] = List.new()
     collect(dir.copy(), inout files)
     files = fs.sort(files)
+    if rerun.failed {
+        // only the files with a test that failed when it last ran
+        let mut known = false
+        let mut keep: List[List[u8]] = List.new()
+        for f in files {
+            match testlog.recorded(f) {
+                Some(hs) => {
+                    known = true
+                    if hs.len() > 0 { keep.push(f) }
+                }
+                None => {}
+            }
+        }
+        if keep.len() == 0 {
+            testlog.nothing_failed(s("this package"), known)
+            return if known { 0 } else { 2 }
+        }
+        files = keep
+    }
+    // each file's run leaves its log here (testlog.ei)
+    let logdir = driver.try_work_dir()
+    let mut times: List[testlog.Timed] = List.new()
     let mut total: u64 = 0
     let mut failed: u64 = 0
     let mut skipped: u64 = 0
@@ -169,6 +201,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], coverage: bool, lcov: List[u8], 
                         av.push(cf.copy())
                         covfiles.push(cf)
                     }
+                    log_to(inout av, logdir, next)
                     av.push(files[next])
                     let jd = fs.join(jobdir.copy(), bytes.from_u64(next as u64))
                     let _z = fs.mkdir_all(jd.copy())
@@ -200,6 +233,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], coverage: bool, lcov: List[u8], 
                 argv.push(cf.copy())
                 covfiles.push(cf)
             }
+            log_to(inout argv, logdir, fi)
             argv.push(f)
             r = proc.run_with(argv, proc.captured())
         }
@@ -212,6 +246,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], coverage: bool, lcov: List[u8], 
                     port_note = true
                     io.errln(s("eiderc: note: this file failed with `address already in use` while other test files ran (--jobs): it may listen on a fixed port"))
                 }
+                if rerun.slowest > 0 { testlog.timed(name, testlog.entries(fs.read(log_of(logdir, fi)).unwrap_or(List.new())), inout times) }
                 match summary(o.out) {
                     Some(t) => {
                         total += t.0
@@ -249,6 +284,12 @@ pub fn run(me: List[u8], flags: List[List[u8]], coverage: bool, lcov: List[u8], 
         bytes.append(inout m, s(" files did not run"))
     }
     io.outln(m)
+    if logdir.len() > 0 { let _z = fs.remove_all(logdir) }
+    if rerun.slowest > 0 { testlog.slowest(times, rerun.slowest) }
+    if rerun.replay.len() > 0 && total == 0 && broken == 0 {
+        testlog.no_test_for_code(s("this package"))
+        return 1
+    }
     if jobdir.len() > 0 { let _z = fs.remove_all(jobdir) }
     if port_note {
         io.errln(s("eiderc: note: a test that listens on a port it chose collides with other files' tests under --jobs: let the system choose (`testing.listen_local`, `testing.free_port`), or run with --jobs 1"))

@@ -784,7 +784,7 @@ pub fn maybe_trim(cache: List[u8]) uses io, fs, clock {
 pub fn clean(cache: List[u8]) -> Trimmed uses fs, clock {
     let mut removed: u64 = 0
     let mut freed: u64 = 0
-    for k in ["obj", "bin", "man", "lto", "core"] {
+    for k in ["obj", "bin", "man", "lto", "core", "tests"] {
         let fl = files(cache, k)
         removed += fl.len() as u64
         freed += total(fl)

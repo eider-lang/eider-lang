@@ -115,7 +115,15 @@ an index past the end, `unwrap` on `None`. If a task that the test started stops
 eider test                      # every test of the package in this directory
 eider test parser.ei            # the tests of one file
 eider test --filter login       # only the tests with "login" in their name
+eider test --failed             # only the tests that failed when they last ran
 eider test --watch              # again, whenever you save a file
+```
+
+After a failure, the last lines are the commands that repeat it, one for each failed test:
+
+```text
+to run a failed test again:
+  eider test parser.ei --filter "a name can have digits"
 ```
 
 The exit code is 1 if a test failed, so a CI job needs nothing more than `eider test`.
@@ -124,7 +132,8 @@ In a package, `eider test` finds the `test` blocks in all modules and in `tests/
 outside, as its users do. The directories `examples/`, `bench/`, `scripts/` and `docs/` are left out. The tests of a module run once
 for each file that imports it, and count each time.
 
-With many files, `eider test --jobs 4` runs four at a time. The output stays in the same order.
+With many files, `eider test --jobs 4` runs four at a time. The output stays in the same order. To see what takes so long, use
+`eider test --slowest 5`.
 
 ## Try many inputs
 
@@ -345,6 +354,16 @@ FAIL order total: case 3 of 200 (seed 1)
 ```
 
 The `1` is the seed: the same seed gives the same values, so a failure happens again. The `200` is how many values it tries.
+To try others without changing the test, use `eider test --seed 7`, or `eider test --seeds 1:50` for 50 seeds one after the other.
+
+At the end stands a command with a replay code. It runs only the value that failed, on any machine, so you can copy it from the output of
+your CI:
+
+```sh
+eider test order.ei --replay ae3e786c-pa2c4f48c43c806e9-03
+```
+
+If you have changed the type since, the code no longer fits, and the test says so.
 `@[derive(Arbitrary)]` lets it make values of your type. If a type has rules, such as a list that must be sorted, you can write that part
 yourself: see `Arbitrary` in [std/testing](api:std/testing).
 
@@ -370,7 +389,7 @@ test "first_line accepts any bytes" {
 ```
 
 It tries your examples first (here `"a\nb"`), and then 200 random inputs. `eider test --fuzz 100000` tries more. It prints an input that
-fails, so you can add it to the examples.
+fails, so you can add it to the examples, and a `--replay` command as for a property test.
 
 ## Check that code is rejected
 
