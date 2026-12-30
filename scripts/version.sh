@@ -167,6 +167,10 @@ check_siblings() {
     sv=$(read_version "$d")
     if [ -z "$sv" ]; then echo "FAIL $name: no VERSION in $d"; bad=1; continue; fi
     if ! valid "$sv"; then echo "FAIL $name: VERSION in $d is \`$sv\`, not MAJOR.MINOR.PATCH"; bad=1; continue; fi
+    # eider-alloy is tested against a released Eider, so it follows a new series after its .0
+    if [ "$name $V" = "eider-alloy $S.0" ] && [ "$(series_of "$sv")" = "${S%.*}.$((${S#*.} - 1))" ]; then
+      echo "ok   $name $sv (follows eider-lang $V)"; continue
+    fi
     if [ "$(series_of "$sv")" != "$S" ]; then
       echo "FAIL $name $sv: MAJOR.MINOR is not eider-lang's ($V): the tools ship together (scripts/version.sh bump)"
       bad=1; continue

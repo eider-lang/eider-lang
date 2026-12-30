@@ -114,6 +114,6 @@ have to be of the same commit, which `release.sh` and `ship.sh` check; `QUALIFIC
 ## 7. Afterwards
 
 - Install the published release on each platform with `install.sh` and run a program (`scripts/test-install.sh`).
-- eider-alloy tests against a released Eider, so its version is merged and released now (its own `scripts/release.sh`).
+- eider-alloy tests against a released Eider, so its version is merged and released now (its own `scripts/release.sh`). Until then `version.sh check-siblings` takes the series before a new `.0`.
 - `sh scripts/previous.sh pin <version>` and commit `seed/previous.txt`: from now on this release builds the compiler.
 - Remove the machine: `hm rm -f <machine>`, only the one made in step 3. Delete the temporary branches.
