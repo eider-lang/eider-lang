@@ -77,7 +77,6 @@
 - [Ownership: the specification](reference/ownership.md)
 - [Memory model: the design](../design/memory-model.md)
 - [Package registry: the design](../design/registry.md)
-- [Roadmap](../design/roadmap.md)
 - [eider-pkg's code](api:pkg)
 - [eider-doc's code](api:doc)
 - [The eider command's code](api:eider)

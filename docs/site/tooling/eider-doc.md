@@ -145,7 +145,7 @@ Then run `eider doc build` again. `eider doc test` tests the examples of these p
 
 > **Tip:** a page's title is its `#` heading.
 
-You can list a page from outside `docs/site/`, for example `- [Roadmap](../design/roadmap.md)`. Its examples are shown and not tested.
+You can list a page from outside `docs/site/`, for example `- [Design](../design/registry.md)`. Its examples are shown and not tested.
 
 ## Options
 
