@@ -1,4 +1,4 @@
-//! std/task: structured concurrency on OS threads (decision C4; docs/runtime.md "Tasks").
+//! std/task: structured concurrency (decision C4; docs/runtime.md "Tasks").
 //!
 //! - `Token`: a cancellation token with an optional deadline. Tokens form a tree: cancelling a
 //!   token cancels every token made from it, and a child's deadline is never later than its
@@ -9,7 +9,7 @@
 //!   all of them. The first child that fails cancels the others; `wait` always waits for
 //!   every child (no child outlives its group), then gives every result in start order or
 //!   the first error.
-//! - `Pool`: a fixed set of worker threads taking jobs from a bounded queue (back-pressure:
+//! - `Pool`: a fixed set of worker tasks taking jobs from a bounded queue (back-pressure:
 //!   submitting waits while the queue is full, until a deadline).
 //! - Containing a trap (decision C803, core/RUNTIME.md "Containing a trap"): `catch(f)` runs
 //!   `f` and gives `Ok(result)`, or `Err(text)` if a trap (overflow, bounds, `panic`, out of
@@ -359,7 +359,7 @@ impl[T] Group[T] {
 
 // ---- the pool
 
-/// Worker threads taking jobs from a bounded queue. Copies share the pool. A job that traps
+/// Worker tasks taking jobs from a bounded queue. Copies share the pool. A job that traps
 /// is contained (`catch`): the worker goes on with the next job, and the trap's text is kept
 /// (`traps`).
 ///
