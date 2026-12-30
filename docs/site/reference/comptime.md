@@ -1,14 +1,8 @@
 # Compile-time evaluation
 
-A constant whose initializer is marked `comptime` is computed by running ordinary Eider code
-while the program is compiled. The result is spliced into the program as a literal, so at
-run time the constant costs nothing. Plain constants (see [Items](items.md#constants)) are
-limited to literals and folded integer expressions; `comptime` lifts that limit for the
-expression, but not for the type.
-
-```text
-const_item = ["pub"] "const" name ":" type "=" "comptime" expr
-```
+Use `comptime` to do work once, while the program is compiled, instead of every time it runs: build a lookup table,
+parse a schema, embed a file, or make the build fail when a setting is wrong. Mark a constant's value with
+`comptime`, and the compiler runs ordinary Eider code to compute it.
 
 ```eider
 fn fib(n: u64) -> u64 { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
@@ -36,6 +30,14 @@ fn main() uses io {
 6765
 285
 true
+```
+
+The result is written into the program like a literal, so a number, a `bool` or a text costs nothing at run time.
+Plain constants (see [Items](items.md#constants)) are limited to literals and integer expressions; `comptime` lifts that
+limit.
+
+```text
+const_item = ["pub"] "const" name ":" type "=" "comptime" expr
 ```
 
 ## Types
@@ -142,7 +144,7 @@ users has 2 columns; the last is email
   cost on any List, and the table can be passed to functions, stored and read from several
   tasks. It is still a value: a copy that is changed (`let mut t = TABLE` and then
   `t.push(x)`) is copied at that moment, as any List with a second holder is. A List with a
-  `Box`, a `Map` or a record with `Drop` in its elements is built at each use, as before (what counts is the value: a list of
+  `Box`, a `Map` or a record with `Drop` in its elements is built at each use (what counts is the value: a list of
   `Option[Box[T]]` that holds only `None` is a table).
 - **Another comptime constant can read it** (`WIDTH` above) in any order, so a schema is
   parsed once however many constants are derived from it.
@@ -154,9 +156,9 @@ users has 2 columns; the last is email
 ## Embedding a file
 
 `embed("path")` inside a `comptime` initializer is replaced, before the constant is
-evaluated, by the text of a file as a string literal. It is the one thing a `comptime`
-expression can read from the outside, and it asks for no capability because it is not
-evaluated code: the compiler reads the file.
+evaluated, by the text of a file as a string literal. Use it to ship a query, a template or a default configuration
+inside the program. It is the one thing a `comptime` expression can read from the outside, and it needs no
+capability because the compiler reads the file.
 
 ```eider,ignore
 const QUERY: str = comptime embed("sql/users.sql")
@@ -169,8 +171,8 @@ const QUERY_LINES: usize = comptime count_lines(embed("sql/users.sql"))
   file in no package, the file's own directory), after symlinks are resolved. Absolute paths
   and paths that leave the package are E0807, as are a missing file, a directory, text that
   is not valid UTF-8, and an argument that is not a literal.
-- The text is part of the compiled program, so changing the file changes what is built and
-  invalidates the build cache for the units that use it. There is no run-time file access.
+- The text is part of the compiled program: change the file and the next build picks it up. There is no run-time file
+  access.
 
 ### Binary data
 
@@ -195,8 +197,8 @@ fn add_logo(inout body: List[u8]) {
   or passing it on never changes the constant or the next use. A constant of this kind owns
   no heap memory, so E0504 does not apply to it. Read it once into a `let` when it is used
   many times.
-- Everything else is the same as for text: the path rules, the failures at build time, the
-  build cache.
+- Everything else is the same as for text: the path rules, the failures at build time, rebuilding when the file
+  changes.
 
 ### A directory
 
@@ -229,10 +231,6 @@ is compiled. The expression is a `String`; it is evaluated like a comptime const
 is parsed as a module, and `name.item` then names its `pub` items like those of any import.
 This is how a library turns a file into typed code: a record per query of a `.sql` file, a
 function per route of a schema.
-
-```text
-gen_import = "import" name "=" "comptime" expr
-```
 
 ```eider
 import std.strings
@@ -270,6 +268,10 @@ fn main() uses io {
 8080
 ```
 
+```text
+gen_import = "import" name "=" "comptime" expr
+```
+
 The rules:
 
 - **The generator is ordinary code** with the limits of every comptime expression: no
@@ -284,7 +286,7 @@ The rules:
   comptime constants may call into it.
 - **Errors point into the text.** Text that does not parse is E0807 at the import, with the
   line quoted. An error inside a module that parses is reported in `file.ei#name` at its line
-  and column, and the help quotes the line. `eiderc expand <file.ei> --generated` prints the
+  and column, and the help quotes the line. `eider expand <file.ei> --generated` prints the
   whole text of each generated module.
 
 ```eider,compile_fail=E0807
@@ -295,26 +297,22 @@ fn main() uses io { print(m.f()) }
 
 ## How a constant is evaluated
 
-The comptime constants of a program are evaluated before the program is checked. For each
-one the compiler checks an *evaluator program*: the whole program without any `main` and
-without test blocks, plus a function that returns the expression. That function is then
-run by the compiler's interpreter of its typed IR: no C compiler, no linker and no files
-are involved, and the interpreter can reach nothing outside the program. Its value replaces
-the expression as a literal, so the rest of the program sees an ordinary constant.
+The compiler evaluates the comptime constants before it checks the rest of the program. It runs the expression
+itself, step by step, without building or starting a program. The code it runs can reach nothing outside the
+program: no files, no network, no C.
 
 What follows from that:
 
-- **No capabilities.** The evaluator declares none, so calling anything that uses `io`,
+- **No capabilities.** Calling anything that uses `io`,
   `fs`, `clock` or another capability is E0201, with the help "`comptime` evaluation can't
   use capabilities" (and no fix).
 - **Any order.** A comptime constant may use plain constants and comptime constants
   declared before or after it, and so may plain constants and functions. A constant that
-  needs another one's value is evaluated after it; while constants are still unevaluated,
-  the functions and constants that name them are left out of the evaluator. Constants
+  needs another one's value is evaluated after it. Constants
   that need each other's values (a cycle) are E0110 ("unknown name"), with a help that says
   so.
-- **Errors anywhere surface early.** An error elsewhere in the program is found by the
-  evaluator and reported as it is.
+- **Errors elsewhere come first.** An error in another part of the program can be reported before the constant is
+  evaluated.
 
 ```eider,compile_fail=E0201
 fn noisy() -> i32 uses io {
@@ -355,33 +353,34 @@ fn main() {}
 
 ## What runs
 
-The interpreter runs every statement of the language on integers, `bool`, text and the values
-made of them, and gives what the built program would give: the same values, the same traps
-with the same messages. The built-in operations are listed here; the ones that are not run
-stop the evaluation with E0807, "comptime evaluation can't ...", and the message of a
-built-in names it and the file and line of the call (``comptime evaluation can't run `Task.catch` (app.ei:12)``).
+Every statement of the language runs at compile time on integers, `bool`, text and the values
+made of them, with the result the built program would give: the same values, the same traps (run-time errors)
+with the same messages. What doesn't run is mainly floats, threads, `dyn` values, `Drop` and C.
+
+This table lists the built-in operations. One that is not run stops the evaluation with E0807, "comptime evaluation
+can't ...", and the message names it and the file and line of the call
+(``comptime evaluation can't run `Task.catch` (app.ei:12)``).
 
 | Built-in | At compile time |
 |---|---|
 | integer arithmetic (checked and wrapping), bitwise operators, shifts, comparisons, `as`, a range type's `try_from` | yes, with the run-time traps |
 | text: `String.from`, `String.from_int`, `String.from_bytes`, `len`, `is_empty`, `push_str`, `append`, `push_byte`, `byte`, `slice`, `bytes`, interpolation with the format specs of integers and text, `str` patterns | yes |
 | `List`: `List.new`, `push`, `pop`, `clear`, `contains`, `sum`, `len`, `is_empty`, indexing | yes |
-| `List`: `insert`, `remove`, `truncate`, `extend`, `swap`, `remove_range`, `slice`, `List.filled` | yes, since 0.10.3 (`index out of bounds` and `slice out of bounds` as at run time; `List.filled` counts one statement per element toward the limit below) |
+| `List`: `insert`, `remove`, `truncate`, `extend`, `swap`, `remove_range`, `slice`, `List.filled` | yes (`index out of bounds` and `slice out of bounds` as at run time; `List.filled` counts one statement per element toward the limit below) |
 | `Map`: `Map.new`, `insert`, `get`, `contains`, `remove`, `keys`, `values`, `entries`, `len`, `is_empty` | yes; the order of a `Map.new()` is unspecified, at compile time as at run time |
-| `Map.deterministic()` | yes, since 0.10.3: the keys are hashed as the runtime hashes them, so the order is the built program's |
+| `Map.deterministic()` | yes; the order is the same as in the built program |
 | `Box.new`, `Ref` (`new`, `get`, `set`, `read`, `update`), `Mutex` (`new`, `get`, `set`, `update`, `modify`), `Chan` (`new`, `send`, `recv`, `try_recv`, `recv_timeout`, `close`) | yes, on the one thread there is: a `recv` that would wait stops the evaluation |
 | `==`, `<`, `compare`, `hash`, `to_string`, `show`, `copy`, `Default`, derived or your own | yes |
 | `panic`, `assert`, `unwrap` | yes: the trap is the constant's E0807 |
-| `skip(reason)` | yes, since 0.10.3: outside a test it is the runtime's trap, `skip() outside a test` |
-| core/sys's buffer helpers (`sys.lit`, `sys.to_string`, `sys.send`, `sys.send_all`, `sys.take`) | yes (the ones that pass a whole `List[u8]` again since 0.10.3) |
-| floats: an `f32` or `f64` value, float arithmetic, float formatting (`"{x}"`, `"{x:.2}"`, `to_string`) | no: the interpreter computes with integers and has no float values, so a function that has one is not run, and neither is a float literal. Formatting alone could be matched digit for digit (the runtime's is exact integer code), but there is no float to format |
-| `Task.catch` | no: what it contains is not the same on every platform (a WebAssembly module can't contain a trap), and a contained trap abandons its frames without unwinding, which the interpreter does not model |
-| `spawn`, `Task.join` | no: there are no threads at compile time, and what threads compute can depend on their schedule |
+| `skip(reason)` | yes: outside a test it is a trap, `skip() outside a test` |
+| the buffer helpers of `core.sys` (`sys.lit`, `sys.to_string`, `sys.send`, `sys.send_all`, `sys.take`) | yes |
+| floats: an `f32` or `f64` value, float arithmetic, float formatting (`"{x}"`, `"{x:.2}"`, `to_string`) | no: a function that has a float value is not run, and neither is a float literal |
+| `Task.catch` | no |
+| `spawn`, `Task.join` | no: there are no threads at compile time |
 | `now_ms()`, `print`, files, the network, the environment | no: they need a capability (E0201 before the evaluation starts) |
-| a `dyn` value | no: the interpreter has no dynamic dispatch (it is not a built-in; unchanged in 0.10.3) |
+| a `dyn` value | no: call the concrete type or use a generic function |
 | a record with its own `Drop` | no: `Drop` doesn't run at compile time |
-| `assert` and `skip` in a test block's own body | never reached: the evaluator has no test blocks |
-| other `extern "c"` functions (std/math's, the core's files and processes) | no: the interpreter runs no C |
+| `extern "c"` functions, and the parts of the standard library that call C (`std/math`, files, processes) | no |
 
 ```eider
 fn window(xs: List[i32]) -> List[i32] {
@@ -424,11 +423,9 @@ fn main() {}
 that overflows while it is folded, is reported before evaluation, as for a plain constant
 (E0501).
 
-Calls nest at most 1,000 deep during evaluation; deeper recursion is the runtime's stack
-overflow message ("eider: runtime error: stack overflow (program)"). An evaluation that
-runs more than a billion IR statements stops with E0807 too. A value of a type with its own
-`Drop` can't be made during evaluation (`Drop` doesn't run at compile time), and neither can
-threads.
+Two limits stop an evaluation that would not end, both with E0807. Calls nest at most 1,000 deep; deeper recursion is
+the stack overflow message ("eider: runtime error: stack overflow (program)"). An evaluation runs at most a billion
+steps.
 
 When a constant fails, the program's other comptime constants are still evaluated and
 every error is reported; uses of the failed constant report nothing more. A comptime constant
@@ -438,10 +435,8 @@ type is.
 
 ## Cost
 
-Each comptime constant costs one check of the program and an interpretation of its
-expression: tens of microseconds for most constants (`tests/run/comptime.ei`'s four
-constants check in about 10 ms, against 0.6 s when every constant was built with the C
-compiler). Comptime evaluation needs no C compiler, so `eiderc check` works without one.
+Each comptime constant adds one check of the program and the evaluation of its expression to the build: tens of
+microseconds for most constants. Evaluation needs no C compiler, so `eider check` works without one.
 
 Generic code can also look at a type's fields, variants and attributes while it is
 specialized: see [Comptime reflection](reflection.md). Reflective code called by a comptime

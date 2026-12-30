@@ -1,17 +1,35 @@
 # Patterns
 
-A pattern describes the shape of a value: it can test the value (is it `Some`? is it 3?)
-and bind names to its parts. Patterns appear in `match` arms, `if let`, `while let`,
-`let (...) =` and `for`. This page lists every pattern form, where each may be used, and
-the rules for exhaustiveness.
+Use a pattern to ask what shape a value has and to take it apart in the same step: is this `Option` a `Some`, and
+what is in it? Which kind of event is this, and what does it carry? The compiler checks that a `match` covers
+every case, so adding a variant to an enum shows you every place that must handle it.
 
-```text
-pattern = int_literal | "-" int_literal | string_literal | "true" | "false"
-        | "_" | ["mut"] name
-        | [qualifier "."] name "(" [pattern {"," pattern} [","]] ")"
-        | "(" ")" | "(" pattern "," ")" | "(" pattern {"," pattern} [","] ")"
-arm     = pattern {"|" pattern} "=>" (expr | return_stmt | break_stmt | continue_stmt | assert_stmt)
+```eider
+type Event = | Key(code: i32) | Click(x: i32, y: i32) | Quit
+
+fn describe(e: Event) -> String {
+    match e {
+        Key(27) => String.from("escape")
+        Key(c) => "key {c}"
+        Click(x, y) => "click at {x}, {y}"
+        Quit => String.from("quit")
+    }
+}
+
+fn main() uses io {
+    print(describe(Key(27)))
+    print(describe(Click(3, 4)))
+}
 ```
+
+```output
+escape
+click at 3, 4
+```
+
+This page lists every form of pattern, where you can use each, and when a `match` is complete.
+[The tour](../guide/tour.md) teaches `match`; [Errors](../guide/errors.md) shows it with `Option` and `Result`.
+The value being matched is called the *scrutinee* below, and the values a variant carries are its *payload*.
 
 ## Pattern forms
 
@@ -32,13 +50,24 @@ arm     = pattern {"|" pattern} "=>" (expr | return_stmt | break_stmt | continue
 | `Point { x, y: 0, .. }`, `Circle { r }` | a record or variant, by field name | what the sub-patterns bind; `x` alone binds field `x` |
 | `(p, q)`, `(p,)` | a tuple, element by element | what the sub-patterns bind |
 
+```text
+pattern = int_literal | "-" int_literal | string_literal | "true" | "false"
+        | "_" | ["mut"] name
+        | [qualifier "."] name "(" [pattern {"," pattern} [","]] ")"
+        | "(" ")" | "(" pattern "," ")" | "(" pattern {"," pattern} [","] ")"
+arm     = pattern {"|" pattern} "=>" (expr | return_stmt | break_stmt | continue_stmt | assert_stmt)
+```
+
+(The [grammar](grammar.md#patterns) has the complete form, with ranges and field patterns.)
+
 **Names.** A bare name is a unit variant when one with that name is in scope (`None`,
 `Less`, a variant of your enum), a constant when one is in scope, and otherwise a new
 binding that matches anything.
 
 **Constants.** `match x { MAX => ... }` compares `x` with the constant `MAX` (of the same
 type, E0401 otherwise), and it counts like the literal it holds for exhaustiveness and
-reachability. (Constants are integers, `bool` and `str`.) A constant of a type is written with
+reachability. The constant is an integer, a `bool` or a `str`; a float can't be a pattern (compare it with `==` or `<`
+in an `if`). A constant of a type is written with
 the type's name: `u32.MAX`, `Span.ZERO`, `time.Span.ZERO`. After `u32.MAX`, an arm with
 `4294967295` is unreachable (E0102). A name the type does not have is E0110, for the numeric
 types and any type that has constants. The bounds of a range are literals, not constants.
@@ -113,6 +142,9 @@ true
 
 ## Where patterns appear
 
+An *irrefutable* pattern is one that matches every value of its type, like `x` or `(a, b)`. A place that has no way to
+handle a value that doesn't match needs one.
+
 | Construct | Patterns | Must be irrefutable |
 |---|---|---|
 | `match e { p => ... }` | any, `|` allowed | no; the arms together must be exhaustive |
@@ -155,15 +187,15 @@ bad
 
 ## `match`
 
-```text
-match_expr = "match" expr "{" { arm (newline | ",") } "}"
-arm        = pattern { "|" pattern } [ "if" expr ] "=>" body
-```
-
 The scrutinee is evaluated once; the arms are tried in order and the first that matches
 runs. Arms are separated by newlines or commas. An arm's body is an expression (a block
 for several statements), or one of `return`, `break`, `continue` and `assert`; an
 assignment needs a block (`Some(mut v) => { v += 1 }`).
+
+```text
+match_expr = "match" expr "{" { arm (newline | ",") } "}"
+arm        = pattern { "|" pattern } [ "if" expr ] "=>" body
+```
 
 As an expression, every arm's value must have the same type (E0401), and the `match` is
 subject to the positions rule for `if`, `match` and blocks (E0103; a call argument is allowed, see
@@ -235,8 +267,9 @@ fn main() uses io {
 
 What a binding holds depends on the scrutinee (see [Memory model](memory.md#pattern-bindings)):
 
-- When the scrutinee is a place (a variable, field or element), a plain binding `x` is a
-  read-only reference into it (a copy when its type is a scalar), and `mut x` a mutable alias:
+- When the scrutinee is a *place* (something stored: a variable, field or element), a plain binding `x` is a
+  read-only reference into it (a copy when its type is a scalar: a number, `bool`, `str` or an enum without
+  payloads), and `mut x` a mutable alias:
   writes through it change the place. The place must be writable for `mut` (E0307).
 - When the scrutinee is a fresh value (a call, a literal, a constructor), each binding owns
   its part; `mut` makes it a mutable local.

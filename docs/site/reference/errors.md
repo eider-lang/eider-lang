@@ -1,14 +1,12 @@
 # Error codes
 
-Every error the compiler reports has a code. This page lists all of them, in the order the
-compiler's own list (`diag.all_codes()` in `compiler/diag.ei`) gives them: what each one
-means, every situation that raises it, a minimal program that triggers it, and the fix.
+Did an error message bring you here? Find its code below. Each entry says what is wrong, why Eider refuses it, and how
+to fix it, with a small program that fails and one that works.
 
 ## Reading a diagnostic
 
-`eiderc check`, `build`, `run` and `test` print each error with its code, its message, the
-source line and a caret under the column (columns count Unicode scalar values), then a help
-line or a machine-applicable fix when there is one, and finally a count:
+`eider check`, `build`, `run` and `test` print each error with its code, its message, and the line with a mark under the
+place. A `help` or a `fix` follows when there is one:
 
 ```text
 error[E0201]: call to `print` requires capability `io`
@@ -25,43 +23,156 @@ error[E0401]: expected i32, found bool
 error: 2 errors
 ```
 
-With `--json` each diagnostic is one JSON object per line on stdout, with the fix (if any)
-as data an editor or tool can apply:
+- **Start with the first error.** Several are reported at once, but not the ones that only follow from an earlier one.
+- **A `fix:` can be applied as it stands:** at line 1, column 10, delete 0 bytes and insert ` uses io`. Editors offer it as
+  a quick fix.
+- **`--max-errors N`** shows at most N errors (default 100; `0` shows all). When some are left out, a final note says so.
+- **Exit code.** A program that doesn't compile exits with 1, and nothing is built.
+- Columns count characters (Unicode scalar values), not bytes.
+
+For a tool, `--json` prints one JSON object per line on stdout, with the fix (if any) as data:
 
 ```json
 {"error":"E0201","span":{"file":"main.ei","line":2,"col":5},"message":"call to `print` requires capability `io`","fix":{"at":{"line":1,"col":10},"delete":0,"insert":" uses io"}}
 {"error":"E0401","span":{"file":"main.ei","line":3,"col":18},"message":"expected i32, found bool"}
 ```
 
-- **Several errors per run.** Every independent error is reported, in the order found. The
-  first one is always exactly what a compiler stopping at the first error would report; the
-  rest follow. Consequences of an earlier error (a use of a name that failed to resolve, an
-  expression of a type that failed) are not reported again.
-- **`--max-errors N`** shows at most N diagnostics (default 100; `0` shows all). When some
-  are left out, a final note says so: `note: only the first 1 of 2 errors are shown;
-  `--max-errors N` shows N (0: all)` (with `--json`, a `{"note":"..."}` line).
-- **Exit codes.** A program that doesn't compile exits with 1; nothing is built.
-- **Fixes.** A `fix:` says: at line:col, delete that many bytes and insert the text. The
-  compile-fail test runner (`eiderc test --compile-fail`) applies each fix and requires the
-  result to compile, or to fail with a different error.
+An error marked `unsupported` instead of a code means that this version of Eider can't compile something yet.
 
-The codes are grouped by their first digits: `E00xx` syntax, `E01xx` names, types and
-matches, `E02xx` capabilities, `E03xx` mutation, `inout` and references, `E04xx` type
-checking, `E05xx` constants, `E06xx` traits, `E07xx` Map keys, `E08xx` modules, packages,
-FFI, WebAssembly and comptime.
+## All codes
+
+**Syntax**
+
+| Code | What is wrong |
+|---|---|
+| [E0001](#e0001) | syntax error |
+| [E0002](#e0002) | bitwise operators without parentheses |
+
+**Names, types and matches**
+
+| Code | What is wrong |
+|---|---|
+| [E0101](#e0101) | a match misses a case |
+| [E0102](#e0102) | an arm that can never run |
+| [E0103](#e0103) | if or match inside a larger expression |
+| [E0107](#e0107) | a name defined twice |
+| [E0108](#e0108) | a type that contains itself |
+| [E0110](#e0110) | an unknown name |
+| [E0111](#e0111) | an invalid type |
+| [E0112](#e0112) | an unknown function, or no main |
+| [E0113](#e0113) | an unknown field |
+| [E0114](#e0114) | an unknown variant |
+| [E0115](#e0115) | no such method |
+| [E0116](#e0116) | a method named like a built-in one |
+| [E0117](#e0117) | alternatives that bind different names |
+| [E0118](#e0118) | a range pattern that matches nothing |
+| [E0119](#e0119) | a method that two traits define |
+| [E0120](#e0120) | an else that falls through |
+| [E0121](#e0121) | a named argument that doesn't fit |
+| [E0122](#e0122) | a default argument that is not allowed |
+| [E0123](#e0123) | a generic type that never stops growing |
+| [E0124](#e0124) | a closure or value that nothing uses |
+
+**Capabilities**
+
+| Code | What is wrong |
+|---|---|
+| [E0201](#e0201) | a missing capability |
+| [E0203](#e0203) | an unknown capability |
+| [E0204](#e0204) | a capability not granted to a package |
+
+**Changing values, `inout`, references**
+
+| Code | What is wrong |
+|---|---|
+| [E0301](#e0301) | a variable used twice in an inout call |
+| [E0302](#e0302) | inout outside a parameter |
+| [E0303](#e0303) | changing something read-only |
+| [E0304](#e0304) | inout missing at the call |
+| [E0305](#e0305) | a name declared twice in one block |
+| [E0306](#e0306) | break or continue without a loop |
+| [E0307](#e0307) | a mutable name for something read-only |
+| [E0308](#e0308) | a change to something still in use |
+| [E0309](#e0309) | a defer that leaves |
+| [E0310](#e0310) | errdefer in a function that can't fail |
+
+**Type checking**
+
+| Code | What is wrong |
+|---|---|
+| [E0401](#e0401) | the wrong type |
+| [E0402](#e0402) | `null` |
+| [E0405](#e0405) | the wrong number of arguments |
+| [E0406](#e0406) | a question mark that can't return |
+| [E0409](#e0409) | a type that can't be worked out |
+| [E0410](#e0410) | a pattern with the wrong number of parts |
+| [E0411](#e0411) | a Ref shared between threads |
+| [E0412](#e0412) | a format that doesn't fit the value |
+
+**Constants**
+
+| Code | What is wrong |
+|---|---|
+| [E0501](#e0501) | a constant that doesn't fit |
+| [E0502](#e0502) | division by zero |
+| [E0503](#e0503) | an index past the end of an array |
+| [E0504](#e0504) | a constant that must be computed |
+| [E0505](#e0505) | a shift by too many bits |
+| [E0506](#e0506) | push_byte of a byte that isn't text |
+
+**Traits**
+
+| Code | What is wrong |
+|---|---|
+| [E0601](#e0601) | a trait the type doesn't have |
+| [E0602](#e0602) | an impl that doesn't match its trait |
+| [E0603](#e0603) | an unknown trait |
+| [E0604](#e0604) | a built-in trait for someone else's type |
+| [E0605](#e0605) | a missing bound |
+| [E0606](#e0606) | a Drop that isn't allowed |
+| [E0607](#e0607) | a trait that can't be dyn |
+| [E0608](#e0608) | a capability hidden behind dyn |
+
+**Map keys**
+
+| Code | What is wrong |
+|---|---|
+| [E0701](#e0701) | a type that can't be a Map key |
+
+**Modules, packages, C, WebAssembly, `comptime`, attributes, reflection, generators**
+
+| Code | What is wrong |
+|---|---|
+| [E0801](#e0801) | something private to another module |
+| [E0802](#e0802) | a C call outside unsafe |
+| [E0803](#e0803) | a type that C doesn't have |
+| [E0804](#e0804) | a module that can't be found |
+| [E0805](#e0805) | an invalid export |
+| [E0806](#e0806) | not available on WebAssembly |
+| [E0807](#e0807) | a failed comptime evaluation |
+| [E0808](#e0808) | two modules with one identity |
+| [E0809](#e0809) | a package that isn't a dependency |
+| [E0810](#e0810) | a package that can't be located |
+| [E0811](#e0811) | a package for another Eider version |
+| [E0812](#e0812) | an ambiguous package name |
+| [E0813](#e0813) | one alias for two modules |
+| [E0814](#e0814) | a C function the package doesn't list |
+| [E0820](#e0820) | an unknown attribute |
+| [E0821](#e0821) | an unknown attribute key |
+| [E0822](#e0822) | a wrong attribute value or declaration |
+| [E0830](#e0830) | reflection on the wrong kind of type |
+| [E0831](#e0831) | a compile-time name used as a value |
+| [E0832](#e0832) | a condition not known at compile time |
+| [E0833](#e0833) | a derived trait that a field lacks |
+| [E0834](#e0834) | something a generator can't do |
 
 ## E0001
 
-A **syntax error**: the lexer or the parser can't read the text. The message says what was
-expected. The lexer reports an unexpected character, an unterminated string literal or
-block comment, an unknown or refused string escape (`\0`, `\x80`, `\u{d800}`, ...; see
-[Lexical structure](lexical.md)), an integer literal that is too large or `0x` without
-digits. The parser reports a missing token (`expected `)``, `expected `}``), a keyword
-used as a name, a missing newline or `;` between two statements on one line, the removed `var`, `pub` on a
-`test` or an `impl`, bounds on a type declaration's parameters, an `extern "c"` function
-with a body, and a call of something that isn't a name (`only named functions can be
-called`). The checker also reports one E0001: an or-pattern (`A(x) | B(x)`) that binds
-names.
+**The compiler can't read this line.** The message says what it expected at that place: a `)`, a `}`, a newline
+between two statements, a name.
+
+**Why:** the text isn't valid Eider, so its meaning can't be known. Often the mistake is a little before the
+position shown: an unclosed bracket or string on the line above.
 
 ```eider,compile_fail=E0001
 fn main() uses io {
@@ -70,7 +181,7 @@ fn main() uses io {
 }
 ```
 
-Fix: put each statement on its own line, or separate them with `;`.
+**Fix:** put each statement on its own line, or separate them with `;`.
 
 ```eider
 fn main() uses io {
@@ -83,9 +194,8 @@ fn main() uses io {
 3
 ```
 
-A statement that starts with the removed `var` is also E0001, with a help that shows `let mut`
-(`var x = e` was a mutable variable that owned a copy of `e`; a fresh `e` needs nothing more,
-and a place takes `.copy()`):
+Eider has no `var`: a variable that changes is `let mut n = 1`. When the value is a variable, field or element, add
+`.copy()` (`let mut n = p.x.copy()`), because `let mut` of a stored value is another name for it:
 
 ```eider,compile_fail=E0001
 fn main() uses io {
@@ -95,15 +205,21 @@ fn main() uses io {
 }
 ```
 
+**Also E0001:**
+
+- an unexpected character, an unterminated string or block comment, an unknown or refused string escape (`\0`, `\x80`,
+  `\u{d800}`, ...; see [Lexical structure](lexical.md#string-literals)), a number that is too large, `0x` without digits;
+- a keyword used as a name;
+- `pub` on a `test` or an `impl`, bounds on the type parameters of a type declaration, an `extern "c"` function with a
+  body;
+- a call of something that isn't a name (`only named functions can be called`): bind the function to a name first.
+
 ## E0002
 
-**Bitwise operators mixed without parentheses.** Eider doesn't rank `&`, `|`, `^`, `<<`
-and `>>` against comparisons, arithmetic or each other, so an operand of one of them can't be
-an unparenthesized operation of another group, and an operand of a comparison can't be an
-unparenthesized `&`, `|` or `^`. A shift may be an operand of `& | ^`, a comparison may
-compare shifts, and chains of one operator (`a | b | c`) are fine (see
-[Expressions](expressions.md)). The compiler offers a machine-applicable fix that adds the
-parentheses C and Rust would imply.
+**A bitwise operator (`&`, `|`, `^`, `<<`, `>>`) is mixed with another operator without parentheses.**
+
+**Why:** languages disagree about what `x & 1 == 0` means, and a wrong guess is a silent bug. Eider asks you to
+write what you mean.
 
 ```eider,compile_fail=E0002
 fn is_even(x: u32) -> bool {
@@ -112,7 +228,7 @@ fn is_even(x: u32) -> bool {
 fn main() uses io { print(is_even(4)) }
 ```
 
-Fix (the one the compiler suggests):
+**Fix:** the compiler suggests it.
 
 ```eider
 fn is_even(x: u32) -> bool {
@@ -125,12 +241,18 @@ fn main() uses io { print(is_even(4)) }
 true
 ```
 
+The compiler's fix adds the parentheses that C and Rust would imply. Check that they are the ones you want.
+
+What needs no parentheses: a shift as an operand of `&`, `|` or `^`, a comparison of shifts, and a chain of one operator
+(`a | b | c`). See [Expressions](expressions.md#bitwise-operators-need-parentheses).
+
 ## E0101
 
-A **non-exhaustive match or refutable pattern**. Raised for a `match` that doesn't handle
-every value (`non-exhaustive match: `Medium` is not handled`; integers, strings and other
-open-ended types need a `_` arm), a `match` with no arms, and a pattern that can fail where
-only an irrefutable one is allowed: in `let (...) = e` and in `for PATTERN in e`.
+**A `match` doesn't handle every value.** The message names a case that is missing: ``non-exhaustive match:
+`Medium` is not handled``.
+
+**Why:** without an arm for it, the program would have nothing to do when that value comes. When you add a variant to
+an enum, this error shows you every `match` to update.
 
 ```eider,compile_fail=E0101
 type Size = | Small | Medium | Large
@@ -143,7 +265,7 @@ fn limit(s: Size) -> u32 {
 fn main() uses io { print(limit(Small)) }
 ```
 
-Fix: add an arm for each missing case, or a `_` arm.
+**Fix:** add an arm for each missing case, or a `_` arm.
 
 ```eider
 type Size = | Small | Medium | Large
@@ -161,10 +283,17 @@ fn main() uses io { print(limit(Medium)) }
 2
 ```
 
+Integers, text and other types with too many values to list need a `_` arm.
+
+**Also E0101:** a `match` with no arms, and a pattern that can fail where nothing handles the failure: `let Some(x) = o`
+without an `else`, `let (...) = e`, `for PATTERN in e`. Use `if let`, `match` or [`let ... else`](statements.md#let-else).
+
 ## E0102
 
-An **unreachable match arm**: everything the arm matches is already handled by the arms
-above it (a repeated variant, a pattern after `_`, a literal already matched).
+**A `match` arm can never run,** because the arms above it already handle everything it matches: a variant or literal
+repeated, or a pattern after `_`.
+
+**Why:** arms are tried from top to bottom, so this code is dead, and that is usually a mistake in the order.
 
 ```eider,compile_fail=E0102
 fn name(n: i32) -> str {
@@ -177,7 +306,7 @@ fn name(n: i32) -> str {
 fn main() uses io { print(name(1)) }
 ```
 
-Fix: remove the arm, or move it above the arm that covers it.
+**Fix:** remove the arm, or move it above the arm that covers it.
 
 ```eider
 fn name(n: i32) -> str {
@@ -194,12 +323,15 @@ fn main() uses io { print(name(1)) }
 one
 ```
 
+**Also E0102:** a `let ... else` whose pattern always matches, so that the `else` could never run. Remove the `else`.
+
 ## E0103
 
-**`if`, `match` or a block used inside a larger expression.** They are expressions, but
-only in these positions: as a statement, as a function's (or block's) final expression, as
-an argument of a call, and as the right side of `let`, `=` or `return`. Elsewhere (an operand
-of `+`, a field initializer in a record literal's braces) bind the result first.
+**An `if`, a `match` or a block is used in the middle of an expression.**
+
+**Why:** their values are allowed only where they are easy to read: as a statement, as the last expression of a block or
+function, as an argument of a call, and on the right side of `let`, `=` or `return`. An operand of `+`, for example, is
+not one of these places.
 
 ```eider,compile_fail=E0103
 fn sign(n: i32) -> i32 {
@@ -208,7 +340,7 @@ fn sign(n: i32) -> i32 {
 fn main() uses io { print(sign(-4)) }
 ```
 
-Fix:
+**Fix:** bind the value to a name first.
 
 ```eider
 fn sign(n: i32) -> i32 {
@@ -224,14 +356,10 @@ fn main() uses io { print(sign(-4)) }
 
 ## E0107
 
-A **duplicate definition**: two items with one name in a module (functions, types,
-constants, traits), two fields of one record or variant, two variants with one name
-(variant names must be unique across the enums of a module, since they are used without
-the enum's name, and for the same reason a function or a constant can't have a variant's
-name), a method defined twice for a type (inherent, or in impls of one trait) or in one impl, a trait implemented
-twice for a type (`From` once per source type), a constant of a type with the name of one of its variants,
-methods or other constants (or of a built-in one: `u32.MAX`), and a loop label already used by an
-enclosing loop.
+**Two things in the same place have the same name.** In the example, two enums of one file both have a variant `Red`.
+
+**Why:** a use of the name could mean either. Variants are written without their enum's name, so they must be unique among
+all enums, functions and constants of a file.
 
 ```eider,compile_fail=E0107
 type Light = | Red | Green
@@ -239,7 +367,7 @@ type Signal = | Red | Stop
 fn main() {}
 ```
 
-Fix: rename one of them.
+**Fix:** rename one of them.
 
 ```eider
 type Light = | Red | Green
@@ -254,18 +382,28 @@ fn main() uses io {
 Red
 ```
 
+**Also E0107:**
+
+- two functions, types, constants or traits with one name in a file, or two fields of one record or variant;
+- a method defined twice for a type (in its own impls, or in impls of one trait);
+- a trait implemented twice for a type (`From`: once per source type);
+- a constant of a type with the name of one of its variants, methods or other constants (or of a built-in one: `u32.MAX`);
+- a loop label that an enclosing loop already uses;
+- two `extern "c"` declarations of one C function.
+
 ## E0108
 
-A **type that contains itself by value**, directly or through other records, enums,
-tuples or arrays, so it would have infinite size. Recursion goes through a heap type:
-`Box[T]`, `List[T]`, `Map[K, V]` or `Option[Box[T]]`.
+**A type contains itself,** directly or through other records, enums, tuples or arrays.
+
+**Why:** a value of it would have to hold another value of it, and so on without end: it would have infinite size. A
+`Box[T]`, a `List[T]` or a `Map[K, V]` stores its content elsewhere, so it can end the chain.
 
 ```eider,compile_fail=E0108
 type Node = { value: i32, next: Option[Node] }
 fn main() {}
 ```
 
-Fix:
+**Fix:** put a `Box`, a `List` or a `Map` where the type refers to itself.
 
 ```eider
 type Node = { value: i32, next: Option[Box[Node]] }
@@ -281,10 +419,9 @@ fn main() uses io {
 
 ## E0110
 
-An **unknown name** in an expression or a place: a variable, constant or function that
-isn't in scope (`unknown name `total``). A function named without a call is reported as
-"`f` is a function; call it with `f(...)`" when it can't be used as a value there. A type that has
-constants, but none of the name (or only further down in the file), is "unknown constant `u32.max`".
+**The name isn't known here:** no variable, constant or function in scope has it.
+
+**Why:** most often it is a typing mistake, a variable declared in an inner block, or an import that is missing.
 
 ```eider,compile_fail=E0110
 fn main() uses io {
@@ -293,7 +430,7 @@ fn main() uses io {
 }
 ```
 
-Fix: spell the name as declared, or declare it before the use.
+**Fix:** spell the name as declared, or declare it before the use.
 
 ```eider
 fn main() uses io {
@@ -306,15 +443,19 @@ fn main() uses io {
 3
 ```
 
+**Also E0110:**
+
+- "`f` is a function; call it with `f(...)`": a function's name used as a value where no function type is expected. Call it,
+  or annotate the variable: `let g: fn(i32) -> i32 = f`;
+- "unknown constant `u32.max`": the type has constants, but none of this name (or it is declared further down in the
+  file);
+- `comptime` constants that need each other's values.
+
 ## E0111
 
-An **invalid type**. Raised for an unknown type name, an associated type (`T.Item`) that
-the type has none of, a generic type without its type
-arguments or with the wrong number of them, an array of length 0, a record with no fields,
-`()` where a value type is needed (a parameter of type `()`, `List[()]`), a type alias that
-refers to itself or names an unknown type, an `impl` that names an alias instead of the
-type, and a `main` whose signature isn't one of `fn main()`, `fn main() -> i32` or
-`fn main() -> Result[(), E]` (see [Runtime behaviour](runtime.md)).
+**The type written here doesn't exist or isn't complete.** In the example, `List` lacks its element type.
+
+**Why:** the compiler must know exactly what a value is: how large it is and what it can do.
 
 ```eider,compile_fail=E0111
 fn total(xs: List) -> i32 {
@@ -323,7 +464,7 @@ fn total(xs: List) -> i32 {
 fn main() {}
 ```
 
-Fix: give the type its arguments.
+**Fix:** give the type its arguments.
 
 ```eider
 fn total(xs: List[i32]) -> i32 {
@@ -343,12 +484,22 @@ fn main() uses io {
 6
 ```
 
+**Also E0111:**
+
+- an unknown type name, or a wrong number of type arguments;
+- an associated type (`T.Item`) that the type doesn't have;
+- an array of length 0, or a record with no fields;
+- `()` where a value is needed: a parameter of type `()`, `List[()]`;
+- a type alias that refers to itself or to an unknown type, and an `impl` that names an alias instead of the type;
+- a `main` that isn't `fn main()`, `fn main() -> i32` or `fn main() -> Result[(), E]`
+  ([Runtime behaviour](runtime.md#the-entry-point)).
+
 ## E0112
 
-**Not a function**: a call of an unknown function (`unknown function `launch``), a call of
-a value whose type isn't a function type, and a program without `main` (`no `main`
-function`, reported at 1:1). A library (`--lib`) and a test build (`eiderc test`) need no
-`main`.
+**You call a function that doesn't exist,** or the program has no `main`.
+
+**Why:** there is nothing to run. Look for a typing mistake, a missing import, or a name that needs its module
+(`strings.repeat`).
 
 ```eider,compile_fail=E0112
 fn main() uses io {
@@ -357,7 +508,7 @@ fn main() uses io {
 fn square(n: i32) -> i32 { n * n }
 ```
 
-Fix:
+**Fix:** spell the name as it is declared.
 
 ```eider
 fn main() uses io {
@@ -370,10 +521,17 @@ fn square(n: i32) -> i32 { n * n }
 9
 ```
 
+**Also E0112:**
+
+- a call of a variable that doesn't hold a function;
+- "no `main` function", reported at line 1: a program starts at `main`. A library (`--lib`) and a test run
+  (`eider test`) need none.
+
 ## E0113
 
-An **unknown field**: `x.f` where the record has no field `f`, `t.3` past the end of a
-tuple, or a field access on a type that has none.
+**The value has no field of this name.**
+
+**Why:** a record has only the fields its type declares.
 
 ```eider,compile_fail=E0113
 type Point = { x: i32, y: i32 }
@@ -383,7 +541,7 @@ fn main() uses io {
 }
 ```
 
-Fix:
+**Fix:** use a field that the type has.
 
 ```eider
 type Point = { x: i32, y: i32 }
@@ -397,10 +555,14 @@ fn main() uses io {
 2
 ```
 
+**Also E0113:** a tuple element past the end (`t.3`), a field of a type that has none (an enum's payload is read with a
+[pattern](patterns.md)), and an unknown field in a pattern.
+
 ## E0114
 
-An **unknown variant**: `Enum.Variant` where the enum has no such variant, or a pattern
-naming a variant or constructor the matched type doesn't have.
+**The enum has no variant of this name.**
+
+**Why:** an enum's values are only the variants its type declares.
 
 ```eider,compile_fail=E0114
 type Color = | Red | Green
@@ -410,7 +572,7 @@ fn main() uses io {
 }
 ```
 
-Fix:
+**Fix:** use a variant that the enum has.
 
 ```eider
 type Color = | Red | Green
@@ -424,14 +586,14 @@ fn main() uses io {
 Green
 ```
 
+**Also E0114:** a pattern that names a variant or record the matched type doesn't have.
+
 ## E0115
 
-**No such method or associated function**: `x.m()` where x's type has no method `m` (no
-built-in one, no impl, no language-trait method), `T.f()` where T has no associated
-function `f`, a call of an associated function as a method (`x.default()`), a call of
-`.drop()` (it runs by itself), `x.take()` on a type without a `Default` value, and a method
-of a thread handle or `Ref` that doesn't exist. A field that holds a function is called
-like a method only when no method has its name.
+**The type has no method of this name.**
+
+**Why:** a value has the methods built into its type, those of its `impl` blocks and those of its traits, and none of them
+has this name. The [Types](types.md) page lists the built-in ones.
 
 ```eider,compile_fail=E0115
 fn main() uses io {
@@ -440,7 +602,7 @@ fn main() uses io {
 }
 ```
 
-Fix:
+**Fix:** use a method that the type has.
 
 ```eider
 fn main() uses io {
@@ -453,11 +615,19 @@ fn main() uses io {
 5
 ```
 
+**Also E0115:**
+
+- `T.f()` where `T` has no associated function `f`;
+- an associated function called on a value (`x.default()`): write `Type.default()`;
+- `.drop()`: it runs by itself when the value goes away.
+
+A field that holds a function can be called like a method only when no method has its name.
+
 ## E0116
 
-An **impl method named like a built-in method** of a built-in type (`len` on `String`,
-`new` on `List`, `keys` on `Map`, ...): the built-in one is always found first, so the
-method could never be called.
+**You define a method that a built-in type already has:** `len` on `String`, `new` on `List`, `keys` on `Map`.
+
+**Why:** the built-in method is always found first, so yours could never be called.
 
 ```eider,compile_fail=E0116
 impl String {
@@ -466,7 +636,7 @@ impl String {
 fn main() {}
 ```
 
-Fix: give the method another name.
+**Fix:** give the method another name.
 
 ```eider
 impl String {
@@ -485,9 +655,10 @@ hi!
 
 ## E0117
 
-**An or-pattern whose alternatives bind differently.** Every alternative of `p | q` binds the
-same names with the same types, and not as `mut` (each binding holds a copy of the part that
-matched).
+**The alternatives of a pattern `p | q` don't bind the same names.**
+
+**Why:** the arm's code runs whichever alternative matched, so every name it uses must have a value, of the same type, in
+each of them.
 
 ```eider,compile_fail=E0117
 type M = | A(x: i32) | B(y: i32)
@@ -501,7 +672,7 @@ fn f(m: M) -> i32 {
 fn main() {}
 ```
 
-Fix: bind the same name in each alternative.
+**Fix:** bind the same name in each alternative.
 
 ```eider
 type M = | A(x: i32) | B(y: i32)
@@ -519,9 +690,13 @@ fn main() uses io { print(f(B(2))) }
 2
 ```
 
+A binding in such a pattern can't be `mut`: it holds a copy of the part that matched.
+
 ## E0118
 
-**A range pattern that matches nothing:** its start is above its end.
+**A range pattern starts above its end,** so it matches no value.
+
+**Why:** the arm could never run, which is surely not what you meant.
 
 ```eider,compile_fail=E0118
 fn f(n: i32) -> i32 {
@@ -534,7 +709,7 @@ fn f(n: i32) -> i32 {
 fn main() {}
 ```
 
-Fix: write the smaller bound first, `0..=9`.
+**Fix:** write the smaller bound first, `0..=9`.
 
 ```eider
 fn f(n: i32) -> i32 {
@@ -553,12 +728,9 @@ fn main() uses io { print(f(5)) }
 
 ## E0119
 
-An **ambiguous method**: a type implements two traits that each define the method called
-(or inherit a default of that name), and the type has no method of its own with the name.
-`value.name()` can't tell which is meant. The help names the way out, calling the method by
-its trait. (An associated function without `self` can't be called by its trait; rename one.)
-The same code is raised for an associated type name (`X.Item`) that two traits implemented
-for `X` both define.
+**Two traits of the type both have the method you call,** and the type has none of its own.
+
+**Why:** `value.name()` could mean either, and the compiler doesn't choose for you.
 
 ```eider,compile_fail=E0119
 trait Greeter { fn hello(self) -> str }
@@ -572,7 +744,7 @@ fn main() uses io {
 }
 ```
 
-Fix: name the trait.
+**Fix:** name the trait.
 
 ```eider
 trait Greeter { fn hello(self) -> str }
@@ -592,11 +764,17 @@ g
 w
 ```
 
+An associated function (one without `self`) can't be called by its trait: rename one of them.
+
+**Also E0119:** an associated type (`X.Item`) that two traits of `X` both define.
+
 ## E0120
 
-The **`else` block of a `let ... else` falls through**: the block runs when the pattern does
-not match, and then the statements after the `let` would use names that were never bound.
-It must end with `return`, `break`, `continue`, `panic` or a call that never returns.
+**The `else` block of a `let ... else` reaches its end.**
+
+**Why:** the block runs when the pattern does not match. If the program went on after it, the statements below would use
+names that were never bound. So the block must end with `return`, `break`, `continue`, `panic` or a call that never
+returns.
 
 ```eider,compile_fail=E0120
 fn first_even(xs: List[i32]) -> Option[i32] {
@@ -613,7 +791,7 @@ fn main() uses io {
 }
 ```
 
-Fix: leave the scope.
+**Fix:** leave the scope.
 
 ```eider
 fn first_even(xs: List[i32]) -> Option[i32] {
@@ -639,11 +817,11 @@ none
 
 ## E0121
 
-A **named argument** that can't be matched: `f(x, retries = 3)` names a parameter ("Default and named arguments" in
-[Items](items.md)). The name is not a parameter of the function, the parameter is already given (by a
-position or an earlier name), the named argument is out of the order of the parameters, a positional
-argument follows a named one, or the call is not of a function or method declared with `fn` (a constructor, a
-builtin, a function value).
+**A named argument (`retries = 5`) can't be matched to a parameter.** In the example, the names are not in the order of the
+parameters.
+
+**Why:** named arguments follow the order of the declaration, so that a call reads like the function and its arguments are
+evaluated in the order you see.
 
 ```eider,compile_fail=E0121
 fn connect(host: str, port: i64 = 80, retries: i32 = 3) -> i64 { port + retries as i64 }
@@ -653,7 +831,7 @@ fn main() uses io {
 }
 ```
 
-Fix: name the arguments in the order of the parameters.
+**Fix:** name the arguments in the order of the parameters.
 
 ```eider
 fn connect(host: str, port: i64 = 80, retries: i32 = 3) -> i64 { port + retries as i64 }
@@ -667,11 +845,16 @@ fn main() uses io {
 6
 ```
 
+**Also E0121:** the function has no parameter of that name; the parameter is already given, by position or by name; a
+positional argument follows a named one; or the call is not of a function or method declared with `fn` (a constructor, a
+built-in, a function value). See [Default and named arguments](items.md#default-and-named-arguments).
+
 ## E0122
 
-A **default argument** that is not allowed: on a method of a trait or of an impl of one, an `extern` or
-`export` function, an `inout` parameter, or a parameter whose type mentions a type parameter or
-`Self`; or one that is not a constant (a literal, a negative number, or a `const` name).
+**This parameter can't have this default.** In the example, the default is a call.
+
+**Why:** a default is filled in at each call, so it must be a constant: a literal, a negative number or the name of a
+`const`.
 
 ```eider,compile_fail=E0122
 fn one() -> i64 { 1 }
@@ -683,7 +866,7 @@ fn main() uses io {
 }
 ```
 
-Fix: use a constant.
+**Fix:** use a constant.
 
 ```eider
 const ONE: i64 = 1
@@ -699,13 +882,15 @@ fn main() uses io {
 2
 ```
 
+**Also E0122:** a default on a method of a trait or of an impl of one, on an `extern` or `export` function, on an `inout`
+parameter, or on a parameter whose type mentions a type parameter or `Self`.
+
 ## E0123
 
-A **generic type or function that needs ever larger instances of itself**. Each set of type
-arguments makes a type or function of its own, so `P[i32]` needing `P[List[i32]]`, which needs
-`P[List[List[i32]]]`, never ends. Recursion with the same type arguments is fine. The compiler
-reports it when 64 instances with ever larger arguments are nested in each other (or when the
-arguments become enormous), far beyond what a program that ends needs.
+**A generic type or function needs ever larger versions of itself.**
+
+**Why:** the compiler makes one version for each set of type arguments. `P[i32]` that needs `P[List[i32]]`, which needs
+`P[List[List[i32]]]`, never ends. Recursion with the same type arguments is fine.
 
 ```eider,compile_fail=E0123
 type Nest[T] = { value: T, next: Option[Box[Nest[List[T]]]] }
@@ -715,7 +900,7 @@ fn main() uses io {
 }
 ```
 
-Fix: recurse with the type arguments the type was given; keep what grows in a value.
+**Fix:** recurse with the type arguments the type was given; keep what grows in a value.
 
 ```eider
 type Nest[T] = { value: List[T], next: Option[Box[Nest[T]]] }
@@ -729,16 +914,15 @@ fn main() uses io {
 1
 ```
 
+The compiler reports this when 64 versions with ever larger arguments are nested in each other, or when the arguments
+become enormous.
+
 ## E0124
 
-A **closure whose value is dropped**: it is never called, so the line does nothing (and still copies
-what the closure captures). This is most often a condition continued on a line that starts with
-`||`, which is read as a closure without parameters. It is reported wherever the value goes
-nowhere: a statement, and the last line of a loop body, of a function without a result, or of a
-block, branch or arm whose own value is dropped. A closure that is a block's used value is fine.
+**A line starts with `||` or `-`, and its value goes nowhere.** You probably meant to continue the line above.
 
-Also a **line that starts with `-`** whose value is dropped, when the line above ends like an operand:
-`- b` on a line of its own is a negation, not a subtraction from the line above.
+**Why:** `|| b` on a line of its own is a closure without parameters that is never called, and `- b` is a negation. The
+line would do nothing.
 
 ```eider,compile_fail=E0124
 fn either(a: bool, b: bool) -> bool {
@@ -758,7 +942,7 @@ fn less(a: i32, b: i32) -> i32 {
 fn main() uses io { print("{less(3, 1)}") }
 ```
 
-Fix: put `||` or `-` at the end of the line above. For a closure that is meant, bind it with `let`, pass
+**Fix:** put `||` or `-` at the end of the line above. For a closure that is meant, bind it with `let`, pass
 it or return it.
 
 ```eider
@@ -774,18 +958,17 @@ fn main() uses io { print("{either(false, true)}") }
 true
 ```
 
+It is reported wherever the value goes nowhere: a statement, and the last line of a loop body, of a function without a
+result, or of a block, branch or arm whose own value is dropped.
+
 ## E0201
 
-A **missing capability**. A call to a function that `uses` a capability (`print` needs
-`io`, `spawn` needs `threads`, an `extern "c"` function needs `ffi`) is allowed only in a
-function that declares it too. Capabilities propagate up call chains; within a package
-`ffi` does too, but not across a package boundary (see [Capabilities](capabilities.md)).
-In a `comptime` initializer no capability is available at all (the help says so). The
-compiler offers a machine-applicable fix that adds the capability to the enclosing
-function's `uses` clause. Calling a fn value whose type lists a capability
-(`f: fn() uses io`) needs it too, and so does passing such a value for a plain fn
-parameter, which calls it unchecked; a call of a function with a capability parameter
-(`uses E`) needs what `E` stands for at that call.
+**The function calls something that needs a capability it doesn't declare.** `print` needs `io`, `spawn` needs `threads`,
+a C function needs `ffi`.
+
+**Why:** a function's `uses` tells its callers everything it can do to the outside world. If one function could leave
+something out, the signature could not be trusted. The [capabilities guide](../guide/capabilities.md) shows how this
+helps.
 
 ```eider,compile_fail=E0201
 fn log(n: i32) uses io { print(n) }
@@ -795,7 +978,7 @@ fn work() {
 fn main() { work() }
 ```
 
-Fix: declare the capability on every function on the path (the compiler fixes one at a
+**Fix:** declare the capability on every function on the path (the compiler fixes one at a
 time).
 
 ```eider
@@ -810,16 +993,32 @@ fn main() uses io { work() }
 1
 ```
 
+The compiler's fix adds the capability to the function that makes the call. The error then moves to that function's
+callers, until `main` declares it.
+
+**Also E0201:**
+
+- calling a function value whose type lists a capability (`f: fn() uses io`), or passing such a value for a plain fn
+  parameter, which calls it unchecked;
+- calling a function with a capability parameter (`uses E`): it needs what `E` stands for at that call;
+- a `comptime` initializer that needs any capability: none is available while compiling.
+
+Across a package boundary, `ffi` is the exception: it is granted to the package instead
+([Capabilities](capabilities.md#ffi-stays-inside-its-package)).
+
 ## E0203
 
-An **unknown capability** in a `uses` clause. The help lists the known ones: `io`, `clock`,
-`fs`, `net`, `threads`, `ffi`, `python`, `js`, `wasm`.
+**A name after `uses` is not a capability.**
+
+**Why:** the capabilities are a fixed list: `io`, `clock`, `fs`, `net`, `threads`, `ffi`, `sysadmin`, `python`, `js`, `wasm`
+([what each covers](capabilities.md#the-capabilities)). The name of a type parameter with a trait bound is allowed too,
+for what its implementation needs.
 
 ```eider,compile_fail=E0203
 fn main() uses console {}
 ```
 
-Fix:
+**Fix:** use one of the known names.
 
 ```eider
 fn main() uses io { print("hello") }
@@ -831,47 +1030,42 @@ hello
 
 ## E0204
 
-A **capability not granted to a package**. Every package other than the program's own,
-`core` and `std` must be granted, in the `uses` list of its `[deps.<name>]` table in the
-importing package's `eider.toml`, each capability it uses (a `uses` clause anywhere in the
-modules the program loads from it, and `ffi` when it has `extern` functions, an `unsafe fn`
-or an `unsafe` block). Reported at the import, once per (importing package, package,
-capability); the help names the command that grants it (`eider grant <pkg> <cap>`) and the table it changes. It needs packages, so it can't be shown
-in a single file; see [`tests/checks/fail/e0204_ungranted_fs.ei`](../../../tests/checks/fail/e0204_ungranted_fs.ei) and its packages under
-[`tests/checks/fail/lib/grants/`](../../../tests/checks/fail/lib/grants/).
+**A package uses a capability that you haven't granted it.** The message names the package, the capability and the first
+place that uses it:
 
 ```text
 error[E0204]: package `fsdep` uses capability `fs` in `here` (fsdep.ei:5) but is only granted []
-  --> lib/grants/grantee/grantee.ei:2:1
+  --> grantee.ei:2:1
   |
 2 | import fsdep
   | ^
-  help: to allow it, run `eider grant fsdep fs` in <dir>/lib/grants/grantee (it adds "fs" to `uses` in [deps.fsdep] of its eider.toml)
+  help: to allow it, run `eider grant fsdep fs` in <dir>/grantee (it adds "fs" to `uses` in [deps.fsdep] of its eider.toml)
 ```
 
-Fix: grant it, after checking that the dependency should have it: `eider grant fsdep fs` in
-the grantee package (or `eider fetch --grant fsdep`, which grants what it uses), which writes
+**Why:** a library runs with all the rights of your program. If one that parses text starts to read files, you should
+know before it runs.
+
+**Fix:** decide whether the package should have it. If yes, grant it with `eider grant fsdep fs`, or grant everything it
+uses with `eider fetch --grant fsdep`. That changes your `eider.toml`:
 
 ```toml
-# grantee/eider.toml
 [deps.fsdep]
 path = "../fsdep"
 uses = ["fs"]
 ```
 
+If not, use another package, or an earlier version of this one.
+
+What counts as a use: a `uses` clause anywhere in the modules your program loads from the package, and `ffi` when it has
+`extern` functions, an `unsafe fn` or an `unsafe` block. The error is at the import, once for each package and capability.
+Your program's own package, `core` and `std` need no grant. See [Grants to packages](capabilities.md#grants-to-packages).
+
 ## E0301
 
-**Exclusivity of `inout`**: a place passed `inout` to a call can't be borrowed again in the
-same call, neither `inout` nor as an ordinary argument or receiver, since the callee could
-see it change while reading it. Places are compared by variable and field path: the
-fields of one record are separate (`feed(inout s.d, inout s.pending)` is fine), overlapping
-paths (`s` and `s.d`, `s.d` and `s.d.tags`) and two elements of one list (`xs[0]`, `xs[1]`)
-conflict. A reference (a `let` of a place) counts as the whole variable it is rooted at, so
-passing `xs` `inout` and a reference into `xs` in one call is E0301 too (with a `.copy()` fix
-at the reference's binding). A number, bool, `str` or payload-free enum read from a place is
-a copy by the time the call starts, so `bump(inout s, s.k)` and `p.add(p.x)` are fine; the
-same read of a String, List, record or tuple is not (bind a `.copy()` first). See
-[Memory model](memory.md#exclusivity).
+**A call changes a variable through `inout` and uses the same variable in another argument.**
+
+**Why:** while the function runs, one parameter would change under the other. So a place passed `inout` can't be used
+again in the same call, neither `inout` nor as an ordinary argument or receiver.
 
 ```eider,compile_fail=E0301
 fn add_to(inout total: List[i32], more: List[i32]) { total.push(more.len() as i32) }
@@ -882,7 +1076,7 @@ fn main() uses io {
 }
 ```
 
-Fix: copy the value first.
+**Fix:** copy the value first.
 
 ```eider
 fn add_to(inout total: List[i32], more: List[i32]) { total.push(more.len() as i32) }
@@ -898,8 +1092,9 @@ fn main() uses io {
 1
 ```
 
-Disjoint fields are no conflict, and a scalar read from a place is a value before the access
-begins:
+What is allowed: two different fields of one record are separate places, and a number, `bool`, `str` or enum without
+payloads is copied before the call starts.
+
 
 ```eider
 type D = { n: i32, log: List[String] }
@@ -925,19 +1120,28 @@ fn main() uses io {
 4
 ```
 
+What conflicts:
+
+- overlapping places: `s` and `s.d`, or `s.d` and `s.d.tags`;
+- two elements of one List (`xs[0]`, `xs[1]`), because the compiler doesn't compare indices;
+- a name that refers to a part of the variable (`let o = xs[0]`): it counts as the whole variable. The compiler offers a
+  `.copy()` where the name is bound.
+
+The full rule: [Exclusivity](memory.md#exclusivity).
+
 ## E0302
 
-**`inout` outside a parameter**: in a field type, a return type, a type argument. `inout`
-is a way of passing an argument, not a type; values can't hold references. The help
-suggests storing the value itself, an index into a List, or a `Ref[T]` or `Mutex[T]` to share.
+**`inout` is written in a type:** a field, a result, a type argument.
+
+**Why:** `inout` is a way to pass an argument, not a kind of value. A value that held a reference could outlive what it
+refers to.
 
 ```eider,compile_fail=E0302
 type Cache = { items: inout List[i32] }
 fn main() {}
 ```
 
-Fix: store the value (or a `Ref[T]` when several holders must see changes, see
-[Memory model](memory.md)).
+**Fix:** store the value itself.
 
 ```eider
 type Cache = { items: List[i32] }
@@ -952,15 +1156,14 @@ fn main() uses io {
 1
 ```
 
+To share something that several holders change, use a [`Ref[T]`](memory.md#reft), or a
+[`Mutex[T]`](concurrency.md#mutext) between threads. To point at an element of a List, store its index.
+
 ## E0303
 
-**Writing something that isn't writable**: assigning to a `let` binding, a parameter or a
-constant, calling a mutating method (`push`, `insert`, `clear`, ...) on one, passing it as
-`inout`, `take`/`replace` on a fresh value (they need a place to move the value out of),
-and passing a read-only place to a closure's `inout` parameter. The help and the
-machine-applicable fix declare the variable `let mut`. Assigning to a variable a closure
-captured has its own help: the closure works on a copy, so it takes an `inout` parameter or
-captures a `Ref[T]` instead.
+**You change something that can't be changed:** a `let` variable, a parameter, a constant.
+
+**Why:** a name without `mut` promises that its value stays as it is.
 
 ```eider,compile_fail=E0303
 fn main() uses io {
@@ -970,7 +1173,7 @@ fn main() uses io {
 }
 ```
 
-Fix:
+**Fix:** declare the variable `let mut`. The compiler offers this fix.
 
 ```eider
 fn main() uses io {
@@ -984,14 +1187,21 @@ fn main() uses io {
 1
 ```
 
+A parameter can't be made `let mut`: declare it `inout` when the caller should see the change, or work on a copy
+(`let mut mine = xs.copy()`).
+
+**Also E0303:**
+
+- calling a method that changes its value (`push`, `insert`, `clear`, ...) on something read-only, or passing it `inout`;
+- `take` or `replace` on a value that isn't stored anywhere: they need a place to move the value out of;
+- assigning to a variable that a closure captured. The closure has a copy, so give it an `inout` parameter or capture a
+  [`Ref[T]`](memory.md#reft).
+
 ## E0304
 
-**`inout` missing or misplaced at a call.** An argument for an `inout` parameter must be
-written `inout place`, and `inout` is not allowed for an ordinary parameter. The same holds
-for fn values with `inout` parameters and for closures: where the expected fn type has an
-`inout` parameter the closure must write `|inout x|`, and the reverse. (A named function
-used as a value has its `inout` parameters in its type: one that does not match the
-expected fn type is E0401.) The compiler offers a fix where it adds or removes the word.
+**`inout` is missing before an argument, or is there when it shouldn't be.**
+
+**Why:** `inout` at the call shows the reader that this call may change the variable.
 
 ```eider,compile_fail=E0304
 fn bump(inout n: i32) { n += 1 }
@@ -1002,7 +1212,7 @@ fn main() uses io {
 }
 ```
 
-Fix:
+**Fix:** write `inout` where the parameter has it. The compiler offers this fix.
 
 ```eider
 fn bump(inout n: i32) { n += 1 }
@@ -1017,10 +1227,15 @@ fn main() uses io {
 2
 ```
 
+**Also E0304:** a closure whose parameters don't say `inout` where the expected function type does (`|inout x|`), or the
+reverse. (A named function that doesn't match the expected function type is E0401.)
+
 ## E0305
 
-A **name declared twice in one scope**. Shadowing a name of an outer scope is allowed;
-declaring it again in the same block is not.
+**The same block already has a variable of this name.**
+
+**Why:** the first one could no longer be reached, which usually means that you wanted to assign to it. An inner block may
+reuse a name of an outer one.
 
 ```eider,compile_fail=E0305
 fn main() uses io {
@@ -1030,7 +1245,7 @@ fn main() uses io {
 }
 ```
 
-Fix: assign to it (declared `let mut`), or pick another name.
+**Fix:** assign to it (declared `let mut`), or pick another name.
 
 ```eider
 fn main() uses io {
@@ -1046,9 +1261,9 @@ fn main() uses io {
 
 ## E0306
 
-**`break` or `continue` with no loop to leave**: outside any loop (a closure's body is a
-function of its own, so a loop around the closure doesn't count), or with a label that no
-enclosing loop of the same function has (`no enclosing loop is labeled `outer``).
+**`break` or `continue` has no loop to act on.** In the example, no loop is labeled `rows`.
+
+**Why:** they leave or continue a loop around them in the same function.
 
 ```eider,compile_fail=E0306
 fn main() uses io {
@@ -1061,7 +1276,7 @@ fn main() uses io {
 }
 ```
 
-Fix: label the loop.
+**Fix:** label the loop.
 
 ```eider
 fn main() uses io {
@@ -1079,14 +1294,15 @@ fn main() uses io {
 10
 ```
 
+**Also E0306:** `break` or `continue` outside any loop. The body of a closure is a function of its own, so it can't leave a
+loop around the closure.
+
 ## E0307
 
-A **mutable alias of a read-only place**: `let mut x = p` (or a `mut x` pattern binding into
-`p`) where `p` is a parameter, a `let` binding or a reference that can't be written. An
-alias can't add write access. The compiler offers the fix `.copy()` after the initializer,
-which makes `x` an independent value (writes then change only the copy). A place of a
-scalar type (a number, bool, `str` or payload-free enum) is no case: `let mut left = c.bits`
-copies it, whoever owns `c`.
+**`let mut x = p` makes `x` another name for `p`, and `p` can't be changed.**
+
+**Why:** a `let mut` of something stored is not a copy: writes through `x` change `p`. A parameter or a `let` variable is
+read-only, and a second name can't change that.
 
 ```eider,compile_fail=E0307
 type P = { x: i32 }
@@ -1098,7 +1314,7 @@ fn bumped(p: P) -> i32 {
 fn main() uses io { print(bumped(P(1))) }
 ```
 
-Fix:
+**Fix:** take a copy. The compiler offers this fix.
 
 ```eider
 type P = { x: i32 }
@@ -1114,19 +1330,19 @@ fn main() uses io { print(bumped(P(1))) }
 2
 ```
 
+The fix makes an independent value: later writes change only the copy. A number, `bool`, `str` or enum without payloads
+is always copied, so `let mut left = c.bits` is fine.
+
+**Also E0307:** a `mut x` binding in a pattern over something read-only. See [Memory
+model](memory.md#let-mut-mutable-aliases-and-mutable-locals).
+
 ## E0308
 
-The **protection rule**: while a read-only reference (a `let` or pattern binding of a
-non-scalar place) is still used later, no write may change what it names, and none may free,
-move or replace memory it points into: an assignment to the place or to a part of it or to
-the place it is part of, `push`, `pop`, `clear`, `insert`, `remove`, `push_str`, `append` or
-`push_byte` on a List or String, `take`/`replace`, and passing such a place `inout` (also as
-`inout self`). Two indices compare as equal, so a reference to `orders[0]` is changed by a
-write to `orders[1]`. A scalar `let` is a copy, so writes to its place are no case. The
-message says `refers into it` where the write frees or moves memory the reference points
-into (and `refers to` where it changes what it names). The compiler offers the fix `.copy()`
-at the reference's binding (none in a generic body or for a type without `Copy`); the other
-fix is to use the reference before the write. See [Memory model](memory.md).
+**You change something while a name still refers to it, and use that name afterwards.** In the example, `first` names an
+element of `names`, `push` may move the elements, and then `first` is printed.
+
+**Why:** `let first = names[0]` is not a copy. After the write, `first` would show a different value, or memory that has been
+freed.
 
 ```eider,compile_fail=E0308
 fn main() uses io {
@@ -1138,7 +1354,7 @@ fn main() uses io {
 }
 ```
 
-Fix:
+**Fix:** take a copy, so that the name owns its value.
 
 ```eider
 fn main() uses io {
@@ -1154,12 +1370,23 @@ fn main() uses io {
 a
 ```
 
+You can also use the reference before the write instead of copying.
+
+What counts as a write: an assignment to the place, to a part of it or to what it is part of; `push`, `pop`, `clear`,
+`insert`, `remove`, `push_str`, `append` and `push_byte`; `take` and `replace`; and passing the place `inout` (also as
+`inout self`). All indices count as the same, so a write to `orders[1]` conflicts with a reference to `orders[0]`. A number,
+`bool`, `str` or enum without payloads is copied by `let`, so it never conflicts.
+
+The message says `refers into it` when the write would free or move the memory, and `refers to` when it would change the
+value. The compiler offers `.copy()` as a fix, except in a generic body and for a type without `Copy`. The full rule:
+[the protection rule](memory.md#the-protection-rule).
+
 ## E0309
 
-**Deferred code that would leave itself.** The statement of a `defer` or `errdefer` runs
-while its block is being left, so it can't leave again: a `return`, a `?`, or a `break` or
-`continue` of a loop outside the deferred statement is refused (a loop inside it may use
-them). See [Statements](statements.md#defer-and-errdefer).
+**The code of a `defer` or `errdefer` tries to leave:** with `return`, `?`, or a `break` or `continue` of a loop outside it.
+
+**Why:** deferred code runs while the block is already being left, so it can't leave again. A loop inside the deferred code
+may use `break` and `continue`.
 
 ```eider,compile_fail=E0309
 fn first(xs: List[i32]) -> i32 {
@@ -1170,7 +1397,7 @@ fn first(xs: List[i32]) -> i32 {
 fn main() {}
 ```
 
-Fix: decide before the `defer`, and leave from the function's own code.
+**Fix:** decide before the `defer`, and leave from the function's own code.
 
 ```eider
 fn first(xs: List[i32]) -> i32 {
@@ -1187,11 +1414,14 @@ fn main() uses io {
 0
 ```
 
+See [Statements](statements.md#defer-and-errdefer).
+
 ## E0310
 
-**`errdefer` in a function that can't fail.** An `errdefer` runs when its function returns
-an `Err` or a `None` (also through `?`), so the function must return a `Result` or an
-`Option`. The fix makes it a `defer`.
+**`errdefer` is used in a function that returns neither a `Result` nor an `Option`.**
+
+**Why:** an `errdefer` runs only when its function fails, with an `Err` or a `None`. This function never does, so the code
+would never run.
 
 ```eider,compile_fail=E0310
 fn work() uses io {
@@ -1202,7 +1432,7 @@ fn work() uses io {
 fn main() uses io { work() }
 ```
 
-Fix:
+**Fix:** use `defer`, which runs on every way out. The compiler offers this fix.
 
 ```eider
 fn work() uses io {
@@ -1220,23 +1450,11 @@ undo
 
 ## E0401
 
-A **type mismatch**, the general type error. Raised for, among others: a value of the wrong
-type (`expected i32, found u64`; there are no implicit conversions, use `as`), operands of
-different types (`u8 + u32`), a function whose body ends without a value of its return type,
-`return` without a value or with one in a function returning `()`, branches of an `if` or
-`match` with different types, binding a `()` value, an operation the type doesn't support
-(`==` on a type without `Eq`, `<` without `Ord`, printing without `Show`, iterating
-something that isn't iterable, indexing a non-array, negating an unsigned integer), a
-pattern of the wrong shape for the value, `[x; n]` of a type that owns heap memory, an
-argument that doesn't match a generic parameter type, `?` that can't convert an error type
-(no `From` impl), a closure whose body has the wrong type, and a fn value whose capabilities
-the expected fn type doesn't list (`expected fn() uses fs, found fn() uses io`; add the
-capability to the type's `uses`).
+**A value has a different type than its place needs.** This is the general type error; the message says which type was
+expected and which was found.
 
-Where the two types are ones that are often mixed up, the error has a `help:` with what to
-write: `"...".bytes()` for bytes, `String.from(...)` for a `String`, `Some(...)` and `Ok(...)`
-around a value, `match`, `?` or `unwrap_or` to get at one, and `"{a}{b}"` or `append` for `+`
-on text.
+**Why:** Eider converts nothing by itself, because a silent conversion can lose data. In the example, `w * h` mixes a
+`u32` and a `u64`.
 
 ```eider,compile_fail=E0401
 fn area(w: u32, h: u64) -> u64 {
@@ -1245,7 +1463,7 @@ fn area(w: u32, h: u64) -> u64 {
 fn main() uses io { print(area(2, 3)) }
 ```
 
-Fix: convert explicitly.
+**Fix:** convert explicitly.
 
 ```eider
 fn area(w: u32, h: u64) -> u64 {
@@ -1258,9 +1476,38 @@ fn main() uses io { print(area(2, 3)) }
 6
 ```
 
+Common cases:
+
+| You have | You need | Write |
+|---|---|---|
+| a number of another type | | `x as i64` |
+| `"text"` | a `String` | `String.from("text")` |
+| `"text"` | bytes | `"text".bytes()` |
+| a value | an `Option` or `Result` | `Some(x)`, `Ok(x)` |
+| an `Option` or `Result` | the value in it | `match`, `?` or `unwrap_or` |
+| two texts to join with `+` | | `"{a}{b}"`, or `append` |
+| an `i32` index | a `usize` | `i as usize` |
+
+**Also E0401:**
+
+- a function whose body can end without a value of its result type, `return` without a value, or with one in a function
+  that returns `()`;
+- branches of an `if` or `match` with different types;
+- binding a `()` value, or a pattern of the wrong shape for the value;
+- an operation the type doesn't have: `==` without `Eq`, `<` without `Ord`, printing without `Show`, a `for` over
+  something that isn't a sequence, indexing something that isn't an array or List, negating an unsigned number;
+- `[x; n]` of a type that owns memory (a `String`, a `List`);
+- an argument that doesn't match a generic parameter's type;
+- `?` with an error type that has no conversion: write an [`impl From`](traits.md#from-and);
+- a closure whose body has the wrong type, and a function value that needs a capability the expected type doesn't list
+  (`expected fn() uses fs, found fn() uses io`): add it to the type's `uses`.
+
 ## E0402
 
-**`null`**: the word is reserved and there is no null value. Absence is `Option[T]`.
+**`null` doesn't exist in Eider.**
+
+**Why:** a missing value that looks like an ordinary one is easy to forget. `Option[T]` says in the type that a value may be
+missing, and the compiler makes you handle it.
 
 ```eider,compile_fail=E0402
 fn find(n: i32) -> i32 {
@@ -1270,7 +1517,7 @@ fn find(n: i32) -> i32 {
 fn main() {}
 ```
 
-Fix:
+**Fix:** return an `Option`.
 
 ```eider
 fn find(n: i32) -> Option[i32] {
@@ -1284,13 +1531,13 @@ fn main() uses io { print(find(-1).is_none()) }
 true
 ```
 
+The [errors guide](../guide/errors.md) shows how to work with `Option`.
+
 ## E0405
 
-**Wrong number of arguments**: to a function, method, constructor, fn value or built-in
-(`Box.new`, `Mutex.new`, `Chan.new`, `spawn`, `fold`, ...), and a closure with a different
-number of parameters than the fn type expected where it is passed. With default or named
-arguments, a call that leaves out a parameter that has no default ("`f` is missing the argument
-for `b`").
+**The call has too many or too few arguments.**
+
+**Why:** each parameter needs exactly one value, unless it has a default.
 
 ```eider,compile_fail=E0405
 fn add(a: i32, b: i32) -> i32 { a + b }
@@ -1299,7 +1546,7 @@ fn main() uses io {
 }
 ```
 
-Fix:
+**Fix:** pass one argument per parameter.
 
 ```eider
 fn add(a: i32, b: i32) -> i32 { a + b }
@@ -1312,11 +1559,16 @@ fn main() uses io {
 6
 ```
 
+**Also E0405:** a record or variant built with the wrong number of values; a parameter without a default that a call with
+named arguments leaves out ("`f` is missing the argument for `b`"); a closure with a different number of parameters than
+expected; more type arguments than the function has.
+
 ## E0406
 
-**`?` where it can't apply**: on a value that is neither a `Result` nor an `Option`, or in a
-function whose return type isn't the same kind (`?` on a `Result` needs the function to
-return a `Result`, on an `Option` an `Option`).
+**`?` is used where it can't return the error.** In the example, `main` returns nothing.
+
+**Why:** `x?` leaves the function with the `Err` or `None` it finds, so the function must return the same kind: a `Result` for
+a `Result`, an `Option` for an `Option`.
 
 ```eider,compile_fail=E0406
 fn half(n: u32) -> Result[u32, str] {
@@ -1329,7 +1581,7 @@ fn main() uses io {
 }
 ```
 
-Fix: handle the error with `match`, or return a `Result` from the function (`main` may return
+**Fix:** handle the error with `match`, or return a `Result` from the function (`main` may return
 `Result[(), E]`).
 
 ```eider
@@ -1348,12 +1600,15 @@ fn main() -> Result[(), str] uses io {
 2
 ```
 
+To use `?` on an `Option` in a function that returns a `Result`, turn it into one first: `x.ok_or("missing")?`.
+
+**Also E0406:** `?` on a value that is neither a `Result` nor an `Option`.
+
 ## E0409
 
-**Can't infer a type**: `None`, `List.new()`, `Map.new()`, `Chan.new()` or `T.default()`
-without an annotation or another use that fixes the type, a closure parameter or result
-type that nothing determines, a generic function used as a value, and the target of a
-`From` conversion.
+**The compiler can't tell which type you mean.** An empty `List.new()` doesn't say what it will hold.
+
+**Why:** every value has one type, known when the program is compiled, and nothing near this expression decides it.
 
 ```eider,compile_fail=E0409
 fn main() uses io {
@@ -1362,7 +1617,7 @@ fn main() uses io {
 }
 ```
 
-Fix: annotate the binding.
+**Fix:** annotate the binding.
 
 ```eider
 fn main() uses io {
@@ -1375,11 +1630,15 @@ fn main() uses io {
 0
 ```
 
+**Also E0409:** `None`, `Map.new()`, `Chan.new()` and `T.default()` without a type; a closure whose parameter or result type
+nothing determines (write `|x: i32| -> i32 { ... }`); a type parameter that no argument fixes (write `make[i32]()`); a
+generic function used as a value; the target of a `From` conversion.
+
 ## E0410
 
-A **pattern with the wrong number of parts**: a variant pattern with more or fewer
-sub-patterns than the variant has fields (a payload variant written without its
-parentheses too), or a tuple pattern with a different number of elements than the tuple.
+**The pattern has more or fewer parts than the value.** `Rect` has two fields, and the pattern names one.
+
+**Why:** parts are matched by position, so a missing one would leave it unclear which is meant.
 
 ```eider,compile_fail=E0410
 type Shape = | Rect(w: u32, h: u32) | Empty
@@ -1392,7 +1651,7 @@ fn width(s: Shape) -> u32 {
 fn main() {}
 ```
 
-Fix: one sub-pattern per field (`_` for the ones not needed).
+**Fix:** one sub-pattern per field (`_` for the ones not needed).
 
 ```eider
 type Shape = | Rect(w: u32, h: u32) | Empty
@@ -1409,13 +1668,15 @@ fn main() uses io { print(width(Rect(3, 4))) }
 3
 ```
 
+To name only some fields, use a field pattern: `Rect { w, .. }`.
+
+**Also E0410:** a variant with a payload written without its parentheses, and a tuple pattern of the wrong length.
+
 ## E0411
 
-A **`Ref` that would cross to another thread**. A `Ref[T]` is shared without a lock, so the
-compiler rejects a `Task[T]`, `Mutex[T]` or `Chan[T]` whose `T` holds a `Ref` anywhere in
-its parts, a `Mutex.new` of such a value, a spawned closure returning one, and a closure
-written at `spawn(...)` that captures one. (A closure stored first and spawned later is
-caught at run time: it traps.) See [Concurrency](concurrency.md).
+**A `Ref` would reach another thread.**
+
+**Why:** a `Ref[T]` has no lock. Two threads that use it at once could damage the value.
 
 ```eider,compile_fail=E0411
 fn main() {
@@ -1424,7 +1685,7 @@ fn main() {
 }
 ```
 
-Fix: state that threads share goes in a `Mutex` holding the value itself.
+**Fix:** state that threads share goes in a `Mutex` holding the value itself.
 
 ```eider
 fn main() uses io {
@@ -1438,14 +1699,15 @@ fn main() uses io {
 1
 ```
 
+This is reported for a `Task[T]`, `Mutex[T]` or `Chan[T]` whose `T` holds a `Ref` anywhere in it, for `Mutex.new` of such a
+value, and for a closure written at `spawn(...)` that captures or returns one. A closure that is stored first and spawned
+later is caught when the program runs: it traps. See [Concurrency](concurrency.md#sendability).
+
 ## E0412
 
-A **format spec that applies only to integers**, used in an [interpolated string](lexical.md#interpolation)
-on a value of another type: `+` (a sign on non-negative numbers), `#` (a radix prefix), `0`
-(zero padding) and the radix letters `x`, `X`, `b` and `o`. A width, a fill and an
-alignment apply to any type. A floating-point value takes `+`, `0` and a precision (`{x:.2}`) but
-not `#` or the radix letters, and a precision on a value that isn't a float is this error too. The
-fix deletes the spec.
+**The format after `:` in a `{...}` doesn't work for this type of value.**
+
+**Why:** hexadecimal, a sign or zero padding mean something for a number, not for a text.
 
 ```eider,compile_fail=E0412
 fn main() uses io {
@@ -1454,7 +1716,7 @@ fn main() uses io {
 }
 ```
 
-Fix: format integers with those, and pad anything with a width.
+**Fix:** format integers with those, and pad anything with a width.
 
 ```eider
 fn main() uses io {
@@ -1467,13 +1729,20 @@ fn main() uses io {
 [  Ada] [0xff]
 ```
 
+| Format | Works for |
+|---|---|
+| a width, a fill, an alignment | any type |
+| `+` and `0` | integers and floats |
+| `#`, `x`, `X`, `b`, `o` | integers |
+| a precision (`.2`) | floats |
+
+The compiler's fix deletes the format. See [Interpolation](lexical.md#interpolation).
+
 ## E0501
 
-A **constant out of range**: an integer literal that doesn't fit its type (`let x: u8 =
-256`), a float literal too large for its type (`let x: f32 = 1e39`), a pattern literal that
-doesn't fit the matched type, a constant expression whose result overflows (`200 + 100` as
-`u8`), folded at compile time, and a constant outside the range of a
-[range type](types.md#range-types) (`let p: Port = 0` with `range 1..=65535`).
+**A number in the program doesn't fit its type.** A `u8` holds 0 to 255.
+
+**Why:** the value would have to be cut off. At run time that is a trap; for a constant the compiler can tell you now.
 
 ```eider,compile_fail=E0501
 fn main() uses io {
@@ -1482,7 +1751,7 @@ fn main() uses io {
 }
 ```
 
-Fix: use a type that holds the value.
+**Fix:** use a type that holds the value.
 
 ```eider
 fn main() uses io {
@@ -1495,10 +1764,17 @@ fn main() uses io {
 300
 ```
 
+**Also E0501:** a constant expression that overflows (`200 + 100` as a `u8`), a float literal too large for its type
+(`let x: f32 = 1e39`), a literal in a pattern that doesn't fit the matched type, and a constant outside a
+[range type](types.md#range-types) (`let p: Port = 0` with `range 1..=65535`).
+
+If you want the number to wrap around, use `+%`, `-%` or `*%`.
+
 ## E0502
 
-**Division or remainder by a constant zero** (`x / 0`, `x % 0`). (`x /= 0` is not detected
-at compile time; it traps at run time.)
+**You divide by a constant zero.**
+
+**Why:** the result doesn't exist, and the program would always trap here.
 
 ```eider,compile_fail=E0502
 fn per_item(total: i32) -> i32 {
@@ -1507,7 +1783,7 @@ fn per_item(total: i32) -> i32 {
 fn main() {}
 ```
 
-Fix: divide by the intended value, or check a variable divisor before dividing.
+**Fix:** divide by the intended value, or check a variable divisor before dividing.
 
 ```eider
 fn per_item(total: i32, n: i32) -> i32 {
@@ -1521,11 +1797,13 @@ fn main() uses io { print(per_item(10, 0)) }
 0
 ```
 
+`x % 0` is E0502 too. `x /= 0` is not detected while compiling; it traps when it runs.
+
 ## E0503
 
-A **constant index out of bounds of an array**: the array's length is part of its type,
-so `a[3]` on a `[i32; 3]` is caught at compile time. (Lists, and variable indices, are
-checked at run time.)
+**A constant index is past the end of an array.** Indices start at 0, so the last one of `[1, 2, 3]` is 2.
+
+**Why:** an array's length is part of its type, so the compiler knows that this always fails.
 
 ```eider,compile_fail=E0503
 fn main() uses io {
@@ -1534,7 +1812,7 @@ fn main() uses io {
 }
 ```
 
-Fix:
+**Fix:** use an index below the length.
 
 ```eider
 fn main() uses io {
@@ -1547,13 +1825,14 @@ fn main() uses io {
 3
 ```
 
+Lists, and indices that are variables, are checked when the program runs.
+
 ## E0504
 
-An **invalid constant initializer**: a `const` must be a literal or a compile-time integer
-or bool expression over other constants (a float constant is a literal, possibly negated:
-floats are not folded), and can't own heap memory (`String`, `List`, ...).
-Call a function at compile time with `comptime` (integers and `bool` only, see
-[Compile-time evaluation](comptime.md)), or build the value in a function.
+**The value of this `const` isn't a plain constant.** In the example, it calls a function.
+
+**Why:** a plain `const` is a literal, or an integer or `bool` expression over other constants. It takes no work and no memory
+at run time.
 
 ```eider,compile_fail=E0504
 fn base() -> i32 { 40 }
@@ -1561,7 +1840,7 @@ const ANSWER: i32 = base() + 2
 fn main() uses io { print(ANSWER) }
 ```
 
-Fix:
+**Fix:** compute it with `comptime`.
 
 ```eider
 fn base() -> i32 { 40 }
@@ -1573,11 +1852,18 @@ fn main() uses io { print(ANSWER) }
 42
 ```
 
+[`comptime`](comptime.md) runs the code while the program is compiled. It can also make whole tables, records and Lists. You
+can also build the value in a function.
+
+**Also E0504:** a plain `const` of a type that owns memory (`String`, `List`, ...), and arithmetic on floats: a float constant
+is a literal, possibly negated.
+
 ## E0505
 
-A **constant shift count out of range**: a count that is negative or not below the
-operand's width, in `<<`, `>>`, `<<=` or `>>=`. A variable count out of range traps at run
-time.
+**A value is shifted by a negative number of bits, or by as many bits as it has or more.** A `u32` can be shifted by 0 to
+31.
+
+**Why:** machines disagree about the result, so there is no right answer.
 
 ```eider,compile_fail=E0505
 fn high_bit(x: u32) -> u32 {
@@ -1586,7 +1872,7 @@ fn high_bit(x: u32) -> u32 {
 fn main() {}
 ```
 
-Fix:
+**Fix:** shift by less than the width of the type.
 
 ```eider
 fn high_bit(x: u32) -> u32 {
@@ -1599,11 +1885,14 @@ fn main() uses io { print(high_bit(4294967295)) }
 1
 ```
 
+This holds for `<<`, `>>`, `<<=` and `>>=`. A count that is a variable is checked when the program runs, and traps.
+
 ## E0506
 
-**`push_byte` of a constant that isn't ASCII** (1 to 127). A String is always valid UTF-8,
-so a single byte of a longer sequence can't be appended; build other text with `push_str`,
-`append` or `String.from_bytes`.
+**`push_byte` is given a constant that isn't ASCII** (1 to 127).
+
+**Why:** a `String` is always valid UTF-8 text. A character such as `é` takes several bytes there, so one of them alone would
+make the text invalid.
 
 ```eider,compile_fail=E0506
 fn main() uses io {
@@ -1613,7 +1902,7 @@ fn main() uses io {
 }
 ```
 
-Fix:
+**Fix:** append the character as text.
 
 ```eider
 fn main() uses io {
@@ -1627,15 +1916,14 @@ fn main() uses io {
 café
 ```
 
+For bytes that you read from somewhere, collect them in a `List[u8]` and convert them with `String.from_bytes`.
+
 ## E0601
 
-A **trait not implemented**: a type passed where a bound requires a trait it lacks
-(`type i32 doesn't implement trait `Area` (required by `total`)`), `.copy()` on a type
-without `Copy` (anything holding a `Task` or `Chan`), `T.default()` or `take()` on a type
-without `Default`, an own `Ord` or `Hash` impl on a type without `Eq`, and `.context(...)`
-of std/error on an error type that isn't an `error.Error`, and a value that becomes a
-`dyn Trait` whose type doesn't implement the trait. The message names the part of
-the type that lacks the trait.
+**The type doesn't have the trait that this use needs.** The message names the trait, what asks for it, and the part of the
+type that lacks it.
+
+**Why:** `total` calls `area()` on its argument, and an `i32` has no `area()`.
 
 ```eider,compile_fail=E0601
 trait Area { fn area(self) -> u32 }
@@ -1647,7 +1935,7 @@ fn main() uses io {
 }
 ```
 
-Fix: pass a type that implements the trait, or implement it for the type (in its own
+**Fix:** pass a type that implements the trait, or implement it for the type (in its own
 package).
 
 ```eider
@@ -1664,13 +1952,19 @@ fn main() uses io {
 25
 ```
 
+**Also E0601:**
+
+- `.copy()` on a type that can't be copied: anything that holds a `Task` or a `Chan`;
+- `T.default()` or `take()` on a type without a default: most enums, a record with its own `Drop`;
+- your own `Ord` or `Hash` on a type that has no `Eq`;
+- `.context(...)` of `std/error` on an error type that isn't an `error.Error`;
+- a value used as a `dyn Trait` whose type doesn't implement the trait.
+
 ## E0602
 
-An **impl that doesn't match its trait**: a method whose signature differs from the
-trait's, a method the trait doesn't have, a missing method, an `Iter` impl whose `next`
-doesn't return an `Option`, an associated type the impl doesn't define (or one the trait
-doesn't declare, or one in an inherent impl), and for `From`: a signature other than
-`fn from(value: Source) -> Target`, or a `from` that declares capabilities.
+**The `impl` isn't what the trait asks for.** In the example, `area` returns a `u64` and the trait says `u32`.
+
+**Why:** code that uses the trait relies on its exact methods and types.
 
 ```eider,compile_fail=E0602
 trait Area { fn area(self) -> u32 }
@@ -1681,7 +1975,7 @@ impl Area for Sq {
 fn main() {}
 ```
 
-Fix: use the trait's signature.
+**Fix:** use the trait's signature.
 
 ```eider
 trait Area { fn area(self) -> u32 }
@@ -1696,18 +1990,25 @@ fn main() uses io { print(Sq(3).area()) }
 9
 ```
 
+**Also E0602:**
+
+- a method the trait requires is missing, or the impl has one the trait doesn't know (put that in the type's own `impl`);
+- an associated type that is missing, that the trait doesn't declare, or that stands in an impl without a trait;
+- an `Iter` whose `next` doesn't return an `Option`;
+- a `From` whose function isn't `fn from(value: Source) -> Target`, or that declares capabilities.
+
 ## E0603
 
-An **unknown trait**, in a bound (`T: Printable`) or an `impl ... for`, or a trait used with
-type arguments it doesn't take: only `From` takes one (`impl From[E1] for E2`), and
-`impl From for X` without it is E0603 too.
+**No trait has this name.**
+
+**Why:** look for a typing mistake, or a trait of another module that needs its name in front (`T: geo.Area`).
 
 ```eider,compile_fail=E0603
 fn twice[T: Printable](x: T) -> T { x }
 fn main() {}
 ```
 
-Fix: name an existing trait (here the prelude's `Show`), or declare it.
+**Fix:** name an existing trait (here the built-in `Show`), or declare it.
 
 ```eider
 fn show_twice[T: Show](x: T) uses io {
@@ -1722,14 +2023,16 @@ fn main() uses io { show_twice(7) }
 7
 ```
 
+**Also E0603:** type arguments on a trait that takes none (`impl Shape[i32] for X`), and `impl From for X` without the source
+type: write `impl From[Source] for X`.
+
 ## E0604
 
-The **orphan rule**: a language trait (`Copy`, `Eq`, `Ord`, `Hash`, `Show`, `Iter`, `Drop`,
-`Default`, `From`) may be implemented for a type only by the package that defines the type.
-Built-in types (integers, `String`, `List`, ...), prelude types (`Option`, `Result`,
-`Ordering`), types of other packages and bare type parameters (`impl[T] Eq for T`) are
-refused, so a type's behaviour can't depend on which modules were imported. A file in no
-package counts as the program's own package.
+**You implement a built-in trait for a type that isn't yours.** The built-in traits are `Copy`, `Eq`, `Ord`, `Hash`, `Show`,
+`Iter`, `Drop`, `Default` and `From`.
+
+**Why:** only the package that defines a type decides how it prints, compares or copies. Otherwise the same value could
+behave differently depending on which modules are imported.
 
 ```eider,compile_fail=E0604
 impl Show for i32 {
@@ -1738,7 +2041,7 @@ impl Show for i32 {
 fn main() {}
 ```
 
-Fix: wrap the type in a record of your own.
+**Fix:** wrap the type in a record of your own.
 
 ```eider
 type Count = { n: i32 }
@@ -1755,22 +2058,23 @@ fn main() uses io { print(Count(3)) }
 count 3
 ```
 
+Built-in types (integers, `String`, `List`, `Option`, `Result`, ...), types of other packages and bare type parameters
+(`impl[T] Eq for T`) are refused. Files in no package count as one package, the program's own. A trait of your own has no
+such limit: `impl MyTrait for i32` is fine.
+
 ## E0605
 
-A **missing bound in generic code**: a generic body may use an operation on a type parameter
-only when its bounds promise it: `==` needs `T: Eq`, `<` and `compare` `T: Ord`, printing
-`T: Show`, `.copy()` `T: Copy`, `for` over it `T: Iter`, `contains` on a `List[T]` `T: Eq`,
-`T.default()` and `take()` `T: Default`, and a `Map[K, V]` (also in a signature)
-`K: Hash + Eq`, and an associated type `T.Item` needs a bound of `T` that declares `Item`.
-The compiler offers a machine-applicable fix that adds the bound. These
-errors are found after every other check, so they come last.
+**Generic code uses something that not every type has.** `a == b` needs a type that can be compared.
+
+**Why:** a generic function must work for every type its signature allows. A bound such as `T: Eq` narrows that down, and
+tells callers what is needed.
 
 ```eider,compile_fail=E0605
 fn same[T](a: T, b: T) -> bool { a == b }
 fn main() uses io { print(same(1, 2)) }
 ```
 
-Fix (the one the compiler suggests):
+**Fix:** the compiler suggests it.
 
 ```eider
 fn same[T: Eq](a: T, b: T) -> bool { a == b }
@@ -1781,12 +2085,28 @@ fn main() uses io { print(same(1, 2)) }
 false
 ```
 
+What needs which bound:
+
+| Use | Bound |
+|---|---|
+| `==`, `contains` on a `List[T]` | `T: Eq` |
+| `<`, `compare` | `T: Ord` |
+| `print` | `T: Show` |
+| `.copy()` | `T: Copy` |
+| `for` over it | `T: Iter` |
+| `T.default()`, `take()` | `T: Default` |
+| a `Map[K, V]`, also in a signature | `K: Hash + Eq` |
+| an associated type `T.Item` | a trait that declares `Item` |
+
+These errors are found after every other check, so they come last.
+
 ## E0606
 
-A **`Drop` impl that doesn't qualify**: `Drop` is for records only (not enums, tuples or
-other types), for all instances of a generic record (`impl[T] Drop for R[T]`, no bounds),
-and `drop` can't declare capabilities, because it runs wherever the value's last holder
-goes.
+**This type can't have a `Drop`, or `drop` declares a capability.**
+
+**Why:** `Drop` is for records, which own a resource and release it. It applies to every version of a generic record
+(`impl[T] Drop for R[T]`, without bounds). `drop` runs wherever the last holder of a value goes, so no caller could be
+asked for a capability.
 
 ```eider,compile_fail=E0606
 type Handle = | Open(fd: i32) | Closed
@@ -1796,7 +2116,7 @@ impl Drop for Handle {
 fn main() {}
 ```
 
-Fix: put the resource in a record.
+**Fix:** put the resource in a record.
 
 ```eider
 type Handle = { fd: i32 }
@@ -1813,14 +2133,16 @@ fn main() uses io {
 3
 ```
 
+The one capability `drop` may declare is `ffi`, to [release a C resource](unsafe-contract.md#owning-a-c-resource). To log
+or save something when a value goes, do it in an ordinary function, or with
+[`defer`](statements.md#defer-and-errdefer).
+
 ## E0607
 
-A **trait that can't be `dyn`**. `dyn Trait` is one table of methods that works for any
-implementing type, so the trait must qualify: every method takes `self` or `inout self`, has no
-type parameters and mentions `Self` only as its receiver, no method has another `inout`
-parameter, and the trait has no associated types. The message names the method and the clause
-it breaks and the help prints the rule; the language traits (`Show`, `Eq`, `Drop`, ...) are
-never `dyn`.
+**This trait can't be used as `dyn Trait`.** The message names the method and what is wrong with it.
+
+**Why:** through a `dyn` value the compiler doesn't know the actual type, so it must be able to call every method without
+knowing it.
 
 ```eider,compile_fail=E0607
 trait Pick {
@@ -1832,7 +2154,7 @@ fn first(p: dyn Pick) {}
 fn main() {}
 ```
 
-Fix: take the generic part out of the trait (a method without type parameters, or a generic
+**Fix:** take the generic part out of the trait (a method without type parameters, or a generic
 function that takes the trait as a bound).
 
 ```eider
@@ -1857,13 +2179,16 @@ fn main() uses io {
 1
 ```
 
+The full rule: every method takes `self` or `inout self`, has no type parameters and mentions `Self` only as its receiver; no
+method has another `inout` parameter; the trait has no associated types. The built-in traits (`Show`, `Eq`, `Drop`, ...)
+are never `dyn`. See [`dyn Trait`](traits.md#dyn-trait).
+
 ## E0608
 
-A **method that needs a capability its trait doesn't declare**, where a value becomes a
-`dyn Trait`. A call through `dyn Trait` is checked against the trait's declaration, because the
-caller cannot see which implementation runs; so each method of the type's impl may declare only
-capabilities the trait's method declares. (Called on the concrete type, an impl may declare
-more.) The help names the `uses` to add to the trait.
+**A value becomes a `dyn Trait`, and one of its methods needs a capability that the trait doesn't declare.**
+
+**Why:** a call through `dyn Run` sees only the trait. If the trait says nothing about `io`, the caller would print without
+knowing it.
 
 ```eider,compile_fail=E0608
 trait Run {
@@ -1882,7 +2207,7 @@ fn main() uses io {
 }
 ```
 
-Fix: declare the capability in the trait, so every call through `dyn Run` needs it.
+**Fix:** declare the capability in the trait, so every call through `dyn Run` needs it.
 
 ```eider
 trait Run {
@@ -1905,12 +2230,14 @@ fn main() uses io {
 1
 ```
 
+Called on the concrete type, a method may declare more than its trait does.
+
 ## E0701
 
-An **invalid Map key type**: a key must implement `Hash` and `Eq`. Maps, fn values, thread
-handles and `Ref`s can't be keys, nor can anything containing them; the message names the
-part that lacks the trait. A key type with a part that has its own `Eq` but a derived `Hash`
-is refused too (equal keys must hash alike).
+**This type can't be the key of a Map.** The message names the part that is the problem.
+
+**Why:** a Map finds its keys by hash and equality, so a key needs `Hash` and `Eq`. Maps, floats, functions, thread
+handles and `Ref`s don't have both, and neither does anything that holds one.
 
 ```eider,compile_fail=E0701
 fn main() {
@@ -1918,7 +2245,7 @@ fn main() {
 }
 ```
 
-Fix: key by a type that hashes (integers, `bool`, `str`, `String`, and records, enums,
+**Fix:** key by a type that hashes (integers, `bool`, `str`, `String`, and records, enums,
 tuples and Lists of them).
 
 ```eider
@@ -1933,11 +2260,17 @@ fn main() uses io {
 1
 ```
 
+For a float, use `x.to_bits()` as the key.
+
+**Also E0701:** a key type with its own `Eq` but without its own `Hash`. Equal keys must have equal hashes, so write both
+([Hash and Map keys](traits.md#hash-and-map-keys)).
+
 ## E0801
 
-A **private item used from another module**: functions, types, constants and traits are
-private to their module unless declared `pub`. The help says to mark it `pub` in its own
-file.
+**You use something that another file keeps to itself.**
+
+**Why:** functions, types, constants and traits are private to their file unless they are marked `pub`, so that a module can
+change its inner workings without breaking others.
 
 ```eider,compile_fail=E0801
 import std.strings
@@ -1946,7 +2279,7 @@ fn main() uses io {
 }
 ```
 
-Fix: use the module's public API (or, in your own module, add `pub`).
+**Fix:** use the module's public API (or, in your own module, add `pub`).
 
 ```eider
 fn main() uses io {
@@ -1958,11 +2291,15 @@ fn main() uses io {
 0
 ```
 
+**Also E0801:** a private type in a `pub` function, field or alias that another module uses: mark the type `pub` too. And an
+item marked `pub(pkg)`, used from another package. See [Visibility](modules.md#visibility).
+
 ## E0802
 
-**A call to C outside `unsafe`**: calling an `extern "c"` function, or an `unsafe fn`, is
-only allowed inside an `unsafe { ... }` block or an `unsafe fn`. This holds across packages
-too (unlike `ffi`, `unsafe` doesn't stay inside a package). See [C interop](ffi.md).
+**You call a C function, or an `unsafe fn`, outside `unsafe`.**
+
+**Why:** the compiler can't check what C code does with memory. `unsafe` marks the places where you have checked it
+yourself; [the unsafe contract](unsafe-contract.md#what-you-promise) lists what to check.
 
 ```eider,compile_fail=E0802
 extern "c" fn abs(n: i32) -> i32
@@ -1971,7 +2308,7 @@ fn main() uses io, ffi {
 }
 ```
 
-Fix:
+**Fix:** put the call in an `unsafe` block, after checking that it is safe for these arguments.
 
 ```eider
 extern "c" fn abs(n: i32) -> i32
@@ -1985,19 +2322,21 @@ fn main() uses io, ffi {
 3
 ```
 
+**Also E0802:** a C function or an `unsafe fn` used as a value. Wrap it in a closure:
+`|n: i32| -> i32 { unsafe { abs(n) } }`.
+
 ## E0803
 
-A **type that can't cross the C boundary**: the parameters and result of an `extern "c"`
-function must be integers, `bool` or `str` (or `()` as the result) and not `inout`; an
-`export fn` may also use records made only of such types, but not records with their own
-`Drop`.
+**A C function is declared with a type that C can't take or return.**
+
+**Why:** a `String` or an `Option` has a layout that only Eider knows. C code would misread it.
 
 ```eider,compile_fail=E0803
 extern "c" fn puts(s: String) -> i32
 fn main() {}
 ```
 
-Fix:
+**Fix:** use a type that C has, here `str`.
 
 ```eider
 extern "c" fn puts(s: str) -> i32
@@ -2010,33 +2349,48 @@ fn main() uses ffi {
 from C
 ```
 
+What is allowed:
+
+| In | Types |
+|---|---|
+| a parameter of an `extern "c"` function | integers, `f32`, `f64`, `bool`, `str`, and `List[u8]` (also `inout`) |
+| the result of an `extern "c"` function | the same without the list, or `()` |
+| an `export fn` | integers, `f32`, `f64`, `bool`, `str`, `()` as the result, and records made only of these |
+
+A record with its own `Drop` can't cross, and a [range type](types.md#range-types) can't come in from C. See
+[C interop](ffi.md).
+
 ## E0804
 
-A **module that can't be loaded**: an unknown module (`import std.nothing`, or a use
-`std.nothing.f()` through the namespace; in a file in no package, `import util` when there is
-no `util.ei` beside it), a file that can't be read, and, in the deprecated quoted form, a
-path that doesn't exist (`import "util.ei"`) or the old `deps/` spelling of a package import
-(the help says to import the package by name).
+**The imported module doesn't exist, or its file can't be read.**
+
+**Why:** `import std.nothing` names a file `nothing.ei` in `std`, and there is none.
 
 ```eider,compile_fail=E0804
 import std.nothing
 fn main() {}
 ```
 
-Fix: correct the module path, or create the module.
+**Fix:** correct the module path, or create the module.
+
+In a file that belongs to no package, `import util` means the file `util.ei` beside it. To use a library, your program needs
+an `eider.toml`: start with `eider init`, then `eider add <name>`.
+
+**Also E0804:** a use of an unknown module through a namespace (`std.nothing.f()`), and in the deprecated quoted form a path
+that doesn't exist (`import "util.ei"`) or a path into `deps/` (import the package by name).
 
 ## E0805
 
-An **invalid export**: an `export fn` can't be generic (it needs a fixed C signature), and a
-library (`build --lib`, `emit-header`, `--wasm`) needs at least one `export fn` (reported at
-1:1).
+**This `export fn` can't be exported.** In the example, it is generic.
+
+**Why:** C needs one function with fixed types, and a generic function is many.
 
 ```eider,compile_fail=E0805
 export fn id[T](x: T) -> T { x }
 fn main() {}
 ```
 
-Fix: export a concrete wrapper.
+**Fix:** export a concrete wrapper.
 
 ```eider
 fn id[T](x: T) -> T { x }
@@ -2048,31 +2402,42 @@ fn main() uses io { print(id_i32(4)) }
 4
 ```
 
+**Also E0805:** a library without any `export fn` (`eider build --lib`, `eider emit-header`, `--wasm`), reported at line 1:
+nothing in it could be called.
+
 ## E0806
 
-**Not available on WebAssembly** (checked only with `--wasm`): an export with a parameter
-other than an integer, `bool`, `String` or `List[u8]`, a result other than one of those or
-`()`, and any use
-of threads (`spawn`, `Task`, `Mutex`, `Chan`; reported at 1:1). It needs `--wasm`, so it
-isn't shown as a test here; see [`tests/checks/fail/e0806_wasm_str.ei`](../../../tests/checks/fail/e0806_wasm_str.ei):
+**The program uses something that WebAssembly doesn't have here.** It is checked only with `--wasm`:
 
 ```eider,ignore
 export fn greet(name: str) -> i32 { return 1 }
 ```
 
 ```text
-$ eiderc check --wasm greet.ei
+$ eider check --wasm greet.ei
 error[E0806]: parameter `name` has type str; WebAssembly exports take only integers, f32, f64, bool, String and List[u8]
 ```
 
-Fix: pass integers, `bool`, a `String` or a `List[u8]` across the boundary.
+**Why:** an exported function is called from JavaScript, and the generated loader can convert only these types. A
+WebAssembly module also has one thread and no operating system.
+
+**Fix:** use a `String` here. In general, pass numbers, `bool`, a `String` or a `List[u8]`; for a record, pass
+[JSON text](../guide/json.md).
+
+**Also E0806:**
+
+- a result other than these types or `()`;
+- any use of threads (`spawn`, `Task`, `Mutex`, `Chan`), reported at line 1;
+- a use of the operating system (files, sockets, processes): the module gets it from the page or the host instead.
+
+See the [WebAssembly guide](../guide/wasm.md).
 
 ## E0807
 
-A **failed `comptime` evaluation**: the type of a `comptime` constant isn't an integer type,
-`bool`, `str` or (for `embed("file")` alone) `List[u8]`, the evaluation uses a floating-point value (comptime does not run floats), the
-evaluation traps (`comptime evaluation of `X` failed: <the trap>`), or it
-prints more than one line. See [Compile-time evaluation](comptime.md).
+**A `comptime` value could not be computed.** The message says why; here the code divides by zero.
+
+**Why:** the code after `comptime` runs while the program is compiled. When it fails, there is no value to put in the
+program.
 
 ```eider,compile_fail=E0807
 fn ratio(n: i32) -> i32 { 100 / n }
@@ -2080,7 +2445,7 @@ const R: i32 = comptime ratio(0)
 fn main() uses io { print(R) }
 ```
 
-Fix:
+**Fix:** find the cause in the message, as for a failure at run time. Here, don't divide by zero.
 
 ```eider
 fn ratio(n: i32) -> i32 { 100 / n }
@@ -2092,13 +2457,19 @@ fn main() uses io { print(R) }
 25
 ```
 
+**Also E0807:**
+
+- the code uses something that doesn't run at compile time: floats, threads, C functions, a `dyn` value
+  ([what runs](comptime.md#what-runs));
+- the constant's type can't be a constant: a float, a `Map`, a function, a `Ref`, `Mutex` or `Chan`;
+- `embed("file")` of a file that is missing, isn't text or lies outside the package
+  ([Embedding a file](comptime.md#embedding-a-file));
+- a [generated module](comptime.md#generated-modules) whose text isn't valid Eider;
+- the code calls itself too deep, or runs too long.
+
 ## E0808
 
-**Two modules with one identity**: two files in no package with the same file stem (their
-items would get the same names), or two copies of one package loaded from different
-directories. Reported at the second import. It needs several files; see
-[`tests/checks/fail/e0808_module_name_clash.ei`](../../../tests/checks/fail/e0808_module_name_clash.ei), which imports `lib/geometry.ei` and
-`lib2/geometry.ei`.
+**Two files of the program count as the same module.**
 
 ```eider,ignore
 import lib.geometry as g1
@@ -2107,133 +2478,106 @@ import lib2.geometry as g2
 fn main() {}
 ```
 
-Fix: rename one of the files, or put them in packages (two packages may each have a module
-of one name; see [Modules and packages](modules.md)).
+**Why:** a file that belongs to no package is known by its file name alone. `lib/geometry.ei` and `lib2/geometry.ei` are
+both `geometry`, so their items would have the same names.
+
+**Fix:** rename one of the files, or put them in packages: two packages may each have a module of one name
+([Module identity](modules.md#module-identity)).
+
+**Also E0808:** two copies of one package, loaded from different directories. The error is at the second import.
 
 ## E0809
 
-**Not a dependency**: in a package, an import (`import json`, `import json.util`) whose first
-segment is neither the package itself nor a direct dependency declared in its
-`eider.toml`. The help gives the `eider-pkg add` command, or, when the path names one of the
-package's own modules without the package's name (`import util` for its `util.ei`), the
-import to write (`import app.util`). In the deprecated quoted form, also a package import
-from a file in no package (`import "json"`), a malformed import string (`"Geo"`,
-`"geo//util"`), and `"std"` or `"core"` alone.
+**You import a package that your `eider.toml` doesn't list.**
+
+**Why:** a package can use only its own direct dependencies, so that `eider.toml` shows all of them, with what each may do.
+Packages that your dependencies bring along don't count.
 
 ```eider,compile_fail=E0809
 import "json"
 fn main() {}
 ```
 
-Fix: declare the dependency (`eider-pkg add json --path <dir>`, from inside a package),
-import your own module by the package's name, or import a toolchain module (`import std.fs`).
+**Fix:** add the package: run `eider add json` in the directory of your `eider.toml`. (The error message shows
+`eider-pkg add`, which is the same command.)
+
+Pass `--path <dir>` or `--git <url> --version <v>` to `eider add` for a package that isn't in the registry.
+
+If you meant one of your own files, write your package's name first: `import app.util` for `util.ei` in the package `app`.
+If the file is in no package, create one with `eider init`.
+
+**Also E0809,** in the deprecated quoted form: a package import from a file in no package (as above), a malformed import string
+(`"Geo"`, `"geo//util"`), and `"std"` or `"core"` alone.
 
 ## E0810
 
-**A package that can't be located**: the program's `eider.lock` is missing, has no entry
-for the package, or points at a directory that doesn't exist, or an `eider.toml` or
-`eider.lock` doesn't parse. The fix (as help) is to run `eider-pkg fetch` in the package's
-directory.
-It needs a package; see [`tests/checks/fail/e0810_no_lock.ei`](../../../tests/checks/fail/e0810_no_lock.ei) and
-[`tests/checks/fail/lib/nolock/`](../../../tests/checks/fail/lib/nolock/), a package with a dependency and no `eider.lock`.
-
-```toml
-[package]
-name = "nolock"
-version = "0.1.0"
-
-[deps.json]
-path = "../json"
-```
+**The compiler can't find where a package is stored.** Usually its dependencies haven't been fetched yet:
 
 ```text
-error[E0810]: can't locate package `json`: there is no eider.lock in <dir>/lib/nolock
-  --> lib/nolock/nolock.ei:2:1
+error[E0810]: can't locate package `json`: there is no eider.lock in <dir>
+  --> nolock.ei:2:1
   |
 2 | import json
   | ^
-  help: run `eider-pkg fetch` in <dir>/lib/nolock
+  help: run `eider-pkg fetch` in <dir>
 ```
 
-Fix: run `eider-pkg fetch` in the package's directory, which resolves the dependencies,
-writes `eider.lock` and puts each package where the lock says.
+**Why:** building never downloads anything. The file `eider.lock` says which version of each package to use and where it
+is, and `eider fetch` writes it.
+
+**Fix:** run `eider fetch` in the directory of your `eider.toml` (`eider-pkg fetch` in the message is the same command).
+Do this after you clone a project, and after you edit `[deps]` by hand.
+
+**Also E0810:** `eider.lock` has no entry for the package, or names a directory that doesn't exist; or an `eider.toml` or
+`eider.lock` can't be read, because it isn't valid.
 
 ## E0811
 
-**A package written for another toolchain**: a package's `eider.toml` says which toolchain
-it needs and this compiler (`eiderc --version`) is not one of them: `eider = "X.Y"` and
-this is another MAJOR.MINOR; `eider = ">=X.Y"` and this is older than X.Y;
-`eider = ">=X.Y, <A.B"` and this is older than X.Y, or is A.B or newer. A floor may name
-a patch (`">=X.Y.Z"`, `">=X.Y.Z, <A.B"`): this toolchain's full version is then compared
-with it. Or the value is none of these forms (`"0.1.0"`, `"latest"`, `"^0.9"`, `"<=0.9"`,
-`">=0.9, <0.12.1"`). Before 1.0
-a MINOR release may break compatibility, so every build checks it. Reported at 1:1 of the
-entry file for the entry file's own package, and at the first import that loads a module of
-any other package; each package once. A package without `eider` is not checked. See
-[`tests/checks/fail/e0811_toolchain_series.ei`](../../../tests/checks/fail/e0811_toolchain_series.ei),
-which imports [`tests/checks/fail/lib/newer/`](../../../tests/checks/fail/lib/newer/), a package
-that says `eider = "9.9"`.
-
-```toml
-[package]
-name = "newer"
-version = "0.1.0"
-eider = "9.9"
-```
+**A package was written for another version of Eider than the one you use.**
 
 ```text
-error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.11
-  --> e0811_toolchain_series.ei:3:1
+error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/newer/eider.toml), but this toolchain is 0.11
+  --> main.ei:3:1
   |
-3 | import lib.newer.newer
+3 | import newer
   | ^
-  help: build it with an Eider 9.9.x toolchain, or port it to 0.11 and set `eider = "0.11"` in <dir>/lib/newer/eider.toml
+  help: build it with an Eider 9.9.x toolchain, or port it to 0.11 and set `eider = "0.11"` in <dir>/newer/eider.toml
 ```
 
-With a range the message names the range and the toolchain
-([`e0811_toolchain_floor.ei`](../../../tests/checks/fail/e0811_toolchain_floor.ei),
-[`e0811_toolchain_ceiling.ei`](../../../tests/checks/fail/e0811_toolchain_ceiling.ei)):
+**Why:** before version 1.0, a minor release (0.10 to 0.11) may change the language. The `eider` line in a package's
+`eider.toml` says which versions it works with, and every build checks it. A package without the line is not checked.
+
+**Fix:** one of these:
+
+- For a dependency, take a version made for your Eider: `eider update`, or `eider add` with another version.
+- Use an Eider version the package accepts: `eider toolchain install 0.10`, then `eider +0.10 build`. `eider version`
+  shows the one you have.
+- For your own package, check it on this version and change its `eider` line. The
+  [forms it can have](modules.md#the-eider-version-a-package-needs) are one series (`"0.11"`), a lowest version
+  (`">=0.10"`, `">=0.10.3"`) and a range (`">=0.10, <0.12"`).
+
+The error is at line 1 of your program for your own package, and at the first import for any other.
+
+With a lowest version or a range, the message names it:
 
 ```text
-error[E0811]: package `floor` needs Eider 9.9 or newer (`eider = ">=9.9"` in <dir>/lib/floor/eider.toml), but this toolchain is 0.11
+error[E0811]: package `floor` needs Eider 9.9 or newer (`eider = ">=9.9"` in <dir>/floor/eider.toml), but this toolchain is 0.11
   help: build it with an Eider 9.9 or newer toolchain
-error[E0811]: package `capped` needs Eider from 0.1 up to, not including, 0.2 (`eider = ">=0.1, <0.2"` in <dir>/lib/capped/eider.toml), but this toolchain is 0.11
-  help: build it with an Eider toolchain older than 0.2, or check the package on this toolchain and raise the ceiling in <dir>/lib/capped/eider.toml
+error[E0811]: package `capped` needs Eider from 0.1 up to, not including, 0.2 (`eider = ">=0.1, <0.2"` in <dir>/capped/eider.toml), but this toolchain is 0.11
+  help: build it with an Eider toolchain older than 0.2, or check the package on this toolchain and raise the ceiling in <dir>/capped/eider.toml
 ```
 
-A floor that names a patch is for a package that needs what a patch release added
-([`e0811_toolchain_patch_floor.ei`](../../../tests/checks/fail/e0811_toolchain_patch_floor.ei)).
-The patch counts in the floor's own series only (`">=0.10.3"` accepts 0.11.0), and when
-that is the series of this toolchain the message names its full version:
+A patch in the lowest version counts in its own series only: `">=0.10.3"` accepts 0.11.0.
+
+**Also E0811:** a value in none of these forms (`"0.1.0"`, `"latest"`, `"^0.9"`, `"<=0.9"`, `">=0.9, <0.12.1"`):
 
 ```text
-error[E0811]: package `auth` needs Eider 0.10.3 or newer (`eider = ">=0.10.3"` in <dir>/auth/eider.toml), but this toolchain is 0.10.2
-  help: build it with an Eider 0.10.3 or newer toolchain
-error[E0811]: package `patchfloor` needs Eider 9.9.9 or newer (`eider = ">=9.9.9"` in <dir>/lib/patchfloor/eider.toml), but this toolchain is 0.11
-  help: build it with an Eider 9.9.9 or newer toolchain
-```
-
-The first of these is what a toolchain from 0.10.3 on prints. Toolchains 0.10.2 and older
-do not know the form and report it as a value that is none of the accepted forms (below):
-also E0811, at the same place.
-
-A value that is none of the accepted forms
-([`e0811_toolchain_range_form.ei`](../../../tests/checks/fail/e0811_toolchain_range_form.ei)):
-
-```text
-error[E0811]: package `badrange` has `eider = "^0.9"` (<dir>/lib/badrange/eider.toml), which is not a toolchain version or range
+error[E0811]: package `badrange` has `eider = "^0.9"` (<dir>/badrange/eider.toml), which is not a toolchain version or range
   help: write `eider = "0.11"` (that series only), `eider = ">=X.Y"` (X.Y or any later toolchain) or `eider = ">=X.Y, <A.B"` (from X.Y up to, not including, A.B)
 ```
 
-Fix: build with a toolchain the package accepts (a release bundle has matching versions of
-everything; see [Releases](../tooling/releases.md)), or update the package for this
-toolchain and change its `eider`. A package that compiles unchanged on later toolchains can
-state a floor (`eider = ">=X.Y"`) instead of one MAJOR.MINOR; the help of the error says so
-when the package names an older MAJOR.MINOR.
-
-A floor is a claim about toolchains that did not exist when it was written. When a package
-with a floor and no ceiling fails to compile on a toolchain newer than the floor, the first
-error in that package carries a note:
+**A note on other errors.** A package that says `">=0.1"` accepts versions that didn't exist when it was written, so it can
+still fail to compile on one. The first error in it then carries a note:
 
 ```text
 error[E0401]: expected i64, found bool
@@ -2246,29 +2590,26 @@ error[E0401]: expected i64, found bool
 
 ## E0812
 
-**An ambiguous package name**: a package whose `eider.toml` declares a dependency with the
-package's own name, so an import's first segment (`import selfdep.util`) could mean either.
-Reported at the import. It needs a package; see
-[`tests/checks/fail/e0812_ambiguous_package.ei`](../../../tests/checks/fail/e0812_ambiguous_package.ei)
-and [`tests/checks/fail/lib/selfdep/`](../../../tests/checks/fail/lib/selfdep/).
+**A package depends on a package with its own name.**
 
 ```text
-error[E0812]: `selfdep` is both this package and one of its dependencies (<dir>/lib/selfdep/eider.toml)
-  --> lib/selfdep/selfdep.ei:2:1
+error[E0812]: `selfdep` is both this package and one of its dependencies (<dir>/selfdep/eider.toml)
+  --> selfdep.ei:2:1
   |
 2 | import selfdep.util
   | ^
   help: an import's first segment names one package, and a package can't depend on one with its own name: rename this package (`[package] name`) or drop the dependency
 ```
 
-Fix: rename the package or drop the dependency.
+**Why:** `import selfdep.util` could mean a file of either package.
+
+**Fix:** rename your package (`name` under `[package]`), or remove the dependency.
 
 ## E0813
 
-**An alias that already names another module**: two imports of one file with one alias
-(`import std.fs` and `import std.io as fs`, or `std` for a namespace and a module).
-Reported at the second import (the quoted form keeps its old meaning: the later import
-wins).
+**Two imports use the same name for different modules.** Both are called `fs` here.
+
+**Why:** `fs.read` could mean either.
 
 ```eider,compile_fail=E0813
 import std.fs
@@ -2276,7 +2617,7 @@ import std.io as fs
 fn main() {}
 ```
 
-Fix: give one of them another name with `as`:
+**Fix:** give one of them another name with `as`:
 
 ```eider
 import std.fs
@@ -2288,17 +2629,12 @@ fn main() uses io, fs { out.outln(fs.join("a".bytes(), "b".bytes())) }
 a/b
 ```
 
+This includes `std` used both as the namespace and as the alias of a module. In the deprecated quoted form this is not an
+error: the later import wins.
+
 ## E0814
 
-**A C symbol the package does not declare**: a package whose `eider.toml` has an `[ffi]` table declares an
-`extern "c"` function that binds a symbol the table's `symbols` does not list. Reported at the declaration,
-in the package's own file. A package with externs and no `[ffi]` table is not an error (the `undeclared_ffi`
-lint says to add one); the toolchain's `core` and `std` are not held to it. The table is how a package states
-the unmanaged code it contains, so a new extern cannot appear in a change that only touches `.ei` files
-([the unsafe contract](unsafe-contract.md#the-ffi-table)). See
-[`tests/checks/fail/e0814_extern_outside_ffi_table.ei`](../../../tests/checks/fail/e0814_extern_outside_ffi_table.ei),
-which imports [`tests/checks/fail/lib/ffi/undeclared/`](../../../tests/checks/fail/lib/ffi/undeclared/), a package
-that lists `labs` and declares `abs` too.
+**The package declares a C function that its `eider.toml` doesn't list.**
 
 ```toml
 [package]
@@ -2311,21 +2647,26 @@ symbols = ["labs"]
 
 ```text
 error[E0814]: extern function `abs` binds a C symbol that package `undeclared` does not declare in the `[ffi]` table of its eider.toml
-  --> lib/ffi/undeclared/undeclared.ei:3:15
+  --> undeclared.ei:3:15
   |
 3 | extern "c" fn abs(x: i32) -> i32
   |               ^
-  help: add it: `symbols = [..., "abs"]` under `[ffi]` in <dir>/lib/ffi/undeclared/eider.toml (the table lists every C symbol the package's externs may bind)
+  help: add it: `symbols = [..., "abs"]` under `[ffi]` in <dir>/undeclared/eider.toml (the table lists every C symbol the package's externs may bind)
 ```
 
-Fix: add the symbol to `symbols` (after checking that the package should bind it), or remove the extern.
+**Why:** the compiler can't check C code, so the `[ffi]` table shows a reviewer all the C functions a package uses. A new
+one can't slip in with a change to the code alone ([the unsafe contract](unsafe-contract.md#the-ffi-table)).
+
+**Fix:** add the function to `symbols`, after checking that the package should call it, or remove the declaration.
+
+A package that declares C functions and has no `[ffi]` table is not an error: `eider lint` suggests adding one
+(`undeclared_ffi`).
 
 ## E0820
 
-**An unknown attribute**: `@[name]` where no attribute `name` is declared in the module, by
-the module an import alias `name` names, or (for `alias.name` in a group) by that module. Reported at
-the attribute's name. When a declared attribute is close, the fix renames it. See
-[Attributes](attributes.md).
+**No attribute has this name.** When a declared one is close, the compiler's fix renames it.
+
+**Why:** an attribute that nothing declares would be ignored without a word, and a typing mistake would go unnoticed.
 
 ```eider,compile_fail=E0820
 attr json { name: str = "" }
@@ -2334,12 +2675,17 @@ attr json { name: str = "" }
 fn main() {}
 ```
 
-Fix: use a declared attribute (`@[json]`), or import the package that declares it.
+**Fix:** use a declared attribute (`@[json]`), or import the package that declares it.
+
+The name must be an attribute declared in this file, or the name of an imported package that has an attribute of its own
+name, or `alias.name` for an attribute of an imported module. See [Attributes](attributes.md#using-an-attribute).
 
 ## E0821
 
-**An unknown attribute key**: an argument names a key the attribute's declaration doesn't
-have. Reported at the key, with a fix when a key is close (else the help lists the keys).
+**The attribute has no key of this name.** When one is close, the compiler's fix renames it; otherwise the help lists the
+keys.
+
+**Why:** a misspelled key would be ignored, and the attribute would not do what you wrote.
 
 ```eider,compile_fail=E0821
 attr json { name: str = "" }
@@ -2348,15 +2694,14 @@ attr json { name: str = "" }
 fn main() {}
 ```
 
-Fix: use one of the declared keys.
+**Fix:** use one of the declared keys.
 
 ## E0822
 
-**A bad attribute declaration or argument**: a key whose type isn't an integer type, `f64`,
-`bool` or `str`; a value that isn't a literal or a constant; a key given twice, or an attribute
-given twice on one item; a bare key (`@[json(skip)]`) that isn't a `bool`; a key without a
-default that the use leaves out. Reported at the declaration's type, the value, the key or
-the `@`.
+**An attribute is given a wrong value, or is declared wrongly.** In the example, the required key `path` is missing.
+
+**Why:** attributes are read while the program is compiled, so every value must be known then and have the declared
+type.
 
 ```eider,compile_fail=E0822
 attr route { path: str }
@@ -2365,16 +2710,23 @@ attr route { path: str }
 fn main() {}
 ```
 
-Fix: give the key (`@[route(path = "/")]`), or a default in the declaration
+**Fix:** give the key (`@[route(path = "/")]`), or a default in the declaration
 (`attr route { path: str = "/" }`).
+
+**Also E0822:**
+
+- a value that isn't a literal or a constant;
+- a key given twice, or an attribute given twice on one item;
+- a key without a value (`@[json(skip)]`) that isn't a `bool`;
+- in a declaration, a key whose type isn't an integer type, `f64`, `bool` or `str`;
+- a value outside a key's [`values`, or on the wrong kind of field](attributes.md#a-key-with-a-set-of-values-or-for-one-kind-of-field).
 
 ## E0830
 
-**A reflection on the wrong kind of thing**: `fields(...)` of a type that isn't a record (or
-a variant binding), `variants(...)` of one that isn't an enum, `x.[f]` with x of another type
-than f's record, a member of a reflected name other than `name`, `index` and (a variant's)
-`matches`, a `comptime for` argument list that doesn't go over the fields of the record or
-variant it builds. See [Comptime reflection](reflection.md).
+**`fields`, `variants` or `x.[f]` is used on something that doesn't have them.** In the example, `fields` is asked of an
+enum.
+
+**Why:** a record has fields and an enum has variants.
 
 ```eider,compile_fail=E0830
 type Shape = | Circle(r: i64) | Empty
@@ -2386,12 +2738,24 @@ fn f() {
 fn main() { f() }
 ```
 
-Fix: `variants(Shape)`, then `fields(v)` for a variant's payload.
+**Fix:** `variants(Shape)`, then `fields(v)` for a variant's payload.
+
+**Also E0830:**
+
+- `variants(...)` of a type that isn't an enum;
+- `x.[f]` where `x` has another type than the one `f` comes from;
+- a member of a reflected name other than `name`, `index`, (a variant's) `matches` and (a method's) `params`;
+- a `comptime for` as an argument list that doesn't go over the fields of what it builds, or the parameters of the method
+  it calls;
+- `x.[m]` of a method without a call, and `x.[f](...)` of a field.
+
+See [Comptime reflection](reflection.md).
 
 ## E0831
 
-**A comptime-only name used as a value**: a `comptime for` variable has no value at run
-time, and `x.[e]` needs one.
+**The variable of a `comptime for` is used like an ordinary value.**
+
+**Why:** `x` stands for a field while the program is compiled. When the program runs it doesn't exist.
 
 ```eider,compile_fail=E0831
 type P = { a: i64 }
@@ -2405,13 +2769,16 @@ fn f() {
 fn main() { f() }
 ```
 
-Fix: use `x.name`, `x.index`, `p.[x]` or `attr[A](x)`.
+**Fix:** use `x.name`, `x.index`, `p.[x]` or `attr[A](x)`.
+
+**Also E0831:** `p.[e]` where `e` isn't the variable of a `comptime for`.
 
 ## E0832
 
-**Not known at compile time**: a `comptime if` condition that uses something other than
-literals, constants, reflected names and indexes, attribute values and operators on them;
-or `break` directly inside a `comptime for`, whose body is not a loop at run time.
+**A `comptime if` depends on something that is known only when the program runs.**
+
+**Why:** `comptime if` decides which code is compiled at all, so its condition may use only literals, constants, reflected
+names and indexes, attribute values, and operators on them.
 
 ```eider,compile_fail=E0832
 fn f(n: i64) {
@@ -2421,15 +2788,17 @@ fn f(n: i64) {
 fn main() { f(1) }
 ```
 
-Fix: an ordinary `if` for a value known only at run time.
+**Fix:** an ordinary `if` for a value known only at run time.
+
+**Also E0832:** `break` directly inside a `comptime for`, whose body is not a loop at run time. `continue` works: it goes to
+the next field.
 
 ## E0833
 
-**A part of a derived type lacks the trait.** A record or enum that says `@[derive(Trait)]` has the
-trait's default methods go over its fields, so every field must have the trait as well; this
-reports the first one that doesn't, with the path and the type: `Checkout.session: type Session
-is not Serialize`. A built-in container is looked into for its type arguments (`List[Item]`
-reports `Item`). A field with a `skip` key set (`@[serialization(skip)]`) is not a part.
+**A type derives a trait, and one of its fields doesn't have that trait.** The message names the field and its type:
+`Checkout.session: type Session is not Describe`.
+
+**Why:** a derived trait works by going through the fields, so every field must have it as well.
 
 ```eider,compile_fail=E0833
 @[derive]
@@ -2451,15 +2820,17 @@ type Checkout = { session: Session }
 fn main() {}
 ```
 
-Fix: derive it for `Session` (`@[derive(Describe)]`), implement it, or skip the field.
+**Fix:** derive the trait for `Session` too (`@[derive(Describe)]`), or implement it.
+
+Skip a field with an attribute that has a `skip` key, when the library offers one (`@[serialization(skip)]`). For a List, a Map or
+an Option, the message names what it holds (`List[Item]` reports `Item`). See [Traits](traits.md#declaring-a-trait).
 
 ## E0834
 
-**Something a generator's body can't do.** A [generator](generators.md) (`gen fn`) runs in
-steps, between which it is only a value, so its body has rules of its own: `return` takes no
-value (the values are `yield`ed), `yield` can't be inside a closure (a closure is another
-function), `defer` can't be used (the generator may be dropped before it finishes), and a
-`yield` can't sit in the middle of an expression that already holds a value.
+**The body of a `gen fn` does something a generator can't.** In the example, it returns a value.
+
+**Why:** a [generator](generators.md) runs in steps, and between them it is only a value. Its results are the values it
+`yield`s, so `return` has nothing to give.
 
 ```eider,compile_fail=E0834
 gen fn evens(n: i64) -> i64 {
@@ -2474,4 +2845,10 @@ gen fn evens(n: i64) -> i64 {
 fn main() {}
 ```
 
-Fix: end the sequence with a plain `return` (or by reaching the end), and `yield` every value.
+**Fix:** end the sequence with a plain `return` (or by reaching the end), and `yield` every value.
+
+**Also E0834:**
+
+- `yield` inside a closure: a closure is another function;
+- `defer`: the generator may be dropped before it finishes;
+- a `yield` in the middle of an expression that already holds a value: bind the earlier parts with `let` first.

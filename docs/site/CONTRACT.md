@@ -9,8 +9,10 @@ pages so the content and the generator can be written in parallel.
 
 - `docs/site/SUMMARY.md`: the navigation, as nested lists of links (`- [Title](path.md)`);
   pages not listed there are not built. Sections in this order:
-  Getting started, Tour, Guides, Language reference, Standard library (generated API),
-  Packages (generated API), Tooling, Design notes.
+  Start here, Learn the language, Build something, Tools, Standard library (generated API),
+  Language reference, Working on Eider (everything only a contributor needs). Every page before that
+  last section is for people who use Eider: it says why and how, and has no paths, issue numbers or
+  history of this repository.
 - `docs/site/guide/*.md`: getting started, the tour, guides (written for users).
 - `docs/site/reference/*.md`: the language reference, one page per area.
 - `docs/site/tooling/*.md`: the compiler CLI, eider-pkg, the LSP and editors, eider-doc.

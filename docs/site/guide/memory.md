@@ -1,57 +1,37 @@
 # Memory
 
-Eider has no garbage collector, no lifetimes and no pointers, and it is memory-safe: no
-use-after-free, no dangling references, no data races. This page explains the model you
-program against and the handful of errors that enforce it, each with its fix.
+In Eider you don't free memory, and there is no garbage collector that pauses your program. A value is freed as soon as nothing holds
+it any more, and the compiler refuses code that could use freed memory. You don't write lifetimes or pointers for that. You do need to
+know when a name refers to an existing value and when it has a value of its own.
 
-## The six rules
+This page starts with what you write every day. Then come the errors you will meet, each with its fix. The general rules are at the
+end, for when you want to know why.
 
-1. **Everything is a value.** Binding or passing something doesn't copy it: `let x = place`
-   refers to the place (a number, bool or other scalar is simply copied).
-2. **To change something through a binding, declare it `let mut`** (a mutable alias of the
-   place) **or pass it `inout`.** To get an independent value, call `.copy()`.
-3. **A reference lives inside its scope.** When it escapes (returned, stored, sent to a
-   thread), it becomes a value: cheap, because large values are copy-on-write.
-4. **To share mutable state beyond a scope, use `Ref[T]`, or `Mutex[T]` across threads.**
-5. **Errors are `Result`, absence is `Option`,** every case is handled in `match`, side
-   effects are declared with `uses`.
-6. **Every operation on values** (copy, equality, ordering, hashing, printing, iteration,
-   cleanup) **is a trait** that any type can implement; ordinary types get it derived.
+## Read, change or copy
 
-The rest of this page is rules 1 to 4 in practice. Rule 5 is [Errors](errors.md) and
-[Capabilities](capabilities.md); rule 6 is in the [tour](tour.md#operation-traits).
+There are three ways to give a name to a value that is already somewhere, such as an element of a list or a field of a record:
 
-## Places, references and fresh values
-
-A *place* is a variable, a field or an element, or any chain of them:
-`orders`, `orders[i]`, `orders[i].items[j].name`. Everything else (a call's result, a
-literal, a constructor, an arithmetic result) is a *fresh value*.
-
-- `let x = place` binds a **read-only reference**. Nothing is copied; every use of `x`
-  reads the place as it is at that moment, which is why the compiler refuses a write to
-  that place while `x` is still used later (E0308, below). A number, a bool, a `str` or an
-  enum without payloads is a **scalar**: `let start = i` copies it, so `i += 1` afterwards
-  doesn't change `start`.
-- `let mut x = place` binds a **mutable alias**: writing through `x` writes the place (a
-  scalar place is copied, as above).
-- `let x = fresh` and `let mut x = fresh` **own** the value, as in any language.
-- `x.copy()` is a fresh value: an independent clone that shares nothing with `x`.
+| You write | You get |
+|---|---|
+| `let a = accounts[0]` | another name for it, to read |
+| `let mut a = accounts[0]` | another name for it, to change it where it is |
+| `let mut a = accounts[0].copy()` | a value of your own; the original stays as it is |
 
 ```eider
 type Account = { owner: String, balance: i64 }
 
 fn main() uses io {
-    let mut accounts: List[Account] = List.new()
-    accounts.push(Account(String.from("ada"), 100))
+    let mut accounts = List[Account(String.from("ada"), 100)]
 
-    let view = accounts[0]             // read-only reference
-    print(view.owner)                  // reads the place; last use of view
-    let mut acct = accounts[0]         // mutable alias
-    let snapshot = accounts[0].copy()  // independent value
+    let view = accounts[0]              // to read
+    print(view.owner)
 
+    let before = accounts[0].copy()     // a value of its own
+    let mut acct = accounts[0]          // to change accounts[0]
     acct.balance += 50
-    print(accounts[0].balance)         // the place itself changed
-    print(snapshot.balance)            // the copy didn't
+
+    print(accounts[0].balance)
+    print(before.balance)
 }
 ```
 
@@ -61,15 +41,101 @@ ada
 100
 ```
 
-Pattern bindings follow the same rule. Matching on a place binds references into it, and
-`mut` in a pattern makes a mutable alias into the payload:
+Numbers and `bool`s are simpler: they are always copied. After `let mut n = accounts[0].balance`, a change to `n` leaves the account as
+it is.
+
+A new value, such as the result of a call or `List[1, 2]`, belongs to the name you give it. There is nothing to copy.
+
+## Pass data to a function
+
+Passing a value costs nothing, however large it is: the function reads yours. It can't change it. For that, both the parameter and the
+call say `inout`:
+
+```eider
+fn longest(tags: List[String]) -> usize {
+    let mut n: usize = 0
+    for t in tags { if t.len() > n { n = t.len() } }
+    n
+}
+
+fn add_tag(inout tags: List[String], t: str) {
+    tags.push(String.from(t))
+}
+
+fn main() uses io {
+    let mut tags: List[String] = List.new()
+    add_tag(inout tags, "new")
+    add_tag(inout tags, "urgent")
+    print(tags)
+    print(longest(tags))
+}
+```
+
+```output
+["new", "urgent"]
+6
+```
+
+## Return it or store it
+
+When you return a value, put it in a list or a record, or use it in a closure or a task, it becomes a value of its own. So a function
+can return a part of what it was given, and you never have to ask how long that part lives:
+
+```eider
+type Order = { item: String, qty: i32 }
+
+fn first(orders: List[Order]) -> Order {
+    orders[0]
+}
+
+fn main() uses io {
+    let orders = List[Order(String.from("tea"), 1)]
+    let mut mine = first(orders)
+    mine.qty = 9
+    print(mine.qty)
+    print(orders[0].qty)
+}
+```
+
+```output
+9
+1
+```
+
+This is cheap for large values too. [Copies are cheap](#copies-are-cheap) says why.
+
+## Change the elements of a list
+
+The variable of a `for` loop is for reading. To change the elements, go over the positions and take each with `let mut`:
+
+```eider
+type Item = { name: String, price: i64 }
+
+fn main() uses io {
+    let mut items = List[Item(String.from("tea"), 300), Item(String.from("cake"), 450)]
+    for i in 0..items.len() {
+        let mut item = items[i]
+        item.price += 20
+    }
+    for item in items { print("{item.name}: {item.price}") }
+}
+```
+
+```output
+tea: 320
+cake: 470
+```
+
+A `for` loop goes over the list as it was when the loop started. You may add to the list in the loop, but the loop won't visit what you
+added.
+
+To change the data inside an enum, write `mut` in the pattern:
 
 ```eider
 type Job = | Waiting(tries: i32) | Done
 
 fn main() uses io {
-    let mut jobs: List[Job] = List.new()
-    jobs.push(Waiting(0))
+    let mut jobs = List[Waiting(0), Done]
     match jobs[0] {
         Waiting(mut tries) => { tries += 1 }
         Done => {}
@@ -82,146 +148,18 @@ fn main() uses io {
 Waiting(1)
 ```
 
-## Copies are cheap
+## Common errors
 
-`String`, `List`, `Map` and `Box` keep their contents in a heap buffer shared with a
-reference count. A copy (`.copy()`, storing a value, returning it, a closure capturing it)
-increments the count; the first write to a shared buffer makes the real copy. So a large
-list costs nothing to pass around until someone changes it, and value semantics still
-hold: nobody else sees your writes.
+Most of these come with a fix that your editor can apply. `eider check` prints it on the line that starts with `fix:`.
 
-```eider
-fn with_extra(xs: List[i32]) -> List[i32] {
-    let mut mine = xs.copy()       // shares xs's buffer until the push
-    mine.push(99)
-    mine
-}
+### E0308: a change while a name still refers to it
 
-fn main() uses io {
-    let mut base: List[i32] = List.new()
-    base.push(1)
-    let more = with_extra(base)
-    print(base)
-    print(more)
-}
-```
-
-```output
-[1]
-[1, 99]
-```
-
-Values are freed exactly once, when their last holder goes away, on every path out of a
-scope (`return`, `break`, `continue`, `?`). There is nothing to free by hand.
-
-## Parameters and `inout`
-
-Parameters are read-only references to the caller's values: passing a large record costs
-nothing. To change the caller's variable, take it `inout`; the caller writes `inout` too:
-
-```eider
-fn add_tag(inout tags: List[String], t: str) {
-    tags.push(String.from(t))
-}
-
-fn main() uses io {
-    let mut tags: List[String] = List.new()
-    add_tag(inout tags, "new")
-    add_tag(inout tags, "urgent")
-    print(tags)
-}
-```
-
-```output
-["new", "urgent"]
-```
-
-An `inout` argument is exclusive for the call: the same variable (or a field of it that
-overlaps) can't also be passed as another argument (E0301); different fields of one record
-can (`feed(inout s.decoder, inout s.pending)`). There are no `mut` parameters; to change a local copy of a
-parameter, write `let mut x = x.copy()`.
-
-## Escapes become values
-
-A reference never outlives its scope. When one escapes (returned, stored in a field or a
-collection, captured by a closure, sent to a thread), the value is copied at that point,
-which with copy-on-write costs a count increment:
-
-```eider
-type Order = { item: String, qty: i32 }
-
-fn first(orders: List[Order]) -> Order {
-    let o = orders[0]
-    o                              // escapes: the caller gets its own value
-}
-
-fn main() uses io {
-    let mut orders: List[Order] = List.new()
-    orders.push(Order(String.from("tea"), 1))
-    let mut f = first(orders)
-    f.qty = 9
-    print(orders[0].qty)
-}
-```
-
-```output
-1
-```
-
-So you never return a reference into an argument, and you never have to think about how
-long one lives.
-
-## Shared mutable state
-
-Values don't share. When several owners must see one changing value, use a handle:
-
-- **`Ref[T]`** within a thread: copies of a Ref are the same cell; `r.read(|v| ...)` and
-  `r.update(|inout v| ...)` give scoped access, `r.get()` and `r.set(v)` copy in and out.
-  An `update` while the same Ref is being read traps (`Ref updated while it is being
-  read`), as Rust's `RefCell` does. A Ref can't reach another thread (E0411).
-- **`Mutex[T]`** across threads: `m.get()`, `m.set(v)`, `m.update(|v: T| -> T ...)`.
-- **`Chan[T]`** to send values between threads.
-
-Cycles of Refs are never freed, as with any reference count. For structures with many
-links (graphs, trees with parent pointers), the usual Eider shape is an arena: a List of
-nodes and integer indices between them, which is how the compiler itself is written.
-
-## The protection rule
-
-References make one new kind of mistake possible: changing a place in a way that frees,
-moves or reinterprets the memory a reference still points into. Eider forbids exactly that,
-at compile time:
-
-> While a reference is alive (until its last use), no write may change what it names, and
-> none may free, move or replace the memory it points into.
-
-Allowed while a reference is alive:
-
-- writing a scalar field or element (`orders[0].qty = 5`), because the `let` of a scalar
-  copied it: there is no reference;
-- writing another field, another variable, anything the reference does not overlap
-  (`let n = o.name`, then `o.qty = 5`);
-- anything after the reference's last use, or on a path that never reaches it.
-
-Rejected (E0308): any assignment to a place that overlaps a reference that is used later
-(`let o = orders[0]`, `orders[0].qty = 5`, `print(o.name)`), resizing a List or String a
-reference points into (`push`, `pop`, `clear`, `push_str`, `append`, `push_byte`), assigning
-over a String, List or record that contains what it names, replacing an enum whose payload
-it points into, or passing such a place `inout`. Element indices aren't tracked: a reference
-to `orders[i]` and a write to `orders[j]`, or a `push` to `orders`, conflict whatever `i`
-and `j` are.
-
-## Common errors and their fixes
-
-Every one of these has a machine-applicable fix, which the compiler prints (`fix:`) and
-`check --json` gives editors.
-
-### E0308: a write while a reference is alive
+`first` is another name for `names[0]`. A `push` may move the list to a larger piece of memory, and then `first` would refer to memory
+that is gone:
 
 ```eider,compile_fail=E0308
 fn main() uses io {
-    let mut names: List[String] = List.new()
-    names.push(String.from("ada"))
+    let mut names = List[String.from("ada")]
     let first = names[0]
     names.push(String.from("grace"))
     print(first)
@@ -230,22 +168,19 @@ fn main() uses io {
 
 ```text
 error[E0308]: can't call `push` on `names` while `first` refers into it
-  --> main.ei:5:11
+  --> main.ei:4:11
   |
-5 |     names.push(String.from("grace"))
+4 |     names.push(String.from("grace"))
   |           ^
   help: `first` is used after this change, which may free, move or replace what it refers to; use it before the change, or bind a copy with `.copy()`
-  fix: at 4:25 delete 0 insert ".copy()"
+  fix: at 3:25 delete 0 insert ".copy()"
 ```
 
-Two fixes, depending on what you mean. If `first` should keep the old value, own it:
-`let first = names[0].copy()`. If the order doesn't matter, use the reference before the
-write:
+If `first` should keep the old value, take a copy: `let first = names[0].copy()`. If not, finish with `first` before the change:
 
 ```eider
 fn main() uses io {
-    let mut names: List[String] = List.new()
-    names.push(String.from("ada"))
+    let mut names = List[String.from("ada")]
     let first = names[0]
     print(first)
     names.push(String.from("grace"))
@@ -258,7 +193,7 @@ ada
 2
 ```
 
-The same error covers an enum whose payload you are reading:
+You get the same error when you replace an enum while you still use what was in it. Use `title` first, or match on `t.copy()`:
 
 ```eider,compile_fail=E0308
 type Step = | Todo(title: String) | Finished
@@ -267,7 +202,7 @@ fn main() uses io {
     let mut t = Todo(String.from("write docs"))
     match t {
         Todo(title) => {
-            t = Finished           // replaces the payload `title` points into
+            t = Finished            // `title` was inside the old value
             print(title)
         }
         Finished => {}
@@ -275,12 +210,9 @@ fn main() uses io {
 }
 ```
 
-Read what you need first, or match on `t.copy()`.
+### E0307: `let mut` on something you may only read
 
-### E0307: a mutable alias of something read-only
-
-A `let mut` alias can't add write access to a place you may only read, such as a
-parameter:
+A parameter is read-only, and so is everything in it. Another name for it can't change that:
 
 ```eider,compile_fail=E0307
 type Config = { retries: i32 }
@@ -306,9 +238,9 @@ error[E0307]: `let mut d` would be a mutable alias of `c`, which is read-only
   fix: at 4:18 delete 0 insert ".copy()"
 ```
 
-The fix gives `let mut d = c.copy()`: a value of your own to change.
+`let mut d = c.copy()` gives you a value of your own to change. If the caller should see the change, make the parameter `inout`.
 
-### E0303: assigning to a `let`
+### E0303: a change to something declared with `let`
 
 ```eider,compile_fail=E0303
 fn main() uses io {
@@ -318,15 +250,26 @@ fn main() uses io {
 }
 ```
 
-Declare it `let mut total = 0`.
+Write `let mut total = 0`. For a parameter, the fix is `inout`.
 
-### E0301: two arguments touching the same variable
+### E0304: a missing `inout` in the call
 
-An `inout` argument is exclusive for the call. Passing the same variable twice, or passing
-it `inout` while another argument refers into it, is E0301. Different fields of one record
-are different places (`feed(inout s.d, inout s.pending)`), and a number read from a place is a
-value before the call starts (`bump(inout s, s.k)`); two elements of one list, and a String,
-List or record read beside an `inout` of an overlapping place, are not:
+```eider,compile_fail=E0304
+fn bump(inout n: i32) { n += 1 }
+
+fn main() uses io {
+    let mut n = 0
+    bump(n)
+    print(n)
+}
+```
+
+The function changes the argument, so the call has to say it: `bump(inout n)`.
+
+### E0301: the same variable twice in one call
+
+When a function may change a variable, nothing else in that call may refer to it. Otherwise the function would change one argument and
+see the other one change too:
 
 ```eider,compile_fail=E0301
 fn move_all(inout from: List[i32], inout to: List[i32]) {
@@ -335,19 +278,19 @@ fn move_all(inout from: List[i32], inout to: List[i32]) {
 }
 
 fn main() uses io {
-    let mut xs: List[i32] = List.new()
-    xs.push(1)
+    let mut xs = List[1]
     move_all(inout xs, inout xs)
     print(xs)
 }
 ```
 
-### E0601 and E0605: copying what can't be copied
+Pass two different variables, or a copy for the one that is only read. Two different fields of one record are fine:
+`feed(inout s.decoder, inout s.pending)`. Two elements of one list are not, because the compiler doesn't compare positions.
 
-`.copy()` needs the `Copy` trait. A running thread (`Task`) and a channel (`Chan`) have
-none, and neither has anything that holds one: share the handle instead of copying it
-(E0601). In generic code, `.copy()` on a `T` needs the bound `T: Copy` (E0605, with the fix
-that adds it):
+### E0605 and E0601: a value that can't be copied
+
+In a generic function the compiler doesn't know that a `T` can be copied. Say so in the brackets, `fn twice[T: Copy](x: T)`; the fix
+adds it:
 
 ```eider,compile_fail=E0605
 fn twice[T](x: T) -> (T, T) {
@@ -359,13 +302,79 @@ fn main() uses io {
 }
 ```
 
-Write `fn twice[T: Copy](x: T)`.
+A task and a channel can't be copied at all, nor can a record that holds one (E0601). You don't need to: `let c = channel` gives a
+second name for the same channel, and that name can go into a task or a record.
 
-## Moving a value out: `take` and `replace`
+## Share a value that changes
 
-Sometimes you want the value out of a place and something else left behind, without a
-copy. `x.take()` moves the value out and leaves the type's empty value (`""`, an empty
-List or Map, `None`); `x.replace(v)` leaves `v`:
+Values are independent, so a change in one place can't surprise another. Sometimes you want the opposite: a cache, a counter or a
+connection that several parts of the program use. Put it in one of these:
+
+| Use | When |
+|---|---|
+| `Ref[T]` | everything that uses it runs in one task |
+| `Mutex[T]` | several tasks use it |
+| `Chan[T]` | one task hands values to another |
+
+```eider
+type Page = { title: String, views: Ref[i32] }
+
+fn show(p: Page) {
+    p.views.update(|inout n| { n += 1 })
+}
+
+fn main() uses io {
+    let page = Page(String.from("Home"), Ref.new(0))
+    let same = page
+    show(page)
+    show(same)
+    print(page.views.get())
+}
+```
+
+```output
+2
+```
+
+`r.get()` and `r.set(v)` copy the value out and in. `r.read(|v| ...)` and `r.update(|inout v| ...)` use it where it is, which is better
+for a large value. [Concurrency](concurrency.md) has `Mutex` and `Chan`.
+
+Three things to watch for with a `Ref`:
+
+- Don't use a `Ref` inside its own `update`. The program stops with `Ref read while it is being updated`.
+- A `Ref` can't go to another task (E0411). Use a `Mutex`.
+- Two `Ref`s that hold each other are never freed.
+
+For a graph, or a tree whose nodes know their parent, keep all nodes in one `List` and let them refer to each other by position:
+
+```eider
+type Node = { name: String, parent: Option[usize] }
+
+fn path(nodes: List[Node], at: usize) -> String {
+    match nodes[at].parent {
+        Some(p) => "{path(nodes, p)}/{nodes[at].name}"
+        None => nodes[at].name
+    }
+}
+
+fn main() uses io {
+    let nodes = List[
+        Node(String.from("home"), None),
+        Node(String.from("ada"), Some(0)),
+        Node(String.from("notes"), Some(1)),
+    ]
+    print(path(nodes, 2))
+}
+```
+
+```output
+home/ada/notes
+```
+
+## Move a value out
+
+Sometimes you want to take what is there and leave something else behind, for example to empty a queue. `take()` leaves the empty value
+of the type (`""`, an empty list or map, `None`), and `replace(v)` leaves `v`:
 
 ```eider
 type Inbox = { pending: List[String], seen: i32 }
@@ -376,14 +385,11 @@ fn drain(inout box: Inbox) -> List[String] {
 }
 
 fn main() uses io {
-    let mut box = Inbox(List.new(), 0)
-    box.pending.push(String.from("hello"))
-    box.pending.push(String.from("bye"))
-    let got = drain(inout box)
-    print(got)
+    let mut box = Inbox(List[String.from("hello"), String.from("bye")], 0)
+    print(drain(inout box))
     print(box.pending.len())
-    let old = box.seen.replace(0)
-    print(old)
+    print(box.seen.replace(0))
+    print(box.seen)
 }
 ```
 
@@ -391,22 +397,73 @@ fn main() uses io {
 ["hello", "bye"]
 0
 2
+0
 ```
 
-`replace` works for any type, including ones without `Copy` (a record holding a `Chan`).
+`replace` also works for a value that can't be copied, such as a record that holds a channel.
 
-## What it costs
+## How it works
 
-The model is small, but it is not free of trade-offs:
+You can write programs without this part. It helps when an error surprises you, or when you care about speed.
 
-- Aliasing inside a function is visible: a `let mut` alias changes the original, so read a
-  function's aliases when you read its writes. Reasoning stays local to the function.
-- There are two kinds of write to learn: plain writes are fine while references are alive,
-  invalidating ones are not.
-- No structures built from references (self-referential records, intrusive lists): use
-  indices or Ref handles.
-- Bounds, overflow and Ref conflicts are checked at run time, as in Rust.
+### Copies are cheap
 
-The design and the decisions behind it are in the repository's
-`docs/design/memory-model.md`.
+A `String`, `List`, `Map` or `Box` keeps its contents in a block of memory with a count of who uses it. A copy adds one to the count and
+shares the block. The first change to a shared block copies it, so nobody else sees the change (this is called *copy-on-write*):
 
+```eider
+fn with_extra(xs: List[i32]) -> List[i32] {
+    let mut mine = xs.copy()        // shares the block
+    mine.push(99)                   // now `mine` gets its own
+    mine
+}
+
+fn main() uses io {
+    let base = List[1]
+    let more = with_extra(base)
+    print(base)
+    print(more)
+}
+```
+
+```output
+[1]
+[1, 99]
+```
+
+So a large list costs next to nothing to copy, until one of the holders changes it. When the last holder is gone, the memory is freed,
+on every way out of a function. If a program copies more than you expect, the [profiler](../tooling/profiler.md) shows where.
+
+### The protection rule
+
+This is the rule behind E0308. A name made with `let` from a variable, a field or an element is a *reference*, and it is in use until
+the last line that mentions it:
+
+> While a reference is in use, nothing may change what it refers to, and nothing may free, move or replace the memory it is in.
+
+You may still change:
+
+- another variable, or another field: after `let n = o.name`, `o.qty = 5` is fine;
+- a number that you read before: `let n = orders[0].qty` copied it;
+- anything, once you no longer use the reference.
+
+You may not change:
+
+- what it refers to, or a part of it: `orders[0].qty = 5` after `let o = orders[0]`, when `o` is used later;
+- the size of the list or string it is in: `push`, `pop`, `clear`, `push_str`, `append` and the like;
+- the variable or field that contains it, by assigning a new value or passing it `inout`.
+
+The compiler doesn't compare positions in a list: `orders[i]` and `orders[j]` count as the same.
+
+### What you give up
+
+- A `let mut` name changes the original. When you read a function, look for those names to find what it changes.
+- A record can't hold a reference to another value. Use positions in a list, or a `Ref`.
+- Positions, overflow and the use of a `Ref` are checked while the program runs, so a mistake there stops the program instead of the
+  compilation.
+
+## Where to go next
+
+- [Concurrency](concurrency.md): share values between tasks.
+- [Memory model](../reference/memory.md): the exact rules, with every case.
+- [Error codes](../reference/errors.md): all errors, with examples.

@@ -1,9 +1,15 @@
 # Runtime behaviour
 
-This page covers what a compiled Eider program does at run time: how it starts and ends,
-which exit code it ends with, how runtime errors (traps) are reported, what `print`,
-`panic` and `assert` do, and how test blocks run. The runtime is a small C library
-(`core/eider_rt.c`) linked into every program; its contract is `core/RUNTIME.md`.
+This page tells you what a running Eider program does: how it starts and ends, which exit code a script or a service
+manager sees, and what a line like this means:
+
+```text
+eider: runtime error: index out of bounds (main.ei:12)
+```
+
+That is a *trap*: the program stopped at line 12 because going on would give a wrong result.
+[Every message](#traps) is explained below. To handle failures you expect, use `Result`; the
+[errors guide](../guide/errors.md) shows how, and [Debugging](../guide/debugging.md) helps you find the cause of a trap.
 
 ## The entry point
 
@@ -66,7 +72,7 @@ fn main() -> Result[(), String] uses io {
 With `parse("x")?` instead, the program prints `error: not a number: x` to stderr and exits
 with 1.
 
-The natural error type of a `main` that uses `?` everywhere is `std/error`'s `Failure`: `?`
+When `main` uses `?` on several kinds of errors, return the `Failure` of [`std/error`](api:std/error): `?`
 converts any `Error` into one, `.context("...")` adds what the program was doing, and a
 Failure that reaches `main` prints as its chain, outermost first. For
 `error: starting up: loading b.toml: bad digit at 0` the program below would have to fail;
@@ -89,7 +95,7 @@ starting up: loading b.toml: bad digit at 0
 Returning `Err(f)` instead prints `error: starting up: loading b.toml: bad digit at 0` and
 exits with 1.
 
-A library (`eiderc build --lib`, `--wasm`) has no `main`; see [FFI](ffi.md).
+A library (`eider build --lib`, `--wasm`) has no `main`; see [FFI](ffi.md).
 
 ## Exit codes
 
@@ -100,28 +106,29 @@ A library (`eiderc build --lib`, `--wasm`) has no `main`; see [FFI](ffi.md).
 | 1 | `main` returned `Err(e)` |
 | 101 | a trap (runtime error, `panic`, failed `assert`) |
 
-`eiderc run` exits with the program's code, or 128 + the signal number when the program is
-killed by a signal. The driver's own codes: 1 when the program doesn't compile, 2 for a usage
+`eider run` exits with the program's code, or 128 + the signal number when the program is
+killed by a signal. `eider` itself exits with 1 when the program doesn't compile, 2 for a usage
 error (unknown command or option, missing file), 3 for an internal error while generating
 code, which is a compiler bug.
 
 ## Traps
 
-A trap is the only way a program stops on a runtime error. Eider has no exceptions and no
-unwinding: a trap flushes standard output, prints one line to stderr and ends the process
+A trap is how a program stops on a runtime error. Eider has no exceptions: a trap flushes standard output, prints one line to
+stderr and ends the process
 with exit code 101:
 
 ```text
 eider: runtime error: <message> (<file>:<line>)
 ```
 
-`<file>` is the source file containing the operation as the compiler was given it for the
-entry module; a module of a package is named `<package>/<path in it>` (`std/fs.ei`,
-`core/prelude.ei`), and another imported file by its path relative to the entry file's
+`<file>` is the source file containing the operation, as you named it when you compiled for the
+entry module; a module of a package is named `<package>/<path in it>` (`std/fs.ei`), and another imported file by its path
+relative to the entry file's
 directory. `<line>` is the line of the operation, or 0 where there is no source line
 (allocation failures, thread and channel errors). A trap does not run any drops: values are
 not cleaned up and locks held by the trapping thread stay held, which doesn't matter when the
-process ends.
+process ends. [`Task.catch`](concurrency.md#taskcatchf-containing-a-trap) can contain a trap, so that one bad request
+doesn't end a server.
 
 If several threads trap at once, exactly one report is printed and the process exits once.
 
@@ -133,6 +140,7 @@ Every trap the language raises:
 | `integer overflow in negation` | `-x` of a signed type's minimum |
 | `division by zero`, `remainder by zero` | `/` and `%` by zero |
 | `integer conversion out of range` | an `as` cast whose value doesn't fit the target type |
+| `float conversion out of range` | `as` from a float that is a NaN or doesn't fit the integer type |
 | `index out of bounds` | indexing a List, an array, or `byte(i)` on `String`/`str` |
 | `shift count out of range` | `<<`, `>>` with a count that is negative or not below the type's width |
 | `slice out of bounds` | `slice(a, b)` unless `a <= b <= len` |
@@ -143,16 +151,20 @@ Every trap the language raises:
 | `send on a closed channel` (no line) | `Chan.send` after `close` |
 | `cannot create a thread` (no line) | `spawn` when the OS refuses |
 | `cannot lock a mutex` (no line) | a `Mutex.update` closure using the same Mutex |
+| `cannot wait while holding a Mutex` (no line) | waiting (`recv`, `join`, sleeping) inside `Mutex.update` or `modify` |
+| `too many tasks` (no line) | `spawn` past `EIDER_TASK_MAX` live tasks ([concurrency](concurrency.md#tasks-and-threads)) |
+| ``C function `name` wrote past the end of its buffer`` | a C function that overran an `inout List[u8]` ([C interop](ffi.md#declaring-c-functions)) |
 | `cannot join a thread` (no line) | the last handle of a Task dropped on that task's own thread |
 | `stack overflow` (no line) | unbounded recursion, on any thread (`main`'s too) |
 | `Ref read while it is being updated`, `Ref updated while it is being read`, `Ref updated while it is already being updated` | overlapping access to one `Ref` ([memory model](memory.md#access-conflicts)) |
 | `a Ref can't be sent to another thread` (no line) | a closure capturing a Ref, stored first and then spawned or sent |
-| `called `unwrap` on a None value`, `called `unwrap` on an Err value` | `Option.unwrap`, `Result.unwrap` (from `core/prelude.ei`) |
+| `called `unwrap` on a None value`, `called `unwrap` on an Err value` | `Option.unwrap`, `Result.unwrap` |
+| `skip() outside a test` | `skip(reason)` in a program that isn't a test run |
 | the given text | `panic(msg)`; `assert cond, "msg"` |
 | `assertion failed` | `assert cond` without a message |
 
-Failures the runtime reports but no correct program should reach: `cannot create a mutex`,
-`cannot unlock a mutex`, `cannot create a channel`.
+These mean that the operating system refused something, and are rare: `cannot create a mutex`,
+`cannot unlock a mutex`, `cannot create a channel`, `cannot read OS randomness for a Map seed`.
 
 An operation whose operands are all constants is evaluated by the compiler, so a trap it
 would raise is a compile error instead ([E0501](errors.md#e0501), E0502, E0505, E0506). The
@@ -190,12 +202,9 @@ fn main() {
 
 ### Stack overflow
 
-Every thread of a program runs on an 8 MiB stack with a guard region (`main` on 512 MiB,
-`EIDER_MAIN_STACK` bytes to change it: address space only, a page counts when it is touched).
-`main` runs on a runtime thread of its own, not on the process's initial stack; overflowing a
-stack is reported as the trap `stack overflow` (exit 101), after what `print` buffered is
-written. This holds for a function with a large frame too: its prologue touches the pages of the
-frame in order, so no frame can jump over the guard.
+A function that calls itself without end, or too deep, traps with `stack overflow` (exit 101), after what `print`
+buffered is written. `main` has a stack of 512 MiB; set `EIDER_MAIN_STACK` (bytes) to change it. Every other thread has
+8 MiB. This is address space: memory is used only for the part of the stack that is reached.
 
 ## `panic` and `assert`
 
@@ -281,9 +290,9 @@ child process).
 
 ## Test blocks
 
-`test "name" { ... }` items are compiled only by `eiderc test`; `eiderc run` and
-`eiderc build` ignore them (see [items](items.md)). A test block is checked with every
-capability. `eiderc test <file>` builds the program in test mode (no `main` is required) and
+`test "name" { ... }` items are compiled only by `eider test`; `eider run` and
+`eider build` ignore them (see [items](items.md)). A test block is checked with every
+capability. `eider test <file>` builds the program in test mode (no `main` is required) and
 runs each test block in program order, printing for each:
 
 ```text
@@ -310,7 +319,7 @@ test "steps" {
 }
 
 fn main() uses io {
-    print(step(0))             // `eiderc run` runs only main
+    print(step(0))             // `eider run` runs only main
 }
 ```
 
@@ -318,7 +327,7 @@ fn main() uses io {
 1
 ```
 
-Under `eiderc test`, this program prints:
+Under `eider test`, this program prints:
 
 ```text
 test steps ... ok
@@ -326,12 +335,13 @@ test steps ... ok
 1 tests, 0 failed
 ```
 
-Because a trap doesn't unwind, a failed test's values are never dropped and a lock it held
+A failed `assert` written directly in the test's body runs the test's `defer`s and drops its values. Any other trap (in a
+function the test calls, say) cleans up nothing: the values are never dropped and a lock it held
 stays held, so a later test using the same `Mutex` deadlocks. A trap on a thread spawned by
 a test ends the whole test binary with 101.
 
 ## Leak checking
 
 Built with `EIDER_CFLAGS=-DEI_RT_COUNT_ALLOCS`, a program counts its live allocations and,
-when it ends normally, prints `eider: outstanding allocations: <n>` to stderr. The
-compiler's tests use it to check that every value is dropped on every path.
+when it ends normally, prints `eider: outstanding allocations: <n>` to stderr. A number above 0 is memory that was never
+freed; in Eider code that is most often a [cycle of `Ref`s](memory.md#reft).

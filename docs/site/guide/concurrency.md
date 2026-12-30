@@ -1,28 +1,35 @@
 # Concurrency
 
-Eider programs run work in parallel in lightweight tasks, scheduled on a few OS threads. Tasks
-share data only through
-handles made for it (`Mutex`, `Chan`, and std's channels and locks built on them), and
-every other value a task receives is its own copy, so a data race can't be written.
-Blocking operations in std take a deadline, cancellation is a token that flows down a tree
-of work, and task groups make sure no task outlives the code that started it.
+Use tasks when a program has several things to do at the same time: serve many connections, ask three services at once, or spread a
+calculation over the processor's cores. In Eider you start one with `spawn`, and write ordinary code in it. There is no `async` and no
+`await`, and two tasks can't change the same data by accident.
 
-This page starts with the language's built-in handles, then the std modules:
-`std/chan` (bounded channels, `select`), `std/task` (tokens, groups, a pool) and `std/time`
-(deadlines).
+```eider
+fn fib(n: u64) -> u64 {
+    if n < 2 { return n }
+    fib(n - 1) + fib(n - 2)
+}
 
-> **Note:** `spawn` starts a lightweight task (decision C830, `docs/design/lightweight-tasks.md`): a
-> function on a stack of its own, run by a pool of worker threads, that parks instead of
-> blocking a thread when it waits on a channel, a join, a sleep or a descriptor. A process holds
-> a hundred thousand of them. Code is written as before: no `async`, no `await`. A task that
-> computes for a long time, or blocks in a system call, occupies a worker; the runtime adds
-> workers when all are stuck.
+fn main() uses io, threads {
+    let a = spawn(|| fib(24))
+    let b = spawn(|| fib(25))
+    print(a.join() + b.join())
+}
+```
 
-## `spawn` and `Task`
+```output
+121393
+```
 
-`spawn(f)` starts a thread running the closure `f` (no parameters) and returns a
-`Task[T]`, where `T` is what `f` returns. `t.join()` waits for the thread and gives the
-result. Starting a thread needs the `threads` capability.
+## Tasks
+
+`spawn(f)` starts a task that runs the closure `f`, and gives you a `Task`. `join()` waits until it is done and returns its result. Your
+function needs `uses threads`.
+
+A task is not a thread of the operating system. Eider runs many tasks on a few threads. A task that waits, for a message, for the time or
+for the network, makes room for another one. So tasks are cheap, and a server can have one for each connection.
+
+To start several, keep them in a list:
 
 ```eider
 fn fib(n: u64) -> u64 {
@@ -33,12 +40,11 @@ fn fib(n: u64) -> u64 {
 fn main() uses io, threads {
     let mut tasks: List[Task[u64]] = List.new()
     for n in 20..24 {
-        let k = n as u64
-        tasks.push(spawn(|| -> u64 fib(k)))
+        tasks.push(spawn(|| -> u64 {
+            fib(n as u64)
+        }))
     }
-    for t in tasks {
-        print(t.join())
-    }
+    for t in tasks { print(t.join()) }
 }
 ```
 
@@ -49,80 +55,78 @@ fn main() uses io, threads {
 28657
 ```
 
-What the closure captures is copied into the thread (cheaply: large values are
-copy-on-write and made unique before they cross). A spawned closure needs its result type
-written (`|| -> u64 ...`). When the last handle to a Task is dropped, the program waits
-for its thread, so `main` never returns with a thread still running.
+- When the closure's body is in braces, write its result type: `|| -> u64 { ... }`, or `|| -> () { ... }` for no result.
+- A task gets its own copy of the variables it uses, so what you change afterwards doesn't reach it. To share a value, use one of the
+  types below.
+- A task never runs on unnoticed: when the last name for its `Task` goes away, the program waits for the task to end.
 
-## `Mutex[T]`: shared state
+## Share a value: `Mutex`
 
-A `Mutex[T]` holds one value. Copies of the handle are the same mutex, so give each thread
-a copy:
+A `Mutex` holds a value that several tasks read and change, one at a time. Give each task its own name for it (`let s = stats`); all of
+them mean the same `Mutex`:
 
 ```eider
 type Stats = { requests: i64, errors: i64 }
 
 fn main() uses io, threads {
     let stats = Mutex.new(Stats(0, 0))
-    let mut workers: List[Task[i32]] = List.new()
+    let mut workers: List[Task[()]] = List.new()
     for w in 0..4 {
         let s = stats
-        workers.push(spawn(|| -> i32 {
+        workers.push(spawn(|| -> () {
             for i in 0..250 {
-                s.update(|st: Stats| -> Stats {
-                    let failed: i64 = if i % 50 == 0 { 1 } else { 0 }
-                    Stats(st.requests + 1, st.errors + failed)
+                s.modify(|inout st| {
+                    st.requests += 1
+                    if i % 50 == 0 { st.errors += 1 }
                 })
             }
-            0
         }))
     }
-    for t in workers { let r = t.join() }
+    for t in workers { t.join() }
     print(stats.get())
-    stats.set(Stats(0, 0))
-    print(stats.get().requests)
 }
 ```
 
 ```output
 Stats { requests: 1000, errors: 20 }
-0
 ```
 
-- `m.get()` returns a copy of the value, `m.set(v)` replaces it, and `m.update(f)` runs
-  `f(old) -> new` under the lock.
-- `m.modify(f)` runs `f(inout value) -> result` under the lock: it changes the value in
-  place and hands back the closure's result.
-- An `update` closure that locks the same mutex again traps (`cannot lock a mutex`) instead
-  of deadlocking.
-- `std/sync`'s `Lock[T]` adds `modify(f)`, whose closure changes the value in place
-  (`|inout s: T| -> R`) and returns a result: "change the state and tell me what happened"
-  in one critical section, without copying the state. (`with(f)`, whose closure returns the
-  new value and the result, is kept for code that builds a new value.) The example services
-  of eider-rpc and eider-openapi ([Building services](services.md)) keep their state in one.
+| Call | What it does |
+|---|---|
+| `m.get()` | gives a copy of the value |
+| `m.set(v)` | replaces it |
+| `m.modify(\|inout v\| { ... })` | changes it in place, and returns what the closure returns |
+| `m.update(\|v\| v + 1)` | replaces it with what the closure returns |
 
-## `Chan[T]`: sending values
+Do everything that belongs together in one `modify`. Between a `get` and a `set`, another task can change the value.
 
-A `Chan[T]` is an unbounded FIFO queue between threads. `send(v)` moves a value in,
-`recv()` waits for one and returns `Some(v)`, or `None` once the channel is closed and
-empty:
+Keep the closure short. It can't use the same `Mutex` again (`cannot lock a mutex`), and it can't wait, for example with a sleep
+(`cannot wait while holding a Mutex`). Both stop the program, because the other tasks could otherwise wait forever.
+
+> **Tip:** In a server, use `sync.lock(value)` from [std/sync](api:std/sync) instead. It has `get` and `modify` too. If a request fails in the
+> middle of a change, a `Lock` refuses to go on with a half-changed value ([below](#containing-a-trap)).
+
+## Hand values over: `Chan`
+
+A `Chan` is a queue. One task sends values and another receives them, in the same order. Use it to give work to a task and to get results
+back:
 
 ```eider
 fn main() uses io, threads {
     let jobs: Chan[i64] = Chan.new()
     let results: Chan[i64] = Chan.new()
-    let (jin, rout) = (jobs, results)
-    let worker = spawn(|| -> i32 {
-        while let Some(n) = jin.recv() { rout.send(n * n) }
-        rout.close()
-        0
+    let (inbox, outbox) = (jobs, results)
+    let worker = spawn(|| -> () {
+        while let Some(n) = inbox.recv() { outbox.send(n * n) }
+        outbox.close()
     })
     for n in 1..6 { jobs.send(n as i64) }
     jobs.close()
+
     let mut total: i64 = 0
     while let Some(sq) = results.recv() { total += sq }
     print(total)
-    let w = worker.join()
+    worker.join()
 }
 ```
 
@@ -130,47 +134,16 @@ fn main() uses io, threads {
 55
 ```
 
-Sending on a closed channel traps. The built-in `Chan` has no capacity limit and no
-timeout; for those, use std/chan.
+`recv()` waits for a value. It gives `None` when the channel is closed and empty, and that ends the loop. So the sender has to call
+`close()` when it is done, or the receiver waits forever. Sending on a closed channel stops the program.
 
-## Deadlines
+A `Chan` has no size limit. If the sender is faster than the receiver, the queue grows until the memory is full. When that can happen, use
+a channel with a limit.
 
-Every blocking operation in std takes a `time.Deadline`, a point on the monotonic clock,
-rather than a timeout. A deadline can be handed down a chain of calls unchanged, so the
-whole chain shares one budget:
+### Limit the queue
 
-```eider
-import std.time
-
-fn main() uses io, clock {
-    let dl = time.after_ms(50)
-    print(dl.expired())
-    print(dl.remaining().as_ms() <= 50)
-    time.sleep_until(dl)
-    print(dl.expired())
-    print(time.never().is_never())
-    let soon = time.after(time.millis(10))
-    print(soon.earlier(dl).mono_ns() == dl.mono_ns())
-}
-```
-
-```output
-false
-true
-true
-true
-true
-```
-
-`time.after(d)`, `time.after_ms(n)`, `time.now()` (don't wait at all) and `time.never()`
-make deadlines; `Duration` values come from `time.millis`, `time.seconds` and friends.
-Reading the clock needs `clock`.
-
-## Bounded channels and `select` (`std/chan`)
-
-`chan.bounded(n)` makes a channel that holds at most `n` values: a sender waits while it is
-full, which pushes back on a producer that is faster than its consumers. Every send and
-receive takes a deadline and says what happened:
+`chan.bounded(n)`, from `std/chan`, holds at most `n` values. A sender waits while it is full, so a fast producer slows down to the speed of
+its consumer. Each operation takes a time limit and tells you what happened:
 
 ```eider
 import std.chan
@@ -178,51 +151,63 @@ import std.time
 
 fn main() uses io, clock {
     let ch: chan.Channel[String] = chan.bounded(1)
-    match ch.send(String.from("first"), time.after_ms(10)) {
-        chan.Sent => print("sent")
-        chan.Full(v) => print("full")
-        chan.Rejected(v) => print("closed")
-    }
-    match ch.send(String.from("second"), time.after_ms(10)) {
-        chan.Sent => print("sent")
-        chan.Full(v) => print(v)            // still full at the deadline: the value comes back
-        chan.Rejected(v) => print("closed")
-    }
-    match ch.recv(time.after_ms(10)) {
-        chan.Value(v) => print(v)
-        chan.Empty => print("nothing yet")
-        chan.Closed => print("closed")
-    }
-    match ch.try_recv() {
-        chan.Value(v) => print(v)
-        chan.Empty => print("nothing yet")
-        chan.Closed => print("closed")
+    for text in ["first", "second"] {
+        match ch.send(String.from(text), time.after_ms(10)) {
+            chan.Sent => print("sent {text}")
+            chan.Full(v) => print("no room for {v}")
+            chan.Rejected(v) => print("closed")
+        }
     }
     ch.close()
-    match ch.recv(time.never()) {
-        chan.Value(v) => print(v)
-        chan.Empty => print("nothing yet")
-        chan.Closed => print("closed")
+    let mut open = true
+    while open {
+        match ch.recv(time.after_ms(10)) {
+            chan.Value(v) => print("got {v}")
+            chan.Empty => print("nothing yet")
+            chan.Closed => { open = false }
+        }
     }
 }
 ```
 
 ```output
-sent
-second
-first
-nothing yet
-closed
+sent first
+no room for second
+got first
 ```
 
-Nothing is ever lost: a send that gives up hands the value back (`Full(v)`,
-`Rejected(v)`), and a receive takes one value or none. So every operation can be abandoned
-at its deadline. `chan.unbounded()` exists, by name only.
+A send that gives up hands the value back to you (`Full(v)`, `Rejected(v)`), so nothing gets lost. `ch.try_recv()` doesn't wait at all.
 
-`chan.select(cases, dl)` waits for the first of several cases and returns what it
-produces, or `None` at the deadline. Cases come from `ch.recv_case(f)`, `chan.timer_case(dl,
-v)` and a token's `cancel_case(v)`; channels of different types meet in one select by
-mapping to a common type, usually an enum:
+## Stop waiting after a while
+
+Without a limit, one slow server can hold up your program forever. The standard library's waiting operations take a *deadline*: a point in
+time, and not a number of seconds. You make it once and pass it on, so that all steps together stay within the limit:
+
+```eider
+import std.time
+
+fn main() uses io, clock {
+    let limit = time.after_ms(50)
+    print(limit.expired())
+    print(limit.remaining().as_ms() <= 50)
+    time.sleep_until(limit)
+    print(limit.expired())
+}
+```
+
+```output
+false
+true
+true
+```
+
+`time.after(time.seconds(5))` and `time.after_ms(50)` make a deadline. `time.now()` means "don't wait", and `time.never()` "wait as long as it
+takes".
+
+## Wait for whichever comes first
+
+`chan.select` waits for several things at once, such as two channels and a timer, and continues with the first one that is ready. Each case
+says what to make of its value. Because the cases can have different types, an enum is usually the result:
 
 ```eider
 import std.chan
@@ -234,8 +219,7 @@ fn main() uses io, clock {
     let jobs: chan.Channel[i64] = chan.bounded(8)
     let notes: chan.Channel[String] = chan.bounded(8)
     let r = notes.send(String.from("hello"), time.never())
-    let mut seen = 0
-    while seen < 2 {
+    for round in 0..2 {
         let mut cases: List[chan.Case[Event]] = List.new()
         cases.push(jobs.recv_case(|v: Option[i64]| -> Event {
             match v {
@@ -252,9 +236,8 @@ fn main() uses io, clock {
         cases.push(chan.timer_case(time.after_ms(20), Tick))
         match chan.select(cases, time.after_ms(1000)) {
             Some(e) => print(e)
-            None => print("deadline")
+            None => print("nothing happened in time")
         }
-        seen += 1
     }
 }
 ```
@@ -264,51 +247,12 @@ Note("hello")
 Tick
 ```
 
-When several cases are ready, which is tried first rotates, so no case starves the others.
+A case gets `None` when its channel is closed. When several cases are ready, they take turns.
 
-## Cancellation tokens (`std/task`)
+## Run a group of tasks, and stop it when one fails
 
-A `task.Token` says "stop": explicitly, with `cancel()`, or when its deadline passes.
-Tokens form a tree. Cancelling one cancels every token made from it, never its parent, and
-a child's deadline is never later than its parent's:
-
-```eider
-import std.task
-import std.time
-
-fn main() uses io, clock {
-    let root = task.root()
-    let request = root.child()
-    let db_call = request.child_until(time.after_ms(5))
-    print(db_call.is_cancelled())
-    time.sleep_ms(10)
-    print(db_call.reason())
-    print(request.is_cancelled())
-    request.cancel()
-    print(request.reason())
-    print(root.is_cancelled())
-}
-```
-
-```output
-false
-Some("deadline exceeded")
-false
-Some("cancelled")
-false
-```
-
-Cancellation is cooperative: code checks `tok.is_cancelled()` or `tok.check()?` between
-steps, waits with `tok.deadline()` (or `tok.bound(dl)`, the earlier of the two), or puts
-`tok.cancel_case(v)` in a select. Nothing is interrupted from outside, so a thread never
-stops in the middle of a critical section.
-
-## Task groups: structured concurrency
-
-`task.group(tok)` (or `task.group_until(tok, dl)`) is a parent for a set of children. Each
-child gets the group's token; `wait()` waits for every child, whatever happens, and gives
-all their results in start order, or the first error. The first child to fail cancels the
-group, so its siblings can stop early:
+Often you start several tasks for one purpose, and if one fails, the others are no longer needed. A group does this. `wait()` gives all
+results in the order in which you started the tasks, or the first error:
 
 ```eider
 import std.task
@@ -316,18 +260,14 @@ import std.time
 
 fn lookup(id: i64, tok: task.Token) -> Result[String, String] uses clock {
     if id == 3 { return Err(String.from("backend 3 is down")) }
-    let mut waited = 0
-    while waited < 20 {
-        tok.check()?                          // stop early once a sibling failed
+    for step in 0..4 {
+        tok.check()?                    // stop early when another one failed
         time.sleep_ms(5)
-        waited += 5
     }
-    let mut s = String.from("reply ")
-    s.append(String.from_int(id))
-    Ok(s)
+    Ok("reply {id}")
 }
 
-fn fan_out(ids: List[i64]) -> Result[List[String], String] uses io, clock, threads {
+fn ask_all(ids: List[i64]) -> Result[List[String], String] uses io, clock, threads {
     let mut g: task.Group[String] = task.group_until(task.root(), time.after_ms(1000))
     for id in ids {
         g.spawn(|t: task.Token| -> Result[String, String] { lookup(id, t) })
@@ -336,13 +276,8 @@ fn fan_out(ids: List[i64]) -> Result[List[String], String] uses io, clock, threa
 }
 
 fn main() uses io, clock, threads {
-    let mut ok: List[i64] = List.new()
-    ok.push(1)
-    ok.push(2)
-    print(fan_out(ok))
-    let mut bad = ok.copy()
-    bad.push(3)
-    print(fan_out(bad))
+    print(ask_all(List[1, 2]))
+    print(ask_all(List[1, 2, 3]))
 }
 ```
 
@@ -351,26 +286,57 @@ Ok(["reply 1", "reply 2"])
 Err("backend 3 is down")
 ```
 
-No child outlives its group: even a group dropped without `wait` joins its threads. A child
-that is cancelled before it starts doesn't run.
+`wait()` always waits until every task of the group has ended, so none is left over when the function returns.
 
-## A thread pool
+### Tell a task to stop
 
-`task.pool(workers, queue)` starts a fixed set of worker threads with a bounded queue of
-jobs. `run(f, dl)` queues a job and returns a `Future`; `fut.get(dl)` waits for its result
-(giving up leaves the result for a later `get`). `submit(job, dl)` queues a job with no
-result. Shut a pool down when you are done with it: its workers keep it alive.
+Nothing stops a task from outside, because it could be in the middle of a change. Instead you give it a *token*, and the task looks at it
+between two steps. A group makes a token for its tasks. You can also make your own:
+
+```eider
+import std.task
+import std.time
+
+fn main() uses io, clock {
+    let server = task.root()
+    let request = server.child()
+    let query = request.child_until(time.after_ms(5))
+    print(query.is_cancelled())
+    time.sleep_ms(10)
+    print(query.reason())
+
+    request.cancel()
+    print(request.reason())
+    print(server.is_cancelled())
+}
+```
+
+```output
+false
+Some("deadline exceeded")
+Some("cancelled")
+false
+```
+
+Cancelling a token also cancels the tokens made from it, but not the one it was made from. So you can stop one request without stopping the
+server.
+
+In a task, use `tok.check()?` between two steps, `tok.deadline()` as the limit when you wait, and `tok.cancel_case(v)` in a `select`.
+
+## Limit how much runs at once
+
+A thousand tasks that all open a file, or query the same database, may be more than the other side can take. A pool runs jobs on a fixed
+number of tasks, and keeps a queue of limited length for the rest:
 
 ```eider
 import std.task
 import std.time
 
 fn main() uses io, clock, threads {
-    let pool = task.pool(2, 16)
+    let pool = task.pool(2, 16)         // 2 at a time, 16 waiting
     let mut futures: List[task.Future[i64]] = List.new()
     for n in 1..5 {
-        let k = n as i64
-        match pool.run(|| -> i64 k * 100, time.after_ms(1000)) {
+        match pool.run(|| -> i64 { (n as i64) * 100 }, time.after_ms(1000)) {
             Ok(f) => futures.push(f)
             Err(e) => print(e)
         }
@@ -387,57 +353,70 @@ Some(300)
 Some(400)
 ```
 
-`task.Group.spawn_on(pool, f)` runs a group's children on a pool instead of new threads.
-A pool job that waits for other jobs of the same pool can deadlock it once every worker
-waits, as with any fixed pool.
+`pool.run` waits for a place in the queue until its deadline. `submit` is the same for a job without a result, and a group can run its tasks
+on a pool with `g.spawn_on(pool, f)`.
 
-## Atomics and the event loop
-
-For counters and flags shared between threads without a lock, `std/atomic` has 64-bit
-atomics with C11 orderings (handles to shared cells, freed when the last copy goes). For
-programs that wait on many descriptors and timers on one thread, `std/event` has an event
-loop (epoll on Linux) with a timer heap. Both are documented in their modules' API pages.
+> **Warning:** A job must not wait for another job of the same pool. Once every worker waits like this, none is left to do the work.
 
 ## Containing a trap
 
-One request that overflows an integer or indexes past a List should not end a server. A trap ends
-the process wherever it happens, unless the code that ran is inside `Task.catch(f)` (or
-`task.catch(f)` in std/task, the same):
+A mistake such as an index past the end of a list stops the whole program, in whichever task it happens. For a server that is too much: one
+bad request would end all the others. `task.catch(f)` runs `f`, and turns such a stop into an `Err` with its message:
 
-```text
-match task.catch(|| -> Response { handler(req) }) {
-    Ok(resp) => resp
-    Err(why) => internal_error(why)       // a 500; the worker serves the next request
+```eider
+import std.task
+
+fn handle(body: List[i32]) -> i32 { body[0] * 2 }
+
+fn main() uses io {
+    for body in List[List[21], List[]] {
+        match task.catch(|| -> i32 { handle(body) }) {
+            Ok(n) => print("200: {n}")
+            Err(why) => print("500")
+        }
+    }
 }
 ```
 
-`task.spawn_caught(f)` runs `f` on a thread of its own, and `join` gives the `Result`. A pool
-worker catches each job's trap and goes on with the next job (`pool.traps()` has the texts), and
-the `Future` that `pool.run` returns holds the outcome (`result(dl)`; `get` is `None` for a job
-that trapped). A group child that traps fails the group like one that returns `Err`.
+```output
+200: 42
+500
+```
 
-What is safe afterwards, because nothing is unwound:
+[eider-http](https://github.com/eider-lang/eider-http) does this for each request. `task.spawn_caught(f)` is `spawn` with a `catch` in it. A
+pool catches the traps of its jobs too: `future.result(dl)` gives the message. In a group, a trap counts as an error.
 
-- The frames of the call that trapped are abandoned without their drops: memory they allocated
-  leaks (one call's worth), a `Drop` impl does not run (keep a file or socket in the frame that
-  calls `catch` and close it after the call), counts of shared handles stay up.
-- Locks of the built-in `Mutex`, channels and tasks held by those frames are released. The value
-  in a `Mutex` is as the closure left it: a trap in the middle of a multi-step update leaves it
-  half updated, so update in one step.
-- A `sync.Lock` whose `modify`, `with` or `update` closure trapped is poisoned: the value it held
-  is gone, and every later `get`, `modify`, `with` and `update` traps at once with `sync.Lock is
-  poisoned`, instead of waiting forever. `l.poisoned()` asks and `l.reset(v)` puts a value back.
-- A stack overflow, `env.exit` and a trap on a thread with no `catch` around it end the process.
-- It is for requests and jobs, not for programs that expect to trap: a server that traps often
-  has a bug to fix, and every trap leaks.
+`catch` is a safety net for mistakes, not a way to handle errors. The function that was stopped doesn't clean up:
 
-## The rules, in short
+- The memory it used is lost, and its `defer`s and the `Drop` of its values don't run. Open a file or a connection outside the `catch`, and
+  close it there.
+- A `Mutex` that it was changing is unlocked, and keeps the value as it was at that moment, perhaps half changed.
+- A `sync.Lock` that it was changing is *poisoned*: every later use stops with `sync.Lock is poisoned`. `l.poisoned()` tells you, and
+  `l.reset(v)` puts in a new value.
+- A stack overflow (a recursion without an end) and `env.exit` still end the program.
 
-- Threads share only `Mutex`, `Chan` and what std builds on them (Locks, Channels, tokens,
-  atomics). Everything else crosses by value.
-- A `Ref[T]` (single-thread shared state) can't cross to another thread: putting one in a
-  `Mutex`, `Chan` or `Task`, or capturing one in a spawned closure, is E0411.
-- `Task`, `Chan` and `Mutex` have no `==` and can't be printed; `Task` and `Chan` have no
-  `.copy()` (share the handle instead).
-- WebAssembly builds have no threads (E0806).
-- Deadlines, not timeouts; cancellation is cooperative; groups wait for their children.
+## Long calculations and blocking calls
+
+Tasks take turns when they wait. A task that calculates for a long time without waiting, or that calls a C function that blocks, keeps one
+of the threads that all tasks share. Eider adds threads when all of them are busy, up to a limit. Still, for a few long jobs like
+these, it is better to give each its own thread with `task.spawn_thread(f)`. It returns a `Task`, as `spawn` does.
+
+The [reference](../reference/concurrency.md#tasks-and-threads) has the numbers: how many threads and tasks there can be, how large a stack
+is, and the environment variables that change it.
+
+## Common errors
+
+| Message | What to do |
+|---|---|
+| E0201 `requires capability threads` | add `threads` to the `uses` of the function that calls `spawn` |
+| E0409 `cannot infer the closure's return type` | write it: `spawn(\|\| -> () { ... })` |
+| E0411 `a Ref can't be sent to another thread` | a `Ref` is for one task; use a `Mutex` |
+| E0601 for `.copy()` on a `Task` or a `Chan` | don't copy: `let c = channel` gives a second name for the same one |
+| E0806 in a WebAssembly build | there are no tasks in WebAssembly |
+| the program hangs | often a channel that nobody closes: see [Debugging](debugging.md#my-program-hangs) |
+
+## Where to go next
+
+- [Building services](services.md): tasks, deadlines and locks in an HTTP service.
+- [std/task](api:std/task), [std/chan](api:std/chan) and [std/sync](api:std/sync): everything they offer, such as a lock for many readers.
+- [std/atomic](api:std/atomic) for counters without a lock, and [std/event](api:std/event) to wait for many connections yourself.

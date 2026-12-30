@@ -1,17 +1,35 @@
 # Attributes
 
-An attribute is a piece of typed data attached to an item, a method of a trait or an impl, a
-record field, a variant or a variant's payload field (`| Circle(@[check(above = 0.0)] r: f64)`):
-`@[json(name = "user_id")]`. Attributes do nothing by themselves. The compiler checks them
-against the attribute's declaration and keeps their values, and only code that reads them
-with [comptime reflection](reflection.md) gives them a meaning: a JSON codec renames a field,
-a schema generator documents it.
+Use an attribute to attach extra facts to a type, field or function that some other code will read: the name
+a field has in JSON, the route a method serves, a limit a value must respect. The compiler checks every
+attribute, so a misspelled one is an error instead of being ignored.
 
-```text
-attr_decl = ["pub"] "attr" name "{" { key ":" type ["=" literal] "," } "}"
-attribute_group = "@" "[" attribute { "," attribute } [","] "]"
-attribute       = name ["." name] ["(" { key ["=" expr] "," } ")"]
+```eider
+attr show { name: str = "", skip: bool = false }
+
+type User = {
+    @[show(name = "user_id")] id: u64,
+    name: String,
+}
+
+fn labels[T](x: T) uses io {
+    comptime for f in fields(T) {
+        comptime if attr[show](f).name == "" { print(f.name) } else { print(attr[show](f).name) }
+    }
+}
+
+fn main() uses io { labels(User(7, String.from("ada"))) }
 ```
+
+```output
+user_id
+name
+```
+
+An attribute does nothing by itself. It is typed data; code that reads it with
+[comptime reflection](reflection.md), as `labels` does here, gives it a meaning. Most programs only use the
+attributes a library declares: [Read and write JSON](../guide/json.md) is the guide to start with. Declare your own when you
+write such a library. Three attributes are [built in](#the-built-in-attributes).
 
 ## Declaring an attribute
 
@@ -26,16 +44,18 @@ fn main() {}
 The declaration is a record type named like the attribute (here `json`, with the fields
 `name`, `skip` and `depth`), whose fields are the attribute's keys. A key's type is an integer
 type, `f64`, `bool` or `str`; anything else is E0822. A key with a default (`= literal`) may be left
-out where the attribute is used; one without must be given. `attr` is a word with this
+out where the attribute is used; one without must be given.
+ `attr` is a word with this
 meaning only at the start of an item followed by a name and `{`, so it stays usable as a name
 everywhere else.
 
 ## A key that names a module
 
 A `str` key marked `@[names_module]` takes the name of an imported module as its value
-(`std/serialization`'s `with`: `@[serialization(with = unix_millis)]`). The name is checked where it is written
-(E0822 if it is no imported module). A derivation calls the module's functions with
-`attr[A](f).with.serialize(...)`; the value read as data is the module's name as a `str`.
+(`std/serialization`'s `with`: `@[serialization(with = unix_millis)]`). Use it when a field needs its own functions,
+for example a date stored in a different format. The name is checked where it is written
+(E0822 if it is no imported module). The code that reads the attribute calls the module's functions with
+`attr[A](f).with.serialize(...)`; read as data, the value is the module's name as a `str`.
 
 ```eider,ignore
 pub attr serialization { name: str = "", @[names_module] with: str = "" }
@@ -94,10 +114,14 @@ fn main() uses io {
 
 The arguments are `key = value`, or a bare `key` for `key = true` (bool keys only). Each
 value is a literal or a constant of the key's type, checked like a constant (E0401 for a
-value of the wrong type, E0822 for anything that isn't a constant); a `comptime` constant
-counts. Leaving out the
-parentheses (`@[json]`) gives every key its default. `@` not followed by `[` is a syntax error;
-`eiderc migrate-attrs` rewrites code written with the bare `@name(...)` of earlier versions.
+value of the wrong type, E0822 for anything that isn't a constant); a [`comptime`](comptime.md) constant
+counts. Leaving out the parentheses (`@[json]`) gives every key its default.
+
+`@` not followed by `[` is a syntax error. If you have old code with bare `@name(...)` attributes,
+`eider migrate-attrs <file>` prints it rewritten.
+
+An attribute can go on an item, a method of a trait or an impl, a record field, a variant, or one field of a
+variant's payload (the values a variant carries): `| Circle(@[check(above = 0.0)] r: f64)`.
 
 Which attribute `name` in a group means:
 
@@ -107,6 +131,14 @@ Which attribute `name` in a group means:
   attribute, which is how a package names its attribute after itself;
 - `alias.name(...)` is the attribute `name` of the module `alias` names (it must be `pub`,
   else E0801).
+
+### Syntax
+
+```text
+attr_decl       = ["pub"] "attr" name "{" { key ":" type ["=" literal] "," } "}"
+attribute_group = "@" "[" attribute { "," attribute } [","] "]"
+attribute       = name ["." name] ["(" { key ["=" expr] "," } ")"]
+```
 
 ## Errors
 
@@ -128,14 +160,14 @@ type User = {
 fn main() {}
 ```
 
-The fix here renames `nmae` to `name`. Go's struct tags are the counter-example: a
-misspelled tag key is a string nothing checks, and the field is silently encoded under its
-own name.
+The fix here renames `nmae` to `name`.
 
 ## The built-in attributes
 
-Three attributes need no declaration. `@[track_caller]` on a function makes its `panic` and `assert` report
-the line of the call, not their own line: an assertion helper then points at the test that used it.
+Three attributes need no declaration.
+
+**`@[track_caller]`** on a function makes its `panic` and `assert` report the line of the call, not their own
+line, so an assertion helper points at the test that used it:
 
 ```eider
 @[track_caller]
@@ -145,11 +177,14 @@ fn main() { must_be_positive(1) }
 ```
 
 A tracked function that calls another passes the location on. It goes on functions only (E0822) and takes
-no keys (E0821). `testing.assert_eq`, `assert_ne` and `assert_ok` are declared with it. `@[derive]` on a trait makes it derivable, and
-`@[derive(Trait, ...)]` on a record or enum derives those traits for it from the trait's
-reflective default methods (see [Traits](traits.md)). `@[allow(lint, ...)]` silences lints of
-`eiderc lint` (see the [compiler tooling](../tooling/compiler.md#lints)) in the function,
-`impl` or `trait` it precedes: it takes lint names, groups or `all` and nothing else (E0821
+no keys (E0821). `testing.assert_eq`, `assert_ne` and `assert_ok` are declared with it.
+
+**`@[derive(Trait, ...)]`** on a record or enum writes the implementation of those traits for you. **`@[derive]`** on
+a trait is what allows that: the trait's default methods then work from the type's fields
+(see [Traits](traits.md)).
+
+**`@[allow(lint, ...)]`** silences warnings of `eider lint` ([the lints](../tooling/compiler.md#lints)) in the function,
+`impl` or `trait` it precedes. It takes lint names, groups or `all` and nothing else (E0821
 for an unknown name, E0822 for `key = value`).
 
 ```eider
@@ -166,4 +201,4 @@ fn main() uses io { reserved() }
 `attr[A](x)` gives the values of attribute `A` on a reflected field (a record's, or a
 variant's payload field from `fields(v)`) or variant, or on a type,
 and `has_attr[A](x)` whether it is there; see [Comptime reflection](reflection.md).
-[Deriving JSON](../guide/json.md) shows a package built on them.
+[Read and write JSON](../guide/json.md) shows a package built on them.

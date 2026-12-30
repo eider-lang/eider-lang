@@ -1,29 +1,22 @@
 # Comptime reflection
 
-Reflection lets generic code look at a type's fields, variants, methods and
-[attributes](attributes.md) while the compiler specializes it, and generate code from them:
-a JSON codec, a schema, a pretty-printer, written once for every record. It is typed and
-read-only. A reflected field is not a string to look up: `x.[f]` is a typed access that the
-compiler checks like `x.name`. Nothing is generated as text, so the code is ordinary Eider
-that the checker, the analyzer and the backends already understand.
+Reflection lets you write code once that works for every record or enum: a JSON codec, a schema, a debug printer, a
+table of routes. Your generic function loops over a type's fields, variants or methods and reads their
+[attributes](attributes.md), and the compiler produces the code for each type you use it with.
 
-```text
-stmt     = ... | "comptime" "for" IDENT "in" ("fields" | "variants" | "methods") "(" type ")" block
-expr     = ... | "comptime" if_expr
-             | expr ".[" IDENT "]"
-             | expr ".[" IDENT "]" "(" args ")"
-             | ("attr" | "has_attr") "[" type "]" "(" type ")"
-argument = ... | "comptime" "for" IDENT "in" "fields" "(" type ")" block
-```
+You need this page when you write such a library. To use one, start with [Read and write JSON](../guide/json.md); to have a
+trait written for your type, see [Traits and generics](traits.md).
+
+It is typed and read-only. A reflected field is not a string to look up: `x.[f]` is a typed access that the
+compiler checks like `x.name`.
 
 ## Going over fields and variants
 
 `comptime for f in fields(T) { ... }` checks its body once per field of record type `T`, in
 declaration order, with `f` naming that field. `comptime for v in variants(T)` does the same
-per variant of enum `T`, and `fields(v)` inside it goes over the payload fields of the
-variant `v` names. `T` may be a concrete type or a type parameter: a generic function is
-specialized per type it is called with, and its reflection is resolved per specialization,
-so every type parameter is a comptime one.
+per variant of enum `T`, and `fields(v)` inside it goes over the payload fields (the values a variant carries) of the
+variant `v` names. `T` may be a concrete type or a type parameter: the compiler makes a separate version of a
+generic function for each type it is called with (a *specialization*), and the loop runs over that type's fields.
 
 ```eider
 type Point = { x: i64, y: i64, label: String }
@@ -45,13 +38,22 @@ y
 label
 ```
 
+```text
+stmt     = ... | "comptime" "for" IDENT "in" ("fields" | "variants" | "methods") "(" type ")" block
+expr     = ... | "comptime" if_expr
+             | expr ".[" IDENT "]"
+             | expr ".[" IDENT "]" "(" args ")"
+             | ("attr" | "has_attr") "[" type "]" "(" type ")"
+argument = ... | "comptime" "for" IDENT "in" "fields" "(" type ")" block
+```
+
 What a reflected name gives:
 
 | Expression | Value |
 |---|---|
 | `f.name` | the field's name, a `str` (a positional payload field: its index, `"0"`) |
 | `f.index` | its position, a `usize` |
-| `x.[f]` | field f of x: a place of the field's type (read it, assign it, pass it `inout`) |
+| `x.[f]` | field f of x: you can read it, assign it or pass it `inout`, like `x.name` |
 | `v.name`, `v.index` | the variant's name and position |
 | `v.matches(x)` | whether enum value x is variant v |
 | `v(...)` | variant v, built from its payload |
@@ -72,10 +74,16 @@ field or variant it was for (`in the comptime for iteration over field b of P`).
 ## Choosing code at compile time
 
 `comptime if c { ... } else { ... }` checks only the branch that `c` selects. The condition
-is evaluated while the code is checked. It may use literals and constants (integers, `f64`, `bool`, `str`), `f.name`, `f.index`,
-`v.name`, `v.index`, attribute values (`attr[A](f).key`), `has_attr[A](f)`, `+ - *`, `!`,
-`&&`, `||`, comparisons and `is_enum_type[T]` (whether a type is an enum, not a record; a
-[derived trait's](traits.md) default body tells the two apart with it); anything else is E0832. The branch that isn't taken can be code
+is evaluated while the code is checked. It may use:
+
+- literals and constants (integers, `f64`, `bool`, `str`);
+- `f.name`, `f.index`, `v.name`, `v.index`;
+- attribute values (`attr[A](f).key`) and `has_attr[A](f)`;
+- `+ - *`, `!`, `&&`, `||` and comparisons;
+- `is_enum_type[T]`: whether a type is an enum, not a record. A [derived trait's](traits.md) default body tells the two
+  apart with it.
+
+Anything else is E0832. The branch that isn't taken can be code
 that wouldn't type-check for this field, which is what lets a codec skip a field whose type
 can't be encoded. With the constants `sys.ARCH` and `sys.OS` of `core.sys` the same statement
 chooses code by the [target](../tooling/compiler.md#the-target-sysarch-and-sysos).
@@ -268,9 +276,8 @@ its type arguments inferred, like any call.
 ## Cost and limits
 
 Reflection costs what writing the code by hand would: each specialization is checked and
-compiled like any other generic instance. It runs no code at compile time; a `comptime`
-constant that calls reflective code is evaluated by the interpreter like any other (see
-[Compile-time evaluation](comptime.md)). Reflection reads types; it doesn't create them.
+compiled like any other generic function. Nothing about the type is looked up at run time. A `comptime`
+constant can call reflective code (see [Compile-time evaluation](comptime.md)). Reflection reads types; it doesn't create them.
 `fields(...)` has no tuples. `comptime if` conditions can't call functions, and `break` can't
 leave a `comptime for`.
 
@@ -285,7 +292,7 @@ leave a `comptime for`.
 ## Reading a specialization
 
 A reflective body is checked once per type it is used for, with the `comptime for` loops
-unrolled over that type's fields or variants. `eiderc expand file.ei` prints those
+unrolled over that type's fields or variants. `eider expand file.ei` prints those
 specializations as Eider source, so what a `@[derive]`d method does for `Point` can be read,
 not guessed:
 
@@ -303,17 +310,12 @@ fn Point.enc(self: Point, inout out: String) {
 }
 ```
 
-The source is read back from the typed IR the backends compile: temporaries are folded into
-the expressions that use them, fields are named, and the operations the source never spells
-(clones, drops, bounds-check markers) are left out, so it is for reading, not for compiling
-again. `eiderc expand --ir file.ei` prints the IR itself (the text `eiderc ir` prints for
-those functions). `eiderc expand file.ei Point.enc` prints the functions with that text in
-their name. The comment above a specialization names the call that asked for it; when that call
+This text is for reading, not for compiling again. `eider expand file.ei Point.enc` prints only the functions with that
+text in their name. The comment above a specialization names the call that asked for it; when that call
 is itself inside another specialization, the chain follows (`requested by the call at
-app.ei:8:22 (in `Pair.enc`), requested by the call at app.ei:24:26`). The language server
-answers the same question through the custom request `eider/expand` (the specializations for
-the symbol at a position, as source), and a call of a derived method already goes to the
-trait's reflective body. When the body fails to check for one type, the error names the
+app.ei:8:22 (in `Pair.enc`), requested by the call at app.ei:24:26`).
+
+When the body fails to check for one type, the error names the
 iteration (`field y of Point`), the specialization (`while specializing Point.enc`) and the
 call that asked for it (`requested by the call at app.ei:15:5`).
 

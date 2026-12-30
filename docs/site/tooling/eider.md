@@ -1,65 +1,41 @@
-# The Eider command: eider
+# The eider command
 
-`eider` is the one command you run: it installs Eider toolchains from the published
-releases, picks the right one for the directory you are in, and runs that toolchain's
-compiler (`eiderc`), package manager (`eider-pkg`) and documentation tool (`eider-doc`).
-It is written in Eider (`packages/eider` in eider-lang).
+`eider` is the one command you type. It builds, runs, tests and formats your code, manages your packages, and installs versions of Eider.
+Each project can say which version it needs, and `eider` uses that one, so an upgrade for one project doesn't break another.
 
 ```sh
-eider toolchain install          # the latest release, which becomes the default
-eider run hello.ei               # eiderc run, with the selected toolchain
-eider new warehouse              # a new package (eider-pkg init)
-eider new api --template service   # or lib, wasm; cli is the default
-eider add json --git https://github.com/eider-lang/eider-json.git --version 0.11.1
-                                 # a dependency, granted what it uses
-eider update                     # stops if a dependency now uses more; --grant json accepts
-eider +0.1.0 test lib.ei         # one command with another installed version
+eider new hello      # a new package in hello/
+cd hello
+eider run            # build it and run it
+eider test           # run its tests
 ```
 
-## Installing eider
+## Installing Eider
 
-The releases are on the public repository eider-lang/eider-lang, and downloading them needs no
-account.
+### With mise
 
-### Installing with mise
-
-This is the preferred way. [mise](https://mise.jdx.dev/getting-started.html) installs Eider's releases from GitHub, on Linux, macOS and
-Windows, from Eider 0.11.5 on:
+We recommend [mise](https://mise.jdx.dev/getting-started.html). It works on Linux, macOS and Windows, and also keeps Eider up to date:
 
 ```sh
 mise use -g github:eider-lang/eider-lang
 ```
 
-`mise upgrade github:eider-lang/eider-lang` updates it later.
+- **mise does not install clang and git**, which Eider needs: see [the table below](#what-your-system-needs).
+- **For a release that is less than a day old**, add `--minimum-release-age 0s`, because mise waits 24 hours before it offers a new version.
+- mise installs Eider 0.11.5 and newer. It compares the download with the checksum that GitHub has for the file, and does not check
+  Eider's own signature. The installers below do.
 
-- **For one project**, run `mise use github:eider-lang/eider-lang@0.11` in it. It writes `mise.toml`, which others
-  use with `mise install`; the upgrade command then moves to the newest 0.11 patch and never to 0.12.
-- **clang and git** are still needed (the table below); mise does not look for them.
-- **New releases**: you may need to use `--minimum-release-age 0s` (`mise use -g --minimum-release-age 0s
-  github:eider-lang/eider-lang`) because mise has a 24-hour delay on the latest versions. Releases before 0.11.5 do not work
-  through mise.
-- **What is checked**: mise compares the download with the checksum that GitHub has for the file. It does not check Eider's own
-  signature; the installers below and `eider toolchain install` do.
-- `eider self update` stops and names `mise upgrade`, because this `eider` belongs to mise.
+### With Eider's installer
 
-An `eider` installed this way uses the toolchain it came with ([Which toolchain](#which-toolchain)), and needs nothing in `~/.eider`.
-
-### Installing with Eider's installer
-
-Download the installer from the latest release (or take it from an eider-lang
-checkout) and run it. On Linux and macOS:
+On Linux and macOS:
 
 ```sh
 curl -fsSLO https://github.com/eider-lang/eider-lang/releases/latest/download/install.sh
-sh install.sh                    # eider into ~/.eider/bin
-sh install.sh --toolchain        # ... and then `eider toolchain install`
-sh install.sh --toolchain-version 0.11  # ... and then `eider toolchain install 0.11`
-sh install.sh --modify-path      # ... and add ~/.eider/bin to PATH in ~/.profile (and
-                                 #     ~/.bashrc, ~/.zshrc when they exist)
-sh install.sh --deps             # ... and install missing programs without asking
+sh install.sh --toolchain
+export PATH="$HOME/.eider/bin:$PATH"
 ```
 
-On Windows, in PowerShell (the 5.1 that Windows has, or newer):
+On Windows, in PowerShell:
 
 ```powershell
 irm https://github.com/eider-lang/eider-lang/releases/latest/download/install.ps1 -OutFile install.ps1
@@ -67,193 +43,155 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
 $env:Path = "$env:USERPROFILE\.eider\bin;$env:Path"
 ```
 
-`install.ps1` has the same options as `-Version`, `-Toolchain`, `-ToolchainVersion`, `-ModifyPath` (your user `PATH`) and `-Deps`.
+The installer looks for the programs that Eider needs. When one is missing, it shows the command that installs it and asks before running
+it. That step can need an administrator; everything else goes into `.eider` in your home directory.
 
-**What Eider needs** is looked for first: a clang that can build programs, git to fetch packages, and on Linux curl and OpenSSL 3.
-When something is missing and a person is at the terminal, the installer shows the command that installs it and asks whether to run it;
-`--deps` runs it without asking; otherwise the command is printed and the installation goes on as far as it can. It uses `apt-get`,
-`dnf`, `zypper`, `pacman` or `apk` (with `sudo` or `doas`), Apple's `xcode-select --install`, or `winget`. This is the only step that can
-need an administrator; everything else stays in `~/.eider`.
+| `install.sh` | `install.ps1` | What it does |
+|---|---|---|
+| `--toolchain` | `-Toolchain` | also installs the latest version of Eider; without it you get only the `eider` command |
+| `--toolchain-version 0.11` | `-ToolchainVersion 0.11` | installs this version instead |
+| `--modify-path` | `-ModifyPath` | adds `eider` to your `PATH` for good |
+| `--deps` | `-Deps` | installs missing programs without asking, for scripts |
 
-The installer downloads `eider-<version>-<target>` with `SHA256SUMS` and
-`SHA256SUMS.minisig`, checks the signature with the release key it carries (with OpenSSL 3,
-else minisign, else macOS's CryptoKit; `install.ps1` has the check in itself) and the checksum, and only then installs. Without `--modify-path` it prints
-what to add to your shell's profile:
+### What your system needs
+
+Eider uses your system's clang to make programs.
+
+| System | Needs |
+|---|---|
+| Linux, x86-64 or arm64 | clang 17 or newer, git, curl and OpenSSL 3 |
+| macOS 11 or newer, Apple silicon | Apple's command line tools: `xcode-select --install` |
+| macOS, Intel | the same; Eider 0.11.5 is the last release for it |
+| Windows 10 or newer, x86-64 | LLVM-MinGW and Git: `winget install MartinStorsjo.LLVM-MinGW.UCRT Git.Git` |
+
+The macOS programs are not notarized: `install.sh` and `eider` check their signature, but macOS stops one that you downloaded with a
+browser. The Windows programs are not signed for Windows, so Smart App Control may stop them, and also programs that you build.
+
+If clang has another name on your system, such as `clang-19`, put it in `EIDER_LLVM_CC`. For a system without a release,
+[build Eider from source](build-from-source.md).
+
+## Update Eider
+
+With mise:
 
 ```sh
-export PATH="$HOME/.eider/bin:$PATH"
+mise upgrade github:eider-lang/eider-lang
 ```
 
-Releases exist for these systems. Elsewhere, [build from source](build-from-source.md).
+With Eider's installer, the versions of Eider and the `eider` command are updated apart:
 
-| Target | Needs, to build programs | |
-|---|---|---|
-| `linux-x86_64`, `linux-aarch64` | clang 17 or newer | static executables, for any distribution; the aarch64 ones are cross-compiled ([Cross-compiling](cross.md#aarch64) lists what was run natively on arm64) |
-| `macos-aarch64` (Apple silicon) | Apple's command line tools (`xcode-select --install`) | macOS 11 or newer; built and tested on macOS 26 and 15. Intel Macs: 0.11.5 is the last version, `eider toolchain install 0.11.5`. Not notarized: `install.sh` and `eider` check the signature, a browser's download is stopped by Gatekeeper |
-| `windows-x86_64` | [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw) with the UCRT (`winget install MartinStorsjo.LLVM-MinGW.UCRT`) | Windows 10 or newer. Not signed for Windows, whose Smart App Control may stop it, as it stops programs that you build |
+```sh
+eider toolchain install          # the latest version of Eider
+eider toolchain use 0.11.5       # make it the default
+eider self update                # the eider command itself
+```
 
-## Commands
+A new minor version, such as 0.12 after 0.11, can break code. [Upgrading Eider](compatibility.md) says what to do about it. Older
+versions stay installed, and a project that asks for one keeps using it.
 
-| Command | Does |
-|---|---|
-| `eider toolchain install [<version> \| <MAJOR.MINOR> \| latest] [--force] [--json]` | download, check and install a release (default `latest`); a series installs its newest patch; the first toolchain installed becomes the default |
-| `eider toolchain list [--json]` | the installed toolchains (and the default), and the releases available |
-| `eider toolchain use <version>` | make an installed toolchain the default |
-| `eider toolchain remove <version>` | remove an installed toolchain (if it was the default, there is none after) |
-| `eider toolchain show [--json]` | the toolchain a command here would use, and why |
-| `eider self update [--force] [--json]` | replace `~/.eider/bin/eider` with the latest release's, checked like a toolchain |
-| `eider version [--json]`, `eider --version` | eider's version (and the selected toolchain's) |
-| `eider build\|run\|test\|check\|emit-llvm\|emit-header\|caps\|ir\|... <args>` | the toolchain's `eiderc` with these arguments ([eiderc](compiler.md)) |
-| `eider run --watch app.ei`, `eider test --watch` | rebuild and restart the program (or rerun the tests) whenever a file it loads changes ([Watching](compiler.md#watching)) |
-| `eider doc <args>` | the toolchain's `eider-doc` ([eider-doc](eider-doc.md)) |
-| `eider new <name> [--template cli\|lib\|service\|wasm]` | a new package in `<name>/` (`eider-pkg -C <name> init <name> [--template ...]`; [templates](eider-pkg.md#templates)) |
-| `eider search <word>...`, `eider add <name>` | find a package in the registry and add it ([The registry](eider-pkg.md#the-registry)) |
-| `eider init\|add\|remove\|grant\|revoke\|fetch\|update\|vendor\|tree <args>` | the toolchain's `eider-pkg` ([eider-pkg](eider-pkg.md)) |
-| `eider grant <pkg> <cap,...>`, `eider revoke <pkg> <cap,...>` | edit a dependency's capability grant in `eider.toml` (E0204's help names `eider grant`); `eider add` writes the grant and `eider fetch\|update --grant <pkg>` (or `--grant-all`) accepts one that grew ([Grants](eider-pkg.md#grants)) |
-| `eider eiderc\|eider-pkg\|eider-doc <args>` | that program, with any arguments (`eider eiderc doc --json lib.ei`) |
-| `eider help` | the commands |
+## Pin a version for a project
 
-Any other command goes to eiderc, so `eider lex`, `eider ide` and the rest work too. The
-programs run with `EIDER_ROOT` set to the toolchain and `EIDERC` to its compiler, and
-`eider` exits with their status. eider's own failures are exit 1, usage errors exit 2, and
-with `--json` a failure is one line `{"error":"..."}` on stdout.
+A pin makes everyone who works on the project build it with the same series of Eider. `eider new` writes it into `eider.toml`:
 
-## Which toolchain
+```toml
+[package]
+name = "warehouse"
+version = "0.1.0"
+eider = "0.11"
+```
 
-The first of these that applies:
-
-1. **`eider +<version> <command>`**: that version (`+0.1.0`), or the newest installed patch
-   of a series (`+0.1`).
-2. **`EIDER_TOOLCHAIN=<path>`**: a toolchain directory, or an eider-lang checkout (one with
-   `scripts/ei` and `seed/eiderc.wasm`, whose compiler `scripts/ei` builds from the seed when
-   needed). This is how eider-lang itself is developed: point it at your checkout.
-3. **The project's `eider.toml`**: the nearest one at or above the working directory, if
-   it says `eider = "..."` under `[package]` ([Versions and
-   releases](releases.md)): for `"MAJOR.MINOR"` the newest installed patch of that series;
-   for a range (`">=X.Y"`, or `">=X.Y, <A.B"` with a ceiling that is excluded) the newest
-   installed toolchain in the range. A floor may name a patch (`">=X.Y.Z"`): installed
-   toolchains older than that version are not in the range.
-4. **The toolchain that `eider` came with**, when it lies in one: `<toolchain>/bin/eider` beside
-   `bin/eiderc`, as mise unpacks a release. It counts as installed: step 3 uses it whenever the project
-   accepts its version, and step 1 takes the newest of it and those in `~/.eider`. `~/.eider/bin/eider` lies in none.
-5. **The default**: `eider toolchain use <version>`, kept in `~/.eider/config.toml`.
-
-When the version asked for isn't installed, eider stops and names the command that
-installs it:
+Inside this project `eider` uses the newest 0.11 that is installed, and never 0.12. You can't pin one exact patch: patch releases only
+fix things. When no version fits, `eider` stops and says what to do:
 
 ```text
 eider: /home/me/warehouse/eider.toml (eider = "0.11") asks for Eider 0.11, which is not installed. Run `eider toolchain install 0.11` (or set EIDER_AUTO_INSTALL=1, or `auto_install = true` in config.toml, to install it when needed)
 ```
 
-For a range no installed toolchain is in, the message names `eider toolchain install latest`
-(a floor) or the range's first series (with a ceiling):
+A library that works with several series can [name a range](compatibility.md#say-which-versions-your-package-works-with) instead.
 
-```text
-eider: /home/me/warehouse/eider.toml (eider = ">=0.12") asks for Eider >=0.12, and no installed toolchain is in that range. Run `eider toolchain install latest` (or set EIDER_AUTO_INSTALL=1, or `auto_install = true` in config.toml, to install it when needed)
+If the project's team uses mise, run `mise use github:eider-lang/eider-lang@0.11` in it as well. That writes `mise.toml`, and the others
+run `mise install`.
+
+### Try another version once
+
+```sh
+eider toolchain install 0.10
+eider +0.10 test          # one command with the newest installed 0.10
+eider +0.10.3 test        # or with exactly this version
 ```
 
-With `EIDER_AUTO_INSTALL=1` (or `auto_install = true` in config.toml) it installs the
-toolchain instead (for a range, the newest release in it), with the same checks, and
-carries on. `eider toolchain show` says what
-was chosen and why:
+### See which version is used, and why
 
 ```text
-0.1.0 (/home/me/.eider/toolchains/0.1.0)
-  chosen by /home/me/warehouse/eider.toml (eider = "0.1")
+$ eider toolchain show
+0.11.5 (/home/me/.eider/toolchains/0.11.5)
+  chosen by /home/me/warehouse/eider.toml (eider = "0.11")
 ```
 
-### Pinning a project's toolchain
+`eider` takes the first of these that applies:
 
-A project's toolchain is pinned by its `eider.toml`: `eider = "MAJOR.MINOR"` under `[package]`
-(which `eider new` and `eider-pkg init` write, for the toolchain that made them). Inside the
-project `eider` runs the newest installed patch of that series, installing it first with
-`EIDER_AUTO_INSTALL=1`, and the compiler refuses a toolchain of another series (E0811). A pin to an
-exact patch version is not provided: a patch release does not break compatibility
-([Versions and releases](releases.md)), so the series is the unit; to try one patch, `eider +0.8.1 ...`.
+1. `+<version>` on the command line.
+2. `EIDER_TOOLCHAIN`, the path of a directory with a version of Eider.
+3. `eider = "..."` in the nearest `eider.toml`, in this directory or above it.
+4. The version that this `eider` came with, when mise installed it.
+5. The default, set by `eider toolchain use`.
 
-A project that should follow the toolchain states a floor instead: `eider = ">=0.10"`, or
-`eider = ">=0.10, <0.12"` to stop before a series it was not checked on. `eider` then runs
-the newest installed toolchain in the range (it does not look for a newer release; `eider
-toolchain install latest` does), and the compiler refuses one outside it (E0811).
+## All commands
 
-A project that needs what a patch release added names the patch in the floor:
-`eider = ">=0.10.3"` (or `">=0.10.3, <0.12"`). With 0.10.2 and 0.10.3 installed `eider` runs
-0.10.3; with only 0.10.2 it stops and names the install command, as for any range no
-installed toolchain is in. An `eider` launcher from 0.10.2 or older does not know the form
-and says the value is not a toolchain version or range.
+| Command | What it is for |
+|---|---|
+| `eider new <name> [--template cli\|lib\|service\|wasm]` | start a package in a new directory ([templates](eider-pkg.md#start-a-package)) |
+| `eider run`, `build`, `test`, `check` | run a program, make an optimized one, run tests, see the errors quickly ([Build, run and check](compiler.md)) |
+| `eider fmt`, `eider lint` | format code, find code that is probably a mistake |
+| `eider doc build`, `eider doc test` | make a documentation site, test its examples ([Document your code](eider-doc.md)) |
+| `eider search`, `add`, `remove`, `update`, `fetch`, `tree`, `vendor` | find and manage dependencies ([Packages and dependencies](eider-pkg.md)) |
+| `eider grant`, `revoke`, `audit`, `vet` | control what dependencies may do, and check them |
+| `eider toolchain install [<version>\|latest] [--force]` | download and install a version of Eider; `0.11` means its newest patch |
+| `eider toolchain list` | what is installed, and what there is to install |
+| `eider toolchain use <version>` | set the default |
+| `eider toolchain remove <version>` | delete an installed version |
+| `eider toolchain show` | which version is used here, and why |
+| `eider self update` | update the `eider` command (with mise: `mise upgrade`) |
+| `eider version` | the version of `eider` and of the Eider it uses |
+| `eider help` | the list of commands |
 
-## Where things go
+The `toolchain install`, `list` and `show` commands, `self update` and `version` take `--json`, for scripts; a failure is then one line,
+`{"error":"..."}`.
+
+`eider` exits with the exit code of the program that it runs. Its own errors are 1, and a wrong use of a command is 2.
+
+Behind `eider` are three programs: the compiler `eiderc`, `eider-pkg` and `eider-doc`. You rarely need their names, but messages can
+mention them. `eider eiderc --help` and `eider eider-pkg --help` list every option they have.
+
+## How downloads are checked
+
+`eider toolchain install`, `eider self update` and the installers install nothing before two checks pass:
+
+- **The signature.** The release's list of checksums is signed with Eider's release key, and `eider` has the public half built in. This
+  stops a file that someone replaced on the download server. The signature names the version, so an old release can't be passed off as a
+  new one.
+- **The checksum.** The file you got is the one in that list, so a damaged or altered download is refused:
 
 ```text
-~/.eider/                     EIDER_HOME
-  bin/eider                   this command (install.sh, eider self update)
-  toolchains/<version>/       an installed toolchain:
-    bin/eiderc  bin/eider-pkg  bin/eider-doc  bin/eider
-    core/  std/  VERSION  toolchain.toml  README.md
-    compiler/                 the compiler's sources, for tools that use its modules (from 0.1.1/0.2.0; not in 0.1.0)
-    packages/crypto/          the crypto package, `[deps.crypto] toolchain = true` (from 0.7.6)
-    lib/crypto/awslc-noasm/   AWS-LC for the toolchain's target (libeider_crypto.a), linked by a program that imports crypto
-  downloads/                  a release's files while they are checked (removed after)
-  config.toml                 default = "0.1.0", auto_install = false, releases = "..."
-  git/  pkg/  index/  tmp/    eider-pkg's package store (eider-pkg.md)
+eider: refusing eider-0.11.5-linux-x86_64.tar.gz: its SHA-256 is 3f1c..., but the signed SHA256SUMS says 9a2e... (a damaged or altered download)
 ```
 
-A toolchain's binaries are static executables; the compiler builds programs with your C
-compiler (`cc`, or `$CC`), and with the LLVM backend (`backend = "llvm"` in
-toolchain.toml) with clang from LLVM 17 or newer (`$EIDER_LLVM_CC`, default `clang`).
-Installing works without clang, but `eider toolchain install`, `eider version` and
-the installers warn, naming what to install, when it is missing or too old. `toolchain.toml` records the version, the
-target, the commit and how it was built.
+To check a release by hand, see [Versions and releases](releases.md#keys-and-verification).
 
-## Verification
+## Settings
 
-Before anything is unpacked or installed, eider checks, and refuses on any mismatch:
+| Variable | Meaning |
+|---|---|
+| `EIDER_HOME` | where versions of Eider and downloaded packages are kept (default `~/.eider`) |
+| `EIDER_AUTO_INSTALL` | `1`: install the version that a project asks for when it is missing. Useful in CI |
+| `EIDER_TOOLCHAIN` | use the version of Eider in this directory |
+| `GH_TOKEN`, `GITHUB_TOKEN` | a GitHub token, optional. GitHub allows 60 requests an hour without one, which a shared CI address can use up. Without these, `eider` takes the token of `gh`, if you are logged in there |
+| `EIDER_RELEASES` | another source of releases: `github:<owner>/<repo>`, or `file://<dir>` for a machine that is offline. The directory has one `v<version>/` for each release, with all of its files |
 
-1. `SHA256SUMS.minisig` is a valid [minisign](https://jedisct1.github.io/minisign/)
-   signature of `SHA256SUMS` by the Eider release key, which is embedded in eider: the
-   legacy `Ed` algorithm (Ed25519 over the file), made by that key's id, with a valid
-   global signature over the trusted comment; and the trusted comment names the release
-   being installed (`release:eider 0.1.0`), so one release's signed checksums can't be
-   passed off as another's.
-2. The download's SHA-256 is the one `SHA256SUMS` lists for its name.
-3. A toolchain archive holds only regular files and directories, all under
-   `eider-<version>-<target>/` (no absolute paths, no `..`, no links), and its
-   `toolchain.toml` names the version and target asked for.
+`auto_install = true` in `~/.eider/config.toml` does the same as `EIDER_AUTO_INSTALL=1`.
 
-The signatures are checked with Ed25519 and SHA-256 from the [crypto](api:crypto)
-package (AWS-LC). The release key, its id and how releases are signed are in [Versions
-and releases](releases.md#keys-and-verification).
+## Next
 
-```text
-eider: refusing eider-0.1.0-linux-x86_64.tar.gz: its SHA-256 is 3f1c..., but the signed SHA256SUMS says 9a2e... (a damaged or altered download)
-```
-
-## Downloads
-
-eider talks to the GitHub API through `curl`. No token is needed for a public repository;
-GitHub allows a machine without one 60 requests an hour, which a busy shared address (CI)
-can use up, and a private repository (`EIDER_RELEASES=github:<owner>/<repo>`) needs one. So
-eider and install.sh use a token when there is one: `GH_TOKEN`, else `GITHUB_TOKEN`, else
-the one `gh auth token` prints. The token reaches curl in a header file
-inside a directory only you can read, never on a command line, and curl drops it when
-GitHub redirects the download to its storage host. `curl`, `tar`, `uname`, `chmod` and
-`env` are the programs eider runs; it needs no other library at run time.
-
-| Variable | Default | |
-|---|---|---|
-| `EIDER_HOME` | `~/.eider` | everything above |
-| `EIDER_TOOLCHAIN` | | a toolchain directory or eider-lang checkout to use |
-| `EIDER_AUTO_INSTALL` | | `1`: install a missing toolchain when a command needs it |
-| `GH_TOKEN`, `GITHUB_TOKEN` | `gh auth token` | a GitHub token: optional, used when there is one (see below) |
-| `EIDER_RELEASES` | `github:eider-lang/eider-lang` | where releases come from: `github:<owner>/<repo>`, or `file://<dir>`, a directory with one `v<version>/` per release holding its files (offline machines, tests: `scripts/publish.sh --dry-run` leaves one in `target/release/assets`) |
-| `EIDER_GITHUB_API` | `https://api.github.com` | the API's address |
-| `EIDER_RELEASE_PUBKEY` | the embedded key | another minisign public key (a `.pub` file or its key line), for testing |
-| `EIDER_TARGET` | this machine's | another of the targets above |
-
-## Developing eider
-
-In an eider-lang checkout, `scripts/eider <args>` builds `target/eider` (with the seed's
-eiderc, the pinned eider-json and eider-toml, and the AWS-LC backend: `sh
-scripts/fetch-awslc.sh`) and runs it. `sh tests/eider/run.sh` tests it end to end against
-fake signed releases, a fake GitHub API and tampered downloads (verify.sh's eider leg), and
-`packages/eider/tests/` has the format and version tests (the packages leg).
+- [Getting started](../guide/getting-started.md): a first program.
+- [Build, run and check](compiler.md): the options of the commands you use every day.
+- [Packages and dependencies](eider-pkg.md): use libraries, and publish yours.

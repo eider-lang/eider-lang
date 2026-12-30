@@ -221,6 +221,19 @@ uses = ["clock", "fs", "io", "net", "threads"]
 The compiler holds it to that list on every build. If a later version wants more, `eider update` stops and shows the difference until
 you agree. [The package manager](../tooling/eider-pkg.md) has every command, and packages from a Git address or a directory.
 
+## Common errors
+
+| Message | Cause, and what to do |
+|---|---|
+| `eider: command not found` | The terminal was open before the installation, or the directory isn't on your `PATH`. Open a new terminal; if that doesn't help, see [Installing Eider](../tooling/eider.md) |
+| `building a program needs clang` | Eider uses clang to make the finished program. Install it as shown [above](#install) |
+| `there is no eider.toml here` | `eider run` without a file needs a project. Go into its directory, make one with `eider new`, or name a file: `eider run hello.ei` |
+| `unknown module` (E0804, E0809) | The library isn't added to this project: `eider add <name>` |
+| `requires capability` (E0201) | A function does something it doesn't declare, such as printing. Add it to `uses`; the line `fix:` says where |
+
+Every code, such as E0201, has an entry with an example in [Error codes](../reference/errors.md). [Debugging](debugging.md) helps when a program
+stops while it runs.
+
 ## Next steps
 
 - [A tour of Eider](tour.md): the whole language in small programs you can run.

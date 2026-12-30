@@ -1,19 +1,33 @@
 # Errors
 
-Eider has no exceptions and no null. A function that can fail says so in its type, by
-returning a `Result`, and the caller decides what to do: handle the error, pass it on with
-`?`, or add context. This page goes from the basics to error chains with std/error.
+In Eider a function that can fail says so in its result type. There are no exceptions, so an error can't come from a call that doesn't
+mention it, and there is no null. This page shows how to handle an error, pass it on, and add what the program was doing, so that the
+message helps the person who reads it.
 
-## `Result` and `Option`
+```eider
+import std.strings
 
-Both are ordinary enums in the prelude:
-
-```text
-type Option[T] = | Some(value: T) | None
-type Result[T, E] = | Ok(value: T) | Err(error: E)
+fn main() uses io {
+    match strings.parse_i64("80x") {
+        Ok(n) => print("port {n}")
+        Err(e) => print("not a port: {e}")
+    }
+}
 ```
 
-`match` must handle every case, so an error can't be ignored by accident:
+```output
+not a port: invalid digit at byte 2
+```
+
+## Handle an error
+
+Two types carry the outcome of a call:
+
+- `Result[T, E]` is `Ok(value)` or `Err(error)`: it may fail, and the error says why.
+- `Option[T]` is `Some(value)` or `None`: there may be nothing, and that needs no reason.
+
+You can't use the value before you have looked at which one it is. `match` handles both cases. When a fallback is enough, there are
+shorter ways:
 
 ```eider
 fn divide(a: i64, b: i64) -> Result[i64, String] {
@@ -22,44 +36,42 @@ fn divide(a: i64, b: i64) -> Result[i64, String] {
 }
 
 fn main() uses io {
-    match divide(10, 2) {
-        Ok(q) => print(q)
-        Err(e) => print(e)
-    }
     match divide(1, 0) {
         Ok(q) => print(q)
         Err(e) => print(e)
     }
-    print(divide(9, 3).unwrap_or(-1))
-    print(divide(9, 0).is_err())
+    if let Ok(q) = divide(10, 2) { print(q) }
+    print(divide(9, 0).unwrap_or(-1))
+    print(divide(9, 3).map(|q| q * 10))
 }
 ```
 
 ```output
-5
 division by zero
-3
-true
+5
+-1
+Ok(30)
 ```
 
-The helpers, all defined in Eider in `core/prelude.ei`:
-
-| On `Option[T]` | On `Result[T, E]` | Does |
+| On an `Option` | On a `Result` | What it does |
 |---|---|---|
-| `is_some`, `is_none` | `is_ok`, `is_err` | test the case |
-| `unwrap_or(v)` | `unwrap_or(v)` | the value, or `v` |
-| `unwrap()` | `unwrap()` | the value, or a trap (exit 101) |
-| `map(f)` | `map(f)`, `map_err(f)` | transform the value (or the error) |
-| `and_then(f)` | `and_then(f)` | chain a step that can itself fail |
-| `ok_or(e)` | `ok()` | convert between the two |
+| `is_some()`, `is_none()` | `is_ok()`, `is_err()` | says which case it is |
+| `unwrap_or(v)` | `unwrap_or(v)` | gives the value, or `v` |
+| `map(f)` | `map(f)`, `map_err(f)` | changes the value, or the error |
+| `and_then(f)` | `and_then(f)` | goes on with a step that can fail too |
+| `ok_or(e)` | `ok()` | makes a `Result` from an `Option`, and the other way round |
+| `unwrap()`, `expect("why")` | the same | gives the value, or stops the program |
 
-Use `unwrap` only where failure is a bug: it stops the program.
+Use `unwrap` and `expect` in tests, and where a failure can only be a mistake in the program. They end it
+([below](#errors-that-stop-the-program)).
 
-## `?`: pass the error on
+If you call a function for its effect and drop the `Result`, the program compiles, and nobody learns about the failure. `eider lint` warns
+about this. Write `let _ = f()` when you mean it.
 
-`x?` on a `Result` gives the `Ok` value, or returns the `Err` from the enclosing function.
-On an `Option` it returns `None`. The function's return type must be a `Result` (or an
-`Option`) for that:
+## Pass an error on with `?`
+
+Often the function that meets an error can't do anything about it, but its caller can. `?` gives the value of an `Ok`, or returns the
+`Err` from the function you are in:
 
 ```eider
 fn parse_digit(c: u8) -> Result[u64, String] {
@@ -67,7 +79,7 @@ fn parse_digit(c: u8) -> Result[u64, String] {
     Ok((c - 48) as u64)
 }
 
-fn parse(s: String) -> Result[u64, String] {
+fn parse(s: str) -> Result[u64, String] {
     if s.len() == 0 { return Err(String.from("empty")) }
     let mut n: u64 = 0
     for c in s.bytes() {
@@ -76,14 +88,14 @@ fn parse(s: String) -> Result[u64, String] {
     Ok(n)
 }
 
-fn sum(a: String, b: String) -> Result[u64, String] {
+fn sum(a: str, b: str) -> Result[u64, String] {
     Ok(parse(a)? + parse(b)?)
 }
 
 fn main() uses io {
-    print(sum(String.from("40"), String.from("2")))
-    print(sum(String.from("40"), String.from("x")))
-    print(sum(String.from(""), String.from("2")))
+    print(sum("40", "2"))
+    print(sum("40", "x"))
+    print(sum("", "2"))
 }
 ```
 
@@ -93,14 +105,101 @@ Err("expected a digit")
 Err("empty")
 ```
 
-Every value owned by the function is dropped on the early return, as on any other exit.
+The function has to return a `Result` itself. On an `Option`, `?` returns `None`, from a function that returns an `Option`.
 
-## Undo on failure: `errdefer`
+## Say what the program was doing
 
-`errdefer s` runs `s` only when the function fails: it returns through `?`, or returns an
-`Err` (or `None`). Put it right after a step that needs undoing, and every later failure
-undoes it; `defer` runs on every exit. See
-[Statements](../reference/statements.md#defer-and-errdefer).
+"No such file or directory" doesn't help if you don't know which file, or why the program wanted it. `std/error` adds a sentence at each
+level. Return `Result[T, error.Failure]`, and put `.context("...")` before the `?`:
+
+```eider
+import std.error
+import std.fs
+import std.strings
+
+fn load(path: str) -> Result[List[u8], error.Failure] uses fs {
+    let text = fs.read(path.bytes()).context("reading the config")?
+    Ok(text)
+}
+
+fn port(text: str) -> Result[i64, error.Failure] {
+    let n = strings.parse_i64(text)?
+    Ok(n)
+}
+
+fn main() uses io, fs {
+    match load("/nonexistent/app.toml") {
+        Ok(_) => print("loaded")
+        Err(f) => print(f)
+    }
+    match port("80x") {
+        Ok(n) => print(n)
+        Err(f) => print(f)
+    }
+}
+```
+
+```output
+reading the config: cannot read /nonexistent/app.toml: No such file or directory
+invalid digit at byte 2
+```
+
+- A `Failure` accepts every error of the standard library, so one function can use `?` on errors of different types.
+- `.context` works on an `Option` too: `name.context("no server name")?`.
+- When the message takes work to build, `.with_context(|| "reading {path}")` builds it only if there is an error.
+- `f.chain()` gives the messages one by one, and `f.root()` the innermost.
+
+A `Failure` keeps the messages and not the original error. If you want to act on the kind of error, for example to try again after a
+timeout, look at it before you add context.
+
+## Return an error from `main`
+
+`main` may return a `Result`. An error then goes to the error output, and the program exits with code 1:
+
+```eider,ignore
+import std.error
+import std.strings
+
+fn port(text: str) -> Result[i64, error.Failure] {
+    let n = strings.parse_i64(text).context("reading the port")?
+    Ok(n)
+}
+
+fn main() -> Result[(), error.Failure] uses io {
+    let p = port("80x").context("starting up")?
+    print(p)
+    Ok(())
+}
+```
+
+```text
+error: starting up: reading the port: invalid digit at byte 2
+  passed `?` at std/strings.ei:433
+  passed `?` at main.ei:5
+  passed `?` at main.ei:10
+```
+
+The lines under the error show the way it took: each `?` that passed it on, the first one first. You get them in every build, and they
+cost nothing until there is an error. At most 16 are kept.
+
+When there is no error, the program exits with 0:
+
+```eider
+fn main() -> Result[(), String] uses io {
+    print("working")
+    Ok(())
+}
+```
+
+```output
+working
+```
+
+To choose the exit code yourself, let `main` return an `i32` from 0 to 255.
+
+## Undo a step when a later one fails
+
+`errdefer` runs a statement only if the function fails after that point. Put it right after the step that it undoes:
 
 ```eider
 fn reserve(stock: i32, n: i32) -> Result[i32, str] {
@@ -127,10 +226,12 @@ released 3
 Err("not enough stock")
 ```
 
-## Error types of your own
+To clean up on every way out, use `defer`. [Statements](../reference/statements.md#defer-and-errdefer) has the order in which they run.
 
-A String says what went wrong; an enum also lets the caller act on it. Give each failure
-its own variant, with the data the caller needs:
+## Make an error type of your own
+
+A text tells a person what went wrong. When the calling code has to decide what to do, give it an enum with one case for each failure,
+and the data that belongs to it:
 
 ```eider
 type ConfigError =
@@ -138,10 +239,7 @@ type ConfigError =
     | OutOfRange(key: String, value: i64)
 
 fn port(value: Option[i64]) -> Result[i64, ConfigError] {
-    let v = match value {
-        Some(v) => v
-        None => return Err(Missing(String.from("port")))
-    }
+    let Some(v) = value else { return Err(Missing(String.from("port"))) }
     if v < 1 || v > 65535 { return Err(OutOfRange(String.from("port"), v)) }
     Ok(v)
 }
@@ -151,8 +249,8 @@ fn main() uses io {
     print(port(None))
     match port(Some(70000)) {
         Ok(p) => print(p)
-        Err(Missing(k)) => print(k)
-        Err(OutOfRange(k, v)) => print(v)
+        Err(Missing(key)) => print("{key} is not set")
+        Err(OutOfRange(key, v)) => print("{key} can't be {v}")
     }
 }
 ```
@@ -160,16 +258,18 @@ fn main() uses io {
 ```output
 Ok(8080)
 Err(Missing("port"))
-70000
+port can't be 70000
 ```
 
-Error values print themselves (derived `Show`), so `print(e)` is useful while you develop.
+### Turn other errors into yours
 
-## Converting errors: `From`
+`?` only passes on an error of the type that your function returns. For another type you see this:
 
-When a function calls code with different error types, `?` can convert them. Implement
-`From[Source]` for your error type, and `?` on a `Result[_, Source]` returns
-`Err(YourError.from(e))`:
+```text
+error[E0401]: `?` can't convert the error type ParseError into AppError
+```
+
+Tell Eider how to convert it, with `From`. After that, `?` does it for you:
 
 ```eider
 type ParseError = { at: usize }
@@ -201,8 +301,8 @@ fn check(text: String) -> Result[i32, ParseError] {
 }
 
 fn load(path: str) -> Result[i32, AppError] {
-    let text = read(path)?          // IoError -> AppError
-    let n = check(text)?            // ParseError -> AppError
+    let text = read(path)?          // an IoError becomes an AppError
+    let n = check(text)?            // and so does a ParseError
     Ok(n)
 }
 
@@ -217,32 +317,13 @@ Err(Io("missing.txt"))
 Err(Parse(2))
 ```
 
-The rules:
+For a conversion you need once, `map_err` is shorter: `read(path).map_err(|e| Io(e.path))?`. The `impl` has to be in the package that
+defines your error type. [`From` and `?`](../reference/traits.md#from-and) has the rules.
 
-- Only the package that defines the target type may implement `From` for it (the orphan
-  rule, E0604), so a conversion can't appear or change depending on what you import.
-- `from` takes exactly one parameter and declares no capabilities (E0602): it runs wherever
-  a `?` is written.
-- One impl per source type. You can call a conversion directly, `AppError.from(e)`.
-- Without a matching impl, `?` is E0401 "`?` can't convert the error type A into B", with
-  a help that suggests the impl.
+### Let others add context to your errors
 
-There is no `Into` and no blanket conversion.
-
-## Error chains with std/error
-
-Real failures happen in layers: a config couldn't be loaded *because* a file couldn't be
-read *because* it doesn't exist. `std/error` represents that as a chain of messages:
-
-- the trait `error.Error` (`fn message(self) -> String`, `fn source(self) ->
-  Option[error.Failure]`): what an error type implements to be reported and wrapped;
-- `error.Failure`: an error as a chain of messages, outermost first, printed as
-  `outer: inner: root`. `Failure.new("...")`, `f.wrap(msg)`, `f.chain()`, `f.root()`;
-- `.context("...")` on a `Result[T, E]` with `E: error.Error`, or on an `Option`, gives a
-  `Result[T, error.Failure]` with the message around the error;
-  `.with_context(|| ...)` builds the message only when there is an error;
-- every `error.Error` converts into a `Failure` through `From`, so in a function that
-  returns `Result[T, error.Failure]`, `?` works on all of them.
+A library's error type should work with `.context` and `Failure`. Implement `error.Error` for it: `message` is the text, and `source` is
+the error behind it, if there is one.
 
 ```eider
 import std.error
@@ -250,137 +331,43 @@ import std.error
 type ParseError = { line: u32, what: String }
 
 impl error.Error for ParseError {
-    fn message(self) -> String {
-        let mut m = String.from("line ")
-        m.append(String.from_int(self.line as i64))
-        m.push_str(": ")
-        m.append(self.what.copy())
-        m
-    }
+    fn message(self) -> String { "line {self.line}: {self.what}" }
     fn source(self) -> Option[error.Failure] { None }
 }
 
-fn parse_port(text: String) -> Result[i64, ParseError] {
+fn parse_port(text: str) -> Result[i64, ParseError] {
     if text.len() == 0 { return Err(ParseError(1, String.from("expected a number"))) }
     Ok(8080)
 }
 
-fn settings(text: String) -> Result[i64, error.Failure] {
+fn start(text: str) -> Result[i64, error.Failure] {
     let port = parse_port(text).context("parsing the config")?
     Ok(port)
 }
 
-fn start(text: String) -> Result[i64, error.Failure] {
-    let port = settings(text).context("starting the server")?
-    let name: Option[String] = None
-    let n = name.context("no server name")?
-    Ok(port)
-}
-
 fn main() uses io {
-    match start(String.from("")) {
+    match start("") {
         Ok(p) => print(p)
         Err(f) => {
             print(f)
-            print(f.chain().len())
             print(f.root())
         }
     }
-    print(start(String.from("port = 8080")).is_err())
+    print(start("port = 8080"))
 }
 ```
 
 ```output
-starting the server: parsing the config: line 1: expected a number
-3
+parsing the config: line 1: expected a number
 line 1: expected a number
-true
+Ok(8080)
 ```
 
-Every error the standard library returns is an `error.Error`, so `.context` and `?` work
-on them as they are: the `String` errors of `std/fs`, `std/io` and `std/proc` (std/error
-implements `error.Error` for `String`: the message is the text, with no source), and the
-typed `stream.Error`, `strings.ParseError` and `encoding.DecodeError`:
+## Errors that stop the program
 
-```eider
-import std.error
-import std.fs
-import std.strings
-
-fn load(path: str) -> Result[List[u8], error.Failure] uses fs {
-    let text = fs.read(String.from(path).bytes()).context("reading the config")?
-    Ok(text)
-}
-
-fn port(text: str) -> Result[i64, error.Failure] {
-    let n = strings.parse_i64(text)?            // a ParseError, through From
-    Ok(n)
-}
-
-fn main() uses io, fs {
-    match load("/nonexistent/app.toml") {
-        Ok(_) => print("loaded")
-        Err(f) => print(f)
-    }
-    match port("80x") {
-        Ok(n) => print(n)
-        Err(f) => print(f)
-    }
-}
-```
-
-```output
-reading the config: cannot read /nonexistent/app.toml: No such file or directory
-invalid digit at byte 2
-```
-
-A Failure keeps messages only. To act on what kind of I/O error it was, use `std/stream`'s
-typed errors (`e.kind == stream.TimedOut`) before wrapping them.
-
-An application error can take a `Failure` too (`impl From[error.Failure] for AppError`), so
-`?` keeps working across layers.
-
-## Errors from `main`
-
-`main` may return `Result[(), E]`. `Ok(())` exits 0. An `Err(e)` prints `error: <e>` to
-stderr (through `E`'s `Show`) and exits 1. A `Failure` prints its whole chain, outermost
-first, so a `main` that returns `Result[(), error.Failure]` and uses `?` and `.context`
-everywhere ends with a line such as `error: starting up: loading b.toml: bad digit at 0`.
-Only an `E` without `Show` prints `error: main returned Err`.
-
-After the `error:` line comes the error's trace: one line for each `?` it passed on its way to `main`,
-oldest first.
-
-```text
-error: starting up: loading b.toml: reading the port: bad digit at 0
-  passed `?` at src/settings.ei:24
-  passed `?` at src/settings.ei:31
-  passed `?` at src/main.ei:36
-```
-
-The trace costs nothing until an error is returned. It starts over wherever a new `Err(...)` is written,
-so an error you handled leaves no lines behind. Two places keep the trace instead, because there the new
-`Err` stands for the old error: an arm of a `match` on a Result, and a function that takes a Result
-(`context`, `map_err`, your own conversion). Each task has its own trace, and the first 16 lines are kept.
-
-```eider
-fn main() -> Result[(), String] uses io {
-    print("working")
-    Ok(())
-}
-```
-
-```output
-working
-```
-
-`main` may also return an `i32`, the exit code (0 to 255; anything else traps).
-
-## Traps are not errors
-
-Some failures are bugs, not conditions to handle: an index out of bounds, an integer
-overflow, `unwrap` on `None`, a failed `assert`, `panic("...")`. These stop the program
-with a message naming the file and line, and exit code 101:
+Some failures are mistakes in the program and not something a caller can handle: a position past the end of a list, a number that
+doesn't fit, `unwrap` on `None`, a failed `assert`, a call of `panic("...")`. These stop the program at once, with a message, the file and
+line, and exit code 101. The docs call it a *trap*:
 
 ```eider,trap
 fn main() uses io {
@@ -390,8 +377,14 @@ fn main() uses io {
 }
 ```
 
-`eider: runtime error: index out of bounds (main.ei:4)`. A trap is not an error value
-you can match on. In a service, one bad request could stop the process, so validate input
-before arithmetic or indexing (eider-rpc's examples/kvstore checks for overflow before
-adding), and run each request inside `Task.catch` to contain a trap that gets through
-([Concurrency](concurrency.md#containing-a-trap)).
+```text
+eider: runtime error: index out of bounds (main.ei:4)
+```
+
+You can't `match` on a trap, so check input from outside before you calculate or index with it. In a server, where one bad request must
+not stop the others, [contain the trap](concurrency.md#containing-a-trap).
+
+## Where to go next
+
+- [std/error](api:std/error): everything about `Failure` and `context`.
+- [Debugging](debugging.md): find out why a program stopped.

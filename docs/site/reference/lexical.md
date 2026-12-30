@@ -1,20 +1,38 @@
 # Lexical structure
 
-The lexer turns a source file into tokens: identifiers, keywords, integer literals, string
-literals, operators and punctuation, and newlines. This page defines each of them. The
-grammar built on the tokens is in [Grammar](grammar.md).
+This page answers the small questions about how Eider source is written: how to put a quote or a backslash in a
+string, how to write text over several lines, how to format a number inside a string, where a line may break, which
+names are taken. If you are new to Eider, start with [the tour](../guide/tour.md) and come back when you need a detail.
+
+```eider
+fn main() uses io {
+    let name = "Ada"
+    let total = 1_250
+    print("{name} owes {total:>8}")
+    print(r"C:\temp")
+}
+```
+
+```output
+Ada owes     1250
+C:\temp
+```
+
+Common look-ups: [string escapes](#string-literals), [values inside text](#interpolation),
+[multi-line text](#multi-line-strings), [raw text](#raw-strings), [reserved words](#keywords),
+[where a line may break](#newlines).
 
 ## Source files
 
 A source file has the extension `.ei` and is UTF-8 text. Outside string literals and
 comments, only ASCII is allowed; any other character is E0001 "unexpected character".
-Spaces, tabs and carriage returns separate tokens and are otherwise ignored. Diagnostics
-give positions as line and column, where columns count Unicode scalar values, not bytes.
+Spaces, tabs and carriage returns separate tokens (names, numbers, operators) and are otherwise ignored. Error
+messages give positions as line and column, where columns count characters (Unicode scalar values), not bytes.
 
 ## Newlines
 
-A newline is a token: it ends a statement, as `;` does. A run of blank lines is one
-newline. The parser skips newlines where a statement can't end:
+The end of a line ends a statement, as `;` does, so you rarely write `;`. Blank lines don't matter. A statement
+goes on to the next line where it can't end yet:
 
 - after a binary operator (`a +` newline `b`), after `=` in `let` and in assignments, after
   `=>` in a match arm, and after `->` and `uses` clauses that start on the next line;
@@ -60,9 +78,8 @@ true
 - `//` starts a line comment, to the end of the line.
 - `/* ... */` is a block comment. Block comments don't nest: the first `*/` ends it. An
   unterminated block comment is E0001.
-- `///` is a line comment to the compiler. By convention a `///` comment before an item is
-  its documentation, read by eider-doc; its first sentence is the item's summary, and code
-  blocks in it are tests (`docs/site/CONTRACT.md`).
+- `///` before an item is its documentation, which `eider doc` turns into pages. Its first sentence is the item's
+  summary, and code blocks in it can be run as tests ([eider-doc](../tooling/eider-doc.md)).
 
 ```eider
 /// The answer, computed slowly.
@@ -104,8 +121,8 @@ inout     let       match     module    null      pub       return    test
 trait     true      type      unsafe    uses      while
 ```
 
-`var`, the 0.6 spelling of a mutable variable that copies, is not reserved any more: a
-statement that starts with `var` and a name is E0001 with a help that shows `let mut`.
+A mutable variable is written `let mut x`, not `var x`: a statement that starts with `var` and a name is E0001 with a
+help that shows `let mut`. `var` is not reserved.
 
 `null` is reserved so that it can't mean anything: using it is E0402 ("absence is modelled
 with Option[T]").
@@ -117,6 +134,11 @@ Some words have a meaning only in one position and are ordinary identifiers else
 | `mut` | before a name in `let mut x` and in a pattern `mut x` (`let mut = 1` declares a variable named `mut`) |
 | `self` | the receiver parameter of a method, written without a type |
 | `Self` | in a trait or impl, the type being implemented |
+| `gen`, `yield` | `gen fn` declares a [generator](generators.md); `yield` gives a value in its body |
+| `defer`, `errdefer` | at the start of a statement ([Statements](statements.md#defer-and-errdefer)) |
+| `attr` | before a name and `{`, declares an [attribute](attributes.md) |
+| `dyn` | before a trait's name in a type ([`dyn Trait`](traits.md#dyn-trait)) |
+| `distinct`, `range` | in the declaration of a [distinct type](types.md#distinct-types) |
 | `_` | the wildcard pattern |
 | capability names | `io`, `fs`, `net`, `clock`, `threads`, `ffi`, ... after `uses` (see [Capabilities](capabilities.md)) |
 | type names | `i32`, `String`, `List`, `Option`, ... are names, not keywords |
@@ -147,10 +169,10 @@ int_literal = digit {digit | "_"}
 A decimal literal is a float when it has a fraction (`1.5`: a `.` followed by a digit), an
 exponent (`1e-3`, `2E10`, `1e+5`) or a suffix (`2.5f32`, `7f64`); `_` may separate digits
 after the first. `1.` is the integer `1` followed by a dot (`3.max(4)`, `0..5`), and after a `.`
-(`t.0.1`) the lexer takes only an integer. The text is read exactly (the nearest float, ties
+(`t.0.1`) only an integer is read. The text is read exactly (the nearest float, ties
 to even). Without a suffix the literal has the expected type if it is a float, else `f64`; a
 literal that doesn't fit its type is E0501 and a malformed exponent (`1.5e+`) E0001. There are
-no hexadecimal floats, and no `inf` or `nan` literals ([`std/math`](../../std.md) has them).
+no hexadecimal floats, and no `inf` or `nan` literals ([`std/math`](api:std/math) has them).
 
 ## String literals
 
@@ -171,8 +193,8 @@ not closed on its line is E0001 "unterminated string literal".
 
 Refused escapes are E0001 at the backslash, with a message saying why:
 
-- `\0`, `\x00`, `\u{0}`: a string can't contain NUL. A `str` is a NUL-terminated C string,
-  and a `String` is UTF-8 text without NUL; bytes that include 0 belong in a `List[u8]`
+- `\0`, `\x00`, `\u{0}`: text can't contain the byte 0 (NUL), because `str` is stored the way C stores
+  strings, where 0 marks the end. Bytes that include 0 belong in a `List[u8]`
   (a [byte string](#byte-strings), `b"a\0b"`, is one).
 - `\x80` to `\xff`: a lone byte above 7f isn't valid UTF-8; write the character as
   `\u{...}`.
@@ -322,10 +344,10 @@ After the expression, `:` starts a **format spec**:
 | `08` | zero padding between the sign or prefix and the digits, to the width |
 | `.2` | floats: two places after the point, the exact value rounded half to even |
 
-`+`, `#`, `0` and the radix letters apply only to integers (E0412 otherwise); a width, fill
-and alignment apply to any type with Show. A float also takes a precision, `.N` (`{x:.2}`; `N` up to 400): the exact value rounded
-half to even to N places, alongside the width, fill, alignment, `+` and `0` (`{x:+08.2}`); `x`, `X`, `b`, `o`
-and `#` are for integers, and a precision on an integer is E0412. A spec that doesn't have this shape is E0001 at the character that is wrong.
+A width, fill and alignment apply to any type with Show. `+` and `0` need a number; `#` and the radix letters need an
+integer (E0412 otherwise). A float also takes a precision, `.N` (`{x:.2}`; `N` up to 400): the exact value rounded
+half to even to N places, alongside the width, fill, alignment, `+` and `0` (`{x:+08.2}`); a precision on an
+integer is E0412. A spec that doesn't have this shape is E0001 at the character that is wrong.
 
 ```eider
 type Item = { name: str, count: u32 }
@@ -370,6 +392,7 @@ Tokens are read longest first (`<<=` before `<<` before `<`).
 | `->` | result type |
 | `=>` | match arm |
 | `..` | range, in `for` only |
+| `..=` | inclusive range, in [patterns](patterns.md#pattern-forms) and [range types](types.md#range-types) |
 | `?` | error propagation |
 | `.` | field, method, tuple element, qualified name; `.[` starts a reflected field (`x.[f]`) |
 | `@` | an [attribute](attributes.md) |

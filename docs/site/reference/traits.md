@@ -1,19 +1,50 @@
 # Traits and generics
 
-A *trait* is a named set of method signatures. Types implement traits in `impl` blocks;
-generic functions, types and impls take type parameters whose *bounds* say which traits
-they need. Every operation the language performs on values (copying, equality, ordering,
-hashing, printing, iteration, cleanup, default values, error conversion) is a trait of the
-prelude, derived automatically for ordinary types. Dispatch is static: generic code is
-compiled once per set of type arguments (monomorphization), except through [`dyn Trait`](#dyn-trait).
+Use a trait when several types can do the same thing and you want to write code once for all of them. A *trait* is a
+named set of methods; a type gets it with an `impl` block. *Generics* are functions and types with a type
+parameter, like `List[T]`; a *bound* such as `T: Priced` says which trait the parameter must have.
+
+```eider
+trait Priced { fn cents(self) -> i64 }
+
+type Book = { price: i64 }
+type Coffee = { size: i64 }
+
+impl Priced for Book { fn cents(self) -> i64 { self.price } }
+impl Priced for Coffee { fn cents(self) -> i64 { 150 + self.size * 50 } }
+
+fn with_tax[T: Priced](x: T) -> i64 { x.cents() * 121 / 100 }
+
+fn main() uses io {
+    print(with_tax(Book(1000)))
+    print(with_tax(Coffee(2)))
+}
+```
+
+```output
+1210
+302
+```
+
+[The tour](../guide/tour.md) introduces both. What you may be here for:
+
+| To | See |
+|---|---|
+| decide how your type prints, compares, sorts or copies | [Own impls](#own-impls), [Show](#show), [Eq, Ord](#eq-ord-and-ordering) |
+| use your type as a Map key | [Hash and Map keys](#hash-and-map-keys) |
+| turn one error type into another with `?` | [From](#from-and) |
+| run code when a value goes away | [Drop](#drop) |
+| make your type work in a `for` loop | [Iter](#iter) |
+| put different types in one List | [`dyn Trait`](#dyn-trait) |
+| have a trait's methods written for you | [Derived traits](#declaring-a-trait) |
+
+Printing, `==`, sorting, copying and the other built-in operations are traits too, and ordinary types get them
+without any code. The compiler makes a version of a generic function for each type it is used with, so generic code
+runs as fast as code written for that type; [`dyn Trait`](#dyn-trait) chooses the method at run time instead.
 
 ## Declaring a trait
 
-```text
-trait_item = ["pub"] "trait" name "{" {fn_signature | fn_item} "}"
-```
-
-A trait lists method signatures, and a method may have a body: a default. A method takes `self` (read-only receiver), `inout self`
+A trait lists method signatures. A method takes `self` (read-only receiver), `inout self`
 (a receiver it changes) or no receiver (an associated function, called on a type). `Self`
 in a signature stands for the implementing type.
 
@@ -44,6 +75,10 @@ fn main() uses io {
 9
 square
 1
+```
+
+```text
+trait_item = ["pub"] "trait" name "{" {fn_signature | fn_item} "}"
 ```
 
 Rules for a trait impl, all E0602:
@@ -119,8 +154,8 @@ type then needs it; see [Capabilities](capabilities.md)).
 **Derived traits.** A trait declared `@[derive]` can be derived: a record or enum that says
 `@[derive(Trait)]` and has no impl of it gets the trait's default methods, whose bodies usually go
 over the type's own fields or variants with [comptime reflection](reflection.md) (`Self` is then the
-record or enum, `is_enum_type[Self]` tells the two apart). This is how a library derives a codec, a
-printer or a comparison without macros: it is ordinary generic code, instantiated per type. Nothing
+record or enum, `is_enum_type[Self]` tells the two apart). This is how a library writes a JSON codec or a printer for
+your types. Nothing
 is derived without the marker, so a type that was not meant to have the trait cannot be given it by
 accident.
 
@@ -187,8 +222,7 @@ part of a type that derives a trait must have it too, and the compiler checks th
 declared: a part that lacks it is E0833 at the field, naming the path (`Pole.at: type Point is not
 Describe`), with the fixes (derive it, implement it, or leave the field out with an attribute that
 has a `skip` key). `@[derive]` on a trait takes no keys, and `@[derive(...)]` on a type takes only
-the names of derivable traits (E0821 otherwise). The derived methods are the trait's defaults checked
-for the type, so they cost what generic instantiation costs and nothing more.
+the names of derivable traits (E0821 otherwise).
 
 ## Associated types
 
@@ -197,14 +231,6 @@ A trait can declare types that each impl chooses, with `type Name` in the trait 
 type; in generic code `C.Name` is the associated type of the type parameter `C`, whose bound
 must be a trait that declares it. This is what lets one trait say "a container, whatever it
 holds" or "a source, with its own item and error types".
-
-```text
-trait_item  = ["pub"] "trait" name "{" {assoc_decl | fn_signature | fn_item} "}"
-assoc_decl  = "type" name
-impl_item   = "impl" [type_params] trait "for" type "{" {assoc_def | fn_item} "}"
-assoc_def   = "type" name "=" type
-type        = ... | name "." Name        (a name starting with a capital after the dot)
-```
 
 ```eider
 trait Container {
@@ -252,6 +278,14 @@ ada
 -1
 ```
 
+```text
+trait_item  = ["pub"] "trait" name "{" {assoc_decl | fn_signature | fn_item} "}"
+assoc_decl  = "type" name
+impl_item   = "impl" [type_params] trait "for" type "{" {assoc_def | fn_item} "}"
+assoc_def   = "type" name "=" type
+type        = ... | name "." Name        (a name starting with a capital after the dot)
+```
+
 An impl defines every associated type its trait declares, each once, and no others; the impl's
 methods have the trait's signatures with `Self.Name` replaced by the type the impl gave it (all
 E0602; a name twice is E0107). Defaults and the generic body of a function see the type through the
@@ -260,8 +294,7 @@ generic: `impl[T: Copy] Container for Pairs[T] { type Item = (T, T) ... }`.
 
 `C.Name` needs a bound of `C` that declares `Name` (E0605, with a fix that adds the bound);
 `X.Name` for a type that no impl gives `Name` is E0111, and two traits that both give a type `Name`
-make `X.Name` ambiguous (E0119). Associated types are resolved where `C` is a concrete type,
-when the generic function is instantiated, so they are free at run time.
+make `X.Name` ambiguous (E0119). Associated types cost nothing at run time.
 
 ```eider,compile_fail=E0602
 trait Container {
@@ -354,8 +387,8 @@ method's `self` is (E0304).
 
 A trait is not a type: `fn f(x: Shape)` is E0111 ("unknown type `Shape`").
 
-User-declared traits take no type arguments (`impl Shape[i32] for X` is E0603); only the
-prelude's `From` does (see [From](#from-and-)).
+Your own traits take no type arguments (`impl Shape[i32] for X` is E0603); only the
+built-in `From` does (see [From](#from-and)).
 
 ## Generics
 
@@ -508,22 +541,20 @@ A type argument must match exactly: there are no implicit conversions, and an ar
 
 ### Monomorphization
 
-Each generic function, method and type is instantiated once per distinct list of type
-arguments the program uses (`largest[str]`, `Stack[i32]`), and each instance is checked and
-compiled with the concrete types. Consequences:
+*Monomorphization* means that the compiler makes one version of a generic function, method or type for each list of
+type arguments the program uses (`largest[str]`, `Stack[i32]`), and checks and compiles each version (an *instance*)
+with the actual types. What you notice:
 
-- Calls are static; generic code costs what the hand-written concrete code would.
-- A generic declaration that is never instantiated is not checked beyond its signature.
-- Errors inside a generic body are reported once, for the first instance that has them;
-  the bounds check (E0605) is a separate pass over each instantiated generic declaration,
+- Generic code costs what the hand-written concrete code would.
+- A generic function that nothing calls is not checked beyond its signature: write a test that uses it.
+- Errors inside a generic body are reported once, for the first instance that has them. A missing bound (E0605) is
   reported after the program's other errors.
 
 ## `dyn Trait`
 
 Generics pick the implementation at compile time. When the type is only known at run time (a
 router's handlers, a list of plugins, a shape list with circles and rectangles in it), write
-`dyn Trait`: a value of any type that implements `Trait`, called through a table of its
-methods (a vtable).
+`dyn Trait`: a value of any type that implements `Trait`. Each call finds the value's own method at run time.
 
 ```eider
 trait Shape {
@@ -579,11 +610,11 @@ fn main() uses io {
   E0601.
 - **A `dyn Trait` owns its value**, like a closure owns what it captured: copying it
   (an element pushed into a List) copies the value, `inout self` methods change the value it holds, and
-  dropping it runs the value's `Drop` through the vtable. `Box[dyn Trait]`, `Option[dyn Trait]`
+  dropping it runs the value's `Drop`. `Box[dyn Trait]`, `Option[dyn Trait]`
   and records holding one work like any type. A `dyn Trait` has no `==`, order, hash or text.
 - **Capabilities are checked at the call**, against the trait's declaration, because the
   caller cannot see the implementation: calling `s.announce()` needs the `uses` of the trait's
-  `announce`. So that this is sound, a type can only become a `dyn Trait` when each of its
+  `announce`. For the same reason, a type can only become a `dyn Trait` when each of its
   impl's methods declares no capability the trait's declaration doesn't (E0608).
 - A default method of the trait can be called through a `dyn` as well.
 
@@ -599,7 +630,7 @@ fn main() {}
 
 ## The operation traits
 
-The prelude (core/prelude.ei) declares these traits; their names, and `Ordering` with its
+These traits are built in. Their names, and `Ordering` with its
 variants `Less`, `Equal`, `Greater`, are in scope in every module:
 
 ```eider,ignore
@@ -616,8 +647,7 @@ trait From { fn from(value: Source) -> Self }
 trait Default { fn default() -> Self }
 ```
 
-(Shown, not tested: this is the prelude's own text. `Item` and `Source` are placeholders read
-off each impl: the language's own traits predate [associated types](#associated-types).)
+(`Item` and `Source` stand for the types each impl chooses.)
 
 | Operation | Trait |
 |---|---|
@@ -631,7 +661,7 @@ off each impl: the language's own traits predate [associated types](#associated-
 | `?` converting an error type | From |
 | `T.default()`, `x.take()` | Default |
 
-Arithmetic and bitwise operators are not traits: they work on integers only, and there is
+Arithmetic and bitwise operators are not traits: they work on numbers only, and there is
 no operator overloading.
 
 ### Which types have which trait
@@ -644,6 +674,7 @@ being copied.
 | Type | Copy | Eq | Ord | Hash | Show | Iter | Default |
 |---|---|---|---|---|---|---|---|
 | integers, `bool`, `str`, `String` | yes | yes | yes | yes | yes | | yes (`0`, `false`, `""`) |
+| `f32`, `f64` | yes | yes | no | no | yes | | yes (`0.0`) |
 | `()` | yes | as a part | as a part | as a part | yes | | yes |
 | records, tuples, arrays, Box | derived | derived | derived | derived | derived | arrays | derived |
 | enums | derived | derived | derived | derived | derived | | own impl only |
@@ -714,8 +745,8 @@ An own `Ord` or `Hash` on a type that has no `Eq` is E0601 (they promise `Eq`).
 
 ### Copy
 
-`x.copy()` returns an independent value. Heap buffers are shared copy-on-write, so it costs
-a count increment until one side is written; a `Mutex` or `Ref` inside is copied into a new
+`x.copy()` returns an independent value. It is cheap whatever the size: the data is shared until one side is written
+([copy-on-write](memory.md#copy-on-write)). A `Mutex` or `Ref` inside is copied into a new
 one holding a copy of the contents; a part with its own `copy` is copied by it. Implicit
 copies (binding a fresh value, passing, storing, returning) never run user code. See
 [Memory model](memory.md).
@@ -827,7 +858,7 @@ derived:
 | variant with payload | `Circle(3)`, `Op("+", 1)` |
 | tuple | `(1, "one", true)`, `(5,)` |
 | array, List | `[1, 2]` |
-| Map | `{"k": 1}` (in slot order) |
+| Map | `{"k": 1}` (in [no particular order](types.md#mapk-v)) |
 | Box | `Box(3)` |
 | unit | `()` |
 
@@ -895,7 +926,8 @@ Values of one scope are dropped in reverse order of creation. Rules (E0606 other
 
 - `Drop` is for records only, and for all instances of a generic record: `impl[T] Drop for
   R[T]`, with no bounds (`impl Drop for G[i32]` and `impl Drop for SomeEnum` don't qualify);
-- `drop` can't declare capabilities, because it runs wherever the last holder goes;
+- `drop` can't declare capabilities, because it runs wherever the last holder goes. The exception is `ffi`, for a record
+  that [owns a C resource](unsafe-contract.md#owning-a-c-resource);
 - `x.drop()` can't be called (E0115).
 
 A record with its own Drop has no derived `Default`, and can't cross the C boundary
@@ -1067,10 +1099,10 @@ parsing the config: expected a number
 
 ## The orphan rule
 
-An impl of a prelude trait (the operation traits and `From`) is allowed only in the package
+An impl of a built-in trait (the operation traits and `From`) is allowed only in the package
 that defines the type (for `From`, the target type). Files that are in no package count as
 one package, the program's own. Anything else is E0604: a built-in type ("it is defined by
-the language core"), a prelude type such as `Option`, `Result` or `Ordering`, a type of
+the language core"), a built-in enum such as `Option`, `Result` or `Ordering`, a type of
 another package, or a type parameter (`impl[T] Eq for T`). So a type's behaviour never
 depends on which modules are imported. To add behaviour to a foreign type, wrap it in a
 record of your own.
@@ -1083,14 +1115,14 @@ impl Show for i32 {
 fn main() {}
 ```
 
-User-declared traits have no orphan rule: `impl MyTrait for i32` (or for `String`,
+Traits you declare have no such rule: `impl MyTrait for i32` (or for `String`,
 `List[T]`, a type of another package) is fine anywhere.
 
 ## Shadowing a language trait
 
-A trait that the entry module declares with the name of a prelude trait shadows it in the
+A trait that the entry module declares with the name of a built-in trait hides it in the
 program's names: `trait Show { ... }` is then that program's own trait, and `impl Show for
-bool` implements it. The language goes on using the prelude's trait for `print`, `==` and
+bool` implements it. The language goes on using the built-in trait for `print`, `==` and
 the rest, and that program can no longer implement it.
 
 ```eider

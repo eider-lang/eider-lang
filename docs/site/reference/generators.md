@@ -1,14 +1,9 @@
 # Generators
 
-A generator is a function that gives a sequence of values one at a time: its body runs until
-a `yield`, hands that value to whoever asked, and goes on from there when the next value is
-asked for. It is the direct way to write a lazy sequence whose logic is a loop with state:
-the lines of a text, the nodes of a walk, the chunks of a list.
-
-```text
-gen_item = ["pub"] "gen" "fn" name [generics] "(" [params] ")" "->" type ["uses" cap {"," cap}] block
-stmt     = ... | "yield" expr
-```
+A generator is a function that gives a sequence of values one at a time. Use one when the caller may not need
+every value, or when building the whole list first would cost too much memory: the lines of a text, the nodes of
+a tree, the pages of a result. You write an ordinary loop and `yield` each value; the function pauses there and
+goes on when the next value is asked for.
 
 ```eider
 gen fn count(from: i64, to: i64) -> i64 {
@@ -58,19 +53,24 @@ runs the body up to the next `yield`; when the body ends, or at a `return`, the 
 over, and asking again gives `None` again. The last line above builds a million-item sequence
 and runs only as much of it as `take(3)` needs.
 
+```text
+gen_item = ["pub"] "gen" "fn" name [generics] "(" [params] ")" "->" type ["uses" cap {"," cap}] block
+stmt     = ... | "yield" expr
+```
+
 `gen` and `yield` are words only here: `gen` before `fn` at the start of an item, `yield` at
 the start of a statement in a generator's body. Elsewhere they are ordinary names.
 
 ## Using a generator
 
 - **`for x in g`.** A `for` loop takes a generator directly.
-- **As a `std/iter` sequence.** A generator implements `iter.Seq` (see `std/iter`), so it has
+- **As a sequence.** A generator implements `iter.Seq` (see [`std/iter`](api:std/iter)), so it has
   `next`, the adapters (`map`, `filter`, `take`, `zip`, ...) and the consumers (`collect`,
   `fold`, `count`, ...), and it can be passed where `S: iter.Seq` is expected. No import is
   needed to call them. A `for` loop takes any `Seq`, a generator or not.
 - **By hand.** `g.next()` on a `let mut g` gives `Some(value)`, then `None` for good.
 
-A generator that names capabilities (`gen fn lines(path: String) -> String uses fs`) uses
+A generator that names [capabilities](capabilities.md) (`gen fn lines(path: String) -> String uses fs`) uses
 them when it is asked for a value, not when it is made. `Seq`'s `next` can't use capabilities,
 so such a generator is not a `Seq`: it implements the language's `Iter`, which a `for` loop
 takes, and the loop's function needs the capabilities.
@@ -99,10 +99,7 @@ about to give 1
 
 ## What a generator is
 
-The compiler turns the body into a state machine. The generator is a record: a state number
-and one field for every variable (or value in the middle of an expression) that is still
-needed after some `yield`. A `yield` stores those and returns the value; the next call loads
-them and jumps back in. So:
+A generator is an ordinary value that remembers where its body stopped and the variables it still needs. So:
 
 - **No allocation and no thread.** A generator is a plain value on the stack, of a size known
   when the program is compiled. It works the same in `--wasm` builds and at compile time
@@ -131,7 +128,6 @@ a `yield`: it is the place, read again when used.
 
 ## Cost
 
-Asking for a value is a function call; the stored variables are written at a `yield` and read
-back at the next call, and code before the resumed `yield` is skipped by a few tests of the
-state. A loop over a generator costs about what the same loop written with an explicit state
-record costs, and the adapters of `std/iter` wrap it without allocating.
+Asking for a value is a function call that also saves and restores the variables the body still needs. A loop over a
+generator costs about what the same loop written with an explicit state record costs, and the adapters of `std/iter`
+wrap it without allocating.

@@ -1,30 +1,42 @@
 # Items
 
-A source file is a sequence of *items*: functions, types, traits, impls, constants, tests,
-imports and the C interop declarations. Items may appear in any order, with the one
-exception noted under [Constants](#constants). This page gives the syntax and the rules of
-each kind; the exact grammar is in [Grammar](grammar.md).
+Items are the things you declare at the top level of a file: functions, types, methods, constants, tests, imports.
+Look here for the exact rules of a declaration: how to give a parameter a default, how to add a method to a type, what a
+constant can hold. [The tour](../guide/tour.md) introduces them.
+
+```eider
+const RATE: i64 = 20
+
+type Order = { id: u32, net: i64 }
+
+impl Order {
+    fn total(self) -> i64 { self.net + self.net * RATE / 100 }
+}
+
+fn main() uses io { print(Order(1, 50).total()) }
+```
+
+```output
+60
+```
+
+Items may appear in any order, with the one exception noted under [Constants](#constants).
 
 ```text
 item = import | module_line
      | ["pub"] fn_item | ["pub"] type_item | ["pub"] const_item | ["pub"] trait_item
-     | impl_item | test_item
+     | impl_item | test_item | ["pub"] attr_item
      | ["pub"] "extern" "\"c\"" fn_signature | "export" fn_item | ["pub"] "unsafe" fn_item
      | ["pub"] "gen" fn_item
 ```
 
-(`gen fn`: a [generator](generators.md).)
+`gen fn` declares a [generator](generators.md). The complete syntax is in [Grammar](grammar.md).
 
 Items are separated by newlines (or `;`). A keyword can't be used as the name of an item
 (E0001 "`fn` is a keyword and can't be used as a name"; the keywords are listed in
 [Lexical structure](lexical.md)).
 
 ## Functions
-
-```text
-fn_item = "fn" name [generics] "(" [params] ")" ["->" type] ["uses" cap {"," cap}] block
-param   = ["inout"] name ":" type ["=" default] | ["inout"] "self"
-```
 
 A function has a name, optional type parameters (see [Traits and generics](traits.md)),
 parameters, an optional result type, an optional capability list and a body.
@@ -50,9 +62,14 @@ fn main() uses io {
 eider
 ```
 
+```text
+fn_item = "fn" name [generics] "(" [params] ")" ["->" type] ["uses" cap {"," cap}] block
+param   = ["inout"] name ":" type ["=" default] | ["inout"] "self"
+```
+
 ### Parameters
 
-A parameter is a name and a type, separated by `:`. Parameters can't be assigned to
+Parameters can't be assigned to
 (E0303 "parameters are immutable; declare it `inout` to modify the caller's value"): an
 ordinary parameter is a read-only view of the argument (see [Memory model](memory.md)).
 
@@ -207,13 +224,7 @@ The type arguments are inferred at a call, or written out: `make[i32]()` (see
 
 ## Records
 
-```text
-type_item = "type" name [type_params] "=" (record_body | variants | type)
-record_body = "{" field {sep field} [sep] "}"      (sep = "," | NL)
-field = name ":" type
-```
-
-A record type is a named product of fields. Fields are separated by a comma or a
+A record groups named values into one type. Fields are separated by a comma or a
 newline (a trailing comma is allowed, and the two may be mixed). A record needs at least one field
 (E0111 "records need at least one field").
 
@@ -287,18 +298,19 @@ fn main() uses io {
 
 Duplicate field names are E0107.
 
-## Enums
-
 ```text
-variants = "|" variant {"|" variant}
-variant  = name ["(" [payload {"," payload}] ")"]
-payload  = [name ":"] type
+type_item = "type" name [type_params] "=" (record_body | variants | type)
+record_body = "{" field {sep field} [sep] "}"      (sep = "," | NL)
+field = name ":" type
 ```
 
-An enum type is a set of variants, each written after a `|` (the first `|` is required; a
+## Enums
+
+Use an enum when a value is one of several kinds. An enum type is a set of variants, each written after a `|` (the
+first `|` is required; a
 missing one is E0001 "expected `|`"). The variants may be on one line or one per line. A
-variant has no payload or a parenthesized list of payload types; each payload may be given
-a name, which documents it (payloads are only reached by [patterns](patterns.md), never by
+variant is a plain name (a *unit variant*) or carries values, its *payload*: a parenthesized list of types. Each may
+be given a name, which documents it (payloads are only reached by [patterns](patterns.md), never by
 `.name`: E0113 "type Tok has no fields").
 
 ```eider
@@ -328,12 +340,17 @@ end
 Num(42)
 ```
 
+```text
+variants = "|" variant {"|" variant}
+variant  = name ["(" [payload {"," payload}] ")"]
+payload  = [name ":"] type
+```
+
 Variant names belong to the module's value namespace: a variant is constructed by its bare
 name (`Num(42)`, `End`), and two enums of one module can't have a variant of the same name,
 nor can a variant share its name with a function or a constant (E0107 "variant `X` is already
-defined (variant names must be unique)"). A unit variant may also be written qualified,
-`Tok.End`; an unknown one is E0114. A payload variant can't be qualified: `Tok.Num(1)` is
-read as a method call (E0115 "type Tok has no method `Num`").
+defined (variant names must be unique)"). A variant may also be written with its enum's name,
+`Tok.End` or `Tok.Num(1)`; an unknown one is E0114 (E0115 when it is called).
 
 ```eider,compile_fail=E0107
 type Color = | Red | Green
@@ -342,7 +359,7 @@ type Light = | Red | Off
 fn main() {}
 ```
 
-`Option[T]` and `Result[T, E]` are enums of the prelude (core/prelude.ei); their variants
+`Option[T]` and `Result[T, E]` are built-in enums; their variants
 `Some`, `None`, `Ok` and `Err` are in scope everywhere. See [Types](types.md).
 
 ## Generic types
@@ -380,24 +397,24 @@ same type as `T` everywhere. An alias is not a constructor and an `impl` can't n
 
 ## Traits
 
-```text
-trait_item = "trait" name "{" {fn_signature} "}"
-```
+A trait names a set of methods that several types can have. It lists their signatures, and may give a method a default
+body. See [Traits and generics](traits.md).
 
-A trait declares method signatures that types implement. See
-[Traits and generics](traits.md).
+```text
+trait_item = "trait" name "{" {fn_signature [block] | "type" name} "}"
+```
 
 ## Impls
-
-```text
-impl_item = "impl" [generics] type "{" {fn_item | ["pub"] const_item} "}"
-          | "impl" [generics] trait_name ["[" type "]"] "for" type "{" {fn_item} "}"
-```
 
 An *inherent* impl adds methods and associated functions to a type; a *trait impl*
 implements a trait for it. Generic impls declare their type parameters after `impl`:
 `impl[T] Stack[T] { ... }`, `impl[T: Show] Show for Tagged[T] { ... }`. An impl for one
 instance (`impl W[i32] { ... }`) applies to that instance only.
+
+```text
+impl_item = "impl" [generics] type "{" {fn_item | ["pub"] const_item} "}"
+          | "impl" [generics] trait_name ["[" type "]"] "for" type "{" {fn_item} "}"
+```
 
 Inside an impl, `Self` names the impl's type. A method is called with `value.name(args)`,
 an associated function with `Type.name(args)`; calling an associated function on a value is
@@ -477,13 +494,9 @@ calls the method; see [Expressions](expressions.md).
 
 ## Constants
 
-```text
-const_item = "const" name ":" type "=" ["comptime"] expr
-```
-
-A constant has an explicit type, which must be an integer type, `bool` or `str`, and an
-initializer that is a literal or an integer expression the compiler can fold (arithmetic,
-bitwise operators, casts and earlier constants). The value is computed at compile time:
+Use a constant for a value that never changes and deserves a name. A constant has an explicit type: a number, `bool`
+or `str`. Its value is a literal or an integer expression (arithmetic, bitwise operators, casts and earlier
+constants). The value is computed at compile time:
 overflow is an error there (E0501), as is a constant shift count out of range (E0505).
 
 ```eider
@@ -506,12 +519,16 @@ eider
 4294967295
 ```
 
+```text
+const_item = "const" name ":" type "=" ["comptime"] expr
+```
+
 - A constant that names another constant must come after it in the file (E0110 "unknown
   name"); functions may use constants declared anywhere.
 - A type that owns heap memory (`String`, `List`, `Map`, `Box`, records holding them) can't
   be a constant's type (E0504 "constants can't own heap memory; build the value in a
-  function instead"); any other initializer than a literal or folded integer expression (a
-  call, a tuple, a record) is E0504 too.
+  function instead"); any other initializer than a literal or an integer expression (a
+  call, a tuple, a record, arithmetic on floats) is E0504 too.
 
 ```eider,compile_fail=E0504
 fn two() -> i32 { 2 }
@@ -526,8 +543,8 @@ const X: u8 = 200 + 100
 fn main() {}
 ```
 
-`const X: T = comptime expr` evaluates any expression of an integer or `bool` type by
-running it at compile time. See [Compile-time evaluation](comptime.md).
+`const X: T = comptime expr` lifts these limits: it runs ordinary code while the program is compiled, and the constant
+can be a whole table or record. See [Compile-time evaluation](comptime.md).
 
 ### Constants of a type
 
@@ -615,14 +632,11 @@ See [Modules and packages](modules.md).
 
 ## Tests
 
-```text
-test_item = "test" string block
-```
-
-A `test` block is a named unit test. `eiderc test file.ei` builds the program in test mode
+A `test` block is a named unit test; the [testing guide](../guide/testing.md) shows how to work with them. `eider test file.ei`
+builds the program in test mode
 and runs every test block of the entry module in order, printing `test <name> ... ok` or
 `FAILED` with the trap message, then `<n> tests, <k> failed`; it exits 1 if any failed.
-`eiderc run` and `eiderc build` leave test blocks out. A test body may use every capability
+`eider run` and `eider build` leave test blocks out. A test body may use every capability
 without declaring it. `assert cond` (message `assertion failed`) and `assert cond,
 "message"` trap when `cond` is false; any other trap fails the test too. `assert` is an
 ordinary statement and works outside tests as well (see [Statements](statements.md)).
@@ -654,7 +668,11 @@ ok
 1 tests, 0 failed
 ```
 
-The program still needs a `main` (E0112) for `eiderc test`.
+The file doesn't need a `main` for `eider test`.
+
+```text
+test_item = "test" string block
+```
 
 ## The `main` function
 
@@ -684,8 +702,8 @@ fn main() uses io {
 ## Attributes
 
 `attr name { key: type = default, ... }` declares an attribute, which is also a record type,
-and `@[name(key = value)]` before an item or field attaches one. They are inert data that
-[comptime reflection](reflection.md) reads. See [Attributes](attributes.md).
+and `@[name(key = value)]` before an item or field attaches one. They do nothing by themselves; [comptime
+reflection](reflection.md) reads them. See [Attributes](attributes.md).
 
 ## Imports and module lines
 
