@@ -6972,3 +6972,26 @@ those of the positional form. A missing field is E0405 and names it. A variant w
 whose fields have none has "no field" of any name.
 
 Tests: tests/run/named_args.ei, compiler/tests/check/multi/named_fields.ei.
+
+## C8.136: the `unused_*` and `deprecated` lints (#330, #329)
+
+Decision C1008. Code: unused.ei, called by `lint.findings`; check.ei (`check_lint`, `note_alias`).
+
+**Unused.** `unused_item`, `unused_variable` and `unused_import` (group `unused`, warn) read the tokens of a module, not what the
+checker resolved. A name counts as used wherever the same word stands and could mean it (not after a `.`), so string holes, attributes,
+comptime code and the branches for another platform all count, and there is nothing to record while checking. A dead item whose name is
+also a local's is missed.
+- An item is a root when it is public, exported, `main`, a test, a trait impl of a type from elsewhere, or a `fn` with an attribute other than
+  `allow`. The rest is alive when an alive item names it. An inherent or trait impl is alive when its type is, so a type used only by its own impl
+  is found. Private methods are not judged: a method is as visible as its type.
+- A variable is looked for from the end of its initializer to the end of its block. `x = ..` and `x += ..` as statements only write it.
+  Parameters, loop variables and pattern names are not judged.
+- An import is not reported when its module does something by being there (`has_effect`: an `export fn`, or an impl for a type of another
+  module), nor when the file names none of its imports.
+
+**Deprecated** (group `correctness`, warn). The mark is a line `Deprecated: text` in a doc comment, up to the end of its paragraph. The lint
+goes through the checker's recorded references (`c.rec`, which only `lint` and the IDE turn on). A use inside a deprecated item is not
+reported. The fix is a rename, offered when the text is `use name`, that name is declared next to the old one, and both have the same tokens
+from the name to the body (a type: the old name is an alias of the new).
+
+Tests: compiler/tests/pkgs/lints/unused.ei, compiler/tests/ide/lint.ei; the compiler's sources deny both groups.

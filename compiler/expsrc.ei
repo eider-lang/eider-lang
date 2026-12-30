@@ -440,12 +440,6 @@ fn is_silent(k: u32) -> bool {
     k == ir.S_DROP || k == ir.S_NOTE || k == ir.S_CHECK || k == ir.S_ADDR
 }
 
-/// The local statement `x` defines, if any.
-fn dst_of(x: ir.Stmt) -> u32 {
-    if is_expr_kind(x.kind) { return x.dst }
-    ir.NONE
-}
-
 // ---- the first pass: reads and definitions
 
 fn count_block(inout st: St, b: u32) {
@@ -460,30 +454,30 @@ fn count_stmt(inout st: St, id: u32) {
     let x = st.ir.stmts[id as usize].copy()
     let k = x.kind
     if is_expr_kind(k) {
-        let r = rhs(inout st, x)
+        let _r = rhs(inout st, x)
         if x.dst != ir.NONE { st.defs[x.dst as usize] = st.defs[x.dst as usize] + 1 }
         return
     }
     if k == ir.S_STORE {
-        let p = place(inout st, x.a)
-        let v = op(inout st, x.b)
+        let _p = place(inout st, x.a)
+        let _v = op(inout st, x.b)
         let mut pid = x.a.copy()
         while st.ir.places[pid as usize].kind != ir.P_LOCAL { pid = st.ir.places[pid as usize].a.copy() }
         st.stored[st.ir.places[pid as usize].a as usize] = true
         return
     }
     if k == ir.S_PRINT || k == ir.S_PANIC || k == ir.S_ASSERT {
-        let v = op(inout st, x.a)
+        let _v = op(inout st, x.a)
         return
     }
     if k == ir.S_RETURN {
         if x.a > 0 {
-            let v = op(inout st, x.a - 1)
+            let _v = op(inout st, x.a - 1)
         }
         return
     }
     if k == ir.S_IF {
-        let v = op(inout st, x.a)
+        let _v = op(inout st, x.a)
         count_block(inout st, x.b)
         count_block(inout st, x.c)
         return

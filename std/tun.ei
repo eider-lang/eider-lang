@@ -16,7 +16,6 @@
 //! `start`). Attaching to a persistent interface made for one's user id needs none.
 
 import core.sys
-import core.os
 import core.osadmin
 import std.stream
 import std.strings

@@ -16,6 +16,7 @@ import eiderc.diag
 import eiderc.intern
 import eiderc.resolve
 import eiderc.types
+import eiderc.unused
 
 pub const ALLOW: u32 = 0
 pub const WARN: u32 = 1
@@ -29,6 +30,10 @@ pub fn defs() -> List[Def] {
     out.push(Def("unused_uses", "caps", WARN, "a capability in a function's `uses` that its body never needs"))
     out.push(Def("undeclared_ffi", "caps", WARN, "an `extern \"c\"` function in a package whose eider.toml has no `[ffi]` table"))
     out.push(Def("unused_result", "correctness", WARN, "a `Result` computed in a statement and dropped"))
+    out.push(Def("unused_item", "unused", WARN, "a private function, type, trait or constant that nothing uses"))
+    out.push(Def("unused_variable", "unused", WARN, "a variable that is never read"))
+    out.push(Def("unused_import", "unused", WARN, "an imported module the file never names"))
+    out.push(Def("deprecated", "correctness", WARN, "a use of a name whose doc comment says `Deprecated: ...`"))
     out.push(Def("needless_copy", "perf", WARN, "`.copy()` of a value that is already a fresh copy"))
     out.push(Def("escape_copy", "perf", WARN, "a write that copies a whole buffer because the variable's value was stored or passed on earlier and still shares it"))
     out.push(Def("ref_cycle", "correctness", WARN, "a type that can hold a `Ref` leading back to a value of the same type: a cycle of them is never freed"))
@@ -37,7 +42,7 @@ pub fn defs() -> List[Def] {
 
 pub fn groups() -> List[str] {
     let mut out: List[str] = List.new()
-    for g in ["caps", "correctness", "perf"] { out.push(g) }
+    for g in ["caps", "correctness", "perf", "unused"] { out.push(g) }
     out
 }
 
@@ -82,15 +87,15 @@ pub type Hit = { lint: str, m: u32, item: u32, d: diag.Diag }
 /// module `m` used, closures included.
 pub type CapRec = { m: u32, node: u32, used: u32 }
 
-/// `refl`: the body being checked used comptime reflection; `reflective`: the IR functions of
+/// `names`: the names the checker resolved, when it records them (`check.rec`). `refl`: the body being checked used comptime reflection; `reflective`: the IR functions of
 /// the instances whose body did (`eiderc expand`).
-pub type Collected = { used: u32, cur: u32, recs: List[CapRec], hits: List[Hit], refl: bool, reflective: List[Refl] }
+pub type Collected = { used: u32, cur: u32, recs: List[CapRec], hits: List[Hit], refl: bool, reflective: List[Refl], names: List[unused.Use] }
 
 /// An instance whose body used comptime reflection: its IR function and the declaration (module, fn node) it was specialized from.
 /// `req`: the call that asked for it, as `requested by the call at file:line:col` (empty if none).
 pub type Refl = { f: u32, m: u32, node: u32, req: List[u8] }
 
-pub fn new_collected() -> Collected { Collected(0, 4294967295, List.new(), List.new(), false, List.new()) }
+pub fn new_collected() -> Collected { Collected(0, 4294967295, List.new(), List.new(), false, List.new(), List.new()) }
 
 /// Record a hit (once per place: a generic body is checked once per instance).
 pub fn note(inout c: Collected, lint: str, m: u32, d: diag.Diag) {
@@ -383,6 +388,7 @@ pub fn findings(p: resolve.Program, col: Collected, pkg: u32, cli: List[Setting]
     let mut all: List[Hit] = col.hits.copy()
     for h in unused_uses(p, col) { all.push(h) }
     for h in undeclared_ffi(p) { all.push(h) }
+    for f in unused.findings(p, col.names, pkg) { all.push(Hit(f.lint, f.m, f.item, f.d)) }
     // module order of the program, then position
     let mut ordered: List[Hit] = List.new()
     for h in all {

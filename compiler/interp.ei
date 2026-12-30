@@ -372,14 +372,6 @@ fn has_float(p: lower.P, ty: u32, depth: u32) -> bool {
     false
 }
 
-/// The number of captured values a closure body f starts with.
-fn ncap(p: lower.P, f: u32) -> u32 {
-    let fd = p.ir.fns[f as usize]
-    let mut n: u32 = 0
-    while n < fd.lcount && ir.is_capture(p.ir.locals[(fd.lstart + n) as usize].kind) { n += 1 }
-    n
-}
-
 /// Whether function f can be run, judged by its locals' types once per evaluation: FN_POISON when it
 /// uses a failed constant (it then holds a local of the error type, see POISONED), FN_FLOAT when it has
 /// a float local (floats are not evaluated at compile time: an interpreter that computed them with

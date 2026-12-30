@@ -53,6 +53,7 @@ refs
   compiler/tests/ide/type_consts.ei:15:20-15:24 -> 1 type Size
   compiler/tests/ide/type_consts.ei:15:25-15:30 -> 12 const LIMIT
   compiler/tests/ide/type_consts.ei:17:12-17:15 -> 15 module type_consts_lib
+  compiler/tests/ide/type_consts.ei:17:16-17:20 -> 16 type Span
   compiler/tests/ide/type_consts.ei:18:11-18:12 -> 6 param s
   compiler/tests/ide/type_consts.ei:19:9-19:12 -> 15 module type_consts_lib
   compiler/tests/ide/type_consts.ei:19:18-19:22 -> 24 const ZERO
@@ -65,7 +66,14 @@ refs
   compiler/tests/ide/type_consts.ei:29:54-29:58 -> 13 const UNIT
   compiler/tests/ide/type_consts.ei:29:59-29:60 -> 3 field h
   compiler/tests/ide/type_consts.ei:29:63-29:68 -> 4 const TWICE
+  compiler/tests/ide/../run/lib/type_consts_lib.ei:10:6-10:10 -> 16 type Span
+  compiler/tests/ide/../run/lib/type_consts_lib.ei:11:21-11:25 -> 16 type Span
+  compiler/tests/ide/../run/lib/type_consts_lib.ei:12:21-12:25 -> 16 type Span
+  compiler/tests/ide/../run/lib/type_consts_lib.ei:13:23-13:27 -> 16 type Span
   compiler/tests/ide/../run/lib/type_consts_lib.ei:13:30-13:34 -> 18 const BASE
+  compiler/tests/ide/../run/lib/type_consts_lib.ei:13:38-13:42 -> 16 type Span
+  compiler/tests/ide/../run/lib/type_consts_lib.ei:14:19-14:23 -> 16 type Span
+  compiler/tests/ide/../run/lib/type_consts_lib.ei:16:20-16:24 -> 16 type Span
   compiler/tests/ide/../run/lib/type_consts_lib.ei:16:32-16:38 -> 27 const HIDDEN
   compiler/tests/ide/../run/lib/type_consts_lib.ei:19:15-19:19 -> 30 param self
   compiler/tests/ide/../run/lib/type_consts_lib.ei:20:18-20:22 -> 24 const ZERO

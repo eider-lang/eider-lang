@@ -60,7 +60,6 @@ impl Token {
     /// A child (as `child`) that also expires at `dl`: its deadline is the earlier of `dl`
     /// and this token's.
     fn child_until(self, dl: time.Deadline) -> Token {
-        let parent = self
         let made = self.st.modify(|inout t: TokSt| -> Token {
             let mut at = dl.mono_ns()
             if t.deadline_ns < at { at = t.deadline_ns }
@@ -282,7 +281,7 @@ fn run_child[T](f: fn(Token) -> Result[T, String], tok: Token, errs: sync.Lock[L
             tok.cancel()
         }
     }
-    let z = out.try_send(r)
+    let _z = out.try_send(r)
 }
 
 impl[T] Group[T] {
@@ -316,7 +315,7 @@ impl[T] Group[T] {
             Err(e) => {
                 errs.modify(|inout l: List[String]| -> () { l.push(e) })
                 tok.cancel()
-                let z = out.try_send(Err(e))
+                let _z = out.try_send(Err(e))
             }
         }
     }
@@ -342,7 +341,7 @@ impl[T] Group[T] {
                 chan.Closed => {}
             }
         }
-        for t in self.threads { let z = t.join() }
+        for t in self.threads { let _z = t.join() }
         self.parent.detach(self.tok)
         let errs = self.errs.get()
         if errs.len() > 0 { return Err(errs[0]) }
@@ -462,7 +461,7 @@ impl Pool {
         let out: chan.Channel[Result[T, String]] = chan.bounded(1)
         let o = out
         self.submit(|| {
-            let z = o.try_send(Task.catch(f))
+            let _z = o.try_send(Task.catch(f))
         }, dl)?
         Ok(Future(out))
     }
@@ -482,6 +481,6 @@ impl Pool {
     /// call from several copies; must not be called from a job (it would wait for itself).
     fn shutdown(self) uses io {
         self.jobs.close()
-        for w in self.workers { let z = w.join() }
+        for w in self.workers { let _z = w.join() }
     }
 }

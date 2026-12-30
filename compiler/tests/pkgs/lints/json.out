@@ -1,3 +1,4 @@
 {"lint":"unused_uses","level":"deny","span":{"file":"compiler/tests/pkgs/lints/json.ei","line":3,"col":17},"message":"`quiet` declares capability `io` in `uses` but its body never needs it","help":"remove it from `uses` (least privilege), or silence this with `@[allow(unused_uses)]` on the function","fix":{"at":{"line":3,"col":11},"delete":8,"insert":""}}
+{"lint":"unused_variable","level":"warn","span":{"file":"compiler/tests/pkgs/lints/json.ei","line":3,"col":26},"message":"variable `x` is never used","help":"remove it, or name it `_x` if its value is meant to be unused","fix":{"at":{"line":3,"col":26},"delete":0,"insert":"_"}}
 --- stderr
 --- exit 1

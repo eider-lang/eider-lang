@@ -1,0 +1,113 @@
+--- stderr
+warning[unused_import]: module `fs` is imported but never used
+  --> compiler/tests/pkgs/lints/unused.ei:5:1
+  |
+5 | import std.fs
+  | ^
+  help: remove the import
+  fix: at 5:1 delete 14 insert ""
+warning[unused_item]: constant `LIMIT` is used only by code that is itself never used
+  --> compiler/tests/pkgs/lints/unused.ei:9:7
+  |
+9 | const LIMIT: i32 = 3
+  |       ^
+  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+warning[unused_item]: constant `SPARE` is never used
+  --> compiler/tests/pkgs/lints/unused.ei:11:7
+   |
+11 | const SPARE: i32 = 5
+   |       ^
+  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+warning[unused_item]: type `Lonely` is never used
+  --> compiler/tests/pkgs/lints/unused.ei:15:6
+   |
+15 | type Lonely = { x: i32 }
+   |      ^
+  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+warning[unused_item]: function `only_for_lonely` is used only by code that is itself never used
+  --> compiler/tests/pkgs/lints/unused.ei:22:4
+   |
+22 | fn only_for_lonely(n: i32) -> i32 { n }
+   |    ^
+  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+warning[unused_item]: function `first` is never used
+  --> compiler/tests/pkgs/lints/unused.ei:26:4
+   |
+26 | fn first() -> i32 { second() }
+   |    ^
+  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+warning[unused_item]: function `second` is used only by code that is itself never used
+  --> compiler/tests/pkgs/lints/unused.ei:27:4
+   |
+27 | fn second() -> i32 { LIMIT }
+   |    ^
+  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+warning[unused_variable]: variable `b` is never used
+  --> compiler/tests/pkgs/lints/unused.ei:42:9
+   |
+42 |     let b = a
+   |         ^
+  help: remove it, or name it `_b` if its value is meant to be unused
+  fix: at 42:9 delete 0 insert "_"
+warning[unused_variable]: variable `n` is written but never read
+  --> compiler/tests/pkgs/lints/unused.ei:44:13
+   |
+44 |     let mut n = 0
+   |             ^
+  help: remove it, or name it `_n` if its value is meant to be unused
+warning[unused_variable]: variable `d` is never used
+  --> compiler/tests/pkgs/lints/unused.ei:52:21
+   |
+52 |     if a == 1 { let d = d + 1 }
+   |                     ^
+  help: remove it, or name it `_d` if its value is meant to be unused
+  fix: at 52:21 delete 0 insert "_"
+warning[unused_variable]: variable `inner` is never used
+  --> compiler/tests/pkgs/lints/unused.ei:54:13
+   |
+54 |         let inner = 2
+   |             ^
+  help: remove it, or name it `_inner` if its value is meant to be unused
+  fix: at 54:13 delete 0 insert "_"
+warning[deprecated]: `old` is deprecated: use `m.sum`
+  --> compiler/tests/pkgs/lints/unused.ei:68:46
+   |
+68 |     print(variables() + again(1) + quiet() + old())
+   |                                              ^
+  help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
+warning[deprecated]: `add` is deprecated: use `sum`
+  --> compiler/tests/pkgs/lints/unused.ei:69:13
+   |
+69 |     print(m.add(1, 2) + m.scale(2, 3) + m.fine() + m.MAX)
+   |             ^
+  help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
+  fix: at 69:13 delete 3 insert "sum"
+warning[deprecated]: `scale` is deprecated: use `scaled`, which takes the factor first
+  --> compiler/tests/pkgs/lints/unused.ei:69:27
+   |
+69 |     print(m.add(1, 2) + m.scale(2, 3) + m.fine() + m.MAX)
+   |                           ^
+  help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
+warning[deprecated]: `MAX` is deprecated: use LIMIT
+  --> compiler/tests/pkgs/lints/unused.ei:69:54
+   |
+69 |     print(m.add(1, 2) + m.scale(2, 3) + m.fine() + m.MAX)
+   |                                                      ^
+  help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
+  fix: at 69:54 delete 3 insert "LIMIT"
+warning[deprecated]: `Extent` is deprecated: use Size
+  --> compiler/tests/pkgs/lints/unused.ei:70:14
+   |
+70 |     let s: m.Extent = m.Size(1, 2)
+   |              ^
+  help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
+  fix: at 70:14 delete 6 insert "Size"
+warning[deprecated]: `surface` is deprecated: use area
+  --> compiler/tests/pkgs/lints/unused.ei:71:13
+   |
+71 |     print(s.surface())
+   |             ^
+  help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
+  fix: at 71:13 delete 7 insert "area"
+0 denied, 17 warnings
+--- exit 0

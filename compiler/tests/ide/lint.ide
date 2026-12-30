@@ -3,23 +3,32 @@ files
   <prelude>
 diags
 lints
-  unused_uses deny compiler/tests/ide/lint.ei:2:21 `quiet` declares capability `clock` in `uses` but its body never needs it (fix: 2:17 delete 9 insert io)
-  unused_result warn compiler/tests/ide/lint.ei:7:5 the `Result[i32, String]` of this expression is dropped, and an error in it goes unnoticed
+  unused_uses deny compiler/tests/ide/lint.ei:3:21 `quiet` declares capability `clock` in `uses` but its body never needs it (fix: 3:17 delete 9 insert io)
+  unused_item deny compiler/tests/ide/lint.ei:9:4 function `newer` is never used
+  unused_variable deny compiler/tests/ide/lint.ei:12:9 variable `kept` is never used (fix: 12:9 delete 0 insert _)
+  deprecated deny compiler/tests/ide/lint.ei:12:16 `older` is deprecated: use newer (fix: 12:16 delete 5 insert newer)
+  unused_result warn compiler/tests/ide/lint.ei:13:5 the `Result[i32, String]` of this expression is dropped, and an error in it goes unnoticed
 symbols
-  0 module lint compiler/tests/ide/lint.ei:1:1-1:1 full 1:1-10:1 :: compiler/tests/ide/lint.ei
-  1 fn quiet compiler/tests/ide/lint.ei:2:4-2:9 full 2:1-2:39 :: fn quiet() uses io, clock
-  2 fn r compiler/tests/ide/lint.ei:4:4-4:5 full 4:1-4:40 :: fn r() -> Result[i32, String]
-  3 fn main compiler/tests/ide/lint.ei:6:4-6:8 full 6:1-9:2 :: fn main() uses io, clock
+  0 module lint compiler/tests/ide/lint.ei:1:1-1:1 full 1:1-16:1 :: compiler/tests/ide/lint.ei
+  1 fn quiet compiler/tests/ide/lint.ei:3:4-3:9 full 3:1-3:39 :: fn quiet() uses io, clock
+  2 fn r compiler/tests/ide/lint.ei:5:4-5:5 full 5:1-5:40 :: fn r() -> Result[i32, String]
+  3 fn older compiler/tests/ide/lint.ei:8:4-8:9 full 8:1-8:24 :: fn older() -> i32
+  4 fn newer compiler/tests/ide/lint.ei:9:4-9:9 full 9:1-9:24 :: fn newer() -> i32
+  5 fn main compiler/tests/ide/lint.ei:11:4-11:8 full 11:1-15:2 :: fn main() uses io, clock
+  6 local kept compiler/tests/ide/lint.ei:12:9-12:13 full 12:5-12:23 in 5 :: i32
   (105 symbols in <prelude>)
 refs
-  compiler/tests/ide/lint.ei:4:11-4:17 -> <prelude> type Result
-  compiler/tests/ide/lint.ei:4:33-4:35 -> <prelude> variant Ok
-  compiler/tests/ide/lint.ei:7:5-7:6 -> 2 fn r
-  compiler/tests/ide/lint.ei:8:5-8:10 -> 1 fn quiet
+  compiler/tests/ide/lint.ei:5:11-5:17 -> <prelude> type Result
+  compiler/tests/ide/lint.ei:5:33-5:35 -> <prelude> variant Ok
+  compiler/tests/ide/lint.ei:12:16-12:21 -> 3 fn older
+  compiler/tests/ide/lint.ei:13:5-13:6 -> 2 fn r
+  compiler/tests/ide/lint.ei:14:5-14:10 -> 1 fn quiet
 caps
-  compiler/tests/ide/lint.ei:8:5-8:10 uses io, clock
+  compiler/tests/ide/lint.ei:14:5-14:10 uses io, clock
 types
-  compiler/tests/ide/lint.ei:2:29-2:34 : ()
-  compiler/tests/ide/lint.ei:4:33-4:35 : Result[i32, String]
-  compiler/tests/ide/lint.ei:7:5-7:6 : Result[i32, String]
-  compiler/tests/ide/lint.ei:8:5-8:10 : ()
+  compiler/tests/ide/lint.ei:3:29-3:34 : ()
+  compiler/tests/ide/lint.ei:5:33-5:35 : Result[i32, String]
+  compiler/tests/ide/lint.ei:12:9-12:13 : i32
+  compiler/tests/ide/lint.ei:12:16-12:21 : i32
+  compiler/tests/ide/lint.ei:13:5-13:6 : Result[i32, String]
+  compiler/tests/ide/lint.ei:14:5-14:10 : ()

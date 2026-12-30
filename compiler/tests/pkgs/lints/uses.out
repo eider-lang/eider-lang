@@ -6,6 +6,13 @@ warning[unused_uses]: `quiet` declares capability `io` in `uses` but its body ne
   |                 ^
   help: remove it from `uses` (least privilege), or silence this with `@[allow(unused_uses)]` on the function
   fix: at 4:11 delete 8 insert ""
+warning[unused_variable]: variable `x` is never used
+  --> compiler/tests/pkgs/lints/uses.ei:4:26
+  |
+4 | fn quiet() uses io { let x = 1 }
+  |                          ^
+  help: remove it, or name it `_x` if its value is meant to be unused
+  fix: at 4:26 delete 0 insert "_"
 warning[unused_uses]: `some` declares capability `clock` in `uses` but its body never needs it
   --> compiler/tests/pkgs/lints/uses.ei:5:20
   |
@@ -34,6 +41,13 @@ warning[unused_uses]: `two` declares capability `net` in `uses` but its body nev
   |                              ^
   help: remove it from `uses` (least privilege), or silence this with `@[allow(unused_uses)]` on the function
   fix: at 6:15 delete 18 insert "io"
+warning[unused_variable]: variable `x` is never used
+  --> compiler/tests/pkgs/lints/uses.ei:8:29
+  |
+8 | fn silenced() uses io { let x = 1 }
+  |                             ^
+  help: remove it, or name it `_x` if its value is meant to be unused
+  fix: at 8:29 delete 0 insert "_"
 warning[unused_uses]: `Box1.put` declares capability `clock` in `uses` but its body never needs it
   --> compiler/tests/pkgs/lints/uses.ei:17:30
    |
@@ -48,5 +62,5 @@ warning[unused_uses]: `generic` declares capability `io` in `uses` but its body 
    |                               ^
   help: remove it from `uses` (least privilege), or silence this with `@[allow(unused_uses)]` on the function
   fix: at 19:25 delete 8 insert ""
-0 denied, 7 warnings
+0 denied, 9 warnings
 --- exit 0

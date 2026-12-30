@@ -36,7 +36,6 @@
 // Debug info (`-g`): a DICompileUnit, a DIFile per module, a DISubprogram per function and a
 // DILocation per statement (the statement's source line), so a debugger breaks on Eider lines.
 
-import core.sys
 import std.bytes
 import eiderc.types
 import eiderc.intern
@@ -6808,7 +6807,6 @@ fn g_map(inout e: E, p: lower.P, kd: u32, ty: u32) {
 /// The environment of closure body f (`{ c0, c1, ... }`) and its drop (`edrop_F`), clone
 /// (`eclone_F`) and own (`eown_F`), which the closure value points to.
 fn g_env(inout e: E, p: lower.P, f: u32) {
-    let fd = p.ir.fns[f as usize]
     let n = e.ncap[f as usize].copy()
     let fname = e.fnn[f as usize].copy()
     let mut cts: List[u32] = List.new()
@@ -7220,7 +7218,6 @@ fn g_catch(inout e: E, p: lower.P, ty: u32) {
     let el = types.field(p.t, types.variant(p.t, d, 0).fstart, 0).ty
     let unit_r = is_void(el)
     let ft = task_fn(p, el)
-    let none: List[u8] = List.new()
     let runn = gname(e, "catchrun_", ty)
     let gr = gfn_begin(inout e, p, runn.copy(), tys2(types.STR, types.STR), types.UNIT)
     let fv = gr.args[0].copy()

@@ -1,0 +1,73 @@
+// pkgtest: lint
+// unused_item, unused_variable, unused_import, deprecated: what nothing uses, and uses of names
+// their author marked as deprecated
+import std.strings
+import std.fs
+import std.bytes // kept: used below
+import lints.unusedmod as m
+
+const LIMIT: i32 = 3
+const IN_TEXT: i32 = 4
+const SPARE: i32 = 5
+const _KEPT: i32 = 6
+
+type Point = { x: i32, y: i32 }
+type Lonely = { x: i32 }
+
+// goes with its type
+impl Lonely {
+    fn go(self) -> i32 { only_for_lonely(self.x) }
+}
+
+fn only_for_lonely(n: i32) -> i32 { n }
+
+fn again(n: i32) -> i32 { if n == 0 { 0 } else { again(n - 1) } }
+
+fn first() -> i32 { second() }
+fn second() -> i32 { LIMIT }
+
+@[allow(unused_item)]
+fn silenced() {}
+
+pub fn open() {}
+
+fn _meant() {}
+
+fn helper_of_a_test() -> i32 { 1 }
+
+test "uses a helper" { assert helper_of_a_test() == 1 }
+
+fn variables() -> i32 uses io {
+    let a = 1
+    let b = a
+    let _c = 2
+    let mut n = 0
+    n = 5
+    n += 1
+    let shown = 2
+    print("{shown} {IN_TEXT}")
+    let mut p = Point(1, 2)
+    p.x = 3
+    let d = 1
+    if a == 1 { let d = d + 1 }
+    if true {
+        let inner = 2
+    }
+    let d2 = 4
+    let f = || d2
+    f()
+}
+
+/// Deprecated: use `m.sum`
+fn old() -> i32 { m.add(1, 2) }
+
+@[allow(deprecated)]
+fn quiet() -> i32 { m.add(1, 2) }
+
+fn main() uses io {
+    print(variables() + again(1) + quiet() + old())
+    print(m.add(1, 2) + m.scale(2, 3) + m.fine() + m.MAX)
+    let s: m.Extent = m.Size(1, 2)
+    print(s.surface())
+    print(bytes.from_u64(3).len())
+}

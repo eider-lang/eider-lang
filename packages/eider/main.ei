@@ -31,7 +31,6 @@ import eider.home
 import eider.select
 import eider.source
 import eider.install
-import eider.minisign
 import eider.release_key
 
 fn is(a: List[u8], s: str) -> bool { bytes.eq(a, s.bytes()) }
@@ -516,7 +515,7 @@ fn tool_json(t: select.Tool, why: List[u8]) -> List[u8] {
     o
 }
 
-fn toolchain_show(c: Ctx, plus: List[u8], args: List[List[u8]]) uses io, fs, net {
+fn toolchain_show(c: Ctx, plus: List[u8], args: List[List[u8]]) uses io, fs {
     check_flags(args, "--json")
     let as_json = has_flag(args, "--json")
     match select.select(plus, getenv("EIDER_TOOLCHAIN"), cwd(), c.home, c.own, c.cfg.default) {

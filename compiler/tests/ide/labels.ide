@@ -2,6 +2,8 @@ files
   compiler/tests/ide/labels.ei
   <prelude>
 diags
+lints
+  unused_variable deny compiler/tests/ide/labels.ei:28:9 variable `f` is never used (fix: 28:9 delete 0 insert _)
 symbols
   0 module labels compiler/tests/ide/labels.ei:1:1-1:1 full 1:1-30:1 :: compiler/tests/ide/labels.ei
   1 fn find compiler/tests/ide/labels.ei:4:4-4:8 full 4:1-23:2 :: fn find(xs: List[i64], want: i64) -> bool

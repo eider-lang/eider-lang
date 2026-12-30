@@ -145,7 +145,7 @@ fn wait_change(paths: List[List[u8]], before: List[i64]) -> Result[List[u8], i32
 
 /// SIGTERM, then SIGKILL after three seconds; reaps the child.
 fn stop_child(c: child.Child) uses io, fs, net, clock {
-    let t1 = child.kill(c.pid, signal.TERM)
+    let _t1 = child.kill(c.pid, signal.TERM)
     let mut waited: i64 = 0
     while waited < 3000 {
         match child.try_wait(c.pid) {
@@ -156,8 +156,8 @@ fn stop_child(c: child.Child) uses io, fs, net, clock {
         time.sleep_ms(25)
         waited += 25
     }
-    let t2 = child.kill(c.pid, signal.KILL)
-    let w = child.wait(c.pid)
+    let _t2 = child.kill(c.pid, signal.KILL)
+    let _w = child.wait(c.pid)
 }
 
 fn exit_text(e: child.Exit) -> List[u8] {
@@ -173,8 +173,8 @@ pub fn run_program(me: List[u8], file: List[u8], release: bool, flags: List[List
         return 3
     }
     let exe = fs.join(dir.copy(), s("program"))
-    let w1 = signal.watch(signal.INT)
-    let w2 = signal.watch(signal.TERM)
+    let _w1 = signal.watch(signal.INT)
+    let _w2 = signal.watch(signal.TERM)
     let mut code: i32 = 0
     while true {
         let paths = loaded(file.copy())
@@ -207,7 +207,6 @@ pub fn run_program(me: List[u8], file: List[u8], release: bool, flags: List[List
         } else {
             say(s("the build failed; waiting for a change"))
         }
-        let mut reported = built != 0
         let mut stop = 0
         let mut cause: List[u8] = List.new()
         while true {
@@ -219,7 +218,6 @@ pub fn run_program(me: List[u8], file: List[u8], release: bool, flags: List[List
                     match child.try_wait(c.pid) {
                         Ok(Some(e)) => {
                             running = None
-                            reported = true
                             say(bytes.concat(s("the program "), bytes.concat(exit_text(e), s("; waiting for a change"))))
                         }
                         Ok(None) => {}
@@ -254,8 +252,8 @@ pub fn run_program(me: List[u8], file: List[u8], release: bool, flags: List[List
 /// `eiderc test --watch`: run `eiderc test` with `args` (the file, if any, and the options) whenever a
 /// file changes. `file` empty: the package in this directory.
 pub fn run_tests(me: List[u8], file: List[u8], args: List[List[u8]]) -> i32 uses io, fs, net, clock {
-    let w1 = signal.watch(signal.INT)
-    let w2 = signal.watch(signal.TERM)
+    let _w1 = signal.watch(signal.INT)
+    let _w2 = signal.watch(signal.TERM)
     while true {
         let paths = if file.len() > 0 { loaded(file.copy()) } else { package_files() }
         let before = stamps_of(paths)

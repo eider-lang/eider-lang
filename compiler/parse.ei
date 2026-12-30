@@ -1139,19 +1139,6 @@ fn type_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
     Ok(add(inout p, n))
 }
 
-/// Comma-separated items of `f` until `close`, with newlines allowed around them.
-fn ty_list(inout p: P, close: lex.Kind) -> Result[List[u32], diag.Diag] {
-    let mut ts: List[u32] = List.new()
-    while true {
-        skip_nl(inout p)
-        if eat(inout p, close) { break }
-        ts.push(ty(inout p)?)
-        skip_nl(inout p)
-        if !eat(inout p, lex.Comma) && !is(p, close) { return Err(err(p, "expected `,` or `)`")) }
-    }
-    Ok(ts)
-}
-
 /// Whether token i is a name that starts with a capital letter.
 fn upper_name_at(p: P, i: usize) -> bool {
     if !name_at(p, i) { return false }

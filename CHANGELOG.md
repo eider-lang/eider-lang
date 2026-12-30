@@ -13,6 +13,11 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   `Mutex[T]`, which C holds as an opaque pointer. The generated header has the types, `eider_free` and a release function for each kind of handle.
 - **A record can be built by field name** (#327): `Pool(min = 0, max = 10, idle_ms = 300000)`, and an enum variant whose fields have names too. The
   names follow the order of the fields, as named arguments of a function do.
+- **`eider lint` finds unused code** (#330): private functions, types, traits and constants, variables, and imports. A name that starts with `_` is meant
+  to be unused.
+- **A name can be marked as deprecated** (#329) with a line `Deprecated: use other_name` in its doc comment. `eider lint` shows the text where the name is used,
+  and offers the new name when it is a plain rename.
+- In an editor, "go to definition" on a type alias goes to the alias.
 
 ## 0.11.5
 

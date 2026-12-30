@@ -1095,11 +1095,10 @@ REGEX_MODULE = """\
 
 {places}
 // Two more values of a run in GC_RUNS: Lu and Ll by turns, the first code point of the run
-// Lu (GC_LU_LL) or Ll (GC_LL_LU).
+// Lu (GC_LU_LL) or Ll (31).
 const GC_LU: u32 = 1
 const GC_LL: u32 = 2
 const GC_LU_LL: u32 = 30
-const GC_LL_LU: u32 = 31
 
 /// How many scripts there are: `script` gives a number below this.
 pub const SCRIPT_COUNT: u32 = {script_count}

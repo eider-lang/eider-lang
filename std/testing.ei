@@ -16,7 +16,6 @@
 //! Printing needs `io`; the stream doubles need `io` through the generic stream code as
 //! every stream does (std/stream), never when called directly.
 
-import core.sys
 import std.io
 import std.bytes
 import std.encoding

@@ -324,7 +324,7 @@ pub fn caps_of(mask: u32) -> u32 { CAPS0 + mask }
 pub fn dyn_of(inout t: Types, pre: u32, sym: u32) -> u32 { comp(inout t, T_DYN, pre, sym) }
 /// `Task[elem]`; also interns `fn() -> elem`, the closure a Task runs (its layout holds one).
 pub fn task_of(inout t: Types, elem: u32) -> u32 {
-    let run = fn_of(inout t, List.new(), elem)
+    let _run = fn_of(inout t, List.new(), elem)
     comp(inout t, T_TASK, elem, 0)
 }
 pub fn mutex_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_MUTEX, elem, 0) }

@@ -225,8 +225,8 @@ impl[T] Lock[T] {
     /// Waits for a holder like any use. This is how a program goes on after a contained trap
     /// in a closure that held the Lock: put back a value known to be sound.
     fn reset(self, v: T) {
-        let mut o = self.ch.recv().unwrap()
-        o = Poisoned
+        let mut _old = self.ch.recv().unwrap()
+        _old = Poisoned
         self.ch.send(Full(v))
     }
 }
@@ -414,7 +414,7 @@ impl[T: Copy] RwLock[T] {
         // the other replicas: each comes back when its reader is done, and is out of date
         // after this write
         for i in 1..self.n {
-            let stale = receive(self.pool)
+            let _stale = receive(self.pool)
         }
         // every replica is out: a trap in `f` leaves the channel empty, and the runtime
         // then puts `Poisoned` into it (as for a Lock)
@@ -475,7 +475,7 @@ impl[T: Copy] RwLock[T] {
         // a poisoned RwLock holds the one `Poisoned`, a sound one its replicas
         if !p {
             for i in 1..self.n {
-                let old = receive(self.pool)
+                let _old = receive(self.pool)
             }
         }
         for i in 0..self.n { self.pool.send(Full(v.copy())) }

@@ -1263,7 +1263,7 @@ fn main() uses io, fs, net, clock {
     let (t_arch, t_os) = driver.target_names(a.target, a.wasm || a.wasm_core)
     let ev = consteval.eval_all(resolve.with_target(ld.p, t_arch, t_os))
     for d in ev.diags { diags.push(d) }
-    let k = check.check_all(ev.p, a.lib, a.wasm)
+    let k = if is(a.cmd, "lint") { check.check_lint(ev.p, a.lib, a.wasm) } else { check.check_all(ev.p, a.lib, a.wasm) }
     for d in k.diags {
         // a module with no `main` can be checked, tested and linted (`check`, `test`, `lint`): it is only a
         // program that needs one (docs/compiler.md, "Library modules")

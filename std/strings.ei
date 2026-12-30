@@ -478,7 +478,6 @@ fn float_bad_at(b: List[u8]) -> usize {
     }
     if nd == 0 { return i }
     if i < n && (b[i] == 101 || b[i] == 69) {
-        let e = i
         i += 1
         if i < n && (b[i] == 43 || b[i] == 45) { i += 1 }
         let mut ne: usize = 0

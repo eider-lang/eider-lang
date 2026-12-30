@@ -1,9 +1,15 @@
-// lints reach the analyzer: `unused_uses` with its fix, `unused_result`
+// lints reach the analyzer: `unused_uses` with its fix, `unused_result`, `unused_variable`, and `deprecated`, which needs the
+// recorded references
 fn quiet() uses io, clock { print(1) }
 
 fn r() -> Result[i32, String] { Ok(1) }
 
+/// Deprecated: use newer
+fn older() -> i32 { 1 }
+fn newer() -> i32 { 1 }
+
 fn main() uses io, clock {
+    let kept = older()
     r()
     quiet()
 }

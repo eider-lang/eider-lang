@@ -1,0 +1,563 @@
+// unused: the lints `unused_item`, `unused_variable`, `unused_import` and `deprecated`
+// (docs/compiler.md, "C8.136"). lint.ei owns their registry, levels and `@allow`.
+//
+// The three unused lints work on names, not on what the checker resolved: a name counts as used
+// when the same word stands anywhere it could mean the item. So code in string holes, attributes,
+// comptime code and branches for another platform all count, and a finding is certain; the price
+// is that a dead item whose name is also used for something else is not found.
+
+import core.sys
+import std.bytes
+import eiderc.ast
+import eiderc.diag
+import eiderc.intern
+import eiderc.lex
+import eiderc.resolve
+
+/// A finding: `item` is the node of module `m` whose `@allow` applies (NOSYM: none).
+pub type Found = { lint: str, m: u32, item: u32, d: diag.Diag }
+
+/// A use of a name at (line, col) of module m that resolves to the declaration at
+/// (tline, tcol) of module tm. `qual`: it starts with an import alias.
+pub type Use = { m: u32, line: u32, col: u32, qual: bool, tm: u32, tline: u32, tcol: u32 }
+
+/// An item (or a member of an impl or trait) and where it starts, its attributes included.
+type Span = { line: u32, col: u32, node: u32 }
+
+fn after(line: u32, col: u32, l2: u32, c2: u32) -> bool { line > l2 || line == l2 && col >= c2 }
+
+/// The index of the first token at or after (line, col).
+fn tok_at(toks: List[lex.Tok], line: u32, col: u32) -> usize {
+    let mut lo: usize = 0
+    let mut hi = toks.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if after(toks[mid].line, toks[mid].col, line, col) { hi = mid } else { lo = mid + 1 }
+    }
+    lo
+}
+
+/// Whether token `i` is the word `sym` where it can name an item, a variable or a module: not
+/// after a `.` (a field, method or variant).
+fn names(toks: List[lex.Tok], i: usize, sym: u32) -> bool {
+    toks[i].kind == lex.Ident && toks[i].val == sym as u64 && (i == 0 || toks[i - 1].kind != lex.Dot)
+}
+
+/// Whether the token at (line, col) is the word `sym` (a made-up item has no token of its own).
+fn written(toks: List[lex.Tok], line: u32, col: u32, sym: u32) -> bool {
+    let i = tok_at(toks, line, col)
+    i < toks.len() && toks[i].line == line && toks[i].col == col && toks[i].kind == lex.Ident && toks[i].val == sym as u64
+}
+
+fn quiet_name(p: resolve.Program, sym: u32) -> bool {
+    let n = intern.name(p.names, sym)
+    n.len() == 0 || n[0] == 95
+}
+
+fn span_of(a: ast.Ast, id: u32) -> Span {
+    let n = a.nodes[id as usize]
+    let mut out = Span(n.line, n.col, id)
+    for at in ast.attrs_of(a, id) {
+        let t = a.nodes[at as usize]
+        if !after(t.line, t.col, out.line, out.col) { out = Span(t.line, t.col, id) }
+    }
+    out
+}
+
+fn sorted(xs: List[Span]) -> List[Span] {
+    let mut out: List[Span] = List.new()
+    for x in xs {
+        let mut at = out.len()
+        while at > 0 && !after(x.line, x.col, out[at - 1].line, out[at - 1].col) { at -= 1 }
+        out.insert(at, x)
+    }
+    out
+}
+
+/// The items of module `m` in source order.
+fn item_spans(a: ast.Ast) -> List[Span] {
+    let mut out: List[Span] = List.new()
+    for k in 0..a.items_len { out.push(span_of(a, ast.at(a, a.items_start, k))) }
+    sorted(out)
+}
+
+/// The items and the members of impls and traits of module `m` in source order.
+fn member_spans(a: ast.Ast) -> List[Span] {
+    let mut out: List[Span] = List.new()
+    for k in 0..a.items_len {
+        let id = ast.at(a, a.items_start, k)
+        let n = a.nodes[id as usize]
+        out.push(span_of(a, id))
+        if n.kind == ast.IImpl { for j in 0..n.f { out.push(span_of(a, ast.at(a, n.e, j))) } }
+        if n.kind == ast.ITrait { for j in 0..n.d { out.push(span_of(a, ast.at(a, n.c, j))) } }
+    }
+    sorted(out)
+}
+
+/// The index of the last span that starts at or before (line, col), else None.
+fn holding(spans: List[Span], line: u32, col: u32) -> Option[usize] {
+    let mut lo: usize = 0
+    let mut hi = spans.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if after(line, col, spans[mid].line, spans[mid].col) { lo = mid + 1 } else { hi = mid }
+    }
+    if lo == 0 { None } else { Some(lo - 1) }
+}
+
+fn node_at(spans: List[Span], line: u32, col: u32) -> u32 {
+    match holding(spans, line, col) {
+        Some(i) => spans[i].node
+        None => resolve.NOSYM
+    }
+}
+
+fn say(a: str, name: List[u8], b: str) -> List[u8] {
+    let mut out = sys.lit(a)
+    bytes.append(inout out, name)
+    bytes.append(inout out, sys.lit(b))
+    out
+}
+
+// ---- items
+
+/// Whether something outside the module's text can use item `n` (node `id`): it is public,
+/// exported, `main`, or has an attribute some code may look for.
+fn open_item(p: resolve.Program, a: ast.Ast, id: u32, n: ast.Node) -> bool {
+    if n.kind == ast.IFn {
+        if ast.has(n.b, ast.FN_PUBLIC) || ast.has(n.b, ast.FN_PKG) || ast.has(n.b, ast.FN_EXPORT) { return true }
+        if bytes.eq(intern.name(p.names, n.a), sys.lit("main")) { return true }
+        for at in ast.attrs_of(a, id) {
+            if !bytes.eq(intern.name(p.names, a.nodes[at as usize].a), sys.lit("allow")) { return true }
+        }
+        return false
+    }
+    if n.kind == ast.IType || n.kind == ast.ITrait { return n.b != 0 }
+    if n.kind == ast.IConst { return n.b != 0 || n.f == 1 || n.g > 0 }
+    true
+}
+
+/// The private functions, types, traits and constants of module `m` that nothing uses. An item
+/// used only by unused items is unused too, and an impl counts only when its type does.
+fn items(p: resolve.Program, m: u32, inout out: List[Found]) {
+    let a = p.mods[m as usize].ast
+    let toks = p.mods[m as usize].toks
+    let spans = item_spans(a)
+    // the items that may be unused, by name
+    let mut by_name: Map[u32, u32] = Map.new()
+    let mut live: List[bool] = List.new()
+    for i in 0..spans.len() {
+        let id = spans[i].node
+        let n = a.nodes[id as usize]
+        let shut = !open_item(p, a, id, n) && !quiet_name(p, n.a) && written(toks, n.line, n.col, n.a)
+        if shut { by_name.insert(n.a, i as u32) }
+        live.push(!shut)
+    }
+    if by_name.len() == 0 { return }
+    // an impl of such a type lives as long as the type
+    let mut of_type: List[u32] = List.new()
+    for i in 0..spans.len() {
+        of_type.push(resolve.NOSYM)
+        let n = a.nodes[spans[i].node as usize]
+        if n.kind != ast.IImpl { continue }
+        let t = a.nodes[n.b as usize]
+        if t.kind != ast.TName && t.kind != ast.TGeneric || t.b > 0 { continue }
+        match by_name.get(t.a) {
+            Some(k) => {
+                of_type[i] = k
+                live[i] = false
+            }
+            None => {}
+        }
+    }
+    // (user, used) pairs
+    let mut from: List[u32] = List.new()
+    let mut to: List[u32] = List.new()
+    for i in 0..toks.len() {
+        if toks[i].kind != lex.Ident || i > 0 && toks[i - 1].kind == lex.Dot { continue }
+        match by_name.get(toks[i].val as u32) {
+            Some(k) => {
+                match holding(spans, toks[i].line, toks[i].col) {
+                    Some(h) => {
+                        if h as u32 == k { continue }
+                        from.push(h as u32)
+                        to.push(k)
+                    }
+                    None => { live[k as usize] = true }
+                }
+            }
+            None => {}
+        }
+    }
+    let mut changed = true
+    while changed {
+        changed = false
+        for j in 0..from.len() {
+            if live[from[j] as usize] && !live[to[j] as usize] {
+                live[to[j] as usize] = true
+                changed = true
+            }
+        }
+        for i in 0..spans.len() {
+            if of_type[i] != resolve.NOSYM && !live[i] && live[of_type[i] as usize] {
+                live[i] = true
+                changed = true
+            }
+        }
+    }
+    for i in 0..spans.len() {
+        let n = a.nodes[spans[i].node as usize]
+        if live[i] || n.kind == ast.IImpl { continue }
+        let what = if n.kind == ast.IFn { "function `" } else if n.kind == ast.IType { "type `" } else if n.kind == ast.ITrait { "trait `" } else { "constant `" }
+        let mut d = diag.new("unused_item", n.line, n.col, say(what, intern.name(p.names, n.a), "` is never used"))
+        let mut dead_use = false
+        for j in 0..to.len() { if to[j] == i as u32 && of_type[from[j] as usize] != i as u32 { dead_use = true } }
+        if dead_use { d.msg = say(what, intern.name(p.names, n.a), "` is used only by code that is itself never used") }
+        d.help = sys.lit("remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it")
+        out.push(Found("unused_item", m, spans[i].node, d))
+    }
+}
+
+// ---- variables
+
+/// Whether token `i` is the target of a plain or compound assignment that stands as a statement:
+/// `x = 1`, `x += 1`. Such a write reads nothing the program sees.
+fn only_written(toks: List[lex.Tok], i: usize) -> bool {
+    if i == 0 || i + 1 >= toks.len() { return false }
+    let b = toks[i - 1].kind
+    if b != lex.Newline && b != lex.LBrace && b != lex.Semi { return false }
+    let k = toks[i + 1].kind
+    k == lex.Eq || k == lex.PlusEq || k == lex.MinusEq || k == lex.StarEq || k == lex.SlashEq || k == lex.PercentEq
+}
+
+/// The variables a `let` declares that are never read. (Parameters, loop variables and names in
+/// patterns are part of a form that needs them, and are not reported.)
+fn variables(p: resolve.Program, m: u32, members: List[Span], inout out: List[Found]) {
+    let a = p.mods[m as usize].ast
+    let toks = p.mods[m as usize].toks
+    let mut seen: Map[u32, bool] = Map.new()
+    for b in a.nodes {
+        if b.kind != ast.Block { continue }
+        for k in 0..b.d {
+            let n = a.nodes[ast.at(a, b.c, k) as usize]
+            if n.kind != ast.SLet || quiet_name(p, n.a) { continue }
+            // the name: just after `let` or `let mut`
+            let mut at = tok_at(toks, n.line, n.col)
+            let stop = if at + 3 < toks.len() { at + 3 } else { toks.len() }
+            while at < stop && !names(toks, at, n.a) { at += 1 }
+            if at == stop || seen.contains(at as u32) { continue }
+            seen.insert(at as u32, true)
+            let mut read = false
+            let mut wrote = false
+            let mut i = tok_at(toks, n.e, n.f)
+            while i < toks.len() && !after(toks[i].line, toks[i].col, b.end_line, b.end_col) {
+                if names(toks, i, n.a) {
+                    if only_written(toks, i) { wrote = true } else {
+                        read = true
+                        break
+                    }
+                }
+                i += 1
+            }
+            if read { continue }
+            let name = intern.name(p.names, n.a)
+            let t = toks[at]
+            let mut d = diag.new("unused_variable", t.line, t.col, say("variable `", name, if wrote { "` is written but never read" } else { "` is never used" }))
+            d.help = say("remove it, or name it `_", name, "` if its value is meant to be unused")
+            if !wrote { d.fix = Some(diag.Fix(t.line, t.col, 0, sys.lit("_"))) }
+            out.push(Found("unused_variable", m, node_at(members, t.line, t.col), d))
+        }
+    }
+}
+
+// ---- imports
+
+/// Whether importing module `t` does something by itself: it has exports, or an impl of a trait for
+/// a type from elsewhere. (An impl for a type of its own is there wherever such a value can be.)
+fn has_effect(p: resolve.Program, t: u32) -> bool {
+    let a = p.mods[t as usize].ast
+    for k in 0..a.items_len {
+        let n = a.nodes[ast.at(a, a.items_start, k) as usize]
+        if n.kind == ast.IImpl && n.a > 0 {
+            let ty = a.nodes[n.b as usize]
+            if ty.kind != ast.TName && ty.kind != ast.TGeneric || ty.b > 0 || !p.mods[t as usize].own.contains(ty.a) { return true }
+        }
+        if n.kind == ast.IFn && ast.has(n.b, ast.FN_EXPORT) { return true }
+    }
+    false
+}
+
+/// The module that `sym` is the alias of in module `m`.
+fn target_of(p: resolve.Program, m: u32, sym: u32) -> Option[u32] {
+    for al in p.mods[m as usize].aliases {
+        if al.sym != sym { continue }
+        for t in 0..p.mods.len() { if p.mods[t].pre == al.pre { return Some(t as u32) } }
+    }
+    None
+}
+
+/// The imports of module `m` that it never names. Nothing is said of a file that names none of
+/// its imports (it exists to pull modules in), nor of a module that does something by being there.
+fn imports(p: resolve.Program, m: u32, inout out: List[Found]) {
+    let a = p.mods[m as usize].ast
+    let toks = p.mods[m as usize].toks
+    let mut mine: List[Found] = List.new()
+    let mut used = 0
+    for k in 0..a.items_len {
+        let id = ast.at(a, a.items_start, k)
+        let n = a.nodes[id as usize]
+        if n.kind != ast.IImport { continue }
+        // the path's first token; its last word is the alias, unless `as` gives one
+        let first = tok_at(toks, n.d, n.e)
+        if first >= toks.len() || toks[first].kind != lex.Ident || toks[first].line != n.d || toks[first].col != n.e { continue }
+        let mut end = first
+        while end + 2 < toks.len() && toks[end + 1].kind == lex.Dot && toks[end + 2].kind == lex.Ident { end += 2 }
+        let mut sym = toks[end].val as u32
+        if n.b > 0 {
+            sym = n.b - 1
+            if !names(toks, end, sym) { end += 2 }
+        }
+        let mut hit = false
+        for i in 0..toks.len() {
+            if (i < first || i > end) && names(toks, i, sym) {
+                hit = true
+                break
+            }
+        }
+        if hit {
+            used += 1
+            continue
+        }
+        let effect = match target_of(p, m, sym) {
+            Some(t) => has_effect(p, t)
+            None => false
+        }
+        if effect || quiet_name(p, sym) { continue }
+        let mut d = diag.new("unused_import", n.line, n.col, say("module `", intern.name(p.names, sym), "` is imported but never used"))
+        d.help = sys.lit("remove the import")
+        // an import alone on its line goes with its line
+        if first > 0 && toks[first - 1].line == n.line && toks[first - 1].col == 1 && end + 1 < toks.len() && toks[end + 1].kind == lex.Newline {
+            let from = toks[first - 1].start as u64
+            let src = p.mods[m as usize].src
+            let mut e = toks[end].end as usize
+            while e < src.len() && src[e] != 10 { e += 1 }
+            if bytes.trim(bytes.slice(src, toks[end].end as usize, e)).len() == 0 && e < src.len() {
+                d.fix = Some(diag.Fix(n.line, 1, e as u64 + 1 - from, List.new()))
+            }
+        }
+        mine.push(Found("unused_import", m, resolve.NOSYM, d))
+    }
+    if used == 0 { return }
+    for f in mine { out.push(f) }
+}
+
+// ---- deprecated names
+
+/// The text after `Deprecated:` in the doc comment above line `line` (1-based), attributes
+/// between them skipped; the lines that follow it in the same paragraph belong to it.
+pub fn deprecation(lines: List[List[u8]], line: u32) -> Option[List[u8]] {
+    let mut i = line as usize
+    let mut text: List[List[u8]] = List.new()
+    while i >= 2 && i - 2 < lines.len() {
+        let t = bytes.trim(lines[i - 2])
+        i -= 1
+        if bytes.starts_with(t, sys.lit("@[")) && text.len() == 0 { continue }
+        if !bytes.starts_with(t, sys.lit("///")) || bytes.starts_with(t, sys.lit("////")) { break }
+        let x = bytes.trim(bytes.slice(t, 3, t.len()))
+        if x.len() == 0 {
+            text = List.new()
+            continue
+        }
+        if bytes.starts_with(x, sys.lit("Deprecated:")) {
+            let mut out = bytes.trim(bytes.slice(x, 11, x.len()))
+            while text.len() > 0 {
+                if out.len() > 0 { out.push(32) }
+                match text.pop() {
+                    Some(l) => bytes.append(inout out, l)
+                    None => {}
+                }
+            }
+            return Some(out)
+        }
+        text.push(x)
+    }
+    None
+}
+
+/// The name in a text that is only `use name` or ``use `name` `` (and perhaps a period).
+fn replacement(text: List[u8]) -> Option[List[u8]] {
+    if !bytes.starts_with(text, sys.lit("use ")) { return None }
+    let mut t = bytes.trim(bytes.slice(text, 4, text.len()))
+    if t.len() > 0 && t[t.len() - 1] == 46 { t = bytes.slice(t, 0, t.len() - 1) }
+    if t.len() > 2 && t[0] == 96 && t[t.len() - 1] == 96 { t = bytes.slice(t, 1, t.len() - 1) }
+    if t.len() == 0 || bytes.is_digit(t[0]) { return None }
+    for b in t { if !bytes.is_ident(b) { return None } }
+    Some(t)
+}
+
+/// The tokens of an item from its name (token `i`) to what ends its declared shape: the body of a
+/// function, the value of a constant.
+fn shape_end(toks: List[lex.Tok], i: usize) -> usize {
+    let mut j = i + 1
+    let mut depth = 0
+    while j < toks.len() {
+        let k = toks[j].kind
+        if k == lex.LParen || k == lex.LBracket { depth += 1 }
+        if (k == lex.RParen || k == lex.RBracket) && depth > 0 { depth -= 1 }
+        if depth == 0 && (k == lex.LBrace || k == lex.Eq || k == lex.Newline) { break }
+        j += 1
+    }
+    j
+}
+
+/// Whether the declarations of `old` and `new` in module `m` have the same shape, so that putting
+/// one name for the other cannot change what a call means to the checker.
+fn same_shape(p: resolve.Program, m: u32, old: Span, new: Span) -> bool {
+    let a = p.mods[m as usize].ast
+    let toks = p.mods[m as usize].toks
+    let x = a.nodes[old.node as usize]
+    let y = a.nodes[new.node as usize]
+    if x.kind != y.kind || x.b != y.b { return false }
+    if x.kind == ast.IType {
+        // an alias of the new name
+        if x.g == 0 { return false }
+        let t = a.nodes[(x.g - 1) as usize]
+        return t.kind == ast.TName && t.b == 0 && t.a == y.a
+    }
+    if x.kind != ast.IFn && x.kind != ast.IConst { return false }
+    let i = tok_at(toks, x.line, x.col)
+    let j = tok_at(toks, y.line, y.col)
+    let n = shape_end(toks, i) - i
+    if shape_end(toks, j) - j != n { return false }
+    for k in 1..n {
+        if toks[i + k].kind != toks[j + k].kind || toks[i + k].val != toks[j + k].val { return false }
+    }
+    true
+}
+
+/// What module `m` marks as deprecated: the line of a declaration and the author's text.
+type Marks = { lines: List[List[u8]], members: List[Span], any: bool, texts: Map[u32, List[u8]], none: Map[u32, bool] }
+
+fn marks_of(p: resolve.Program, m: u32) -> Marks {
+    let md = p.mods[m as usize]
+    let any = bytes.find(md.src, sys.lit("Deprecated:"), 0).is_some()
+    if !any { return Marks(List.new(), List.new(), false, Map.new(), Map.new()) }
+    Marks(bytes.split(md.src, 10), member_spans(md.ast), true, Map.new(), Map.new())
+}
+
+/// The node of the impl or trait of `a` that member `id` is in, else 0.
+fn owner(a: ast.Ast, id: u32) -> u32 {
+    for k in 0..a.items_len {
+        let h = ast.at(a, a.items_start, k)
+        let n = a.nodes[h as usize]
+        if n.kind == ast.IImpl { for j in 0..n.f { if ast.at(a, n.e, j) == id { return h } } }
+        if n.kind == ast.ITrait { for j in 0..n.d { if ast.at(a, n.c, j) == id { return h } } }
+    }
+    0
+}
+
+/// The token of use `u` that is the used name itself: the first, or after `alias.` or `std.module.`.
+/// None when the source does not spell the declared name there (`Self`, code made by the compiler).
+fn name_tok(p: resolve.Program, u: Use) -> Option[usize] {
+    let decl = p.mods[u.tm as usize].toks
+    let d = tok_at(decl, u.tline, u.tcol)
+    if d >= decl.len() || decl[d].kind != lex.Ident { return None }
+    let toks = p.mods[u.m as usize].toks
+    let mut i = tok_at(toks, u.line, u.col)
+    let last = if u.qual { i + 4 } else { i }
+    while i <= last && i < toks.len() {
+        if toks[i].kind == lex.Ident && toks[i].val == decl[d].val { return Some(i) }
+        i += 2
+    }
+    None
+}
+
+/// The edit that puts the replacement for the used name, when it is a plain rename: the text names
+/// one item next to the old one, of the same kind and shape.
+fn rename(p: resolve.Program, u: Use, k: Marks, text: List[u8]) -> Option[diag.Fix] {
+    let to = replacement(text)?
+    let ta = p.mods[u.tm as usize].ast
+    let mut old: Option[Span] = None
+    for s in k.members {
+        let n = ta.nodes[s.node as usize]
+        if n.line == u.tline && n.col == u.tcol { old = Some(s) }
+    }
+    let o = old?
+    let on = ta.nodes[o.node as usize]
+    let home = owner(ta, o.node)
+    let mut ok = false
+    for s in k.members {
+        let n = ta.nodes[s.node as usize]
+        if n.kind != on.kind || !bytes.eq(intern.name(p.names, n.a), to) || owner(ta, s.node) != home { continue }
+        ok = same_shape(p, u.tm, o, s)
+    }
+    if !ok { return None }
+    let t = p.mods[u.m as usize].toks[name_tok(p, u)?]
+    Some(diag.Fix(t.line, t.col, (t.end - t.start) as u64, to))
+}
+
+/// The uses in package `pkg` of names whose doc comment says `Deprecated: ...`. Code that is
+/// itself deprecated may use them.
+fn deprecated(p: resolve.Program, recorded: List[Use], pkg: u32, inout out: List[Found]) {
+    let mut marks: Map[u32, Marks] = Map.new()
+    let mut seen: Map[u64, bool] = Map.new()
+    for u in recorded {
+        if skip(p, u.m, pkg) || u.m == u.tm && u.line == u.tline && u.col == u.tcol { continue }
+        if !marks.contains(u.tm) { marks.insert(u.tm, marks_of(p, u.tm)) }
+        let k = match marks.get(u.tm) {
+            Some(x) => x
+            None => { continue }
+        }
+        if !k.any { continue }
+        let text = match deprecation(k.lines, u.tline) {
+            Some(t) => t
+            None => { continue }
+        }
+        // (a generic body is checked once per instance)
+        let place = (u.m as u64) * 1099511627776 + (u.line as u64) * 65536 + u.col as u64
+        if seen.contains(place) { continue }
+        seen.insert(place, true)
+        let toks = p.mods[u.m as usize].toks
+        let i = match name_tok(p, u) {
+            Some(x) => x
+            None => { continue }
+        }
+        let a = p.mods[u.m as usize].ast
+        let here = node_at(member_spans(a), u.line, u.col)
+        if here != resolve.NOSYM {
+            let lines = bytes.split(p.mods[u.m as usize].src, 10)
+            let h = owner(a, here)
+            if deprecation(lines, a.nodes[here as usize].line).is_some() || h != 0 && deprecation(lines, a.nodes[h as usize].line).is_some() { continue }
+        }
+        let name = bytes.slice(p.mods[u.m as usize].src, toks[i].start as usize, toks[i].end as usize)
+        let mut msg = say("`", name, "` is deprecated")
+        if text.len() > 0 {
+            bytes.append(inout msg, sys.lit(": "))
+            bytes.append(inout msg, text)
+        }
+        let mut d = diag.new("deprecated", toks[i].line, toks[i].col, msg)
+        d.help = sys.lit("it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function")
+        d.fix = rename(p, u, k, text)
+        out.push(Found("deprecated", u.m, here, d))
+    }
+}
+
+// ---- all of them
+
+fn skip(p: resolve.Program, m: u32, pkg: u32) -> bool {
+    p.mods[m as usize].pkg != pkg || m == p.prelude || resolve.is_generated(p, m)
+}
+
+/// What the four lints find in the modules of package `pkg`; `recorded` is the checker's recording.
+pub fn findings(p: resolve.Program, recorded: List[Use], pkg: u32) -> List[Found] {
+    let mut out: List[Found] = List.new()
+    for mi in 0..p.mods.len() {
+        let m = mi as u32
+        if skip(p, m, pkg) { continue }
+        items(p, m, inout out)
+        variables(p, m, member_spans(p.mods[mi].ast), inout out)
+        imports(p, m, inout out)
+    }
+    deprecated(p, recorded, pkg, inout out)
+    out
+}

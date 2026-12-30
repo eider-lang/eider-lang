@@ -182,7 +182,11 @@ warning[unused_result]: the `Result[bool, String]` of this expression is dropped
 | Lint | Group | Finds |
 |---|---|---|
 | `unused_result` | `correctness` | a `Result` that nobody looks at, so an error is lost |
+| `deprecated` | `correctness` | a use of something whose author marked it as deprecated, with the author's advice |
 | `ref_cycle` | `correctness` | a type whose values can refer to each other in a circle through `Ref`; such values are never freed |
+| `unused_item` | `unused` | a private function, type, trait or constant that nothing uses |
+| `unused_variable` | `unused` | a variable that is never read |
+| `unused_import` | `unused` | a module that the file imports and never names |
 | `unused_uses` | `caps` | a capability in `uses` that the function doesn't need |
 | `undeclared_ffi` | `caps` | a package that calls C without an `[ffi]` table in its `eider.toml` |
 | `needless_copy` | `perf` | `.copy()` of a value that is new anyway |
@@ -199,6 +203,25 @@ needless_copy = "allow"
 
 A setting names a lint, a group or `all`, and the more exact one wins. For one run, `--deny`, `--warn` and `--allow` do the same:
 `eider lint --deny correctness`. For one function, write `@[allow(unused_uses)]` before it.
+
+A name that starts with `_` is meant to be unused, so `_guard` and `_reserved` are not reported. Neither are parameters, loop
+variables and anything `pub`.
+
+### Mark something as deprecated
+
+Write `Deprecated:` in the doc comment, and say what to use instead:
+
+```eider
+/// The sum of two numbers.
+///
+/// Deprecated: use `sum`
+pub fn add(a: i32, b: i32) -> i32 { sum(a, b) }
+
+pub fn sum(a: i32, b: i32) -> i32 { a + b }
+```
+
+The code of others still compiles, `eider lint` shows them your text, and so does the documentation. When the text is only
+"use" and a name, and both have the same parameters and result, your editor can put in the new name.
 
 `eider lint --deps` also looks at your dependencies. A `deny` in a dependency's own `eider.toml` is shown as a warning there.
 `eider lint --list` prints all lints, and `--json` is for tools.

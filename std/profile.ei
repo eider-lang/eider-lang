@@ -97,7 +97,7 @@ fn labelled[T](key: List[u8], value: List[u8], f: fn() -> T) -> T {
     parts.push(key)
     parts.push(value)
     sys.send_all(parts)
-    let back = Restore(prof.label_push())
+    let _back = Restore(prof.label_push())
     f()
 }
 

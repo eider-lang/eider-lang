@@ -58,6 +58,7 @@ import eiderc.ast
 import eiderc.diag
 import eiderc.resolve
 import eiderc.types
+import eiderc.unused
 import eiderc.fold
 import eiderc.pats
 import eiderc.ir
@@ -390,15 +391,11 @@ fn no_hint() -> LamHint { LamHint(false, List.new(), NONE, false) }
 // pattern name, a field). Nothing else in the checker reads the recording, and when it is
 // off every note is a test of one bool, so `check`, `build` and the IR are unchanged.
 
-/// A use of a name at (line, col) of module m that resolves to the declaration at
-/// (tline, tcol) of module tm.
-pub type RecRef = { m: u32, line: u32, col: u32, qual: bool, tm: u32, tline: u32, tcol: u32 }
-
 /// The type `ty` of the expression node at (line, col) of module m, or (`binding`) of the
 /// binding declared there.
 pub type RecTy = { m: u32, line: u32, col: u32, qual: bool, binding: bool, ty: u32 }
 
-pub type Rec = { on: bool, refs: List[RecRef], tys: List[RecTy], caps: List[RecCap] }
+pub type Rec = { on: bool, refs: List[unused.Use], tys: List[RecTy], caps: List[RecCap] }
 
 /// The capabilities (a mask over the capability names) the call at (line, col) of module m needs from its caller:
 /// what the callee's `uses` comes to at this call, with capability parameters and `uses R` resolved (#208).
@@ -411,7 +408,7 @@ fn is_qual(n: ast.Node) -> bool {
 }
 
 fn note_ref(inout c: C, m: u32, n: ast.Node, tm: u32, tline: u32, tcol: u32) {
-    if c.rec.on { c.rec.refs.push(RecRef(m, n.line, n.col, is_qual(n), tm, tline, tcol)) }
+    if c.rec.on { c.rec.refs.push(unused.Use(m, n.line, n.col, is_qual(n), tm, tline, tcol)) }
 }
 
 /// A use of the type (template) di.
@@ -420,6 +417,14 @@ fn note_def(inout c: C, m: u32, n: ast.Node, di: u32) {
     let d = c.t.defs[di as usize].copy()
     let tn = ndm(c, d.md, d.node)
     note_ref(inout c, m, n, d.md, tn.line, tn.col)
+}
+
+/// A use of the type alias ai.
+fn note_alias(inout c: C, m: u32, n: ast.Node, ai: u32) {
+    if !c.rec.on { return }
+    let a = c.al.defs[ai as usize]
+    let an = ndm(c, a.m, a.node)
+    note_ref(inout c, m, n, a.m, an.line, an.col)
 }
 
 /// A use of variant `vkey` of enum di.
@@ -1365,13 +1370,6 @@ fn unwind(inout c: C, base: u32, ex: u32) {
     }
 }
 
-fn has_pending_drops(c: C) -> bool {
-    for o in c.frames {
-        if o.l != NONE { return true }
-    }
-    false
-}
-
 /// Register local l as owning a value of type ty in the innermost frame.
 fn register(inout c: C, l: u32, ty: u32) {
     if owns(c, ty) { c.frames.push(Owned(l, ty)) }
@@ -1884,19 +1882,6 @@ fn retains(c: C, st: ir.Stmt) -> bool {
     false
 }
 
-/// A use of every reference expression e names (e is read again where this is noted).
-fn note_uses(inout c: C, e: u32) {
-    let mut ks: List[u64] = List.new()
-    idents(c, e, inout ks)
-    for k in ks {
-        let li = lookup(c, k)
-        if li != NONE && c.scopes[li as usize].alias != NONE {
-            let rid = c.scopes[li as usize].refid.copy()
-            ref_note(inout c, N_USE, rid)
-        }
-    }
-}
-
 /// The reference place p is reached through: the pointer reference whose local p is rooted at, or the
 /// reference (not a pointer) whose place is the nearest base of p; NONE when p is a variable's own place.
 fn place_ref(c: C, p: u32) -> u32 {
@@ -1941,16 +1926,6 @@ fn note_access(inout c: C, kind: u32, a: u32, b: u32, x: u32) {
             }
         }
     }
-}
-
-/// Whether a reference is in scope (only then can a write invalidate one).
-fn refs_in_scope(c: C) -> bool {
-    let mut i = c.scopes.len()
-    while i > 0 {
-        i -= 1
-        if c.scopes[i].alias != NONE { return true }
-    }
-    false
 }
 
 /// The position writes are reported at while checking an assignment or call at line:col.
@@ -2706,7 +2681,10 @@ fn resolve_ty_in(inout c: C, am: u32, tn: u32) -> Result[u32, diag.Diag] {
                 return Err(err("E0111", n.line, n.col, q2("type `", kt(c, k), "` needs type arguments: `", kt(c, k), "[...]`")))
             }
             let ai = mget(c.al.keys, k)
-            if ai != NONE { return alias_ty(inout c, ai, List.new(), n.line, n.col) }
+            if ai != NONE {
+                note_alias(inout c, am, n, ai)
+                return alias_ty(inout c, ai, List.new(), n.line, n.col)
+            }
             let di = mget(c.tmpl, k)
             if di == NONE { return Err(unknown_ty(c, n, k)) }
             note_def(inout c, am, n, di)
@@ -2749,7 +2727,10 @@ fn resolve_ty_in(inout c: C, am: u32, tn: u32) -> Result[u32, diag.Diag] {
                 return Ok(types.chan_of(inout c.t, args[0]))
             }
             let ai = mget(c.al.keys, k)
-            if ai != NONE { return alias_ty(inout c, ai, args, n.line, n.col) }
+            if ai != NONE {
+                note_alias(inout c, am, n, ai)
+                return alias_ty(inout c, ai, args, n.line, n.col)
+            }
             let di = mget(c.tmpl, k)
             if di == NONE { return Err(unknown_ty(c, n, k)) }
             note_def(inout c, am, n, di)
@@ -5018,7 +4999,7 @@ fn well_known(inout names: intern.Interner) -> W {
     w.unwrap_failed = sym(inout names, "__unwrap_failed")
     // `skip(reason)` in tests (decision C911)
     w.skip = sym(inout names, "skip")
-    w  // well-known
+    w // well-known
 }
 
 fn sym(inout names: intern.Interner, w: str) -> u32 {
@@ -5098,6 +5079,16 @@ pub fn check_all(p: resolve.Program, lib: bool, wasm: bool) -> Checked {
     finish(inout c)
 }
 
+/// `check_all` with the names it resolves recorded in `c.lint.names`, for the lints that need them (unused.ei).
+pub fn check_lint(p: resolve.Program, lib: bool, wasm: bool) -> Checked {
+    let mut c = new_checker(p, lib)
+    c.wasm = wasm
+    c.rec.on = true
+    let mut k = finish(inout c)
+    k.c.lint.names = k.c.rec.refs
+    k
+}
+
 /// Run the passes on c; its diagnostics, with an `unsupported` that ended the run reported
 /// only if nothing else was.
 fn finish(inout c: C) -> Checked {
@@ -5124,7 +5115,8 @@ pub type Recorded = { c: C, diags: List[diag.Diag] }
 pub fn check_ide(p: resolve.Program) -> Recorded {
     let mut c = new_checker(p, false)
     c.rec.on = true
-    let k = finish(inout c)
+    let mut k = finish(inout c)
+    k.c.lint.names = k.c.rec.refs
     Recorded(k.c, k.diags)
 }
 
@@ -10551,7 +10543,7 @@ fn bor_overlap(a: Bor, b: Bor) -> bool {
 /// A place an argument reads, with the borrow it needs.
 type Rd = { b: Bor, k: u64, line: u32, col: u32 }
 
-/// Every place an argument reads (like `idents`, but a chain of fields and elements is one read of
+/// Every place an argument reads (a chain of fields and elements is one read of
 /// the fields it selects: `p.x` reads only `p.x`, not all of `p`).
 fn reads(c: C, e: u32, inout out: List[Rd]) {
     let n = nd(c, e)
@@ -10619,38 +10611,6 @@ fn read_conflict(c: C, line: u32, col: u32, rd: Rd, b: Bor) -> diag.Diag {
         return err("E0301", line, col, q2("`", bor_name(c, rd.b), "` overlaps `", bor_name(c, b), "`, which is borrowed mutably by another argument of this call and can't be read here"))
     }
     err("E0301", line, col, q("`", kt(c, b.key), "` is borrowed mutably by another argument of this call and can't be read here"))
-}
-
-/// Every name an argument reads (not through calls' names or value forms).
-fn idents(c: C, e: u32, inout out: List[u64]) {
-    let n = nd(c, e)
-    match n.kind {
-        ast.EIdent => out.push(ekey(c, n))
-        ast.EUnary => idents(c, n.b, inout out)
-        ast.ECast => idents(c, n.a, inout out)
-        ast.EField => idents(c, n.a, inout out)
-        ast.EFieldAt => idents(c, n.a, inout out)
-        ast.ERepeat => idents(c, n.a, inout out)
-        ast.EHole => idents(c, n.a, inout out)
-        ast.EFmt => { for i in 0..n.d { idents(c, at(c, n.c, i), inout out) } }
-        ast.ETry => idents(c, n.a, inout out)
-        ast.EBinary => {
-            idents(c, n.b, inout out)
-            idents(c, n.c, inout out)
-        }
-        ast.EIndex => {
-            idents(c, n.a, inout out)
-            idents(c, n.b, inout out)
-        }
-        ast.ECall => { for i in 0..n.d { idents(c, arg_expr(c, at(c, n.c, i)), inout out) } }
-        ast.EMethod => {
-            idents(c, n.a, inout out)
-            for i in 0..n.d { idents(c, arg_expr(c, at(c, n.c, i)), inout out) }
-        }
-        ast.EArray => { for i in 0..n.d { idents(c, at(c, n.c, i), inout out) } }
-        ast.ETuple => { for i in 0..n.d { idents(c, at(c, n.c, i), inout out) } }
-        _ => {}
-    }
 }
 
 fn cap_error(c: C, line: u32, col: u32, what: List[u8], cap: u32) -> diag.Diag {
@@ -12880,7 +12840,7 @@ fn combinator(inout c: C, n: ast.Node, pv: PV, mi: u32) -> Result[V, diag.Diag] 
         let outp = place_of_op(inout c, out, out_ty, n.line) + ir.ARG_PLACE
         let lp = list_loop(inout c, seq, ty, n.line)
         let ipl = ir.place_index(inout c.ir, seq, lp.iv, el, n.line)
-    let item = read(inout c, ipl, el, 0)
+        let item = read(inout c, ipl, el, 0)
         let r = callv(inout c, fv.op, one(item), rt, n.line)
         builtin_op(inout c, ir.B_LIST_PUSH, two(outp, r), types.UNIT, n.line)
         list_loop_end(inout c, lp, n.line)
@@ -12891,7 +12851,7 @@ fn combinator(inout c: C, n: ast.Node, pv: PV, mi: u32) -> Result[V, diag.Diag] 
         let outp = place_of_op(inout c, out, ty, n.line) + ir.ARG_PLACE
         let lp = list_loop(inout c, seq, ty, n.line)
         let ipl = ir.place_index(inout c.ir, seq, lp.iv, el, n.line)
-    let item = read(inout c, ipl, el, 0)
+        let item = read(inout c, ipl, el, 0)
         let keep = callv(inout c, fv.op, one(item), types.BOOL, n.line)
         let tm = ir.open(c.ir)
         let mut x = item.copy()
@@ -12906,7 +12866,7 @@ fn combinator(inout c: C, n: ast.Node, pv: PV, mi: u32) -> Result[V, diag.Diag] 
     if mi == M_FOR_EACH {
         let lp = list_loop(inout c, seq, ty, n.line)
         let ipl = ir.place_index(inout c.ir, seq, lp.iv, el, n.line)
-    let item = read(inout c, ipl, el, 0)
+        let item = read(inout c, ipl, el, 0)
         callv(inout c, fv.op, one(item), types.UNIT, n.line)
         list_loop_end(inout c, lp, n.line)
         return Ok(v_of(types.UNIT, ir.op_unit(inout c.ir)))

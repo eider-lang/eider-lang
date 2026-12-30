@@ -9,7 +9,6 @@ import core.sys
 import std.bytes
 import std.fs
 import std.io
-import std.env
 import std.proc
 import std.child
 import std.time
@@ -101,7 +100,7 @@ fn port_taken(out: List[u8], err: List[u8]) -> bool {
 /// Starts `eiderc test <f>` with its output in files of `tmp` and `TMPDIR` a directory of its own there.
 fn start_job(argv: List[List[u8]], tmp: List[u8]) -> Job uses io, fs, net {
     let own = fs.join(tmp.copy(), s("tmp"))
-    let z = fs.mkdir_all(own.copy())
+    let _z = fs.mkdir_all(own.copy())
     let o = child.options().with_stdin(child.Null).with_stdout(child.File(fs.join(tmp.copy(), s("out")))).with_stderr(child.File(fs.join(tmp.copy(), s("err")))).with_env(s("TMPDIR"), own)
     match child.start_with(argv, o) {
         Ok(c) => Job(c.pid, false, 0, List.new(), tmp)
@@ -172,7 +171,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], coverage: bool, lcov: List[u8], 
                     }
                     av.push(files[next])
                     let jd = fs.join(jobdir.copy(), bytes.from_u64(next as u64))
-                    let z = fs.mkdir_all(jd.copy())
+                    let _z = fs.mkdir_all(jd.copy())
                     running.push(start_job(av, jd))
                     next += 1
                     live += 1
@@ -188,7 +187,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], coverage: bool, lcov: List[u8], 
                 let e = fs.read(fs.join(j.tmp.copy(), s("err"))).unwrap_or(List.new())
                 r = Ok(proc.Output(j.code, o, e, false))
             }
-            let z = fs.remove_all(j.tmp)
+            let _z = fs.remove_all(j.tmp)
         } else {
             io.outln(h.copy())
             let mut argv: List[List[u8]] = List.new()
@@ -250,7 +249,7 @@ pub fn run(me: List[u8], flags: List[List[u8]], coverage: bool, lcov: List[u8], 
         bytes.append(inout m, s(" files did not run"))
     }
     io.outln(m)
-    if jobdir.len() > 0 { let z = fs.remove_all(jobdir) }
+    if jobdir.len() > 0 { let _z = fs.remove_all(jobdir) }
     if port_note {
         io.errln(s("eiderc: note: a test that listens on a port it chose collides with other files' tests under --jobs: let the system choose (`testing.listen_local`, `testing.free_port`), or run with --jobs 1"))
     }
