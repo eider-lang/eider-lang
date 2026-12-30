@@ -146,12 +146,20 @@ fn items(p: resolve.Program, m: u32, inout out: List[Found]) {
     let spans = item_spans(a)
     // the items that may be unused, by name
     let mut by_name: Map[u32, u32] = Map.new()
+    // and by the names of their variants, which are unique in a module: `Circle(1)` uses its type
+    let mut by_variant: Map[u32, u32] = Map.new()
     let mut live: List[bool] = List.new()
     for i in 0..spans.len() {
         let id = spans[i].node
         let n = a.nodes[id as usize]
         let shut = !open_item(p, a, id, n) && !quiet_name(p, n.a) && written(toks, n.line, n.col, n.a)
         if shut { by_name.insert(n.a, i as u32) }
+        if shut && n.kind == ast.IType {
+            for j in 0..n.f {
+                let v = a.nodes[ast.at(a, n.e, j) as usize]
+                if v.kind == ast.Variant { by_variant.insert(v.a, i as u32) }
+            }
+        }
         live.push(!shut)
     }
     if by_name.len() == 0 { return }
@@ -176,8 +184,9 @@ fn items(p: resolve.Program, m: u32, inout out: List[Found]) {
     let mut to: List[u32] = List.new()
     for i in 0..toks.len() {
         if toks[i].kind != lex.Ident || i > 0 && toks[i - 1].kind == lex.Dot { continue }
-        match by_name.get(toks[i].val as u32) {
-            Some(k) => {
+        let sym = toks[i].val as u32
+        for used in [by_name.get(sym), by_variant.get(sym)] {
+            if let Some(k) = used {
                 match holding(spans, toks[i].line, toks[i].col) {
                     Some(h) => {
                         if h as u32 == k { continue }
@@ -187,7 +196,6 @@ fn items(p: resolve.Program, m: u32, inout out: List[Found]) {
                     None => { live[k as usize] = true }
                 }
             }
-            None => {}
         }
     }
     let mut changed = true

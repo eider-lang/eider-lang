@@ -6978,8 +6978,8 @@ Tests: tests/run/named_args.ei, compiler/tests/check/multi/named_fields.ei.
 Decision C1008. Code: unused.ei, called by `lint.findings`; check.ei (`check_lint`, `note_alias`).
 
 **Unused.** `unused_item`, `unused_variable` and `unused_import` (group `unused`, warn) read the tokens of a module, not what the
-checker resolved. A name counts as used wherever the same word stands and could mean it (not after a `.`), so string holes, attributes,
-comptime code and the branches for another platform all count, and there is nothing to record while checking. A dead item whose name is
+checker resolved. A name counts as used wherever the same word stands and could mean it (not after a `.`), and a type
+also through its variants (`Circle(1)`). So string holes, attributes, comptime code and the branches for another platform all count, and there is nothing to record while checking. A dead item whose name is
 also a local's is missed.
 - An item is a root when it is public, exported, `main`, a test, a trait impl of a type from elsewhere, or a `fn` with an attribute other than
   `allow`. The rest is alive when an alive item names it. An inherent or trait impl is alive when its type is, so a type used only by its own impl

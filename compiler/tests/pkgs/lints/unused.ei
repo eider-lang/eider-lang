@@ -76,4 +76,23 @@ fn main() uses io {
     }
     print(m.Point(1, 2).left)
     print(bytes.from_u64(3).len())
+    match Dark(2) {
+        Light => {}
+        Dark(n) => print(n)
+    }
+}
+
+// used by its variants alone
+type Shade = | Light | Dark(i32)
+
+// its variants stand only in its own impl
+type Gone = | One | Two
+
+impl Gone {
+    fn number(self) -> i32 {
+        match self {
+            One => 1
+            Two => 2
+        }
+    }
 }

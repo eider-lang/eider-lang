@@ -34,7 +34,6 @@
 //!   descriptor and ends.
 
 import core.sys
-import core.os
 import core.osadmin
 import std.bytes
 import std.child

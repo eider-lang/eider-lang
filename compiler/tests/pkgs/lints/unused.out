@@ -127,5 +127,11 @@ warning[deprecated]: `left` is deprecated: use x
 77 |     print(m.Point(1, 2).left)
    |                         ^
   help: it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function
-0 denied, 20 warnings
+warning[unused_item]: type `Gone` is never used
+  --> compiler/tests/pkgs/lints/unused.ei:89:6
+   |
+89 | type Gone = | One | Two
+   |      ^
+  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+0 denied, 21 warnings
 --- exit 0
