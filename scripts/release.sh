@@ -7,8 +7,8 @@
 # Runs the release (unit and functional) tests only: proofs and memory safety are scripts/qualify.sh's, and
 # RELEASE.toml says `qualification = "pending"`.
 #
-# 1. Checks: eider-lang and every sibling (eider-analyzer, tree-sitter-eider, eider-profiler;
-#    EIDER_ANALYZER, TREE_SITTER_EIDER, EIDER_PROFILER, default $EIDER_SIBLINGS/<name> with
+# 1. Checks: eider-lang and every sibling (eider-lsp, tree-sitter-eider, eider-profiler;
+#    EIDER_LSP, TREE_SITTER_EIDER, EIDER_PROFILER, default $EIDER_SIBLINGS/<name> with
 #    EIDER_SIBLINGS defaulting to ..) is present and clean (no uncommitted or untracked
 #    files); the versions agree (scripts/version.sh check and check-siblings: one
 #    MAJOR.MINOR); each CHANGELOG.md has a section for its version; eiderc and
@@ -30,7 +30,7 @@
 #    scripts/fetch-awslc.sh), whose C compiler is scripts/cross-cc.sh. The toolchain archive
 #    eider-<VERSION>-<target>.tar.gz holds eider-<VERSION>-<target>/: bin/{eiderc, eider-pkg,
 #    eider-doc, eider}, core/, std/, compiler/ (the compiler's sources without its tests: the
-#    eiderc package, which eider-analyzer imports from the toolchain it is built with),
+#    eiderc package, which eider-lsp imports from the toolchain it is built with),
 #    packages/crypto (the crypto package, `[deps.crypto] toolchain = true`) and lib/crypto/
 #    awslc-noasm/ (AWS-LC built for the target, `libeider_crypto.a`: what a program that imports
 #    crypto links, compiler/driver.ei shipped_backend; the glue is scripts/crypto-build.sh's),
@@ -98,20 +98,20 @@ fi
 dir_of() {
   case $1 in
     eider-lang) echo "$here" ;;
-    eider-analyzer) d=${EIDER_ANALYZER:-$sibs/eider-analyzer} ;;
+    eider-lsp) d=${EIDER_LSP:-$sibs/eider-lsp} ;;
     tree-sitter-eider) d=${TREE_SITTER_EIDER:-$sibs/tree-sitter-eider} ;;
     eider-profiler) d=${EIDER_PROFILER:-$sibs/eider-profiler} ;;
   esac
   [ "$1" = eider-lang ] || { [ -d "$d" ] && (cd "$d" && pwd -P); }
 }
-COMPONENTS="eider-lang eider-analyzer tree-sitter-eider eider-profiler"
+COMPONENTS="eider-lang eider-lsp tree-sitter-eider eider-profiler"
 for c in $COMPONENTS; do
   d=$(dir_of $c)
-  [ -n "$d" ] && [ -f "$d/VERSION" ] || die "$c: no repository with a VERSION (set EIDER_SIBLINGS, or EIDER_ANALYZER, TREE_SITTER_EIDER, EIDER_PROFILER); the tools are released together"
+  [ -n "$d" ] && [ -f "$d/VERSION" ] || die "$c: no repository with a VERSION (set EIDER_SIBLINGS, or EIDER_LSP, TREE_SITTER_EIDER, EIDER_PROFILER); the tools are released together"
   git -C "$d" rev-parse --verify -q HEAD >/dev/null || die "$c: $d is not a git repository with a commit"
   [ -z "$(git -C "$d" status --porcelain)" ] || { git -C "$d" status --short | head -10 >&2; die "$c: $d has uncommitted or untracked files"; }
 done
-export EIDER_ANALYZER="$(dir_of eider-analyzer)" TREE_SITTER_EIDER="$(dir_of tree-sitter-eider)" EIDER_PROFILER="$(dir_of eider-profiler)"
+export EIDER_LSP="$(dir_of eider-lsp)" TREE_SITTER_EIDER="$(dir_of tree-sitter-eider)" EIDER_PROFILER="$(dir_of eider-profiler)"
 
 # ---- versions
 sh scripts/version.sh check || die "the versions in this checkout disagree (scripts/version.sh check)"
@@ -296,7 +296,7 @@ packages say \`eider = "$S"\` in their eider.toml (or a range that accepts it, s
 | Directory | Version | What |
 |---|---|---|
 | eider-lang/ | $V | the language: the compiler (eiderc; its seed, seed/eiderc.wasm, with the translator seed/wasm2c.c), core, std, eider-pkg, eider-doc, eider, the packages, scripts, docs |
-| eider-analyzer/ | $(tr -d ' \n' < "$B/eider-analyzer/VERSION") | the language server (LSP) |
+| eider-lsp/ | $(tr -d ' \n' < "$B/eider-lsp/VERSION") | the language server (LSP) |
 | tree-sitter-eider/ | $(tr -d ' \n' < "$B/tree-sitter-eider/VERSION") | the tree-sitter grammar (Neovim and others) |
 | eider-profiler/ | $(tr -d ' \n' < "$B/eider-profiler/VERSION") | profiles of Eider programs |
 
@@ -318,9 +318,9 @@ scripts/ei --version              # builds target/eiderc (from the seed: cc, the
 scripts/eider-pkg --version       # builds target/eider-pkg (Eider, with that eiderc): eider-pkg $V
 $doc_line
 scripts/ei run examples/fib.ei    # a program
-cd ../eider-analyzer
-EIDER_TOOLCHAIN=../eider-lang sh scripts/build.sh   # target/bin/eider-analyzer (checks it is Eider $S.x)
-target/bin/eider-analyzer --version
+cd ../eider-lsp
+EIDER_TOOLCHAIN=../eider-lang sh scripts/build.sh   # target/bin/eider-lsp (checks it is Eider $S.x)
+target/bin/eider-lsp --version
 cd ../eider-profiler
 EIDER_TOOLCHAIN=../eider-lang sh scripts/build.sh   # eider-profiler (checks it is Eider $S.x)
 cd ../tree-sitter-eider
@@ -356,7 +356,7 @@ if [ -n "$binaries" ]; then
   mkdir -p "$A"
   # the toolchain's own files at the commit: core/ and std/ (what eiderc reads: the runtime's
   # C, the prelude, the modules), and compiler/ without its tests (the eiderc package, for
-  # tools that import the compiler's modules: eider-analyzer)
+  # tools that import the compiler's modules: eider-lsp)
   mkdir -p "$out/build/src"
   git archive --format=tar HEAD -- core std compiler debug packages/crypto VERSION LICENSE ':(exclude)compiler/tests' | tar -C "$out/build/src" -xf -
   hello=$out/build/hello
@@ -428,7 +428,7 @@ if [ -n "$binaries" ]; then
       echo
       echo "# bin/eiderc (the compiler; it builds programs with clang 17+, \$EIDER_LLVM_CC, and \$CC), bin/eider-pkg,"
       echo "# bin/eider-doc, bin/eider; core/ and std/ (eiderc finds them above its own directory);"
-      echo "# compiler/, the compiler's sources (the eiderc package eider-analyzer imports)"
+      echo "# compiler/, the compiler's sources (the eiderc package eider-lsp imports)"
       echo "# packages/crypto, the crypto package (a manifest says [deps.crypto] toolchain = true), and lib/crypto/awslc-noasm/,"
       echo "# AWS-LC's portable build for this target, which a program that imports crypto links"
     } > "$T/toolchain.toml"
@@ -438,7 +438,7 @@ if [ -n "$binaries" ]; then
 The Eider toolchain: \`bin/eiderc\` (the compiler), \`bin/eider-pkg\` (packages),
 \`bin/eider-doc\` (documentation), \`bin/eider\` (the command that selects a toolchain and
 runs these), with \`core/\` and \`std/\`, and \`compiler/\`, the compiler's sources (the
-\`eiderc\` package, for tools that import its modules, such as eider-analyzer), and
+\`eiderc\` package, for tools that import its modules, such as eider-lsp), and
 \`packages/crypto\` with \`lib/crypto/awslc-noasm/\` (AWS-LC for this target): a package says
 \`[deps.crypto]\` with \`toolchain = true\` to use crypto. Static
 executables; building a program needs a C compiler (\`cc\`, or \`\$CC\`). Usually installed

@@ -26,7 +26,7 @@
 #    origin, and creates the GitHub release on eider-lang/eider-lang (`gh release create
 #    v<version> --verify-tag`, notes from CHANGELOG.md's section) with every file of the
 #    assets directory. The repository is private, so the release is visible only to those
-#    with access to it. The siblings (eider-analyzer, tree-sitter-eider, eider-profiler) keep
+#    with access to it. The siblings (eider-lsp, tree-sitter-eider, eider-profiler) keep
 #    their own versions: RELEASE.toml records their commits, and release.sh prints the
 #    commands to tag them.
 # --dry-run does everything but step 4, and prints what step 4 would run.

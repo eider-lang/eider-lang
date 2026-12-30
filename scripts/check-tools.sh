@@ -1,6 +1,6 @@
 #!/bin/sh
 # The repositories next to this one, against this checkout: the editor tooling
-# (eider-analyzer, the language server; tree-sitter-eider, the grammar Neovim highlights
+# (eider-lsp, the language server; tree-sitter-eider, the grammar Neovim highlights
 # with), which must keep up with the language (a syntax or IDE-visible change updates them
 # in the same wave: LAYERS.md, "Tooling"), and the libraries and frameworks that left this
 # repository (LAYERS.md, "Where code lives"; eider-toml, eider-json, eider-markdown, eider-logging, eider-command,
@@ -15,7 +15,7 @@
 # not run again (scripts/green.sh; VERIFY_ALL=1 runs it). `--needs <library>` prints the libraries in its
 # dependency graph, `--times` each one's wall time on stderr.
 #
-# Where the repositories are: EIDER_<NAME> for each (EIDER_ANALYZER, TREE_SITTER_EIDER,
+# Where the repositories are: EIDER_<NAME> for each (EIDER_LSP, TREE_SITTER_EIDER,
 # EIDER_TOML, EIDER_JSON, EIDER_MARKDOWN, EIDER_LOGGING, EIDER_COMMAND, EIDER_HTTP, EIDER_RPC, EIDER_OPENAPI, EIDER_COMPRESSION, EIDER_TLS, EIDER_POSTGRES, EIDER_SQL, EIDER_TRACING, EIDER_KV, EIDER_AUTH, EIDER_TEMPLATE, EIDER_TLS), else
 # $EIDER_SIBLINGS/<repository> (EIDER_SIBLINGS: default .., the directory holding this
 # checkout). One that is absent is `skip`, so a plain checkout stays green.
@@ -26,7 +26,7 @@
 #   check, when it has one); `scripts/version.sh check-siblings`. One line, `ok   versions:
 #   <each component's version>`, naming the repositories that are absent, or `FAIL ...` per
 #   sibling that differs.
-# - eider-analyzer: a copy of the repository (its sources, without target/) is built (its
+# - eider-lsp: a copy of the repository (its sources, without target/) is built (its
 #   scripts/build.sh, with EIDER_TOOLCHAIN this checkout: its eider.toml's eiderc dependency is
 #   the toolchain's compiler/, which build.sh links as target/toolchain) and tested
 #   (tests/run.sh: the scripted sessions, and tests/clean.sh, no diagnostics on any file of
@@ -43,7 +43,7 @@
 #   the network). The store is a fresh $EIDER_HOME. crypto (eider-tls, eider-postgres,
 #   eider-sql) is no dependency to fetch: it is the toolchain's own package (`[deps.crypto]
 #   toolchain = true`, docs/decisions.md C898), this checkout's packages/crypto here.
-# eider-pkg (for the analyzer and the libraries) needs .vendor/toml, and json's fallback
+# eider-pkg (for the language server and the libraries) needs .vendor/toml, and json's fallback
 # .vendor/json: both are fetched by scripts/vendor.sh (from the checkouts when they are here);
 # what needs one that can't be fetched is skipped.
 #
@@ -146,9 +146,9 @@ sh scripts/green.sh show "$k" > "$1/$2.out" 2>/dev/null || {
 echo "$(($(date +%s) - a))s $2" >> "$1/times"
 EOF
   # the longest first
-  for n in http kv analyzer postgres rpc auth openapi tracing sql tls $LIBS tree-sitter; do echo "$n"; done | awk '!seen[$0]++' |
+  for n in http kv lsp postgres rpc auth openapi tracing sql tls $LIBS tree-sitter; do echo "$n"; done | awk '!seen[$0]++' |
     xargs -P "$J" -I{} sh "$T/run-one" "$T" {}
-  for n in analyzer tree-sitter $LIBS; do
+  for n in lsp tree-sitter $LIBS; do
     cat "$T/$n.out"
     rc=$(cat "$T/$n.rc" 2>/dev/null || echo 0)
     [ "$rc" = 0 ] || { fail=1; grep -q '^FAIL' "$T/$n.out" || echo "FAIL $n: its check stopped with exit $rc"; }
@@ -157,26 +157,26 @@ EOF
   exit $fail
 fi
 
-# ---- eider-analyzer
-if [ "$one" != analyzer ]; then :
-elif ! an=$(repo_dir eider-analyzer EIDER_ANALYZER) || [ ! -f "$an/scripts/build.sh" ] || [ ! -f "$an/tests/run.sh" ]; then
-  echo "skip: eider-analyzer: no repository at ${EIDER_ANALYZER:-$sib/eider-analyzer} (set EIDER_ANALYZER or EIDER_SIBLINGS)"
+# ---- eider-lsp
+if [ "$one" != lsp ]; then :
+elif ! an=$(repo_dir eider-lsp EIDER_LSP) || [ ! -f "$an/scripts/build.sh" ] || [ ! -f "$an/tests/run.sh" ]; then
+  echo "skip: eider-lsp: no repository at ${EIDER_LSP:-$sib/eider-lsp} (set EIDER_LSP or EIDER_SIBLINGS)"
 elif ! command -v "${CC:-cc}" >/dev/null 2>&1; then
-  echo "skip: eider-analyzer: no C compiler (${CC:-cc})"
+  echo "skip: eider-lsp: no C compiler (${CC:-cc})"
 elif [ -n "$nopkg" ] || [ -n "$nojson" ]; then
-  echo "skip: eider-analyzer: ${nopkg:-$nojson}"
+  echo "skip: eider-lsp: ${nopkg:-$nojson}"
 else
-  w=$T/eider-analyzer
+  w=$T/eider-lsp
   copy "$an" "$w"
   rm -f "$w/eider.lock"
   if ! EIDER_TOOLCHAIN=$here EIDER_PKG_OVERRIDE="json=$EIDER_JSON" sh "$w/scripts/build.sh" > "$T/an.log" 2>&1; then
-    echo "FAIL eider-analyzer: build ($an against $here; json from $json_from)"
+    echo "FAIL eider-lsp: build ($an against $here; json from $json_from)"
     grep -E '^error|-->|build.sh|FAIL' "$T/an.log" | head -10 | sed 's/^/  /'
     fail=1
   elif EIDER_TOOLCHAIN=$here NOBUILD=1 sh "$w/tests/run.sh" > "$T/an.log" 2>&1; then
-    echo "ok   eider-analyzer ($(grep -c '^ok' "$T/an.log") test groups: sessions, no diagnostics on examples/ and std/, stand-in, perf; json from $json_from)"
+    echo "ok   eider-lsp ($(grep -c '^ok' "$T/an.log") test groups: sessions, no diagnostics on examples/ and std/, stand-in, perf; json from $json_from)"
   else
-    echo "FAIL eider-analyzer: tests/run.sh ($an against $here)"
+    echo "FAIL eider-lsp: tests/run.sh ($an against $here)"
     grep -A8 '^FAIL' "$T/an.log" | head -30 | sed 's/^/  /'
     fail=1
   fi

@@ -39,7 +39,7 @@ scripts/selfhost.sh                       # seed -> stage1 -> stage2 -> stage3, 
 | Safety | no null, no implicit conversions, checked `as`, overflow traps (`+% -% *%` wrap), bounds checks, stack overflow reported as a trap, immutable by default, `inout` exclusivity, capabilities per function and per package (`uses io, fs, net, clock, threads`; grants in eider.toml) |
 | Diagnostics | stable codes (`diag.all_codes()`), every independent error reported, exact spans, `--json`, machine-applicable `fix` (round-trip verified) |
 | Back end | LLVM IR built by clang 17 or newer, with a small C11 core; strict left-to-right evaluation; clean under ASan, UBSan and TSan; `--profile` builds with the sampling profiler (eider-profiler) |
-| Tools | object and link cache with parallel units and a size limit (`EIDER_CACHE`, `-j`, `eiderc cache`), `eiderc ide` (eider-analyzer), `eiderc doc` (eider-doc, the site in docs/site) |
+| Tools | object and link cache with parallel units and a size limit (`EIDER_CACHE`, `-j`, `eiderc cache`), `eiderc ide` (eider-lsp), `eiderc doc` (eider-doc, the site in docs/site) |
 
 ## Verification
 

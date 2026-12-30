@@ -3,7 +3,7 @@
 With Eider support, your editor shows errors while you type, completes names, jumps to definitions, renames safely and applies the
 compiler's fixes. Two parts give you that:
 
-- **eider-analyzer**, a language server: errors, completion, navigation, renaming and formatting.
+- **eider-lsp**, a language server: errors, completion, navigation, renaming and formatting.
 - **tree-sitter-eider**, a grammar: colours, folding and indentation.
 
 | Editor | What you get today |
@@ -21,10 +21,10 @@ Both parts are alpha, and there is nothing to download ready-made: you build the
 You need [Eider](../guide/getting-started.md#install) and clang 17 or newer.
 
 ```sh
-git clone https://github.com/eider-lang/eider-analyzer.git ~/eider-analyzer
-cd ~/eider-analyzer
+git clone https://github.com/eider-lang/eider-lsp.git ~/eider-lsp
+cd ~/eider-lsp
 sh scripts/build.sh
-target/bin/eider-analyzer --version
+target/bin/eider-lsp --version
 ```
 
 Leave the program in `target/bin`: it finds the standard library beside it. It works with the Eider series it was built with, so after you
@@ -36,12 +36,12 @@ For Neovim 0.11 or newer. Put this in your configuration, with LazyVim in any pl
 
 ```text
 vim.filetype.add({ extension = { ei = "eider" } })
-vim.lsp.config("eider_analyzer", {
-  cmd = { vim.fn.expand("~/eider-analyzer/target/bin/eider-analyzer") },
+vim.lsp.config("eider_lsp", {
+  cmd = { vim.fn.expand("~/eider-lsp/target/bin/eider-lsp") },
   filetypes = { "eider" },
   root_markers = { "eider.toml", ".git" },
 })
-vim.lsp.enable("eider_analyzer")
+vim.lsp.enable("eider_lsp")
 ```
 
 Open a `.ei` file with a mistake in it: the error appears at its line. `:checkhealth vim.lsp` shows if the server runs.
@@ -100,8 +100,8 @@ This needs Node, a C compiler, and nvim-treesitter on its `main` branch.
 Add this to `languages.toml` in Helix's configuration directory, with the full path of the server:
 
 ```toml
-[language-server.eider-analyzer]
-command = "/home/me/eider-analyzer/target/bin/eider-analyzer"
+[language-server.eider-lsp]
+command = "/home/me/eider-lsp/target/bin/eider-lsp"
 
 [[language]]
 name = "eider"
@@ -110,7 +110,7 @@ file-types = ["ei"]
 roots = ["eider.toml"]
 comment-token = "//"
 indent = { tab-width = 4, unit = "    " }
-language-servers = ["eider-analyzer"]
+language-servers = ["eider-lsp"]
 ```
 
 ## VS Code
@@ -121,21 +121,21 @@ extension that starts it.
 
 ## Claude Code
 
-The repository of eider-analyzer is also a plugin for Claude Code. It gives it the errors after each edit, definitions, references and
+The repository of eider-lsp is also a plugin for Claude Code. It gives it the errors after each edit, definitions, references and
 types.
 
-1. In `.claude-plugin/marketplace.json` of your clone, set `command` to the full path of `target/bin/eider-analyzer`, and `EIDER_ROOT` to
+1. In `.claude-plugin/marketplace.json` of your clone, set `command` to the full path of `target/bin/eider-lsp`, and `EIDER_ROOT` to
    the directory of your Eider. `eider toolchain show` prints that directory.
 2. Install the plugin, then restart Claude Code:
 
    ```sh
-   claude plugin marketplace add ~/eider-analyzer
+   claude plugin marketplace add ~/eider-lsp
    claude plugin install eider-lsp@eider
    ```
 
 ## Another editor
 
-Any editor that can start a language server works. Tell it to run `eider-analyzer`, without arguments, for `*.ei` files. It talks LSP 3.17
+Any editor that can start a language server works. Tell it to run `eider-lsp`, without arguments, for `*.ei` files. It talks LSP 3.17
 over standard input and output. If you move the program out of `target/bin`, set `EIDER_ROOT` to the directory of your Eider.
 
 ## What the language server does
@@ -154,7 +154,7 @@ over standard input and output. If you move the program out of `target/bin`, set
 If the capability hints are too much, set `capabilityHints` to `false` in the server's `initializationOptions`.
 
 The lenses need a few lines in the editor's configuration.
-[eider-analyzer's reference](https://github.com/eider-lang/eider-analyzer/blob/main/docs/reference.md#debugging) has them for `Debug`, for
+[eider-lsp's reference](https://github.com/eider-lang/eider-lsp/blob/main/docs/reference.md#debugging) has them for `Debug`, for
 Neovim and VS Code. `Run test` is the command `eider.runTest`, for which the editor runs `eider test <file> --filter <name>`. The debugger
 is `lldb-dap`; this part has not been tried with it yet.
 
@@ -167,7 +167,7 @@ modules, or a name across packages that are not open together.
   `--version` in a terminal.
 - **It worked before you updated Eider**: build the server again.
 - **The errors look wrong**: compare with `eider check`. Both use the same compiler, so if they differ, please
-  [report it](https://github.com/eider-lang/eider-analyzer/issues).
+  [report it](https://github.com/eider-lang/eider-lsp/issues).
 
 ## Next
 

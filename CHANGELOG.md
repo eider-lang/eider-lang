@@ -60,6 +60,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   and a program built with `--sanitize` then ended in an error of AddressSanitizer.
 - **Breaking: `eider migrate` is gone**, and with it `migrate-strings`, `migrate-imports` and `migrate-attrs`. The compiler's errors say what to write
   instead.
+- **The language server is called eider-lsp** (it was eider-analyzer). Its [repository](https://github.com/eider-lang/eider-lsp) has moved, and the old
+  address leads there. Build it again for 0.12 and start `eider-lsp` in your editor's setup.
 - `eiderc graph <file>` prints what a program is made of: a key for everything it can run, and each function with its hash and what it uses.
   `--tree` prints a hash for every definition and its type, which `eider test` compares to find the tests that a change reaches.
 

@@ -24,7 +24,7 @@ and a `0.2` toolchain needs `0.2` tools.
 | `eider-pkg`, the package manager | eider-lang (`packages/pkg`) | `VERSION` | `eider-pkg 0.1.0` |
 | `eider-doc`, the docs generator | eider-lang (`packages/doc`) | `VERSION` | `eider-doc 0.1.0` |
 | `eider`, the command ([eider](eider.md)) | eider-lang (`packages/eider`) | `VERSION` | `eider 0.1.0` |
-| the language server | eider-analyzer | its `VERSION` | `eider-analyzer 0.1.0 (eider 0.1.0)` |
+| the language server | eider-lsp | its `VERSION` | `eider-lsp 0.1.0 (eider 0.1.0)` |
 | the tree-sitter grammar | tree-sitter-eider | its `VERSION` | (no binary) |
 | the profiler | eider-profiler | its `VERSION` | `eider-profiler 0.1.0` |
 
@@ -124,14 +124,14 @@ scripts/version.sh check-siblings    # each sibling's VERSION has this MAJOR.MIN
 `core/version.ei`; `version` in the eider.toml of core, std, compiler, packages/pkg and
 packages/doc; and `eider` (the MAJOR.MINOR, or a range that accepts it) in the eider.toml of core, std, compiler,
 packages/* and examples/*. `check-siblings` is part of the tools leg
-(`scripts/check-tools.sh`): it reads eider-analyzer's, tree-sitter-eider's and
-eider-profiler's `VERSION` (from `EIDER_ANALYZER`, `TREE_SITTER_EIDER`, `EIDER_PROFILER`,
+(`scripts/check-tools.sh`): it reads eider-lsp's, tree-sitter-eider's and
+eider-profiler's `VERSION` (from `EIDER_LSP`, `TREE_SITTER_EIDER`, `EIDER_PROFILER`,
 default `../<name>` next to the checkout), fails when one has another MAJOR.MINOR, runs the
 sibling's own `scripts/version.sh check` when it has one, and reports each component's
 version on one line:
 
 ```text
-ok   versions: eider-lang 0.1.0, eider-analyzer 0.1.0, tree-sitter-eider 0.1.0, eider-profiler 0.1.0 (same MAJOR.MINOR)
+ok   versions: eider-lang 0.1.0, eider-lsp 0.1.0, tree-sitter-eider 0.1.0, eider-profiler 0.1.0 (same MAJOR.MINOR)
 ```
 
 A sibling that isn't there is named as absent, not failed.
@@ -142,7 +142,7 @@ A sibling that isn't there is named as absent, not failed.
 scripts/version.sh bump minor                    # 0.1.3 -> 0.2.0, every component
 scripts/version.sh bump major                    # 0.4.1 -> 1.0.0, every component
 scripts/version.sh bump patch                    # eider-lang only: 0.1.0 -> 0.1.1
-scripts/version.sh bump patch eider-analyzer     # one sibling only
+scripts/version.sh bump patch eider-lsp     # one sibling only
 ```
 
 A MINOR or MAJOR bump moves every component to the new MAJOR.MINOR with PATCH 0, and
@@ -170,7 +170,7 @@ found:
   bump rewrites none;
 - the series and version text: `eider = "<series>"` (also inside a quoted string of a test
   script), `this toolchain is <series>`, `port it to <series>`, `eider toolchain install
-  <series>`, the `"toolchain"` of the `eiderc doc` goldens, the analyzer's session goldens
+  <series>`, the `"toolchain"` of the `eiderc doc` goldens, the language server's session goldens
   (`serverInfo`), `eider add ... --version` lines for the libraries and the version/series
   output block of this page. Changelogs, `docs/decisions.md`, `docs/compiler.md`, the research
   and design notes and the seed are history and stay as they are.
@@ -218,7 +218,7 @@ sh scripts/publish.sh 0.1.0              # and then those
    --verify-tag`, its notes taken from the CHANGELOG section, with every file of the assets
    directory.
 
-The siblings (eider-analyzer, tree-sitter-eider, eider-profiler) keep their own versions:
+The siblings (eider-lsp, tree-sitter-eider, eider-profiler) keep their own versions:
 `RELEASE.toml` records the commit of each, and `release.sh` prints the commands to tag
 them too.
 
@@ -408,7 +408,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
 ```
 
 1. **Checks.** eider-lang and the three siblings are present and clean (no uncommitted or
-   untracked files; `EIDER_SIBLINGS` or `EIDER_ANALYZER`, `TREE_SITTER_EIDER`,
+   untracked files; `EIDER_SIBLINGS` or `EIDER_LSP`, `TREE_SITTER_EIDER`,
    `EIDER_PROFILER` find them, default next to the checkout); `scripts/version.sh check`
    and `check-siblings` pass; each `CHANGELOG.md` has a `## <version>` section; `eiderc --version` and `eider-pkg --version` print the version; `scripts/verify.sh`
    ends with ALL GREEN, its tools leg having built and tested the siblings;
@@ -432,7 +432,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    tag = "v0.1.0"
    contains = ["eiderc", "core", "std", "eider-pkg", "eider-doc", "eider", "docs"]
 
-   [component.eider-analyzer]
+   [component.eider-lsp]
    version = "0.1.0"
    commit = "<40 hex digits>"
    tag = "v0.1.0"
@@ -447,7 +447,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
 3. **The source bundle.** `eider-<version>.tar.gz` holds RELEASE.toml, a README, and each
    repository's committed files at its commit, side by side: `eider-lang/` (the seed, core,
    std, the compiler, scripts, eider-pkg, eider-doc, eider, the packages and the docs; not
-   the tests), `eider-analyzer/`, `tree-sitter-eider/` and `eider-profiler/`. The README
+   the tests), `eider-lsp/`, `tree-sitter-eider/` and `eider-profiler/`. The README
    says how to build all of it with only a C compiler, plus node for regenerating the
    grammar.
 4. **The toolchains.** For each target, static executables built with `eiderc build --target
@@ -547,13 +547,13 @@ verify | sha256`, packages/eider/signtool.ei).
 
 ## What every shipped tool provides
 
-A tool in its own repository (eider-analyzer, tree-sitter-eider, eider-profiler, and any
+A tool in its own repository (eider-lsp, tree-sitter-eider, eider-profiler, and any
 future one) is part of a release when it has:
 
 - **`VERSION`** at its root: `MAJOR.MINOR.PATCH`, with the toolchain's MAJOR.MINOR.
 - **`--version`** printing `<tool> <VERSION>` on stdout, exit 0 (more after it is allowed,
-  such as the toolchain it was built with: `eider-analyzer 0.1.0 (eider 0.1.0)`). An Eider
-  tool keeps an Eider copy of VERSION (eider-analyzer's `lsp_version.ei`) and imports
+  such as the toolchain it was built with: `eider-lsp 0.1.0 (eider 0.1.0)`). An Eider
+  tool keeps an Eider copy of VERSION (eider-lsp's `lsp_version.ei`) and imports
   `core/version` for the toolchain's.
 - **`eider = "<MAJOR.MINOR>"`** (or a range that accepts it) in its eider.toml, if it is written in Eider.
 - **A build check**: its build script reads the toolchain checkout's `VERSION` and stops,

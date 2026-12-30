@@ -1,5 +1,5 @@
 #!/bin/sh
-# Full verification matrix: compile-fail suite, run tests plain and under UBSan/ASan/TSan, std, export, wasm, the vendored libraries, and the sibling repositories (the editor tooling, eider-analyzer and tree-sitter-eider, and the libraries and frameworks, eider-json, eider-http, ...) when they are next to this one.
+# Full verification matrix: compile-fail suite, run tests plain and under UBSan/ASan/TSan, std, export, wasm, the vendored libraries, and the sibling repositories (the editor tooling, eider-lsp and tree-sitter-eider, and the libraries and frameworks, eider-json, eider-http, ...) when they are next to this one.
 # The compiler is target/eiderc (scripts/ei: built by the previous release, or by the WebAssembly
 # seed translated to C, with only a C compiler to begin with; seed/README.md). The
 # toolchain's own tools (eider-pkg, eider-doc, tests/crypto) need the pinned libraries in
@@ -245,7 +245,7 @@ if [ "$1" = "--leg" ]; then
     else echo "ok   wasm2c ($(grep -c '^ok' $S/w2c) checks: $(grep '^ok' $S/w2c | sed 's/^ok   wasm2c \([a-z ]*\):.*/\1/' | paste -sd, - | sed 's/,/, /g'))"; fi ;;
   tools)
     # tools: the sibling repositories (scripts/check-tools.sh; EIDER_<NAME>, else
-    # $EIDER_SIBLINGS/<name>, default ../<name>): the editor tooling (eider-analyzer,
+    # $EIDER_SIBLINGS/<name>, default ../<name>): the editor tooling (eider-lsp,
     # tree-sitter-eider) and the libraries and frameworks (eider-toml, eider-json,
     # eider-markdown, eider-logging, eider-command, eider-proto, eider-http, eider-rpc, eider-openapi, eider-compression, eider-tls, eider-postgres, eider-sql, eider-tracing, eider-kv, eider-auth, eider-template), built and tested against this
     # checkout, and every sibling's VERSION has this MAJOR.MINOR (the `ok   versions:` line). A

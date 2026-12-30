@@ -191,7 +191,7 @@ They are written in Eider and live in repositories of their own. Like the langua
 ## Tools
 
 The `eider` command builds, runs, tests, formats and documents code, manages packages and installs toolchains. There is a
-[language server](https://github.com/eider-lang/eider-analyzer), a [tree-sitter grammar](https://github.com/eider-lang/tree-sitter-eider)
+[language server](https://github.com/eider-lang/eider-lsp), a [tree-sitter grammar](https://github.com/eider-lang/tree-sitter-eider)
 ([editor setup](docs/site/tooling/editors.md)) and a [profiler](https://github.com/eider-lang/eider-profiler) with flame graphs.
 
 ## Repository

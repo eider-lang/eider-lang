@@ -22,7 +22,7 @@ Lean 4.36.0 (`/opt/lean`, hash-checked) and CBMC are in the image; so is everyth
 
 ```sh
 W=/tmp/ws; mkdir -p $W
-for r in eider-lang eider-analyzer tree-sitter-eider eider-profiler eider-toml eider-json eider-markdown eider-logging \
+for r in eider-lang eider-lsp tree-sitter-eider eider-profiler eider-toml eider-json eider-markdown eider-logging \
          eider-command eider-proto eider-http eider-rpc eider-openapi eider-compression eider-tls eider-postgres eider-sql eider-tracing eider-kv eider-auth eider-template \
          eider-example-shopping-service; do git clone --branch main ../$r $W/$r; done      # clean clones: no host-built target/
 cp -r target/crypto/awslc-src $W/eider-lang/target/crypto/ 2>/dev/null   # sh scripts/fetch-awslc.sh first (hash-checked)
@@ -78,7 +78,7 @@ podman build -t eider-release:44 scripts/release-env
 
 # clean clones of eider-lang and its siblings (the clone has no host-built target/ with a newer glibc)
 W=/tmp/relws; mkdir -p $W
-for r in eider-lang eider-analyzer tree-sitter-eider eider-profiler eider-toml eider-json eider-markdown \
+for r in eider-lang eider-lsp tree-sitter-eider eider-profiler eider-toml eider-json eider-markdown \
          eider-logging eider-command eider-proto eider-http eider-rpc eider-openapi eider-compression eider-tls \
          eider-postgres eider-sql eider-tracing eider-kv eider-auth eider-template eider-example-shopping-service; do git clone ../$r $W/$r; done
 cp -r target/crypto/awslc-src $W/eider-lang/target/crypto/   # sh scripts/fetch-awslc.sh first: hash-checked sources

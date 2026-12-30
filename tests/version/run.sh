@@ -20,7 +20,7 @@ cd "$(dirname "$0")/../.." || exit 1
 root=$(pwd -P)
 # the bumps below must reach only the fakes in $T: a caller's EIDER_SIBLINGS or EIDER_<NAME> would point version.sh
 # at the real repositories (it did: an exported EIDER_SIBLINGS bumped the real tools to 0.8.0)
-unset EIDER_SIBLINGS EIDER_ANALYZER TREE_SITTER_EIDER EIDER_PROFILER EIDER_TOML EIDER_JSON EIDER_MARKDOWN EIDER_LOGGING EIDER_COMMAND EIDER_HTTP EIDER_RPC EIDER_OPENAPI EIDER_COMPRESSION EIDER_TLS EIDER_POSTGRES EIDER_SQL EIDER_EXAMPLE_SHOPPING_SERVICE
+unset EIDER_SIBLINGS EIDER_LSP TREE_SITTER_EIDER EIDER_PROFILER EIDER_TOML EIDER_JSON EIDER_MARKDOWN EIDER_LOGGING EIDER_COMMAND EIDER_HTTP EIDER_RPC EIDER_OPENAPI EIDER_COMPRESSION EIDER_TLS EIDER_POSTGRES EIDER_SQL EIDER_EXAMPLE_SHOPPING_SERVICE
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 fail=0
@@ -68,11 +68,11 @@ case "${1:-}" in
   sync) awk -v v="$v" -v s="$series" '!dv && /^version = "/ { print "version = \"" v "\""; dv = 1; next } !de && /^eider = "/ { print "eider = \"" s "\""; de = 1; next } { print }' eider.toml > eider.toml.tmp && mv eider.toml.tmp eider.toml ;;
 esac
 EOS
-  # eider-analyzer's session goldens name the server version
-  mkdir -p "$w/eider-analyzer/tests/sessions"
-  echo "$LIB" > "$w/eider-analyzer/VERSION"
-  printf '[package]\nname = "analyzer"\nversion = "%s"\neider = "%s"\n' "$LIB" "$OLDS" > "$w/eider-analyzer/eider.toml"
-  printf '{"result":{"serverInfo":{"name":"eider-analyzer","version":"%s"}}}\n' "$LIB" > "$w/eider-analyzer/tests/sessions/a.out"
+  # eider-lsp's session goldens name the server version
+  mkdir -p "$w/eider-lsp/tests/sessions"
+  echo "$LIB" > "$w/eider-lsp/VERSION"
+  printf '[package]\nname = "lsp"\nversion = "%s"\neider = "%s"\n' "$LIB" "$OLDS" > "$w/eider-lsp/eider.toml"
+  printf '{"result":{"serverInfo":{"name":"eider-lsp","version":"%s"}}}\n' "$LIB" > "$w/eider-lsp/tests/sessions/a.out"
   # eider-profiler: no version.sh; its cli package follows its version; pins with version BEFORE git
   mkdir -p "$w/eider-profiler/cli"
   echo "$LIB" > "$w/eider-profiler/VERSION"
@@ -122,7 +122,7 @@ has "eider add --version (docs)" "$L/docs/site/tooling/eider-pkg.md" "--version 
 lacks "the changelog is history" "$L/CHANGELOG.md" "## $NEW"
 has "decisions are history" "$L/docs/decisions.md" "| C874 |"
 
-has "analyzer session golden" "$W/eider-analyzer/tests/sessions/a.out" "\"name\":\"eider-analyzer\",\"version\":\"$NEW\""
+has "language server session golden" "$W/eider-lsp/tests/sessions/a.out" "\"name\":\"eider-lsp\",\"version\":\"$NEW\""
 check "json VERSION" "$NEW" "$(cat "$W/eider-json/VERSION")"
 has "json own version (no version.sh)" "$W/eider-json/eider.toml" "version = \"$NEW\""
 has "json eider series" "$W/eider-json/eider.toml" "eider = \"$NEWS\""

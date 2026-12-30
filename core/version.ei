@@ -2,7 +2,7 @@
 // (docs/site/tooling/releases.md).
 //
 // One version covers the language, the compiler (`eiderc --version`), core, std, eider-pkg
-// and eider-doc; the sibling tools (eider-analyzer, tree-sitter-eider, eider-profiler) share
+// and eider-doc; the sibling tools (eider-lsp, tree-sitter-eider, eider-profiler) share
 // its MAJOR.MINOR and have their own PATCH. Before 1.0 a MINOR bump may break compatibility,
 // so a package names the MAJOR.MINOR it needs (`eider = "0.1"` under [package] in its
 // eider.toml), or a range of them (`">=0.1"`, `">=0.1, <0.3"`), and the compiler refuses a

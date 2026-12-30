@@ -31,7 +31,7 @@ Write the `## <version>` section of each `CHANGELOG.md`. Then, in this order, be
 
 1. Commit the libraries and tag them **locally** `v<version>`; push their branches, not the tags.
 2. `sh scripts/vendor.sh json v<version>`, the same for `markdown` and `toml`: `vendor.lock` names those commits.
-3. Update the committed `eider.lock` files: `packages/{doc,eider,pkg}`, eider-analyzer, eider-profiler and the shopping example's
+3. Update the committed `eider.lock` files: `packages/{doc,eider,pkg}`, eider-lsp, eider-profiler and the shopping example's
    `server`, `shared` and `shared-wasm`. `eider-pkg update` reads tags from GitHub; to use the local ones, point git at the checkouts
    with `url.file:///<dir>/<repo>.insteadOf=https://github.com/eider-lang/<repo>.git` (`GIT_CONFIG_COUNT` and friends, for that command
    only) and an empty `EIDER_HOME`. `eider-pkg` itself has to be built with the new version.

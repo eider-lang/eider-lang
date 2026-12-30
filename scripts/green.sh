@@ -74,7 +74,7 @@ tree() {
 }
 sib_dir() {
   case $1 in
-    eider-analyzer) echo "${EIDER_ANALYZER:-$sibs/$1}" ;;
+    eider-lsp) echo "${EIDER_LSP:-$sibs/$1}" ;;
     tree-sitter-eider) echo "${TREE_SITTER_EIDER:-$sibs/$1}" ;;
     *) v=EIDER_$(echo "${1#eider-}" | tr 'a-z' 'A-Z'); eval "echo \"\${$v:-$sibs/$1}\"" ;;
   esac
@@ -82,7 +82,7 @@ sib_dir() {
 # what a library's tests build besides itself (scripts/check-tools.sh `needs`, and json, which most use)
 uses() {
   case $1 in
-    tool-analyzer) echo "eider-analyzer tree-sitter-eider" ;;
+    tool-lsp) echo "eider-lsp tree-sitter-eider" ;;
     tool-tree-sitter) echo "tree-sitter-eider" ;;
     tool-*) echo "eider-${1#tool-}"; for d in $(sh scripts/check-tools.sh --needs "${1#tool-}") json; do echo "eider-$d"; done ;;
   esac
@@ -94,7 +94,7 @@ inputs() {
   echo "sanitizers $3"
   # (compiled here, not in the environment of one machine: paths and job counts are left out)
   env | grep -E '^(EIDER_[A-Z0-9_]*|VERIFY_[A-Z0-9_]*|SAN|SEED|CC|CXX|WASM_CC)=' |
-    grep -vE '^(EIDER_(SANITIZERS|LLVM_CC|SIBLINGS|HOME|CACHE|TEST_CACHE|CACHE_MAX|GREEN_DIR|TOOLCHAIN|ROOT|QUALIFICATION|CLANG_[A-Z0-9]*|MATRIX_BUILDER|JOBS|[A-Z]*_JOBS|SYSROOT[A-Z0-9_]*|ANALYZER|PROFILER|TOML|JSON|MARKDOWN|LOGGING|COMMAND|PROTO|HTTP|RPC|OPENAPI|COMPRESSION|TLS|POSTGRES|SQL|TRACING|KV|AUTH|TEMPLATE)|VERIFY_(SCOPE|ONLY|JOBS|ALL|NOVENDOR|CACHE))=' | sort
+    grep -vE '^(EIDER_(SANITIZERS|LLVM_CC|SIBLINGS|HOME|CACHE|TEST_CACHE|CACHE_MAX|GREEN_DIR|TOOLCHAIN|ROOT|QUALIFICATION|CLANG_[A-Z0-9]*|MATRIX_BUILDER|JOBS|[A-Z]*_JOBS|SYSROOT[A-Z0-9_]*|LSP|PROFILER|TOML|JSON|MARKDOWN|LOGGING|COMMAND|PROTO|HTTP|RPC|OPENAPI|COMPRESSION|TLS|POSTGRES|SQL|TRACING|KV|AUTH|TEMPLATE)|VERIFY_(SCOPE|ONLY|JOBS|ALL|NOVENDOR|CACHE))=' | sort
   echo "llvm-cc $(first "${EIDER_LLVM_CC:-clang}" --version)"
   for c in "${CC:-cc}" "${CXX:-c++}" clang gcc "${WASM_CC:-clang}" wasm-ld node; do
     v=$(first $c --version)

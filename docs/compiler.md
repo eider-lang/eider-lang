@@ -692,7 +692,7 @@ moved to the seed alone ("History"), in three steps.
 ## IDE analysis (`ide.ei`)
 
 `ide.analyze(entry, overlay_paths, overlay_texts)` is the API a language server
-(eider-analyzer, which imports `"eiderc/ide"` through a path dependency on
+(eider-lsp, which imports `"eiderc/ide"` through a path dependency on
 `compiler/`) builds on; the contract is at the top of `ide.ei`. It runs the passes of
 `eiderc check` and returns the diagnostic `check` reports, plus symbols, refs (use ->
 symbol) and types gathered, also after errors (every diagnostic `check` reports, "Several
@@ -712,7 +712,7 @@ errors"). `eiderc ide <file.ei>
   `break outer` and `continue outer` are refs to the nearest enclosing loop with that label,
   found from the AST while the bodies' locals are walked (labels are their own namespace,
   and sibling loops may share one, so a label is resolved lexically, not by name).
-  compiler/tests/ide/labels.ei; eider-analyzer shows them in the outline (under their
+  compiler/tests/ide/labels.ei; eider-lsp shows them in the outline (under their
   function) and finds their references.
 - **Overlays.** `resolve.load_from` reads sources through `resolve.Files`: fs.read, except
   for files whose canonical path is an overlay's (`resolve.disk()` has none). Module
@@ -1576,7 +1576,7 @@ with the seed (packages/, eider-pkg, the tests). So:
    packages/pkg declares its dependencies with the grants their tests need and has a
    committed eider.lock (path sources, so it is the same on every machine). Package imports
    are used where only the new compiler builds: compiler/tests/pkgs, tests/pkg/run.sh (which
-   builds its programs with `target/eiderc-next`, or `EIDERC`), and eider-analyzer.
+   builds its programs with `target/eiderc-next`, or `EIDERC`), and eider-lsp.
 2. After the next seed: `scripts/migrate-imports.sh compiler std core packages tests` rewrites
    every path import that crosses into another package (core and std, or a declared
    dependency) into a package import, keeping aliases (`as <old alias>` where the default
@@ -1603,7 +1603,7 @@ fetch E0810, a run from .vendor/ with the store deleted, and `core`/`std` refuse
 
 **IDE.** ide.analyze is unchanged in shape: Span.file is a module's path as above (absolute
 for package imports), files are told apart by canonical path as before, and module refs come
-from `Module.aliases` (one per import, also for one that failed). eider-analyzer imports the
+from `Module.aliases` (one per import, also for one that failed). eider-lsp imports the
 compiler as `"eiderc/ide"` (a path dependency on compiler/) and json as `"json"`, finds them
 through its eider.lock, and builds with a compiler that knows package imports.
 
@@ -2098,7 +2098,7 @@ tests/run, tests/std, tests/checks). So:
    everything as before); the package fixtures grant what they use; eider-pkg asks the
    compiler. compiler/, std/, packages/, tests/ and examples/ keep their `uses ffi`, which the
    new compiler accepts. What only the new compiler builds is written without it: the new
-   tests (compiler/tests/{check,run,pkgs}, tests/pkg/run.sh's programs) and eider-analyzer
+   tests (compiler/tests/{check,run,pkgs}, tests/pkg/run.sh's programs) and eider-lsp
    (built by compiler/ as the seed builds it), whose grants are now what the compiler reports
    (eiderc `io, fs, net, clock`, json nothing).
 2. After the next seed: run `sh scripts/migrate-caps.sh compiler std packages tests` (it
@@ -2391,7 +2391,7 @@ is no machine-applicable fix, because `let mut x = place` is an alias of the pla
 `var` is an ordinary identifier (`intern.S_VAR`, interned after `Self` so that the parser can
 recognise the removed statement; `K_VAR` is gone and the keyword ids after `let` moved down
 by one, `LAST_KEYWORD` is 29), so the generated lexicon of the tools (scripts/gen-lexicon.sh)
-has 30 keywords and eider-analyzer and tree-sitter-eider no longer know `var`. No new error
+has 30 keywords and eider-lsp and tree-sitter-eider no longer know `var`. No new error
 code: it is E0001, like the bare `@name(...)` removed by C813; `eiderc migrate-var`,
 scripts/migrate-var.sh, `check.var_fixes` and the migration leg's `var` step are removed (the
 rewrite needs the old parser; use eiderc 0.7.4 or earlier on old code).
@@ -2454,7 +2454,7 @@ C900). Code: check.ei (`scalar_copy`, `let_ref`, `let_pat`, `bind_arm`, `check_w
   another List). In the repository: 3 tests that exercised "a reference sees writes" were rewritten
   (compiler/tests/run/refs.ei, tests/run/ref_pointer.ei, tests/bench/refs.ei), 9 compile-fail cases
   that used an `i32` List use a String; no source in compiler/, std, core, packages or the 14 sibling
-  libraries needed a change (their tests pass), apart from eider-analyzer's tests/fixtures/codes.ei.
+  libraries needed a change (their tests pass), apart from eider-lsp's tests/fixtures/codes.ei.
 - **Tests.** compiler/tests/run/scalar_copy.ei (`.out`); compiler/tests/check/fail/e0308_sees_* (a
   field, an element, a container, a loop, `inout self`, an `inout` argument, a tuple pattern, a
   `match` scrutinee, a generic body), pass/c87_scalar_copy_ok.ei (scalars, other fields, a closure,
@@ -3285,7 +3285,7 @@ is a keyword (compiler/comptime.ei).
 `eiderc migrate-imports` on every .ei with a quoted import and lists what stays quoted).
 First with `--keep-seed` (#91): core, std, packages, tests and examples of eider-lang, every
 sibling repository (eider-toml, eider-json, eider-markdown, eider-http, eider-rpc,
-eider-openapi, eider-profiler, eider-analyzer), re-vendored (into what is now .vendor/, pinned by vendor.lock), the docs'
+eider-openapi, eider-profiler, eider-lsp), re-vendored (into what is now .vendor/, pinned by vendor.lock), the docs'
 code blocks and tests/pkg/run.sh's generated programs, leaving quoted what the seed then built
 the compiler from: compiler/, std/{bytes,fs,io,env,proc}.ei and core/{sys,version}.ei, with
 scripts/eider-pkg and scripts/docs.sh building with compiler/ as the seed built it
@@ -3335,7 +3335,7 @@ the migrated compiler equals its C for compiler/.
 **Syntax changes** (for the grammar and the analyzer): tree-sitter-eider 0.1.1
 (`import_declaration` with `path: (module_path (identifier)+)`, `alias:`, `group:
 (import_group (import_member path: alias:)+)`; `scoped_type_identifier` with several
-`path:` qualifiers for `std.bytes.Buf`); eider-analyzer 0.1.1 (the stand-in, completion of
+`path:` qualifiers for `std.bytes.Buf`); eider-lsp 0.1.1 (the stand-in, completion of
 module paths after `import` and in `{}`, hover and definition on path segments).
 
 ## C8.27: incremental builds
@@ -4140,7 +4140,7 @@ does); a path `Trait.m` as a function value.
 compiler/tests/run/assoc_types.ei and lib/stores.ei (hand-checked .out), compiler/tests/parse_ok/assoc_types.ei,
 compiler/tests/parse/assoc_type_no_eq.ei, compiler/tests/check/fail/e0602_assoc_*, e0107_assoc_*,
 e0111_assoc_*, e0605_assoc_needs_bound, e0119_assoc_ambiguous; docs: docs/site/reference/traits.md
-("Associated types"); tree-sitter-eider `associated_type`, eider-analyzer's lexical stand-in
+("Associated types"); tree-sitter-eider `associated_type`, eider-lsp's lexical stand-in
 (`assoc_item`).
 
 **Syntax.** In a trait body `type Name` declares one; in an impl body `type Name = T` defines
@@ -4664,7 +4664,7 @@ analyzer would need the `.` position), copy and cycle lints (#11), lints for dep
 Decision C809. Code: check.ei (`check_fn` wraps `check_fn_body`; `ct_for` and `ct_compile_if` set `C.lint.refl`;
 `joined_help`), lint.ei (`Collected.refl`, `reflective`, `Refl`), ir.ei (`put_fn`, `dump_fns`), main.ei
 (`run_expand`, the `Args.filter` word after the file), ide.ei (`Expansion`, `Analysis.expansions`);
-tests: compiler/tests/pkgs/lints/expand.ei and expand_error.ei, the `lints` session of eider-analyzer.
+tests: compiler/tests/pkgs/lints/expand.ei and expand_error.ei, the `lints` session of eider-lsp.
 
 A specialization of a reflective body is not source: the checker unrolls `comptime for` straight into
 IR (C8.41), so there is no text of it to print but the IR. `check_fn` clears `C.lint.refl`, checks the
@@ -5109,7 +5109,7 @@ string's lines and the indentation its closing delimiter removes stay as written
 starts on is indented like any other. tests/fmt/run.sh now formats every file of the repository that lexes
 (it refused 6 with `"""` before) and tests `--check`/`--write` on a directory (a multi-line string, CRLF, a clean
 file left untouched, `target/` skipped, a file that does not lex making the exit code 1).
-eider-analyzer's `textDocument/formatting` (`lsp_features.formatting`, through `lsp_analysis.format`) returns the
+eider-lsp's `textDocument/formatting` (`lsp_features.formatting`, through `lsp_analysis.format`) returns the
 formatted buffer as one edit over the whole text, `[]` when nothing changes and `null` for a buffer that does
 not lex.
 
@@ -5284,7 +5284,7 @@ use the trait's parameters, and the two could differ. Reordering named arguments
 is an expression (`now_ms()`, `List.new()`) are open.
 
 Tools. `eiderc doc` prints `name: T = default`. tree-sitter-eider: `named_argument` and the `default` field
-of a `parameter`. eider-analyzer: a definition request on a named argument's name finds the parameter.
+of a `parameter`. eider-lsp: a definition request on a named argument's name finds the parameter.
 
 ## C8.82: 16-bit integers, `u16` and `i16` (#44)
 
