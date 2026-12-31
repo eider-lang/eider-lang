@@ -176,7 +176,7 @@ proftask() {
   if EIDER_WORKERS=4 EIDER_PROF="$T/proftask_$name.prof" $limit "$T/proftask_$name" >"$T/out" 2>&1; then
     echo "ok   proftask ($name): $(tail -1 "$T/out")"
   else
-    echo "FAIL proftask ($name)"; cat "$T/out"; fail=1
+    echo "FAIL proftask ($name): exit $?"; cat "$T/out"; fail=1
   fi
 }
 
