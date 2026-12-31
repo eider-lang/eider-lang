@@ -4,6 +4,7 @@
 #   sh scripts/publish-siblings.sh <QUALIFICATION.txt> <new, empty directory> [--dry-run]
 #
 # The record names the commit of each one that the release was tested with. For each:
+# 0. When that commit comes after its `main`, as for a library that needs the new release, `main` moves to it.
 # 1. When its VERSION has no tag yet, that commit gets the tag v<VERSION>. A tag that is there stays as it is: commits after it wait for
 #    the next version of that library.
 # 2. When the registry (https://github.com/eider-lang/registry) does not have that version of the library, it is added.
@@ -22,7 +23,12 @@ git clone -q $org/registry.git "$W/registry" || exit 1
 one() { # name commit: a line to say, and `add` to $W/out/<name>.add when the registry lacks it
   d=$W/$1
   git clone -q --filter=blob:none "$org/$1.git" "$d" || return 1
-  git -C "$d" merge-base --is-ancestor "$2" origin/main || { echo "FAIL $1: $2 is not a commit of its main"; return 1; }
+  moved=
+  if ! git -C "$d" merge-base --is-ancestor "$2" origin/main; then
+    git -C "$d" merge-base --is-ancestor origin/main "$2" 2>/dev/null || { echo "FAIL $1: main has commits that $2, the tested one, lacks"; return 1; }
+    [ -n "$dry" ] || git -C "$d" push -q "$to/$1.git" "$2:refs/heads/main" || { echo "FAIL $1: could not move main to $2"; return 1; }
+    moved=", main moved to it"
+  fi
   v=$(git -C "$d" show "$2:VERSION" | tr -d ' \n')
   case $v in *[!0-9.]* | "") echo "FAIL $1: VERSION is \`$v\`"; return 1 ;; esac
   if git -C "$d" rev-parse -q --verify "refs/tags/v$v" > /dev/null; then
@@ -39,7 +45,7 @@ one() { # name commit: a line to say, and `add` to $W/out/<name>.add when the re
       said="$said, added to the registry"; echo "$v" > "$W/out/$1.add"
     fi ;;
   esac
-  echo "ok   $1: $said"
+  echo "ok   $1: $said$moved"
 }
 grep -E '^(eider-[a-z]+|tree-sitter-eider) [0-9a-f]{40}$' "$record" | grep -v '^eider-lang ' > "$W/list"
 [ -s "$W/list" ] || { echo "publish-siblings: $record names no commits" >&2; exit 1; }

@@ -325,7 +325,7 @@ from, and runs `scripts/publish.sh`, which
 - tags the commit and creates the GitHub release with every file, its notes from the CHANGELOG section.
 
 Then `scripts/publish-siblings.sh` tags the siblings at the commits that `QUALIFICATION.txt` names and adds the libraries' new versions to
-the registry. Those are other repositories, which the workflow's own token can't write to. A GitHub App of the organization can: it is
+the registry. When such a commit comes after the library's `main`, `main` moves to it first. Those are other repositories, which the workflow's own token can't write to. A GitHub App of the organization can: it is
 installed on all repositories with the permission "Contents: write" alone, its ID is the variable `EIDER_APP_ID` and its private key the secret
 `EIDER_APP_KEY` of the same environment, and `scripts/app-token.sh` gets a token for an hour from it. Without the secret the workflow only
 says what it would tag. After a failure run the workflow again: what is out already stays as it is, and a draft that an interrupted upload left is made anew.
