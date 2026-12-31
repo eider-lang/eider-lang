@@ -107,6 +107,7 @@ struct w32_pollfd {
 };
 struct w32_stat {
   uint32_t st_mode;
+  uint64_t st_dev, st_ino; /* the volume and the file on it */
   int64_t st_size, st_blocks;
   struct timespec st_mtim;
 };
@@ -925,6 +926,10 @@ static int w32_stat_h(HANDLE h, struct w32_stat *st, const wchar_t *path) {
   st->st_size = s.Directory ? 0 : s.EndOfFile.QuadPart;
   st->st_blocks = (s.AllocationSize.QuadPart + 511) / 512;
   w32_filetime(b.LastWriteTime.QuadPart, &st->st_mtim);
+  BY_HANDLE_FILE_INFORMATION id;
+  if (!GetFileInformationByHandle(h, &id)) return w32_err();
+  st->st_dev = id.dwVolumeSerialNumber;
+  st->st_ino = (uint64_t)id.nFileIndexHigh << 32 | id.nFileIndexLow;
   return 0;
 }
 
