@@ -7047,7 +7047,7 @@ tree"), and from their hashes the test's key:
   `<cache>/pass`. When the file is there, the test passed as it is: it is reported as `ok (unchanged)` and doesn't run (EIDER_TEST_SAME when
   others of the program do).
 - Only the passes of a run that ended with 0 are kept: the leak check comes last, and only after a run without a failure. Never a skip.
-- A test that can call something outside `graph.repeatable` always runs: files, the clock, the network, starting a thread (a lock or a channel
+- A test that can call something outside `graph.repeatable` always runs, unless it names its inputs ("C8.144"): files, the clock, the network, starting a thread (a lock or a channel
   alone is repeatable), waiting with a time limit, the environment (so also
   `testing.property` and `testing.fuzz`), every C function. A new runtime function is not repeatable until it is listed.
 - Where the code stands counts only for a test that can reach `ei_try`: it can catch a trap and read its line. In what `eiderc graph` prints
@@ -7166,3 +7166,27 @@ kind goes in one of them.
 
 Removed: `eiderc migrate` ("C8.103"), `migrate-strings`, `migrate-imports` and `migrate-attrs` with scripts/migrate-*.sh, the test parts `migration` and
 `migrate`, scripts/bootstrap-deps.sh, and the cache's core/ layout from before C8.27. Sections above that name them are history.
+
+## C8.144: a test's inputs
+
+Decision C1028. Code: inputs.ei, passes.ei (`Tests.open`, `passed`, `keep`), links.ei (`open`), std/testing.ei (`input`, `program`, `setting`,
+`no_inputs`, `recorded`), driver.ei (`judge`, `updating`).
+
+A test that can call something outside `graph.repeatable` is *open*: its result says nothing about the next run (C8.139). When such a test names
+what it depends on, its result is kept, too, together with those inputs:
+
+- The test writes a line for each to the run's log: `input f <path>` a file or folder, `input p <name>` a program on PATH, `input e <name>` an
+  environment variable, `input -` nothing. An open test without a line is never kept.
+- After a run that ended with 0, the list is kept under the test's key and the directory, and the pass under a key that also has the value of
+  each input: the hash of a file; of the names and contents of all files in a folder; path, size and time of a program; the text of a variable.
+  What is missing has the value `none`.
+- The next run reads the list, asks for the values as they are now and looks for that pass. A list that depends on what an input said is
+  right, too: while the inputs before it are the same, the test comes to the same list.
+- An input that changed after the run began is not what the test may have read: the pass isn't kept, and the test runs once more. What can't be
+  read is never kept.
+- Nobody checks whether the list is complete.
+
+`--update` (EIDER_TEST_UPDATE) lets `testing.recorded` write its file, and `judge` the `.out` of a program that ended with 0. No pass is kept from
+such a run. It leaves out unchanged tests like any other: what they compare with is right.
+
+Tests: scripts/test-compiler.sh, `usage` (the package `pk`).

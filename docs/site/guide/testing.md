@@ -150,8 +150,8 @@ You don't need to set anything up. Eider knows which functions each test uses, a
 - When you change only comments or empty lines, no test runs.
 
 Your change is always compiled or checked, even if no test uses it. A test that uses something
-outside your code, such as a file, the clock, the network or a thread, runs every time, and so do property tests and fuzz tests. To run
-everything, use `eider test --all`.
+outside your code, such as a file, the clock, the network or a thread, runs every time, and so do property tests and fuzz tests. You can
+[say what such a test depends on](#tests-that-use-files-or-programs). To run everything, use `eider test --all`.
 
 ## Find the tests of a function
 
@@ -172,15 +172,80 @@ This runs nothing. When no test uses the function, it says so. You can leave out
 ## Test what a program prints
 
 When the result is a longer text, write a program in `tests/` and put the output you expect beside it, in a file with the same name and the
-ending `.out`:
+ending `.out`. It can be empty at first:
 
 ```text
 tests/report_test.ei
 tests/report_test.out
 ```
 
-`eider test` runs the program and compares everything it prints with that file. When they differ, it shows the first lines that do. To write
-the file, run the program once, `eider run tests/report_test.ei > tests/report_test.out 2>&1`, and read the result before you keep it.
+`eider test` runs the program and compares everything it prints with that file. When they differ, it shows the first lines that do. When the
+new output is right, let Eider write the file, and read what changed before you keep it:
+
+```sh
+eider test --update
+```
+
+A `test` block can do the same with a text of its own. `testing.recorded` compares it with a file, and `--update` writes that file, too:
+
+```eider
+import std.testing
+
+fn receipt(names: List[str], total: i64) -> String {
+    let mut out = String.from("")
+    for n in names { out.append("- {n}\n") }
+    out.append("total: {total}\n")
+    out
+}
+
+fn main() uses io { print(receipt(List["tea", "cake"], 7)) }
+
+test "a receipt" {
+    testing.recorded("tests/receipt.txt", receipt(List["tea", "cake"], 7))
+}
+```
+
+```output
+- tea
+- cake
+total: 7
+
+```
+
+## Tests that use files or programs
+
+A test can check anything that your project needs: that all example files can be read, that a generated file is up to date, that another
+program accepts your output. So you don't need a separate script for it. Such a test runs every time, because Eider can't know what it depends
+on. Say it at the start of the test, and it runs only when that or your code changed:
+
+```eider
+import std.fs
+import std.strings
+import std.testing
+
+test "every example has a title" {
+    testing.input("examples")
+    for name in fs.list("examples".bytes()).unwrap() {
+        let text = fs.read_text(fs.join("examples".bytes(), name)).unwrap()
+        let file = String.from_bytes(name).unwrap()
+        assert strings.starts_with(text, "# "), "{file} has no title"
+    }
+}
+
+fn main() {}
+```
+
+| In the test | The test runs again when |
+|---|---|
+| `testing.input("examples")` | the file changed, or anything in the folder |
+| `testing.program("git")` | another version of the program is installed |
+| `testing.setting("API_VERSION")` | the environment variable has another value. This also gives you the value |
+| `testing.no_inputs()` | only your code changed: for a test that uses only its own temporary files, or tasks |
+
+You can use several of them in one test. The file of `testing.recorded` is included.
+
+> **Note:** Name everything that the test uses, also the files that a program reads which you start. Eider doesn't notice what you left out, and
+> then reports the test as unchanged although it would fail.
 
 ## Many test files
 

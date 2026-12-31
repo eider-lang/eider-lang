@@ -1,0 +1,133 @@
+// inputs: what a test says it depends on besides its code (std/testing: `input`, `program`, `setting`, `no_inputs`), so that the
+// result of a test that reads files or starts programs can be kept, too (docs/compiler.md, "C8.144: a test's inputs").
+//
+// The test leaves a line for each in the run's log (testlog.ei): `input f <path>`, a file or folder; `input p <name>`, a program on
+// PATH; `input e <name>`, an environment variable; `input -`, that there is none. `input !` is one that no line can hold.
+
+import core.sys
+import std.bytes
+import std.env
+import std.fs
+import eiderc.sha256
+
+fn s(x: str) -> List[u8] { sys.lit(x) }
+
+/// What an input is now, as text, and when it last changed (nanoseconds since the epoch; 0 when that says nothing).
+pub type Value = { text: List[u8], at: i64 }
+
+/// The inputs looked at so far: many tests name the same ones. `cwd`: where the paths start.
+pub type Now = { cwd: List[u8], seen: Map[List[u8], Value] }
+
+pub fn now() -> Now uses fs { Now(fs.cwd().unwrap_or(List.new()), Map.new()) }
+
+const NEVER: i64 = 9223372036854775807
+
+fn hash(t: List[u8]) -> List[u8] { bytes.hex(sha256.digest(sha256.new(), t)) }
+
+fn file(path: List[u8]) -> Value uses fs {
+    match (fs.stat(path), fs.read(path)) {
+        (Ok(i), Ok(t)) => Value(hash(t), i.mtime_ns)
+        // (what can't be read may be anything the next time)
+        _ => Value(s("!"), NEVER)
+    }
+}
+
+fn path_value(path: List[u8]) -> Value uses fs {
+    match fs.kind(path) {
+        fs.Missing => Value(s("none"), 0)
+        fs.Dir => {
+            let mut all = s("folder")
+            let mut at: i64 = 0
+            match fs.walk(path, List.new()) {
+                Ok(names) => {
+                    for n in names {
+                        let v = file(fs.join(path, n))
+                        for x in [n, v.text] {
+                            all.push(0)
+                            bytes.append(inout all, x)
+                        }
+                        if v.at > at { at = v.at }
+                    }
+                    Value(hash(all), at)
+                }
+                Err(_) => Value(s("!"), NEVER)
+            }
+        }
+        _ => file(path)
+    }
+}
+
+/// The program `name` that a command would start: its file, size and time.
+fn program(name: List[u8]) -> Value uses io, fs {
+    let win = sys.OS == "windows"
+    let ends = if win { List[s(".exe"), s("")] } else { List[s("")] }
+    for d in bytes.split(env.get(s("PATH")).unwrap_or(List.new()), if win { 59 } else { 58 }) {
+        for end in ends {
+            let p = fs.join(fs.from_native(d), bytes.concat(name, end))
+            match (fs.canonical(p), fs.stat(p)) {
+                (Ok(c), Ok(i)) if !fs.is_dir(p) => {
+                    let mut v = c.copy()
+                    for n in [i.size, i.mtime_ns] {
+                        v.push(32)
+                        bytes.append(inout v, bytes.from_i64(n))
+                    }
+                    return Value(v, 0)
+                }
+                _ => {}
+            }
+        }
+    }
+    Value(s("none"), 0)
+}
+
+/// What the input `q` is now: its line in the log without `input `.
+fn value(inout n: Now, q: List[u8]) -> Value uses io, fs {
+    match n.seen.get(q) {
+        Some(v) => { return v }
+        None => {}
+    }
+    let what = if q.len() > 2 { bytes.slice(q, 2, q.len()) } else { List.new() }
+    let v = if bytes.starts_with(q, s("f ")) {
+        path_value(what)
+    } else if bytes.starts_with(q, s("p ")) {
+        program(what)
+    } else if bytes.starts_with(q, s("e ")) {
+        match env.get(what) {
+            Some(x) => Value(bytes.concat(s("="), x), 0)
+            None => Value(s("none"), 0)
+        }
+    } else if bytes.eq(q, s("-")) {
+        Value(List.new(), 0)
+    } else {
+        Value(s("!"), NEVER)
+    }
+    n.seen.insert(q, v)
+    v
+}
+
+/// The inputs `qs` as they are now, each with its value; and when the last of them changed.
+pub fn values(inout n: Now, qs: List[List[u8]]) -> (List[List[u8]], i64) uses io, fs {
+    let mut out = List[n.cwd.copy()]
+    let mut at: i64 = 0
+    for q in qs {
+        let v = value(inout n, q)
+        out.push(q)
+        out.push(v.text)
+        if v.at > at { at = v.at }
+    }
+    (out, at)
+}
+
+/// The inputs that the lines of a log name, each once.
+pub fn named(lines: List[List[u8]]) -> List[List[u8]] {
+    let mut seen: Map[List[u8], bool] = Map.new()
+    let mut out: List[List[u8]] = List.new()
+    for l in lines {
+        if !bytes.starts_with(l, s("input ")) { continue }
+        let q = bytes.slice(l, 6, l.len())
+        if seen.contains(q) { continue }
+        seen.insert(q, true)
+        out.push(q)
+    }
+    out
+}

@@ -16,9 +16,9 @@ import eiderc.tree
 
 fn s(x: str) -> List[u8] { sys.lit(x) }
 
-/// `needs[i]`: what test `names[i]` depends on, None when its result can't be kept. `asked`: what comptime code read, with the
+/// `needs[i]`: what test `names[i]` depends on; `open[i]`: also on what is outside the code (inputs.ei). `asked`: what comptime code read, with the
 /// answers. `sum`: the tree that was last compiled or checked without an error (tree.text), as a hash.
-pub type Links = { mods: List[u8], names: List[List[u8]], needs: List[Option[tree.Needs]], asked: track.Rec, sum: List[u8] }
+pub type Links = { mods: List[u8], names: List[List[u8]], needs: List[tree.Needs], open: List[bool], asked: track.Rec, sum: List[u8] }
 
 /// The modules of a tree, as one hash of their paths.
 fn mods_of(paths: List[List[u8]]) -> List[u8] { build.key(paths) }
@@ -33,12 +33,8 @@ pub fn of(t: tree.Tree, paths: List[List[u8]], names: List[List[u8]], runs: List
         l.push(i as u32)
         at.insert(k, l)
     }
-    let mut out = Links(mods_of(paths), names, List.new(), asked, sum)
+    let mut out = Links(mods_of(paths), names, List.new(), List.new(), asked, sum)
     for i in 0..runs.len() {
-        if !runs[i].kept {
-            out.needs.push(None)
-            continue
-        }
         let mut from: List[u32] = List.new()
         let mut all = false
         if !whole {
@@ -65,21 +61,17 @@ pub fn of(t: tree.Tree, paths: List[List[u8]], names: List[List[u8]], runs: List
                 None => { all = true }
             }
         }
-        out.needs.push(Some(tree.needs(t, from, all, runs[i].lines)))
+        out.needs.push(tree.needs(t, from, all, runs[i].lines))
+        out.open.push(!runs[i].kept)
     }
     out
 }
 
-/// The tests whose results can be kept, with their keys for the tree `t`; `base`: what else decides a result.
+/// The tests, with their keys for the tree `t`; `base`: what else decides a result.
 pub fn tests(l: Links, t: tree.Tree, base: List[u8]) -> passes.Tests {
     let mut keys: List[List[u8]] = List.new()
-    for n in l.needs {
-        keys.push(match n {
-                Some(x) => tree.key(t, x, base)
-                None => List.new()
-            })
-    }
-    passes.of_names(l.names, keys)
+    for n in l.needs { keys.push(tree.key(t, n, base)) }
+    passes.of_names(l.names, keys, l.open)
 }
 
 fn word(inout out: List[u8], n: u32) {
@@ -90,7 +82,7 @@ fn word(inout out: List[u8], n: u32) {
 /// Keeps the links and the tree (`text`: tree.text) for the program with manifest key `key`.
 pub fn store(cache: List[u8], key: List[u8], l: Links, t: tree.Tree, text: List[u8]) uses io, fs {
     if l.asked.bad { return }
-    let mut out = s("eiderc links 1\n")
+    let mut out = s("eiderc links 2\n")
     bytes.append(inout out, l.mods)
     out.push(10)
     bytes.append(inout out, l.sum)
@@ -111,19 +103,16 @@ pub fn store(cache: List[u8], key: List[u8], l: Links, t: tree.Tree, text: List[
         out.push(116)
         bytes.append(inout out, l.names[i])
         out.push(10)
-        match l.needs[i] {
-            Some(n) => {
-                bytes.append(inout out, if n.all { s("a") } else { s("n") })
-                bytes.append(inout out, if n.lines { s("l") } else { s("-") })
-                for m in n.mods { word(inout out, m) }
-                bytes.append(inout out, s(" /"))
-                for d in n.defs {
-                    let m = t.defs[d as usize].m
-                    word(inout out, m)
-                    word(inout out, d - t.start[m as usize])
-                }
-            }
-            None => out.push(120)
+        let n = l.needs[i]
+        bytes.append(inout out, if n.all { s("a") } else { s("n") })
+        bytes.append(inout out, if n.lines { s("l") } else { s("-") })
+        bytes.append(inout out, if l.open[i] { s("o") } else { s("-") })
+        for m in n.mods { word(inout out, m) }
+        bytes.append(inout out, s(" /"))
+        for d in n.defs {
+            let m = t.defs[d as usize].m
+            word(inout out, m)
+            word(inout out, d - t.start[m as usize])
         }
         out.push(10)
     }
@@ -136,8 +125,8 @@ pub fn store(cache: List[u8], key: List[u8], l: Links, t: tree.Tree, text: List[
 /// modules, or a definition is gone.
 pub fn load(cache: List[u8], key: List[u8], t: tree.Tree, paths: List[List[u8]]) -> Option[Links] uses fs {
     let ls = bytes.split(build.kept(cache, "tree", key)?, 10)
-    if ls.len() < 4 || !bytes.eq(ls[0], s("eiderc links 1")) || !bytes.eq(ls[1], mods_of(paths)) { return None }
-    let mut out = Links(ls[1], List.new(), List.new(), track.new(), ls[2])
+    if ls.len() < 4 || !bytes.eq(ls[0], s("eiderc links 2")) || !bytes.eq(ls[1], mods_of(paths)) { return None }
+    let mut out = Links(ls[1], List.new(), List.new(), List.new(), track.new(), ls[2])
     let mut i: usize = 3
     while i < ls.len() && !bytes.eq(ls[i], s("tree")) {
         let l = ls[i]
@@ -152,11 +141,7 @@ pub fn load(cache: List[u8], key: List[u8], t: tree.Tree, paths: List[List[u8]])
         out.names.push(bytes.slice(l, 1, l.len()))
         let w = bytes.split(ls[i], 32)
         i += 1
-        if bytes.eq(w[0], s("x")) {
-            out.needs.push(None)
-            continue
-        }
-        if w[0].len() != 2 { return None }
+        if w[0].len() != 3 { return None }
         let mut n = tree.Needs(List.new(), List.new(), w[0][0] == 97, w[0][1] == 108)
         let mut k: usize = 1
         while k < w.len() && !bytes.eq(w[k], s("/")) {
@@ -175,7 +160,8 @@ pub fn load(cache: List[u8], key: List[u8], t: tree.Tree, paths: List[List[u8]])
             n.defs.push(d as u32)
             k += 2
         }
-        out.needs.push(Some(n))
+        out.needs.push(n)
+        out.open.push(w[0][2] == 111)
     }
     Some(out)
 }

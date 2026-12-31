@@ -48,6 +48,7 @@ import std.path as filepath
 import std.proc
 import std.time
 import eiderc.build
+import eiderc.inputs
 import eiderc.llvm
 import eiderc.lock
 import eiderc.manifest
@@ -1751,8 +1752,10 @@ fn run_tests(exe: List[u8], dir: List[u8], envs: List[List[u8]], run0: List[u8],
         }
         None => es.push(bytes.concat(s("EIDER_TEST_SAME="), passes.known(cache_dir(), run, ts)))
     }
+    let start = time.wall_ns()
     let r = run_exe(exe, dir, List.new(), es, false, prog)
-    if r.code == 0 { passes.keep(cache_dir(), run, ts, r.log) }
+    // (`--update`: what was compared with is no longer what is there)
+    if r.code == 0 && !updating(envs) { passes.keep(cache_dir(), run, ts, r.log, start) }
     r
 }
 
@@ -1814,8 +1817,12 @@ fn trimmed(t: List[u8]) -> List[u8] {
     bytes.slice(t, 0, n)
 }
 
+/// Whether the settings for a test program say `--update`.
+fn updating(envs: List[List[u8]]) -> bool { envs.any(|x: List[u8]| -> bool bytes.eq(x, s("EIDER_TEST_UPDATE=1"))) }
+
 /// Reports the test `p`, whose program printed `got` and ended with `code`, as the runtime reports a test; whether it passed.
-fn judge(p: Program, got: List[u8], code: i32) -> bool uses io {
+/// `update`: what it printed becomes what is expected.
+fn judge(p: Program, got: List[u8], code: i32, update: bool) -> bool uses io, fs {
     let mut m = s("test ")
     bytes.append(inout m, p.name)
     let ws = bytes.lines(trimmed(p.want))
@@ -1825,6 +1832,25 @@ fn judge(p: Program, got: List[u8], code: i32) -> bool uses io {
     let same = at == ws.len() && at == gs.len()
     if same && code == 0 {
         bytes.append(inout m, s(" ... ok\n\n1 tests, 0 failed\n"))
+        io.out(m)
+        return true
+    }
+    let mut kept = false
+    if !same && code == 0 && update {
+        let mut t: List[u8] = List.new()
+        for l in gs {
+            bytes.append(inout t, l)
+            t.push(10)
+        }
+        match fs.write(p.file, t) {
+            Ok(_) => { kept = true }
+            Err(e) => io.errln(bytes.concat(s("eiderc: `--update`: "), e.message.bytes()))
+        }
+    }
+    if kept {
+        bytes.append(inout m, s(" ... ok (wrote "))
+        bytes.append(inout m, p.file)
+        bytes.append(inout m, s(")\n\n1 tests, 0 failed\n"))
         io.out(m)
         return true
     }
@@ -1909,12 +1935,17 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
     match prog {
         Some(p) => {
             let ns = time.mono_ns() - t0
-            let ok = judge(p, fs.read(outfile).unwrap_or(List.new()), code)
+            let ok = judge(p, fs.read(outfile).unwrap_or(List.new()), code, updating(envs))
             code = if ok { 0 } else { 1 }
+            let said = inputs.named(bytes.split(log, 10))
             log = s("test ")
             bytes.append(inout log, passes.name_hash(p.name))
             log.push(32)
             bytes.append(inout log, p.name)
+            for q in said {
+                bytes.append(inout log, s("\ninput "))
+                bytes.append(inout log, q)
+            }
             bytes.append(inout log, s(if ok { "\nok " } else { "\nfail " }))
             bytes.append(inout log, bytes.from_u64(ns as u64))
             log.push(10)

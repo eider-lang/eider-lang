@@ -5,6 +5,15 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.13.0
+
+- A test can say what it depends on outside your code (#360): `testing.input("examples")` for a file or folder, `testing.program("git")`,
+  `testing.setting("NAME")` for an environment variable, or `testing.no_inputs()`. `eider test` then leaves it out while that and the code are
+  the same, as it does with other tests. So a test can take the place of a script that checks something in your project. A test that uses files
+  or programs and says nothing still runs every time.
+- `testing.recorded("tests/report.txt", text)` compares a text with a file, and `eider test --update` writes what changed to such files and to the
+  `.out` files of the programs in `tests/`.
+
 ## 0.12.5
 
 - Crypto is several times faster with an installed Eider, and so are TLS and everything else that uses it (#372): the toolchains for Linux and

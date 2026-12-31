@@ -1000,6 +1000,84 @@ pub fn property[T: Arbitrary + Show, N: strings.Text](name: N, seed: u64, runs: 
     }
 }
 
+// ---- what a test depends on (docs/compiler.md "C8.144")
+//
+// `eiderc test` leaves out a test that passed when its code is the same. One that reads files or starts programs runs every time,
+// unless it says what it depends on: then it is left out while those are the same, too.
+
+fn depends(kind: str, on: String) uses io {
+    for b in on.bytes() {
+        if b < 32 {
+            note(String.from("input !"))
+            return
+        }
+    }
+    note("input {kind}{on}")
+}
+
+/// Says that the running test depends on the file or folder `path` (with everything in it), so that the test runs again only when
+/// that or its code changed. A path that doesn't exist counts, too: the test runs again when there is something. Name everything
+/// that the test uses from outside, also what a program that it starts reads: what is not named is not noticed.
+///
+///     test "the examples parse" {
+///         testing.input("tests/examples")
+///         ...
+///     }
+pub fn input[P: strings.Text](path: P) uses io { depends("f ", path.text()) }
+
+/// Like `input`, for a program that the test starts by its name, such as `git`: another version of it is a change. For a program
+/// that your own build makes, use `input` with its path.
+pub fn program[N: strings.Text](name: N) uses io { depends("p ", name.text()) }
+
+/// Like `input`, for an environment variable; gives its value.
+pub fn setting[N: strings.Text](name: N) -> Option[List[u8]] uses io {
+    let n = name.text()
+    depends("e ", n)
+    env.get(n.bytes())
+}
+
+/// Says that the running test depends on nothing but its code, though it uses files, tasks or the clock: a test that writes and
+/// reads its own temporary files, for example.
+pub fn no_inputs() uses io { note(String.from("input -")) }
+
+fn unix_lines(t: List[u8]) -> List[u8] {
+    let mut out: List[u8] = List.new()
+    for i in 0..t.len() { if t[i] != 13 || i + 1 == t.len() || t[i + 1] != 10 { out.push(t[i]) } }
+    out
+}
+
+/// Checks that `got` is the text of the file `path`, and shows the lines that differ. `eiderc test --update` writes `got` to the
+/// file instead: read what changed before you keep it. The file is an `input` of the test. Line ends of Windows count as `\n`.
+///
+///     testing.recorded("tests/report.txt", report(orders))
+@[track_caller]
+pub fn recorded[P: strings.Text, T: strings.Text](path: P, got: T) uses io, fs {
+    let name = path.text()
+    let text = got.text()
+    depends("f ", name)
+    let want = fs.read(name.bytes())
+    match want {
+        Ok(w) if bytes.eq(unix_lines(w), unix_lines(text.bytes())) => { return }
+        _ => {}
+    }
+    let update = env_flag("EIDER_TEST_UPDATE").is_some()
+    if update {
+        match fs.write(name.bytes(), text.bytes()) {
+            Ok(_) => { io.errln("wrote {name}".bytes()) }
+            Err(e) => panic("could not write {name}: {e}")
+        }
+        return
+    }
+    match want {
+        Ok(w) => {
+            let mut m = difference("not the text of {name}", text, String.from_bytes(w).unwrap_or(String.from("(not text)")))
+            m.push_str("\n  (`eider test --update` writes it, if it is right)")
+            panic(m)
+        }
+        Err(e) => panic("could not read {name}: {e} (`eider test --update` makes it)")
+    }
+}
+
 // ---- fixtures
 
 /// A fresh directory for a test's files (a fixture), under `$TMPDIR` (which `eiderc test --jobs`

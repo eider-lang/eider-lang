@@ -1283,6 +1283,64 @@ pk_test "an impl elsewhere" 0 "2 tests, 0 failed" tests/sized_test.ei
 pk_test "an impl elsewhere, again" 0 "2 tests, 0 failed, 2 unchanged" tests/sized_test.ei
 printf '\nimpl Eq for sized.P { fn eq(self, o: sized.P) -> bool { false } }\n' >>$pk/impls.ei
 pk_test "a new impl elsewhere" 1 "2 tests, 1 failed" tests/sized_test.ei
+# what a test says it depends on (C8.143): it is left out while its code and that are the same, and only then
+mkdir $pk/data && echo a >$pk/data/a.txt
+cat >$pk/tests/inputs_test.ei <<'EI'
+import std.fs
+import std.proc
+import std.testing
+
+test "a folder" {
+    testing.input("data")
+    assert fs.list("data".bytes()).unwrap().len() > 0
+}
+
+test "a program and a setting" {
+    testing.program("pk_tool")
+    let v = testing.setting("PK_SETTING")
+    assert proc.run(List["pk_tool".bytes()]).is_ok() || v.is_some()
+}
+
+test "its own files" {
+    testing.no_inputs()
+    let d = testing.temp_dir("pk").unwrap()
+    testing.remove_dir(d)
+}
+
+test "says nothing" { assert fs.exists("data".bytes()) }
+
+test "recorded" { testing.recorded("shown.txt", "one\ntwo\n") }
+EI
+pk_in() { pk_test "$1" $2 "$3" "$4 tests/inputs_test.ei"; }
+pk_path=$PATH; PATH="$pk/bin:$PATH"; PK_SETTING=1; export PK_SETTING
+pk_in "nothing recorded yet" 1 "5 tests, 1 failed"
+grep -q 'could not read shown.txt: .*eider test --update' $tmp/pk_got || { echo "FAIL usage: a missing recorded file gives:"; cat $tmp/pk_got; uok=0; }
+pk_in "record it" 0 "5 tests, 0 failed" --update
+[ "$(cat $pk/shown.txt)" = "one
+two" ] || { echo "FAIL usage: test --update wrote:"; cat $pk/shown.txt; uok=0; }
+pk_in "with inputs" 0 "5 tests, 0 failed"
+pk_in "the same inputs" 0 "5 tests, 0 failed, 4 unchanged"
+echo b >$pk/data/b.txt
+pk_in "a new file in a folder" 0 "5 tests, 0 failed, 3 unchanged"
+PK_SETTING=2
+pk_in "another setting" 0 "5 tests, 0 failed, 3 unchanged"
+mkdir $pk/bin && printf '#!/bin/sh\n' >$pk/bin/pk_tool && chmod +x $pk/bin/pk_tool
+pk_in "a program that is there now" 0 "5 tests, 0 failed, 3 unchanged"
+pk_in "all the same again" 0 "5 tests, 0 failed, 4 unchanged"
+echo three >>$pk/shown.txt
+pk_in "another recorded text" 1 "5 tests, 1 failed, 3 unchanged"
+grep -q -- '^ *+ three' $tmp/pk_got || { echo "FAIL usage: a text that is not the recorded one gives:"; cat $tmp/pk_got; uok=0; }
+rm -rf $pk/tests/inputs_test.ei $pk/data $pk/bin $pk/shown.txt
+PATH=$pk_path; unset PK_SETTING
+# the same for a program with its expected output beside it
+printf 'import std.fs\nimport std.testing\n\nfn main() uses io, fs {\n    testing.input("eider.toml")\n    print(fs.exists("eider.toml".bytes()))\n}\n' >$pk/tests/reads_test.ei
+echo no >$pk/tests/reads_test.out
+pk_test "a program's output is written" 0 "1 tests, 0 failed" "--update tests/reads_test.ei"
+[ "$(cat $pk/tests/reads_test.out)" = true ] || { echo "FAIL usage: test --update wrote to reads_test.out:"; cat $pk/tests/reads_test.out; uok=0; }
+pk_test "a program with an input" 0 "1 tests, 0 failed" tests/reads_test.ei
+pk_test "a program with the same input" 0 "1 tests, 0 failed, 1 unchanged" tests/reads_test.ei
+echo '# more' >>$pk/eider.toml
+pk_test "a program with another input" 0 "1 tests, 0 failed" tests/reads_test.ei
 (cd $pk && $newabs test --jobs 0) >/dev/null 2>&1
 [ $? = 2 ] || { echo "FAIL usage: test --jobs 0 is not a usage error"; uok=0; }
 (cd $pk && $newabs check --jobs 2 lib.ei) >/dev/null 2>&1

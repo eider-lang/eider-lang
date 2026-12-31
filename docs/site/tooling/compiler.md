@@ -99,6 +99,7 @@ eider test --filter login       # only tests with "login" in their name
 | `--seed <n>`, `--seeds <from>:<count>` | make property and fuzz tests try other values |
 | `--slowest <n>` | name the slowest tests at the end |
 | `--strict` | a skipped test is a failure, for CI |
+| `--update` | write the new output to the files that tests compare with |
 | `--release` | test the optimized program |
 | `--coverage` | show which lines the tests ran |
 | `--coverage-functions` | the same, with a row for each function |
