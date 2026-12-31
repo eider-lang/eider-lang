@@ -88,6 +88,45 @@ pub fn stat(path: List[u8]) -> Result[fd.Stat, ioerror.Error] uses fs { fd.stat_
 /// `stat` of a final symbolic link itself (its kind is `fd.SYMLINK`, its size the length of its target).
 pub fn lstat(path: List[u8]) -> Result[fd.Stat, ioerror.Error] uses fs { fd.stat_path(path, false) }
 
+/// Everything the system says about what is at `path`: also its owner, inode, number of names and all its times.
+pub fn info(path: List[u8]) -> Result[fd.Info, ioerror.Error] uses fs { fd.info_path(path, true) }
+
+/// `info` of a symlink itself.
+pub fn link_info(path: List[u8]) -> Result[fd.Info, ioerror.Error] uses fs { fd.info_path(path, false) }
+
+fn times(path: List[u8], follow: bool, accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs {
+    one(path)
+    let n = os.set_times(-1, follow, accessed_ns, modified_ns)
+    if n < 0 { return Err(fail("cannot set the times of", path, n)) }
+    Ok(true)
+}
+
+/// Set when the file at `path` was last read and last changed (nanoseconds since the Unix epoch, as `info` gives them).
+pub fn set_times(path: List[u8], accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs {
+    times(path, true, accessed_ns, modified_ns)
+}
+
+/// `set_times` of a symlink itself.
+pub fn set_link_times(path: List[u8], accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs {
+    times(path, false, accessed_ns, modified_ns)
+}
+
+fn owner(path: List[u8], follow: bool, uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs {
+    one(path)
+    let u: i64 = match uid { Some(x) => x as i64, None => -1 }
+    let g: i64 = match gid { Some(x) => x as i64, None => -1 }
+    let n = os.chown(-1, follow, u, g)
+    if n < 0 { return Err(fail("cannot change the owner of", path, n)) }
+    Ok(true)
+}
+
+/// Give the file at `path` to another user or group (None: as it is). Only the administrator may give a file away;
+/// its owner may choose among the groups they are in. Not on Windows.
+pub fn chown(path: List[u8], uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs { owner(path, true, uid, gid) }
+
+/// `chown` of a symlink itself.
+pub fn chown_link(path: List[u8], uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs { owner(path, false, uid, gid) }
+
 /// Up to `max` bytes of the file at `path` from byte `offset`: fewer at the end of the file, empty
 /// at or past it. For serving a `Range` or reading a part of a big file without loading it. It opens
 /// the file, reads (a loop over the 1 MiB a single read gives) and closes it. A negative `offset`
@@ -373,6 +412,28 @@ pub fn remove(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     Ok(true)
 }
 
+/// Make a new directory that only this user can use, and return its path: `start` and 16 random characters, so
+/// `fs.temp_dir(sys.lit("/tmp/build-"))` makes one like `/tmp/build-k3v...`. No other program can guess the name or be there
+/// first. It stays until you remove it (`remove_all`).
+pub fn temp_dir(start: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
+    one(start)
+    let n = os.temp(true)
+    if n < 0 { return Err(fail("cannot create a temporary directory at", start, n)) }
+    Ok(sys.take())
+}
+
+/// A file made by `temp_file`: where it is, and the file, open for reading and writing.
+pub type TempFile = { path: List[u8], file: fd.Owned }
+
+/// Make a new file that only this user can use, named like the directory of `temp_dir`, and open it. The descriptor
+/// closes itself; the file stays until you remove or rename it.
+pub fn temp_file(start: List[u8]) -> Result[TempFile, ioerror.Error] uses fs {
+    one(start)
+    let n = os.temp(false)
+    if n < 0 { return Err(fail("cannot create a temporary file at", start, n)) }
+    Ok(TempFile(sys.take(), fd.own(n as i32)))
+}
+
 /// Create one directory, open to those that `mode` says (0o700 is 448: only its owner) from the start, less what the
 /// umask takes away. If something is there already the error's kind is `AlreadyExists`, so of several programs that
 /// create the same directory exactly one succeeds. `mkdir_all` creates the parents too, and accepts one that is there.
@@ -391,6 +452,16 @@ pub fn symlink(target: List[u8], link: List[u8]) -> Result[bool, ioerror.Error] 
     sys.send_all(p)
     let n = sys.symlink()
     if n < 0 { return Err(fail("cannot create symlink", link, n)) }
+    Ok(true)
+}
+
+/// Give the file at `existing` a second name, `new` (a hard link), on the same file system. The two are the same file:
+/// a change through one is there through the other, and the file goes away with its last name. A symlink gets the
+/// second name itself, not its target. If something is at `new` already the error's kind is `AlreadyExists`.
+pub fn hard_link(existing: List[u8], new: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+    sys.send_all(List[existing, new])
+    let n = os.link()
+    if n < 0 { return Err(fail("cannot create link", new, n)) }
     Ok(true)
 }
 
@@ -509,13 +580,13 @@ fn make_like(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses f
     if is_dir(to) { return Ok(false) }
     mkdir_all(dirname(to))?
     one(to)
-    let n = sys.mkdir_mode(448)   // 0o700
+    let n = sys.mkdir_mode(448) // 0o700
     if n < 0 { return Err(fail("cannot create directory", to, n)) }
     Ok(true)
 }
 
 fn finish_dir(from: List[u8], to: List[u8], made: bool) -> Result[bool, ioerror.Error] uses fs {
-    if made { chmod(to, (stat(from)?.mode as u32) & 511)? }   // 0o777
+    if made { chmod(to, (stat(from)?.mode as u32) & 511)? } // 0o777
     Ok(true)
 }
 

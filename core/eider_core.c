@@ -1189,6 +1189,118 @@ EC_FN(int64_t, ec_touch, (void)) { return w32_touch(arg(0)) == 0 ? 0 : fail(); }
 EC_FN(int64_t, ec_touch, (void)) { return utimensat(AT_FDCWD, arg(0), NULL, 0) == 0 ? 0 : fail(); }
 #endif
 
+int64_t ec_random_fill(void *dst, uint64_t n);
+
+/* What is at a path (fd < 0: in[0], follow == 0 describes a final symlink itself) or behind a descriptor, in full:
+   the stat record, then owner, group, inode, device, number of names, and the times of the last access, of the last
+   change to the entry itself and of its creation (ns since the epoch), then 1 when that last one is known. */
+EC_FN(int64_t, ec_info, (int32_t fd, int32_t follow)) {
+  struct stat st;
+  out_len = 0;
+  if ((fd >= 0 ? fstat(fd, &st) : follow ? stat(arg(0), &st) : lstat(arg(0), &st)) != 0) return fail();
+  int64_t born = 0, known = 0;
+#if defined(__APPLE__)
+  const struct timespec *a = &st.st_atimespec, *c = &st.st_ctimespec;
+  born = (int64_t)st.st_birthtimespec.tv_sec * 1000000000 + (int64_t)st.st_birthtimespec.tv_nsec;
+  known = 1;
+#else
+  const struct timespec *a = &st.st_atim, *c = &st.st_ctim;
+#endif
+#if defined(_WIN32)
+  born = (int64_t)st.st_btim.tv_sec * 1000000000 + (int64_t)st.st_btim.tv_nsec;
+  known = st.st_btim.tv_sec != 0;
+#elif defined(__linux__) && defined(STATX_BTIME)
+  /* only statx says it, and not on every file system; without it the rest is still right */
+  struct statx x;
+  if (statx(fd >= 0 ? fd : AT_FDCWD, fd >= 0 ? "" : arg(0), fd >= 0 ? AT_EMPTY_PATH : follow ? 0 : AT_SYMLINK_NOFOLLOW, STATX_INO | STATX_BTIME, &x) == 0 &&
+      (x.stx_mask & STATX_BTIME) && x.stx_ino == (uint64_t)st.st_ino) {
+    born = (int64_t)x.stx_btime.tv_sec * 1000000000 + (int64_t)x.stx_btime.tv_nsec;
+    known = 1;
+  }
+#endif
+  stat_put(&st);
+  out_u64((uint64_t)st.st_uid);
+  out_u64((uint64_t)st.st_gid);
+  out_u64((uint64_t)st.st_ino);
+  out_u64((uint64_t)st.st_dev);
+  out_u64((uint64_t)st.st_nlink);
+  out_u64((uint64_t)((int64_t)a->tv_sec * 1000000000 + (int64_t)a->tv_nsec));
+  out_u64((uint64_t)((int64_t)c->tv_sec * 1000000000 + (int64_t)c->tv_nsec));
+  out_u64((uint64_t)born);
+  out_u64((uint64_t)known);
+  return 0;
+}
+
+/* The access and modification times (ns since the epoch) of what ec_info names the same way. */
+EC_FN(int64_t, ec_set_times, (int32_t fd, int32_t follow, int64_t accessed, int64_t modified)) {
+  struct timespec ts[2];
+  int64_t ns[2] = {accessed, modified};
+  for (int k = 0; k < 2; k++) {
+    int64_t s = ns[k] / 1000000000, r = ns[k] % 1000000000;
+    if (r < 0) {
+      r += 1000000000;
+      s--;
+    }
+    ts[k].tv_sec = (time_t)s;
+    ts[k].tv_nsec = (long)r;
+  }
+#if defined(_WIN32)
+  return (fd >= 0 ? w32_futimens(fd, ts) : w32_utimens(arg(0), ts, follow)) == 0 ? 0 : fail();
+#else
+  return (fd >= 0 ? futimens(fd, ts) : utimensat(AT_FDCWD, arg(0), ts, follow ? 0 : AT_SYMLINK_NOFOLLOW)) == 0 ? 0 : fail();
+#endif
+}
+
+/* The owner and group (-1: as it is) of what ec_info names the same way. */
+EC_FN(int64_t, ec_chown, (int32_t fd, int32_t follow, int64_t uid, int64_t gid)) {
+  if (uid < -1 || uid >= UINT32_MAX || gid < -1 || gid >= UINT32_MAX) return -EINVAL;
+#if defined(_WIN32)
+  (void)fd;
+  (void)follow;
+  return -ENOSYS;
+#else
+  return (fd >= 0 ? fchown(fd, (uid_t)uid, (gid_t)gid) : fchownat(AT_FDCWD, arg(0), (uid_t)uid, (gid_t)gid, follow ? 0 : AT_SYMLINK_NOFOLLOW)) == 0 ? 0 : fail();
+#endif
+}
+
+/* in = a file NUL another name for it, on the same file system. A symlink gets the other name itself. */
+EC_FN(int64_t, ec_link, (void)) {
+#if defined(_WIN32)
+  return w32_link(arg(0), arg(1)) == 0 ? 0 : fail();
+#else
+  return linkat(AT_FDCWD, arg(0), AT_FDCWD, arg(1), 0) == 0 ? 0 : fail();
+#endif
+}
+
+/* in[0] how the path starts: 16 random characters go behind it, and a directory (dir != 0: 0; mode 0700) or a file
+   (its descriptor, open for reading and writing; mode 0600) is made there, which was not there before. out = the path. */
+EC_FN(int64_t, ec_temp, (int32_t dir)) {
+  static const char set[] = "abcdefghijklmnopqrstuvwxyz234567"; /* 32, and the same on a disk that ignores case */
+  size_t n = strlen(arg(0));
+  char *p = malloc(n + 17);
+  out_len = 0;
+  if (!p) return -ENOMEM;
+  memcpy(p, arg(0), n);
+  p[n + 16] = 0;
+  int64_t r;
+  int tries = 0;
+  do {
+    unsigned char b[16];
+    r = ec_random_fill(b, sizeof b);
+    if (r < 0) break;
+    for (int k = 0; k < 16; k++) p[n + (size_t)k] = set[b[k] & 31];
+    if (dir) {
+      r = mkdir(p, 0700) == 0 ? 0 : fail();
+    } else {
+      int fd = open(p, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+      r = fd < 0 ? fail() : fd;
+    }
+  } while (r == -EEXIST && ++tries < 100);
+  if (r >= 0) out_put(p, n + 16);
+  free(p);
+  return r;
+}
+
 EC_FN(int64_t, ec_fd_chmod, (int32_t fd, int32_t mode)) {
   return fchmod(fd, (mode_t)(mode & 07777)) == 0 ? 0 : fail();
 }
@@ -2747,7 +2859,6 @@ EC_FN(int64_t, ec_random, (int64_t n, int32_t nonblock)) {
    seeds (core/RUNTIME.md "Map hashing"): as ec_random, but through no buffer, so it can run in
    the middle of a sequence of core calls. 0, or -errno; blocks until the kernel pool is seeded.
    There is no fallback. */
-int64_t ec_random_fill(void *dst, uint64_t n);
 int64_t ec_random_fill(void *dst, uint64_t n) {
   if (n > 256) return -EINVAL;
 #if defined(__linux__)

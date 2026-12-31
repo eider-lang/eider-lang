@@ -11,7 +11,12 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   process's additional groups; `with_name(name)` gives it another name than its file (`argv[0]`); `with_fd(3, n)` hands it one more open file,
   pipe or socket. `proc.spec().with_max_output(bytes)` stops a program that writes too much, and `Output.over_limit()` says so.
 - New in `std.net` (#354): `send_fds` and `recv_fds` pass open files and sockets to another process over a Unix socket.
-- System calls: `setgroups`, `setgid` and `setuid`, only for `with_user`; `sendmsg` and `recvmsg`, only for `send_fds` and `recv_fds`.
+- New in `std.fs` (#335): `info` says everything about a file: also its owner, inode, number of names, and when it was read, changed and made.
+  `hard_link` gives a file a second name; `set_times` and `chown` change its times and owner; `temp_dir` and `temp_file` make a directory or file
+  with a name that nobody can guess. `std.fd` has `info`, `set_times` and `chown` for an open file.
+- `fs.stat` of a file dated before 1970 works. It stopped the program with `integer conversion out of range`.
+- System calls: `setgroups`, `setgid` and `setuid`, only for `with_user`; `sendmsg` and `recvmsg`, only for `send_fds` and `recv_fds`; `statx`,
+  only for `info`; `linkat`, only for `hard_link`; `fchown` and `fchownat`, only for `chown`.
 - `eider test --coverage` lists a package's main module once. When a test said `import <package>`, it was in the report twice, and so in the
   total.
 - `eider doc test page.md` runs the examples of that page only. It ignored the name and ran everything.

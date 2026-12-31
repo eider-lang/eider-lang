@@ -25,6 +25,8 @@ eventfd 0.8.0
 execvp 0.8.0
 exit 0.8.0
 fchmod 0.8.0
+fchown 0.12.4
+fchownat 0.12.4
 fcntl 0.8.0
 fdatasync 0.8.0
 flock 0.8.0
@@ -54,6 +56,7 @@ kill 0.8.0
 landlock_add_rule 0.10.2
 landlock_create_ruleset 0.10.2
 landlock_restrict_self 0.10.2
+linkat 0.12.4
 listen 0.8.0
 lseek 0.8.0
 lstat 0.8.0
@@ -108,6 +111,7 @@ socket 0.8.0
 socketpair 0.8.0
 stat 0.8.0
 statvfs 0.8.0
+statx 0.12.4
 symlink 0.8.0
 sysconf 0.8.0
 timer_create 0.8.0

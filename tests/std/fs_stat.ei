@@ -60,9 +60,9 @@ fn run() -> Result[bool, error.Failure] uses io, fs, ffi {
     // read_range
     print(fs.read_range(f, 0, 4)? == l("0123"))
     print(fs.read_range(f, 10, 4)? == l("abcd"))
-    print(fs.read_range(f, 12, 100)? == l("cdef"))   // across the end: what there is
-    print(fs.read_range(f, 16, 4)?.len())            // at the end: empty
-    print(fs.read_range(f, 1000, 4)?.len())          // past it: empty
+    print(fs.read_range(f, 12, 100)? == l("cdef")) // across the end: what there is
+    print(fs.read_range(f, 16, 4)?.len()) // at the end: empty
+    print(fs.read_range(f, 1000, 4)?.len()) // past it: empty
     print(fs.read_range(f, 3, 0)?.len())
     print(fs.read_range(f, 0, 1000)? == l("0123456789abcdef"))
     // more than one read's worth (the 1 MiB limit of a single read)
@@ -93,7 +93,77 @@ fn run() -> Result[bool, error.Failure] uses io, fs, ffi {
     }
     copies(dir)?
     listing(dir)?
+    details(dir)?
     fs.remove_all(dir)?
+    Ok(true)
+}
+
+// info, hard links, times, owners, temporary files and directories (#335)
+fn details(dir: List[u8]) -> Result[bool, error.Failure] uses io, fs {
+    let d = fs.join(dir, l("details"))
+    fs.mkdir_all(d)?
+    let a = fs.join(d, l("a"))
+    let b = fs.join(d, l("b"))
+    fs.write_mode(a, l("twelve bytes"), 416)?
+    let i = fs.info(a)?
+    let s = fs.stat(a)?
+    print(i.size == s.size && i.kind == s.kind && i.mode == s.mode && i.allocated == s.allocated && i.modified_ns == s.mtime_ns)
+    print(i.links)
+    let day: i64 = 86400000000000
+    print(i.accessed_ns > s.mtime_ns - day && i.changed_ns > s.mtime_ns - day && i.changed_ns < s.mtime_ns + day)
+    match i.created_ns { Some(c) => print(c > s.mtime_ns - day && c < s.mtime_ns + day), None => print(true) }
+    print(i.uid == fs.info(d)?.uid)
+
+    // a second name is the same file
+    fs.hard_link(a, b)?
+    let j = fs.info(b)?
+    print(j.links == 2 && j.inode == i.inode && j.device == i.device)
+    print(fs.info(d)?.inode != i.inode)
+    fs.write(b, l("new"))?
+    print(fs.read(a)? == l("new"))
+    match fs.hard_link(a, b) { Ok(_) => print("a second time?"), Err(e) => print(e.kind == ioerror.AlreadyExists) }
+    print(fs.hard_link(fs.join(d, l("missing")), fs.join(d, l("c"))).is_err())
+    fs.remove(b)?
+    print(fs.info(a)?.links)
+
+    // times: by path, by descriptor, before 1970, and of a link and not what it points to
+    fs.set_times(a, 1000000000123456700, 1100000000765432100)?
+    let t = fs.info(a)?
+    print(t.accessed_ns == 1000000000123456700 && t.modified_ns == 1100000000765432100)
+    let link = fs.join(d, l("link"))
+    fs.symlink(l("a"), link)?
+    fs.set_link_times(link, 1200000000000000000, 1300000000000000000)?
+    print(fs.link_info(link)?.modified_ns == 1300000000000000000 && fs.link_info(link)?.kind == fd.SYMLINK)
+    print(fs.info(link)?.modified_ns == 1100000000765432100)
+    let h = fd.open(a, fd.READ_WRITE, 0)?
+    fd.set_times(h, -1500000000, -500000000)?
+    let u = fd.info(h)?
+    print(u.accessed_ns == -1500000000 && u.modified_ns == -500000000 && fs.stat(a)?.mtime_ns == -500000000)
+
+    // owners: the one it has already is allowed to everyone, and Windows has no such number
+    let me = Some(u.uid)
+    let ours = Some(u.gid)
+    let windows = sys.OS == "windows"
+    print(fs.chown(a, me, ours).is_ok() != windows)
+    print(fs.chown_link(link, me, None).is_ok() != windows)
+    print(fd.chown(h, None, ours).is_ok() != windows)
+    print(fs.chown(fs.join(d, l("missing")), me, None).is_err())
+    fd.close(h)?
+    print(fd.info(-1).is_err() && fd.set_times(-1, 0, 0).is_err() && fd.chown(-1, None, None).is_err())
+    print(fs.info(fs.join(d, l("missing"))).is_err() && fs.set_times(fs.join(d, l("missing")), 0, 0).is_err())
+
+    // temporary: another name each time, only for this user, and nothing where the parent is missing
+    let start = fs.join(d, l("tmp-"))
+    let x = fs.temp_dir(start)?
+    let y = fs.temp_dir(start)?
+    print(x != y && x.len() == start.len() + 16 && bytes.starts_with(x, start))
+    print(fs.is_dir(x) && (windows || mode(x)? == 448))
+    let f = fs.temp_file(start)?
+    fd.write_all(f.file.raw(), l("kept"))?
+    fd.seek(f.file.raw(), 0, fd.FROM_START)?
+    print(fd.read(f.file.raw(), 100)? == l("kept") && fs.read(f.path)? == l("kept"))
+    print(windows || mode(f.path)? == 384)
+    print(fs.temp_dir(fs.join(d, l("missing/x"))).is_err() && fs.temp_file(fs.join(d, l("missing/x"))).is_err())
     Ok(true)
 }
 

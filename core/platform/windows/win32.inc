@@ -109,7 +109,9 @@ struct w32_stat {
   uint32_t st_mode;
   uint64_t st_dev, st_ino; /* the volume and the file on it */
   int64_t st_size, st_blocks;
-  struct timespec st_mtim;
+  struct timespec st_mtim, st_atim, st_ctim, st_btim;
+  uint32_t st_uid, st_gid; /* always 0: an owner is no number here */
+  uint32_t st_nlink;
 };
 struct w32_statvfs {
   uint64_t f_frsize, f_blocks, f_bfree, f_bavail, f_files, f_ffree, f_favail;
@@ -926,6 +928,10 @@ static int w32_stat_h(HANDLE h, struct w32_stat *st, const wchar_t *path) {
   st->st_size = s.Directory ? 0 : s.EndOfFile.QuadPart;
   st->st_blocks = (s.AllocationSize.QuadPart + 511) / 512;
   w32_filetime(b.LastWriteTime.QuadPart, &st->st_mtim);
+  w32_filetime(b.LastAccessTime.QuadPart, &st->st_atim);
+  w32_filetime(b.ChangeTime.QuadPart, &st->st_ctim);
+  w32_filetime(b.CreationTime.QuadPart, &st->st_btim);
+  st->st_nlink = s.NumberOfLinks;
   BY_HANDLE_FILE_INFORMATION id;
   if (!GetFileInformationByHandle(h, &id)) return w32_err();
   st->st_dev = id.dwVolumeSerialNumber;
@@ -1311,6 +1317,51 @@ static int w32_touch(const char *path) {
     CloseHandle(h);
   }
   free(w);
+  return r;
+}
+
+static int w32_set_times(HANDLE h, const struct timespec ts[2]) {
+  FILETIME f[2];
+  for (int k = 0; k < 2; k++) {
+    int64_t t = (int64_t)ts[k].tv_sec * 10000000 + ts[k].tv_nsec / 100 + INT64_C(116444736000000000);
+    if (t <= 0) { errno = EINVAL; return -1; } /* before 1601, and 0 would mean "leave it" */
+    f[k].dwLowDateTime = (DWORD)t;
+    f[k].dwHighDateTime = (DWORD)(t >> 32);
+  }
+  return SetFileTime(h, NULL, &f[0], &f[1]) ? 0 : w32_err();
+}
+static int w32_utimens(const char *path, const struct timespec ts[2], int follow) {
+  wchar_t *w = w32_path(path);
+  if (!w) return -1;
+  HANDLE h = w32_create(w, FILE_WRITE_ATTRIBUTES, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | (follow ? 0 : FILE_FLAG_OPEN_REPARSE_POINT), NULL);
+  int r = h == INVALID_HANDLE_VALUE ? w32_err() : w32_set_times(h, ts);
+  int e = errno;
+  if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+  free(w);
+  errno = e;
+  return r;
+}
+static int w32_futimens(int fd, const struct timespec ts[2]) {
+  w32_file *f;
+  HANDLE h = w32_disk(fd, EINVAL, &f);
+  if (!f) return -1;
+  HANDLE g = ReOpenFile(h, FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_FLAG_BACKUP_SEMANTICS);
+  int r = g == INVALID_HANDLE_VALUE ? w32_err() : w32_set_times(g, ts);
+  int e = errno;
+  if (g != INVALID_HANDLE_VALUE) CloseHandle(g);
+  w32_unref(f);
+  errno = e;
+  return r;
+}
+
+static int w32_link(const char *from, const char *to) {
+  wchar_t *a = w32_path(from), *b = a ? w32_path(to) : NULL;
+  int r = -1;
+  if (b) r = CreateHardLinkW(b, a, NULL) ? 0 : w32_err();
+  int e = errno;
+  free(a);
+  free(b);
+  errno = e;
   return r;
 }
 

@@ -30,6 +30,11 @@ extern "c" fn ec_fd_truncate(fd: i32, len: i64) -> i64
 extern "c" fn ec_fd_stat(fd: i32) -> i64
 extern "c" fn ec_stat(follow: i32) -> i64
 extern "c" fn ec_touch() -> i64
+extern "c" fn ec_info(fd: i32, follow: i32) -> i64
+extern "c" fn ec_set_times(fd: i32, follow: i32, accessed: i64, modified: i64) -> i64
+extern "c" fn ec_chown(fd: i32, follow: i32, uid: i64, gid: i64) -> i64
+extern "c" fn ec_link() -> i64
+extern "c" fn ec_temp(dir: i32) -> i64
 extern "c" fn ec_fd_chmod(fd: i32, mode: i32) -> i64
 extern "c" fn ec_chmod(mode: i32) -> i64
 extern "c" fn ec_statvfs() -> i64
@@ -106,6 +111,13 @@ pub fn le_fd(b: List[u8], at: usize) -> i32 {
     v as i32
 }
 
+/// Little-endian signed 64-bit field of `b` at byte `at`.
+pub fn le_i64(b: List[u8], at: usize) -> i64 {
+    let high = le_u32(b, at + 4) as i64
+    let low = le_u32(b, at) as i64
+    if high >= 2147483648 { (high - 4294967296) * 4294967296 + low } else { high * 4294967296 + low }
+}
+
 /// Little-endian unsigned 64-bit field of `b` at byte `at`.
 pub fn le_u64(b: List[u8], at: usize) -> u64 {
     let mut v: u64 = 0
@@ -143,6 +155,24 @@ pub fn stat(follow: bool) -> i64 uses fs, ffi {
     unsafe { ec_stat(f) }
 }
 pub fn touch() -> i64 uses fs, ffi { unsafe { ec_touch() } }
+/// ec_info / ec_set_times / ec_chown: of descriptor `fd`, or with `fd` -1 of the path that was sent.
+pub fn info(fd: i32, follow: bool) -> i64 uses fs, ffi {
+    let f = flag(follow)
+    unsafe { ec_info(fd, f) }
+}
+pub fn set_times(fd: i32, follow: bool, accessed: i64, modified: i64) -> i64 uses fs, ffi {
+    let f = flag(follow)
+    unsafe { ec_set_times(fd, f, accessed, modified) }
+}
+pub fn chown(fd: i32, follow: bool, uid: i64, gid: i64) -> i64 uses fs, ffi {
+    let f = flag(follow)
+    unsafe { ec_chown(fd, f, uid, gid) }
+}
+pub fn link() -> i64 uses fs, ffi { unsafe { ec_link() } }
+pub fn temp(dir: bool) -> i64 uses fs, ffi {
+    let d = flag(dir)
+    unsafe { ec_temp(d) }
+}
 pub fn fd_chmod(fd: i32, mode: i32) -> i64 uses fs, ffi { unsafe { ec_fd_chmod(fd, mode) } }
 /// statvfs(3) of the path in `in[0]`: seven u64 in `out` (core/ABI.md "Files").
 pub fn statvfs() -> i64 uses fs, ffi { unsafe { ec_statvfs() } }

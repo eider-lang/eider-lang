@@ -40,6 +40,27 @@ pub const BLOCK_DEVICE: i32 = 8
 /// (less than `size` for a sparse file, more for a file that fills whole blocks).
 pub type Stat = { size: i64, kind: i32, mode: i32, mtime_ns: i64, allocated: i64 }
 
+/// Everything the system says about a file (`info`, and `info` and `link_info` in std.fs): what `Stat` has; the owner
+/// and group by number (0 on Windows); `device` and `inode`, which are the same for two names of one file, and how
+/// many names it has; and when it was last read (`accessed_ns`), when its contents changed (`modified_ns`), when
+/// anything about it changed (`changed_ns`), and when it was made, if the file system keeps that. Times are
+/// nanoseconds since the Unix epoch.
+pub type Info = {
+    size: i64
+    kind: i32
+    mode: i32
+    allocated: i64
+    uid: u32
+    gid: u32
+    device: u64
+    inode: u64
+    links: i64
+    accessed_ns: i64
+    modified_ns: i64
+    changed_ns: i64
+    created_ns: Option[i64]
+}
+
 /// The two ends of a pipe (or of a socket pair: both ends then read and write).
 pub type Pair = { r: i32, w: i32 }
 
@@ -261,13 +282,57 @@ pub fn truncate(fd: i32, len: i64) -> Result[bool, ioerror.Error] uses fs {
 
 fn take_stat() -> Stat {
     let r = sys.take()
-    Stat(os.le_u64(r, 0) as i64, os.le_u64(r, 8) as i32, os.le_u64(r, 16) as i32, os.le_u64(r, 24) as i64, os.le_u64(r, 32) as i64)
+    Stat(os.le_i64(r, 0), os.le_u64(r, 8) as i32, os.le_u64(r, 16) as i32, os.le_i64(r, 24), os.le_i64(r, 32))
 }
 
 pub fn stat(fd: i32) -> Result[Stat, ioerror.Error] uses fs {
     let n = os.fd_stat(fd)
     if n < 0 { return Err(error("stat", n)) }
     Ok(take_stat())
+}
+
+fn take_info() -> Info {
+    let r = sys.take()
+    let created = if os.le_u64(r, 104) == 1 { Some(os.le_i64(r, 96)) } else { None }
+    Info(size = os.le_i64(r, 0), kind = os.le_u64(r, 8) as i32, mode = os.le_u64(r, 16) as i32, allocated = os.le_i64(r, 32),
+        uid = os.le_u64(r, 40) as u32, gid = os.le_u64(r, 48) as u32, device = os.le_u64(r, 64), inode = os.le_u64(r, 56),
+        links = os.le_i64(r, 72), accessed_ns = os.le_i64(r, 80), modified_ns = os.le_i64(r, 24),
+        changed_ns = os.le_i64(r, 88), created_ns = created)
+}
+
+/// Like `stat`, with everything the system knows.
+pub fn info(fd: i32) -> Result[Info, ioerror.Error] uses fs {
+    if fd < 0 { return Err(ioerror.new(ioerror.InvalidInput, "info: not a valid descriptor number")) }
+    let n = os.info(fd, true)
+    if n < 0 { return Err(error("info", n)) }
+    Ok(take_info())
+}
+
+/// `info` of what is at `path`; `follow`: of a final symlink's target rather than of the link.
+pub fn info_path(path: List[u8], follow: bool) -> Result[Info, ioerror.Error] uses fs {
+    path_arg(path)
+    let n = os.info(-1, follow)
+    if n < 0 { return Err(ioerror.about("cannot stat", path, n)) }
+    Ok(take_info())
+}
+
+/// Set when the file was last read and last changed (nanoseconds since the Unix epoch, as `info` gives them).
+pub fn set_times(fd: i32, accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs {
+    if fd < 0 { return Err(ioerror.new(ioerror.InvalidInput, "set_times: not a valid descriptor number")) }
+    let n = os.set_times(fd, true, accessed_ns, modified_ns)
+    if n < 0 { return Err(error("set_times", n)) }
+    Ok(true)
+}
+
+fn id(n: Option[u32]) -> i64 { match n { Some(x) => x as i64, None => -1 } }
+
+/// Give the file to another user or group (None: as it is). Only the administrator may give a file away; its owner
+/// may choose among the groups they are in. Not on Windows.
+pub fn chown(fd: i32, uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs {
+    if fd < 0 { return Err(ioerror.new(ioerror.InvalidInput, "chown: not a valid descriptor number")) }
+    let n = os.chown(fd, true, id(uid), id(gid))
+    if n < 0 { return Err(error("chown", n)) }
+    Ok(true)
 }
 
 /// Set the access and modification times of the file at `path` to now (it must exist).
