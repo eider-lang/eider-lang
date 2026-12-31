@@ -163,6 +163,21 @@ out=$(e toolchain remove 1.3.0); check "remove the default" "it was the default,
 out=$(e build); check "no default after remove" "no toolchain is installed" "$out"
 out=$(e toolchain use 1.2.3 && e build); check "use again" "eiderc 1.2.3 " "$out"
 
+# ---- upgrade (#331): 1.2.3 is the default, 1.3.0 its newest release without breaking changes, 2.0.0 is a new series
+mkrel 2.0.0
+U=$T/uphome; mkdir -p "$U/bin"
+u() { (H=$U; e "$@"); }
+u toolchain install 1.2.0 >/dev/null; cp "$E" "$U/bin/eider"
+out=$(u upgrade --check); check "upgrade --check" "eider: 1.3.0 is out, and 1.2.0 is used here: run \`eider upgrade\`" "$out"
+check "upgrade --check, a new series" "eider: 2.0.0 is out as well, and may need changes in your code: \`eider toolchain install 2.0.0\`" "$out"
+[ ! -e "$U/toolchains/1.3.0" ] && ok || bad "upgrade --check installed something"
+out=$(u upgrade); check "upgrade" "eider: upgraded 1.2.0 to 1.3.0 (checksum and signature verified)" "$out"
+check "upgrade moves the default" "eider: 1.3.0 is the default toolchain" "$out"
+check "upgrade updates eider" "eider: the eider command is updated too" "$out"
+out=$(u upgrade --json); rc=$?; check "nothing newer" '{"from":"1.3.0","to":"1.3.0","upgraded":false,"default":true,' "$out"; [ $rc = 0 ] && ok || bad "exit status with nothing newer: $rc"
+out=$(cd "$T" && env EIDER_TOOLCHAIN="$root" EIDER_HOME="$U" EIDER_RELEASES="file://$REL" "$E" upgrade 2>&1); check "upgrade of a checkout" "which eider did not install" "$out"
+rm -rf "$REL/v2.0.0" "$U"
+
 # ---- self update
 out=$(e self update); check "self update" "eider: updated $H/bin/eider to 1.3.0 (checksum and signature verified)" "$out"
 out=$("$H/bin/eider"); check "the new eider" "fake eider 1.3.0" "$out"

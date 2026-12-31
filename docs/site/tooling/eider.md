@@ -78,15 +78,23 @@ With mise:
 mise upgrade github:eider-lang/eider-lang
 ```
 
-With Eider's installer, the versions of Eider and the `eider` command are updated apart:
+With Eider's installer:
 
 ```sh
-eider toolchain install          # the latest version of Eider
-eider toolchain use 0.12.0       # make it the default
-eider self update                # the eider command itself
+eider upgrade
 ```
 
-A new minor version, such as 0.13 after 0.12, can break code. [Upgrading Eider](compatibility.md) says what to do about it. Older
+That installs the newest patch of the version you use, such as 0.12.5 when you have 0.12.1, and makes it the default. Patches don't break
+your code. It updates the `eider` command as well. `eider upgrade --check` only says what is new.
+
+A new minor version, such as 0.13 after 0.12, can break code, so `eider upgrade` names it and leaves it to you:
+
+```sh
+eider toolchain install 0.13     # beside the one you have
+eider toolchain use 0.13.0       # make it the default
+```
+
+[Upgrading Eider](compatibility.md) says what to do about your code. Older
 versions stay installed, and a project that asks for one keeps using it.
 
 ## Pin a version for a project
@@ -146,6 +154,7 @@ $ eider toolchain show
 | `eider doc build`, `eider doc test` | make a documentation site, test its examples ([Document your code](eider-doc.md)) |
 | `eider search`, `add`, `remove`, `update`, `fetch`, `tree`, `vendor` | find and manage dependencies ([Packages and dependencies](eider-pkg.md)) |
 | `eider grant`, `revoke`, `audit`, `vet` | control what dependencies may do, and check them |
+| `eider upgrade [--check]` | move to the newest patch of the version you use (with mise: `mise upgrade`) |
 | `eider toolchain install [<version>\|latest] [--force]` | download and install a version of Eider; `0.12` means its newest patch |
 | `eider toolchain list` | what is installed, and what there is to install |
 | `eider toolchain use <version>` | set the default |
@@ -155,7 +164,7 @@ $ eider toolchain show
 | `eider version` | the version of `eider` and of the Eider it uses |
 | `eider help` | the list of commands |
 
-The `toolchain install`, `list` and `show` commands, `self update` and `version` take `--json`, for scripts; a failure is then one line,
+The `toolchain install`, `list` and `show` commands, `upgrade`, `self update` and `version` take `--json`, for scripts; a failure is then one line,
 `{"error":"..."}`.
 
 `eider` exits with the exit code of the program that it runs. Its own errors are 1, and a wrong use of a command is 2.

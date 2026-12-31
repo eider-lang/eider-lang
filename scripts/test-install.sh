@@ -38,9 +38,11 @@ E=$EIDER_HOME/bin/eider$x
 printf 'fn main() uses io {\n    print("installed")\n}\n' > "$T/p.ei"
 has "a program" "$(cd "$T" && "$E" run p.ei 2>&1)" installed
 has "a new project" "$(cd "$T" && "$E" new hello --template cli 2>&1 && cd hello && "$E" test 2>&1 || echo "exit $?")" "ok"
+has "upgrade" "$("$E" upgrade 2>&1)" "$V is the newest release"
 has "self update" "$("$E" self update --force 2>&1)" "to $V (checksum and signature verified)"
 has "and it still runs" "$("$E" --version 2>&1)" "eider $V"
 has "eider in a toolchain that mise unpacked" "$(cd "$T" && mkdir -p mise && cp -R "$EIDER_HOME/toolchains/$V" mise/eider && EIDER_HOME=$T/none mise/eider/bin/eider$x run p.ei 2>&1)" installed
+has "upgrade there names mise" "$(EIDER_HOME=$T/none "$T/mise/eider/bin/eider$x" upgrade 2>&1)" "mise upgrade"
 has "self update, again" "$("$E" self update --force 2>&1)" "to $V (checksum and signature verified)"
 
 # from GitHub, as users do: install.sh and eider read the API's answer with this system's own tools

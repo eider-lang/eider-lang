@@ -86,6 +86,7 @@ fn help() -> List[u8] {
         "  eider toolchain use <version>    make an installed toolchain the default",
         "  eider toolchain remove <version> remove an installed toolchain",
         "  eider toolchain show [--json]    the toolchain a command here would use, and why",
+        "  eider upgrade [--check] [--json] the newest patch release of the version used here, and the latest eider",
         "  eider self update [--force]      replace this eider ($EIDER_HOME/bin/eider) with the latest release's",
         "  eider version [--json]           eider's version and the selected toolchain's",
         "",
@@ -577,6 +578,88 @@ fn self_update(c: Ctx, args: List[List[u8]]) uses io, fs, net {
     io.errln(l)
 }
 
+/// `eider upgrade`: the newest release that the toolchain used here can be replaced by without changes to anyone's code
+/// (vers.compatible) is installed, and is the default where the default was an older one of those; then `eider` itself.
+/// `--check` changes nothing.
+fn upgrade(c: Ctx, plus: List[u8], args: List[List[u8]]) uses io, fs, net {
+    check_flags(args, "--check --json")
+    if positional(args).len() > 0 { usage_error("eider upgrade [--check] [--json] (the dependencies of a project: eider update)") }
+    let as_json = has_flag(args, "--json")
+    let check = has_flag(args, "--check")
+    let ch = choose(c, plus)
+    let t = ch.tool
+    if c.own.len() > 0 && bytes.eq(t.root, c.own) {
+        let mut m = String.from("the toolchain in ")
+        m.append(text(c.own))
+        m.push_str(" is updated with the program that installed it (for mise: `mise upgrade`)")
+        die_json(as_json, m)
+    }
+    let from = ok_version(t.version)
+    if !bytes.eq(t.root, home.toolchain_dir(c.home, from)) {
+        let mut m = String.from("the toolchain used here is the directory ")
+        m.append(text(t.root))
+        m.push_str(", which eider did not install (")
+        m.append(text(ch.why))
+        m.push_str(")")
+        die_json(as_json, m)
+    }
+    let s = okj(as_json, source.from_settings(c.cfg.releases))
+    let rs = okj(as_json, source.releases(s, home.downloads(c.home)))
+    let range = vers.compatible(from)
+    let to = match source.find(rs, range) {
+        Some(r) => if vers.compare(r.version, from) > 0 { r.version } else { from }
+        None => from
+    }
+    let newer = vers.compare(to, from) > 0
+    // a default in the same range moves too, also when a project here already uses a newer one
+    let old = ok_version(c.cfg.default)
+    let moves = vers.matches(range, old) && vers.compare(to, old) > 0
+    let mut eider_updated = false
+    if !check {
+        if newer {
+            let d = okj(as_json, install.install(c.home, s, vers.Exact(to), false))
+            warn_clang(d.dir)
+        }
+        if moves { okj(as_json, home.save_config(c.home, home.Config(vers.text(to), c.cfg.auto_install, c.cfg.releases))) }
+        if c.own.len() == 0 && fs.exists(fs.join(home.bin(c.home), home.program("eider"))) {
+            eider_updated = !okj(as_json, install.self_update(c.home, s, false)).already
+        }
+    }
+    let next = match source.find(rs, vers.Latest) {
+        Some(r) => if vers.compare(r.version, to) > 0 { Some(r.version) } else { None }
+        None => None
+    }
+    if as_json {
+        let mut o = r"{".bytes()
+        jfield(inout o, "from", jq(vers.text(from)))
+        jfield(inout o, "to", jq(vers.text(to)))
+        jfield(inout o, "upgraded", jbool(newer && !check))
+        jfield(inout o, "default", jbool(moves && !check || bytes.eq(c.cfg.default, vers.text(to))))
+        jfield(inout o, "eider_updated", jbool(eider_updated))
+        jfield(inout o, "next", match next {
+            Some(v) => jq(vers.text(v))
+            None => "null".bytes()
+        })
+        o.push(125)
+        say(o)
+        return
+    }
+    let a = text(vers.text(from))
+    let b = text(vers.text(to))
+    if !newer { io.errln("eider: {a} is the newest release of its series".bytes()) }
+    else if check { io.errln("eider: {b} is out, and {a} is used here: run `eider upgrade`".bytes()) }
+    else { io.errln("eider: upgraded {a} to {b} (checksum and signature verified)".bytes()) }
+    if moves && !check { io.errln("eider: {b} is the default toolchain".bytes()) }
+    if eider_updated { io.errln("eider: the eider command is updated too".bytes()) }
+    match next {
+        Some(v) => {
+            let n = text(vers.text(v))
+            io.errln("eider: {n} is out as well, and may need changes in your code: `eider toolchain install {n}`".bytes())
+        }
+        None => {}
+    }
+}
+
 fn show_version(c: Ctx, plus: List[u8], args: List[List[u8]]) uses io, fs, net {
     check_flags(args, "--json")
     let sel = select.select(plus, getenv("EIDER_TOOLCHAIN"), cwd(), c.home, c.own, c.cfg.default)
@@ -678,6 +761,10 @@ fn main() uses io, fs, net {
         else if is(sub, "remove") || is(sub, "uninstall") { toolchain_remove(c, args) }
         else if is(sub, "show") { toolchain_show(c, plus, args) }
         else { usage_error("eider toolchain install|list|use|remove|show") }
+        return
+    }
+    if is(cmd, "upgrade") {
+        upgrade(c, plus, rest)
         return
     }
     if is(cmd, "self") {

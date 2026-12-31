@@ -128,6 +128,12 @@ pub fn matches(w: Want, v: Version) -> bool {
     }
 }
 
+/// The versions that `v` can be replaced by without changes to anyone's code: its MINOR's patches while MAJOR is 0 (there a
+/// MINOR may break compatibility), then its MAJOR's.
+pub fn compatible(v: Version) -> Want {
+    if v.major == 0 { Series(v.major, v.minor) } else { Between(v.major, v.minor, v.major + 1, 0) }
+}
+
 /// The newest version in `vs` that `w` accepts.
 pub fn best(w: Want, vs: List[Version]) -> Option[Version] {
     let mut found: Option[Version] = None
