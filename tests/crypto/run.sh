@@ -97,6 +97,21 @@ for b in $want; do
   fi
 done
 
+# a library that uses crypto: `build --lib` prints what its archive must be linked with, an argument a line (#375)
+case " $have " in *" awslc "*)
+  L=$out/lib; mkdir -p "$L"
+  printf 'import core.crypto\n\nexport fn first() -> i64 uses io, ffi {\n    match crypto.random(4) {\n        Ok(b) => b.len() as i64\n        Err(_) => 0\n    }\n}\n' > "$L/sign.ei"
+  printf '#include "sign.h"\nint main(void) { return eider_first() == 4 ? 0 : 1; }\n' > "$L/main.c"
+  scripts/ei build --lib "$L/sign.ei" -o "$L/sign" > "$L/log" 2>&1
+  set --
+  while IFS= read -r l; do case $l in "link with "*) set -- "$@" "${l#link with }" ;; esac; done < "$L/log"
+  if [ $# -gt 0 ] && ${CC:-cc} -std=c11 -I"$L" -o "$L/main" "$L/main.c" "$L/libsign.a" "$@" >> "$L/log" 2>&1 && "$L/main"; then
+    echo "ok   crypto in a library: its archive links with what build --lib prints"
+  else
+    echo "FAIL crypto in a library: see $L/log"; head -5 "$L/log"; fail=1
+  fi ;;
+esac
+
 # every pair: identical deterministic outputs, and each verifies the other's signatures
 if [ "$json" = no ] && [ -n "$have" ]; then
   echo "skip crypto cross: needs .vendor/json ($jwhy; sh scripts/vendor.sh fetch json)"; have=
