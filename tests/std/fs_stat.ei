@@ -8,6 +8,7 @@ import std.bytes
 import std.fd
 import std.fs
 import std.io
+import std.ioerror
 
 fn l(s: str) -> List[u8] { sys.lit(s) }
 
@@ -90,7 +91,75 @@ fn run() -> Result[bool, error.Failure] uses io, fs, ffi {
         Ok(x) => print("found?")
         Err(m) => print(m)
     }
+    copies(dir)?
+    listing(dir)?
     fs.remove_all(dir)?
+    Ok(true)
+}
+
+fn mode(p: List[u8]) -> Result[i64, ioerror.Error] uses fs { Ok(fs.lstat(p)?.mode as i64) }
+
+/// Whether `a` has the rwx bits of `b` (what Windows has of them)
+fn same_mode(a: List[u8], b: List[u8]) -> Result[bool, ioerror.Error] uses fs { Ok(mode(a)? % 512 == mode(b)? % 512) }
+
+// copy_all keeps permissions and links (#350)
+fn copies(dir: List[u8]) -> Result[bool, ioerror.Error] uses io, fs {
+    let from = fs.join(dir, l("from"))
+    let to = fs.join(dir, l("to"))
+    fs.mkdir_all(fs.join(from, l("private/deep")))?
+    fs.write_mode(fs.join(from, l("run.sh")), l("run"), 493)?
+    fs.write_mode(fs.join(from, l("key")), l("secret"), 384)?
+    fs.write(fs.join(from, l("private/deep/x")), l("x"))?
+    fs.chmod(fs.join(from, l("private")), 448)?
+    fs.symlink(l("key"), fs.join(from, l("a-link")))?
+    fs.symlink(l("nowhere"), fs.join(from, l("broken")))?
+    fs.symlink(l(".."), fs.join(from, l("private/up")))?
+    print(fs.read_link(fs.join(from, l("private/up")))? == l(".."))
+    print(fs.read_link(fs.join(from, l("key"))).is_err())
+    // what is in the way: a file open to all, and a link that must not be written through
+    fs.mkdir_all(to)?
+    fs.write_mode(fs.join(to, l("key")), l("old and longer"), 420)?
+    let other = fs.join(dir, l("other"))
+    fs.write(other, l("untouched"))?
+    fs.symlink(l("../other"), fs.join(to, l("run.sh")))?
+    fs.copy_all(from, to, List.new())?
+    for n in [l("run.sh"), l("key"), l("private"), l("private/deep"), l("private/deep/x")] {
+        if !same_mode(fs.join(from, n), fs.join(to, n))? { print("another mode: {sys.to_string(n)}") }
+    }
+    print(mode(fs.join(to, l("key")))? % 64)
+    print(fs.read(fs.join(to, l("key")))? == l("secret"))
+    print(fs.read(other)? == l("untouched"))
+    print(fs.read_link(fs.join(to, l("a-link")))? == l("key"))
+    print(fs.read_link(fs.join(to, l("broken")))? == l("nowhere"))
+    print(fs.read(fs.join(to, l("private/up/key")))? == l("secret"))
+    // again onto itself, onto its copy, and into itself
+    fs.copy_all(from, from, List.new())?
+    fs.copy_all(from, to, List.new())?
+    fs.copy_all(from, fs.join(from, l("private/copy")), List.new())?
+    print(fs.read(fs.join(from, l("key")))? == l("secret"))
+    print(fs.exists(fs.join(from, l("private/copy/private/deep/x"))))
+    print(fs.exists(fs.join(from, l("private/copy/private/copy"))))
+    // one file, by a link to it: `from` itself is followed
+    fs.copy_all(fs.join(from, l("a-link")), fs.join(dir, l("one")), List.new())?
+    print(fs.kind(fs.join(dir, l("one"))) == fs.Kind.File)
+    print(fs.copy_all(fs.join(dir, l("missing")), to, List.new()).is_err())
+    Ok(true)
+}
+
+// many names in no order (#351)
+fn listing(dir: List[u8]) -> Result[bool, ioerror.Error] uses io, fs {
+    let many = fs.join(dir, l("many"))
+    fs.mkdir_all(many)?
+    let mut n: u64 = 1
+    for i in 0..3000 {
+        n = (n * 7919) % 100003
+        fs.write(fs.join(many, bytes.from_u64(n)), List.new())?
+    }
+    let names = fs.list(many)?
+    let mut ordered = true
+    for i in 1..names.len() { if bytes.compare(names[i - 1], names[i]) >= 0 { ordered = false } }
+    print(names.len())
+    print(ordered)
     Ok(true)
 }
 

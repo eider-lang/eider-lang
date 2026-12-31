@@ -1199,6 +1199,57 @@ static int w32_symlink(const char *target, const char *link) {
   return r;
 }
 
+/* readlink(2) of a symbolic link or a junction. */
+static ssize_t w32_readlink(const char *path, char *buf, size_t cap) {
+  wchar_t *w = w32_path(path);
+  if (!w) return -1;
+  HANDLE h = w32_create(w, FILE_READ_ATTRIBUTES, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+  if (h == INVALID_HANDLE_VALUE) {
+    w32_err();
+    w32_notdir(w);
+    free(w);
+    return -1;
+  }
+  free(w);
+  /* REPARSE_DATA_BUFFER, which only the driver kit declares: tag, length (u16), reserved; then for both kinds four u16 (offset and
+     length of the target, of the printed one), for a link its flags (u32), and the names */
+  unsigned char *d = malloc(MAXIMUM_REPARSE_DATA_BUFFER_SIZE);
+  DWORD n = 0;
+  ssize_t r = -1;
+  char *s = NULL;
+  if (!d) {
+    errno = ENOMEM;
+  } else if (!w32_symlink_tag(h) || !DeviceIoControl(h, FSCTL_GET_REPARSE_POINT, NULL, 0, d, MAXIMUM_REPARSE_DATA_BUFFER_SIZE, &n, NULL) || n < 16) {
+    errno = EINVAL;
+  } else {
+    DWORD tag;
+    USHORT at[4];
+    memcpy(&tag, d, sizeof tag);
+    memcpy(at, d + 8, sizeof at);
+    size_t names = tag == IO_REPARSE_TAG_SYMLINK ? 20 : 16;
+    int i = at[3] ? 2 : 0; /* the printed name, when there is one */
+    size_t off = names + at[i], len = at[i + 1];
+    wchar_t *t = off + len <= n ? malloc(len + sizeof *t) : NULL;
+    if (t) {
+      memcpy(t, d + off, len);
+      t[len / sizeof *t] = 0;
+      s = w32_path_out(wcsncmp(t, L"\\??\\", 4) == 0 ? t + 4 : t);
+      free(t);
+    } else {
+      errno = EINVAL;
+    }
+  }
+  if (s) {
+    size_t l = strlen(s);
+    r = (ssize_t)(l < cap ? l : cap);
+    memcpy(buf, s, (size_t)r);
+    free(s);
+  }
+  free(d);
+  CloseHandle(h);
+  return r;
+}
+
 /* As realpath(path, NULL): the final path of what is there. */
 static char *w32_realpath(const char *path, char *unused) {
   (void)unused;
@@ -3090,6 +3141,7 @@ __attribute__((constructor)) static void w32_start(void) {
 #define remove w32_remove
 #define rename w32_rename
 #define symlink w32_symlink
+#define readlink w32_readlink
 #define realpath w32_realpath
 #define getcwd w32_getcwd
 #define flock w32_flock

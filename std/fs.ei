@@ -5,6 +5,7 @@ import core.os
 import std.ioerror
 import std.bytes
 import std.fd
+import std.sort
 import std.time
 
 /// What is at a path, without following a final symlink.
@@ -309,20 +310,9 @@ pub fn list(path: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
     Ok(sort(sys.take_all()))
 }
 
-/// Insertion sort: directory listings are small.
+/// Names in the order of their bytes, as `list` gives them.
 pub fn sort(xs: List[List[u8]]) -> List[List[u8]] {
-    let mut out: List[List[u8]] = List.new()
-    for x in xs {
-        out.push(x)
-        let mut i = out.len() - 1
-        while i > 0 && bytes.compare(out[i - 1], out[i]) > 0 {
-            let a = out[i - 1].copy()
-            out[i - 1] = out[i]
-            out[i] = a
-            i -= 1
-        }
-    }
-    out
+    sort.sort_by(xs, |a: List[u8], b: List[u8]| -> Ordering bytes.compare(a, b).compare(0))
 }
 
 /// Create `path` and any missing parents. Fine if it already exists as a directory.
@@ -368,6 +358,14 @@ pub fn symlink(target: List[u8], link: List[u8]) -> Result[bool, ioerror.Error] 
     let n = sys.symlink()
     if n < 0 { return Err(fail("cannot create symlink", link, n)) }
     Ok(true)
+}
+
+/// What the symlink at `path` points to, as it was written: relative to the link's directory unless it is absolute.
+pub fn read_link(path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
+    one(path)
+    let n = sys.readlink()
+    if n < 0 { return Err(fail("cannot read the link", path, n)) }
+    Ok(from_native(sys.take()))
 }
 
 pub fn cwd() -> Result[List[u8], ioerror.Error] uses fs {
@@ -433,21 +431,75 @@ pub fn rename(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses 
 }
 
 /// Copy a file or directory tree. `skip` names (e.g. `.git`) are left out at every level.
+///
+/// Files and new directories get the permission bits (rwx) of the original, and nobody who can't read the original can read the
+/// copy, also not while it is made. A symlink inside the tree is copied as a link that says the same; `from` itself is followed. What
+/// is at a file's place in `to` is replaced; a directory that is there keeps its own permissions and what else is in it. When `to` is
+/// inside `from`, the copy leaves itself out.
 pub fn copy_all(from: List[u8], to: List[u8], skip: List[List[u8]]) -> Result[bool, ioerror.Error] uses fs {
-    if is_dir(from) {
-        mkdir_all(to)?
-        let names = list(from)?
-        for n in names {
-            let mut skipped = false
-            for s in skip {
-                if bytes.eq(s, n) { skipped = true }
-            }
-            if !skipped { copy_all(join(from, n), join(to, n), skip)? }
-        }
-        return Ok(true)
+    if !is_dir(from) { return copy_file(from, to) }
+    let made = make_like(from, to)?
+    let top = canonical(from)?
+    let copy = canonical(to)?
+    if copy != top {
+        let mut links: List[(List[u8], List[u8])] = List.new()
+        let inside = bytes.starts_with(copy, join(top, List.new()))
+        copy_dir(from, to, skip, if inside { copy } else { List.new() }, inout links)?
+        // last, because on Windows a link has to know whether it leads to a directory
+        for l in links { symlink(l.0, l.1)? }
     }
-    let data = read(from)?
-    write(to, data)
+    finish_dir(from, to, made)
+}
+
+/// The directory `to`, when it is missing, open to nobody but its owner until `finish_dir`. Whether it was missing.
+fn make_like(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+    if is_dir(to) { return Ok(false) }
+    mkdir_all(dirname(to))?
+    one(to)
+    let n = sys.mkdir_mode(448)   // 0o700
+    if n < 0 { return Err(fail("cannot create directory", to, n)) }
+    Ok(true)
+}
+
+fn finish_dir(from: List[u8], to: List[u8], made: bool) -> Result[bool, ioerror.Error] uses fs {
+    if made { chmod(to, (stat(from)?.mode as u32) & 511)? }   // 0o777
+    Ok(true)
+}
+
+/// What is in `from` to `to`, which is there; its links go to `links` as (target, link). `never` is a directory to leave out.
+fn copy_dir(from: List[u8], to: List[u8], skip: List[List[u8]], never: List[u8], inout links: List[(List[u8], List[u8])]) -> Result[bool, ioerror.Error] uses fs {
+    for n in list(from)? {
+        if skip.contains(n) { continue }
+        let a = join(from, n)
+        let b = join(to, n)
+        match kind(a) {
+            Dir => {
+                if never.len() > 0 && canonical(a)? == never { continue }
+                let made = make_like(a, b)?
+                copy_dir(a, b, skip, never, inout links)?
+                finish_dir(a, b, made)?
+            }
+            Link => {
+                match kind(b) {
+                    Missing | Dir => {}
+                    _ => { remove_all(b)? }
+                }
+                links.push((read_link(a)?, b))
+            }
+            _ => { copy_file(a, b)? }
+        }
+    }
+    Ok(true)
+}
+
+fn copy_file(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+    let mut p: List[List[u8]] = List.new()
+    p.push(from)
+    p.push(to)
+    sys.send_all(p)
+    let n = sys.copy_file()
+    if n < 0 { return Err(fail("cannot copy", from, n)) }
+    Ok(true)
 }
 
 /// Every file under `root` as a path relative to it, sorted, skipping `skip` names.

@@ -883,6 +883,88 @@ EC_FN(int64_t, ec_rename, (void)) { return rename(arg(0), arg(1)) == 0 ? 0 : fai
 /* in = target NUL linkpath */
 EC_FN(int64_t, ec_symlink, (void)) { return symlink(arg(0), arg(1)) == 0 ? 0 : fail(); }
 
+/* in[0] a symlink: what it says into out, as it is. */
+EC_FN(int64_t, ec_readlink, (void)) {
+  out_len = 0;
+  for (size_t cap = 256;; cap *= 2) {
+    char *b = malloc(cap);
+    if (!b) return -ENOMEM;
+    ssize_t n = readlink(arg(0), b, cap);
+    if (n < 0 || (size_t)n < cap) { /* a full buffer may have cut it */
+      int64_t r = n < 0 ? fail() : 0;
+      if (n > 0) out_put(b, (size_t)n);
+      free(b);
+      return r;
+    }
+    free(b);
+  }
+}
+
+/* in[0] path: a new directory with the permission bits `mode` (before the umask). */
+EC_FN(int64_t, ec_mkdir_mode, (int32_t mode)) {
+  if (mode < 0 || mode > 07777) return -EINVAL;
+  return mkdir(arg(0), (mode_t)mode) == 0 ? 0 : fail();
+}
+
+static int64_t copy_bytes(int from, int to) {
+  enum { SIZE = 1 << 17 };
+  char *b = malloc(SIZE);
+  if (!b) return -ENOMEM;
+  int64_t r = 0;
+  for (;;) {
+    ssize_t n;
+    do n = read(from, b, SIZE); while (n < 0 && errno == EINTR);
+    if (n < 0) r = fail();
+    if (n <= 0) break;
+    for (ssize_t at = 0; at < n;) {
+      ssize_t w;
+      do w = write(to, b + at, (size_t)(n - at)); while (w < 0 && errno == EINTR);
+      if (w <= 0) {
+        r = w < 0 ? fail() : -EIO;
+        break;
+      }
+      at += w;
+    }
+    if (r < 0) break;
+  }
+  free(b);
+  return r;
+}
+
+/* in[0] a file (a symlink is followed), in[1] where its copy goes: the same bytes and rwx bits. A file or symlink there is
+   replaced, and the new one is only its owner's until it has its bits, which it gets before any data. */
+EC_FN(int64_t, ec_copy_file, (void)) {
+  const char *from = arg(0), *to = arg(1);
+  struct stat a, b;
+  int in, out;
+  /* O_NONBLOCK: a FIFO is refused below, and not waited for */
+  do in = open(from, O_RDONLY | O_CLOEXEC | O_NONBLOCK); while (in < 0 && errno == EINTR);
+  if (in < 0) return fail();
+  int64_t r = fstat(in, &a) != 0 ? fail() : S_ISDIR(a.st_mode) ? -EISDIR : S_ISREG(a.st_mode) ? 0 : -EINVAL;
+  int there = r == 0 && lstat(to, &b) == 0;
+  if (there && (S_ISREG(b.st_mode) || S_ISLNK(b.st_mode))) {
+    struct stat c;
+    if (stat(to, &c) == 0 && c.st_dev == a.st_dev && c.st_ino == a.st_ino) { /* the file itself */
+      close(in);
+      return 0;
+    }
+    if (remove(to) != 0) r = fail();
+    there = 0;
+  }
+  if (r == 0) {
+    do out = open(to, O_WRONLY | O_CLOEXEC | (there ? 0 : O_CREAT | O_EXCL), 0600); while (out < 0 && errno == EINTR);
+    if (out < 0) {
+      r = fail();
+    } else {
+      if (!there && fchmod(out, a.st_mode & 0777) != 0) r = fail();
+      if (r == 0) r = copy_bytes(in, out);
+      if (close(out) != 0 && errno != EINTR && r == 0) r = fail();
+    }
+  }
+  close(in);
+  return r;
+}
+
 // ---- file descriptors (ABI.md "File descriptors")
 
 /* Eider open flags (the same on every system) -> O_* flags. Always close-on-exec. */

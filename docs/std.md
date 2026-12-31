@@ -360,6 +360,12 @@ byte, with the offset of the first byte that is wrong (`cannot read notes.txt: n
 text)` writes a `str` or a `String` (`fs.write_text(path, "n = {n}\n")`), replacing the file as `fs.write` does. The path is
 bytes, as everywhere in std/fs (`"notes.txt".bytes()`). Tests: tests/std/fs_text.ei.
 
+## Folders (`std/fs`)
+
+`fs.copy_all(from, to, skip)` copies a file or a folder. Files and new folders keep their permissions, and a private file is never
+open to others, also not while it is copied. Links inside the folder are copied as links; `fs.read_link(path)` says where one leads.
+`fs.list(path)` gives the names in a folder in order. Tests: tests/std/fs_stat.ei.
+
 ## Files: stat, ranges, space (`std/fs`)
 
 `fs.stat(path)` and `fs.lstat(path)` (the link itself) give a `fd.Stat`: `size`, `kind` (`fd.FILE`, `fd.DIR`, `fd.SYMLINK`, ...),

@@ -55,6 +55,9 @@ int64_t ec_fd_stat(int32_t fd);
 int64_t ec_stat(int32_t follow);
 int64_t ec_fd_chmod(int32_t fd, int32_t mode);
 int64_t ec_statvfs(void);
+int64_t ec_readlink(void);
+int64_t ec_mkdir_mode(int32_t mode);
+int64_t ec_copy_file(void);
 #if defined(_WIN32)
 int64_t ec_symlink(void);
 int64_t ec_realpath(void);
@@ -391,8 +394,40 @@ static void test_fd(void) {
   EQI(out_u64(8), 4);
   EQI(ec_stat(1), 0);
   EQI(out_u64(8), 1);
+  set_str(link);
+  EQI(ec_readlink(), 0);
+#if !defined(_WIN32) /* (there the target has the drive's form) */
+  EQI(ec_out_len(), (int64_t)strlen(path));
+#endif
+  /* a copy replaces the link that is in its way, and follows the one it copies */
+  char copy[4200];
+  path_in(copy, sizeof copy, "fd.copy");
+  set_str(link);
+  ec_in_push(0);
+  push_str(copy);
+  EQI(ec_copy_file(), 0);
+  set_str(copy);
+  EQI(ec_stat(0), 0);
+  EQI(out_u64(8), 1);
+  EQI(ec_readlink(), -EINVAL);
+  set_str(copy);
+  ec_in_push(0);
+  push_str(link);
+  EQI(ec_copy_file(), 0);
+  set_str(link);
+  EQI(ec_stat(0), 0);
+  EQI(out_u64(0), 5);
+  EQI(out_u64(8), 1);
+  unlink(copy);
   unlink(link);
   }
+  set_str(tmpdir);
+  ec_in_push(0);
+  push_str(link);
+  EQI(ec_copy_file(), -EISDIR);
+  set_str(tmpdir);
+  EQI(ec_mkdir_mode(0700), -EEXIST);
+  EQI(ec_mkdir_mode(010000), -EINVAL);
   set_str("/nonexistent/eider");
   EQI(ec_stat(1), -ENOENT);
   /* flock: per open file, so a second open of the same file conflicts */

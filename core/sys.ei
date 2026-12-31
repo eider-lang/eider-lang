@@ -24,6 +24,9 @@ extern "c" fn ec_mkdir() -> i64
 extern "c" fn ec_remove() -> i64
 extern "c" fn ec_rename() -> i64
 extern "c" fn ec_symlink() -> i64
+extern "c" fn ec_readlink() -> i64
+extern "c" fn ec_mkdir_mode(mode: i32) -> i64
+extern "c" fn ec_copy_file() -> i64
 extern "c" fn ec_cwd() -> i64
 extern "c" fn ec_realpath() -> i64
 extern "c" fn ec_getenv() -> i32
@@ -128,6 +131,9 @@ pub fn mkdir() -> i64 uses fs, ffi { unsafe { ec_mkdir() } }
 pub fn remove() -> i64 uses fs, ffi { unsafe { ec_remove() } }
 pub fn rename() -> i64 uses fs, ffi { unsafe { ec_rename() } }
 pub fn symlink() -> i64 uses fs, ffi { unsafe { ec_symlink() } }
+pub fn readlink() -> i64 uses fs, ffi { unsafe { ec_readlink() } }
+pub fn mkdir_mode(mode: i32) -> i64 uses fs, ffi { unsafe { ec_mkdir_mode(mode) } }
+pub fn copy_file() -> i64 uses fs, ffi { unsafe { ec_copy_file() } }
 pub fn cwd() -> i64 uses fs, ffi { unsafe { ec_cwd() } }
 pub fn realpath() -> i64 uses fs, ffi { unsafe { ec_realpath() } }
 pub fn getenv() -> bool uses io, ffi {
