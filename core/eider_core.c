@@ -1535,6 +1535,109 @@ EC_FN(int64_t, ec_sock_recv, (int32_t fd, int64_t max, int32_t peek)) {
   return (int64_t)r;
 }
 
+static uint32_t le32_at(const unsigned char *b) {
+  return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+}
+
+/* Descriptors along with data over a Unix socket (SCM_RIGHTS). */
+#define EC_SEND_FDS_MAX 64
+#define EC_RECV_FDS_MAX 253 /* what Linux lets another program send at once */
+
+/* in = nfds descriptors of ours (u32 each), then at least one byte. The count of bytes sent; the descriptors
+   go with the first of them, and stay ours too. */
+EC_FN(int64_t, ec_sock_send_fds, (int32_t fd, int32_t nfds)) {
+  if (nfds < 1 || nfds > EC_SEND_FDS_MAX || in_len <= (size_t)nfds * 4) return -EINVAL;
+#if defined(_WIN32)
+  (void)fd;
+  return -ENOSYS;
+#else
+  union {
+    struct cmsghdr align;
+    unsigned char b[CMSG_SPACE(EC_SEND_FDS_MAX * sizeof(int))];
+  } ctl;
+  memset(&ctl, 0, sizeof ctl);
+  unsigned char *b = in_p;
+  struct iovec v = {b + (size_t)nfds * 4, in_len - (size_t)nfds * 4};
+  struct msghdr m;
+  memset(&m, 0, sizeof m);
+  m.msg_iov = &v;
+  m.msg_iovlen = 1;
+  m.msg_control = ctl.b;
+  m.msg_controllen = CMSG_SPACE((size_t)nfds * sizeof(int));
+  struct cmsghdr *c = CMSG_FIRSTHDR(&m);
+  c->cmsg_level = SOL_SOCKET;
+  c->cmsg_type = SCM_RIGHTS;
+  c->cmsg_len = CMSG_LEN((size_t)nfds * sizeof(int));
+  for (int k = 0; k < nfds; k++) {
+    int one = (int)le32_at(b + 4 * k);
+    memcpy(CMSG_DATA(c) + (size_t)k * sizeof one, &one, sizeof one);
+  }
+  ssize_t w;
+  do w = sendmsg(fd, &m, EC_MSG_NOSIGNAL); while (w < 0 && errno == EINTR);
+  return w < 0 ? fail() : (int64_t)w;
+#endif
+}
+
+/* One receive of up to max bytes with the descriptors that came along: the count of bytes, 0 at end of stream;
+   out = u32 how many descriptors, each (u32, close-on-exec, now ours), the bytes. -EMFILE when not all of the
+   descriptors could be taken: those that were are closed again, and the bytes are gone. */
+EC_FN(int64_t, ec_sock_recv_fds, (int32_t fd, int64_t max)) {
+  out_len = 0;
+  if (fd < 0 || max <= 0) return -EINVAL;
+#if defined(_WIN32)
+  return -ENOSYS;
+#else
+  size_t n = (size_t)(max < EC_READ_MAX ? max : EC_READ_MAX);
+  unsigned char *buf = malloc(n);
+  if (!buf) return -ENOMEM;
+  union {
+    struct cmsghdr align;
+    unsigned char b[CMSG_SPACE(EC_RECV_FDS_MAX * sizeof(int))];
+  } ctl;
+  struct iovec v = {buf, n};
+  struct msghdr m;
+  int flags = 0;
+#if defined(MSG_CMSG_CLOEXEC)
+  flags = MSG_CMSG_CLOEXEC;
+#endif
+  ssize_t r;
+  do {
+    memset(&m, 0, sizeof m);
+    m.msg_iov = &v;
+    m.msg_iovlen = 1;
+    m.msg_control = ctl.b;
+    m.msg_controllen = sizeof ctl.b;
+    r = recvmsg(fd, &m, flags);
+  } while (r < 0 && errno == EINTR);
+  if (r < 0) {
+    int64_t e = fail();
+    free(buf);
+    return e;
+  }
+  int got[EC_RECV_FDS_MAX], count = 0;
+  for (struct cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
+    if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+    size_t k = ((size_t)c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+    for (size_t i = 0; i < k && count < EC_RECV_FDS_MAX; i++) memcpy(&got[count++], CMSG_DATA(c) + i * sizeof(int), sizeof(int));
+  }
+  if (m.msg_flags & MSG_CTRUNC) {
+    for (int k = 0; k < count; k++) close(got[k]);
+    free(buf);
+    return -EMFILE;
+  }
+  out_u32((uint32_t)count);
+  for (int k = 0; k < count; k++) {
+#if !defined(MSG_CMSG_CLOEXEC)
+    fcntl(got[k], F_SETFD, FD_CLOEXEC);
+#endif
+    out_u32((uint32_t)got[k]);
+  }
+  out_put(buf, (size_t)r);
+  free(buf);
+  return (int64_t)r;
+#endif
+}
+
 /* in = address (addr_len bytes) then the datagram. The count sent. */
 EC_FN(int64_t, ec_sock_sendto, (int32_t fd, int32_t addr_len)) {
   if (addr_len < 0 || (size_t)addr_len > in_len) return -EINVAL;
@@ -3084,10 +3187,6 @@ EC_FN(int64_t, ec_spawn, (int32_t in_mode, int32_t out_mode, int32_t err_mode)) 
   int64_t r = ec_spawn_ex(in_mode, out_mode, err_mode, 0, argc, 0);
   if (r < 0) out_len = 0;
   return r;
-}
-
-static uint32_t le32_at(const unsigned char *b) {
-  return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
 }
 
 /* The one run: the child is started by ec_spawn_ex (so it has the same options: environment,

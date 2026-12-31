@@ -83,12 +83,14 @@ readlink 0.12.1
 realpath 0.8.0
 recv 0.8.0
 recvfrom 0.8.0
+recvmsg 0.12.4
 remove 0.8.0
 rename 0.8.0
 sched_getaffinity 0.8.0
 sched_yield 0.8.0
 seccomp 0.10.2
 send 0.8.0
+sendmsg 0.12.4
 sendto 0.8.0
 setgid 0.12.4
 setgroups 0.12.4

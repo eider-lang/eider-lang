@@ -1,0 +1,90 @@
+// std/net send_fds and recv_fds (#354): this program starts itself as a second process and sends it an open file and a
+// connected socket, which that one uses; and a descriptor that nobody takes does not stay open.
+
+import core.sys
+import std.bytes
+import std.child
+import std.env
+import std.error
+import std.fd
+import std.fs
+import std.io
+import std.net
+
+/// The other process: the Unix socket is its descriptor 3.
+fn other() -> Result[bool, error.Failure] uses io, net {
+    match net.recv_fds(3, 100)? {
+        Some(m) => {
+            let text = fd.read(m.fds[0].raw(), 100)?
+            fd.write_all(m.fds[1].raw(), bytes.concat(bytes.concat(m.data, sys.lit(" ")), text))?
+        }
+        None => {}
+    }
+    Ok(true)
+}
+
+/// Receive and keep nothing: the descriptors close when this returns.
+fn count(s: i32) -> Result[bool, error.Failure] uses io, net {
+    match net.recv_fds(s, 10)? {
+        Some(m) => print("bytes {m.data.len()}, descriptors {m.fds.len()}")
+        None => print("nothing?")
+    }
+    Ok(true)
+}
+
+fn run() -> Result[bool, error.Failure] uses io, fs, net {
+    let link = net.pair(net.STREAM)?
+    let o = child.options().with_fd(3, link.w)
+    let c = child.start_with(List[env.args()[0], sys.lit("other")], o)?
+    fd.close(link.w)?
+
+    let path = sys.lit("target/tmp/std_net_fds.txt")
+    fs.mkdir_all(sys.lit("target/tmp"))?
+    fs.write(path, sys.lit("the file's text"))?
+    let file = fd.open(path, fd.READ, 0)?
+    let talk = net.pair(net.STREAM)?
+    print(net.send_fds(link.r, sys.lit("hello"), List[file, talk.w])?)
+    fd.close(file)?
+    fd.close(talk.w)?
+    // the other process has the only end that is left: its answer, then the end of the stream
+    let mut all: List[u8] = List.new()
+    while true {
+        let b = net.recv(talk.r, 100)?
+        if b.len() == 0 { break }
+        bytes.append(inout all, b)
+    }
+    io.outln(all)
+    print(child.wait(c.pid)?.code)
+    fd.close(talk.r)?
+    fd.close(link.r)?
+    fs.remove_all(path)?
+
+    // received and dropped: the last end of the pipe closes, so its reader sees the end
+    let p = net.pair(net.STREAM)?
+    let q = fd.pipe()?
+    net.send_fds(p.r, sys.lit("x"), List[q.w])?
+    fd.close(q.w)?
+    count(p.w)?
+    print(fd.read(q.r, 10)?.len())
+    fd.close(q.r)?
+
+    // plain data, nothing there yet, the end; and what is refused
+    net.send(p.r, sys.lit("plain"))?
+    count(p.w)?
+    fd.set_nonblocking(p.w, true)?
+    print(net.recv_fds(p.w, 10)?.is_none())
+    fd.close(p.r)?
+    count(p.w)?
+    print(net.send_fds(p.w, List.new(), List[0]).is_err())
+    print(net.send_fds(p.w, sys.lit("x"), List.new()).is_err())
+    fd.close(p.w)?
+    Ok(true)
+}
+
+fn main() uses io, fs, net {
+    let r = if env.args().len() > 1 { other() } else { run() }
+    match r {
+        Ok(_) => {}
+        Err(e) => print(e)
+    }
+}

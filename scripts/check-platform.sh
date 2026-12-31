@@ -79,6 +79,7 @@ if [ "$1" = --one ]; then # a test of tests/std, as tests/std/run.sh does it
     case ${f##*/} in
       child_spawn.ei|proc_spec.ei) why='reads /proc' ;;
       namespace.ei|netlink.ei) why='an interface of Linux' ;;
+      net_fds.ei) [ $os != windows ] || why='Windows does not pass open files over a socket' ;;
       tasks.ei) why='4,000 tasks at once, which are threads here, and too many (#179)' ;;
     esac
     [ -n "$why" ] && { echo "skip $f: $why"; exit 0; }

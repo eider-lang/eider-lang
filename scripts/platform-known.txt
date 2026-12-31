@@ -6,6 +6,7 @@
 *|skip tests/std/namespace.ei|an interface of Linux
 *|skip tests/std/netlink.ei|an interface of Linux
 *|skip tests/std/tasks.ei|4,000 tasks are 4,000 threads there, #179
+windows-*|skip tests/std/net_fds.ei|Windows does not pass open files over a socket
 *|skip uring (|an interface of Linux
 *|skip sandbox|the sandbox is Linux's: seccomp and Landlock
 *|skip the ucontext legs|another way to switch tasks, which only glibc has

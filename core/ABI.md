@@ -360,6 +360,8 @@ is 11 bytes: `40`, `0 0`, the context id (u32 LE), the port (u32 LE). Elsewhere 
 | `int64_t ec_sock_error(int32_t fd)` | | the pending error (`SO_ERROR`, which clears it): `0` or `-errno` (`-ECONNREFUSED`, `-ETIMEDOUT`, ...) |
 | `int64_t ec_sock_shutdown(int32_t fd, int32_t how)` | | `0`; `how` `0` no more reading, `1` no more writing (the peer reads end of stream), `2` both |
 | `int64_t ec_sock_send(int32_t fd)` | `in` = bytes | the count sent (one `send(2)`, never `SIGPIPE`); `-EPIPE` / `-ECONNRESET` once the peer is gone |
+| `int64_t ec_sock_send_fds(int32_t fd, int32_t nfds)` | `in` = `nfds` (1 to 64) descriptors, u32 each, then at least one byte | the count of bytes sent, the descriptors with the first of them (`SCM_RIGHTS`, a Unix socket); ours stay open. `-ENOSYS` on Windows |
+| `int64_t ec_sock_recv_fds(int32_t fd, int64_t max)` | | the count of bytes, `0` at end of stream; `out` = u32 how many descriptors came, each (u32, close-on-exec, the caller's to close), the bytes. `-EMFILE` when not all could be taken: none is kept. `-ENOSYS` on Windows |
 | `int64_t ec_sock_recv(int32_t fd, int64_t max, int32_t peek)` | | up to `max` bytes (at most 1 MiB) into `out`; the count, `0` at end of stream. `peek != 0` leaves them queued |
 | `int64_t ec_sock_sendto(int32_t fd, int32_t addr_len)` | `in` = address (`addr_len` bytes), then the datagram | the count sent |
 | `int64_t ec_sock_recvfrom(int32_t fd, int64_t max)` | | the datagram's length as received (at most `max`; a longer datagram is truncated and the rest dropped); `out` = u8 A, the sender's address (A bytes), the data |

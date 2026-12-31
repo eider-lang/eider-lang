@@ -48,6 +48,8 @@ extern "c" fn ec_sock_error(fd: i32) -> i64
 extern "c" fn ec_sock_shutdown(fd: i32, how: i32) -> i64
 extern "c" fn ec_sock_send(fd: i32) -> i64
 extern "c" fn ec_sock_recv(fd: i32, max: i64, peek: i32) -> i64
+extern "c" fn ec_sock_send_fds(fd: i32, nfds: i32) -> i64
+extern "c" fn ec_sock_recv_fds(fd: i32, max: i64) -> i64
 extern "c" fn ec_sock_sendto(fd: i32, addr_len: i32) -> i64
 extern "c" fn ec_sock_recvfrom(fd: i32, max: i64) -> i64
 extern "c" fn ec_sock_name(fd: i32, peer: i32) -> i64
@@ -181,6 +183,9 @@ pub fn sock_connect(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_connect(fd)
 pub fn sock_error(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_error(fd) } }
 pub fn sock_shutdown(fd: i32, how: i32) -> i64 uses net, ffi { unsafe { ec_sock_shutdown(fd, how) } }
 pub fn sock_send(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_send(fd) } }
+/// ec_sock_send_fds / ec_sock_recv_fds: descriptors along with data over a Unix socket (core/ABI.md "Sockets").
+pub fn sock_send_fds(fd: i32, nfds: i32) -> i64 uses net, ffi { unsafe { ec_sock_send_fds(fd, nfds) } }
+pub fn sock_recv_fds(fd: i32, max: i64) -> i64 uses net, ffi { unsafe { ec_sock_recv_fds(fd, max) } }
 pub fn sock_recv(fd: i32, max: i64, peek: bool) -> i64 uses net, ffi {
     let p = flag(peek)
     unsafe { ec_sock_recv(fd, max, p) }
