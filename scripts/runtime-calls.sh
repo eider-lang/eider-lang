@@ -10,13 +10,19 @@
 # or in $library below. Which call the C library makes for a function is its own matter (`open` is `openat`).
 cd "$(dirname "$0")/.." || exit 1
 root=$PWD
-library="_exit accept4 closedir dlopen execvp fdopendir fopen freeaddrinfo getaddrinfo getnameinfo getpwnam getpwuid mkdtemp mkstemp opendir posix_fallocate posix_spawn posix_spawnp pread pthread_create pthread_kill pthread_sigmask pwrite raise readdir realpath recv remove sem_wait send sigaction sigprocmask sigwait statvfs sysconf tcgetattr tcsetattr usleep waitpid"
+library="_exit accept4 closedir copy_file_range dlopen execvp fdopendir fopen freeaddrinfo getaddrinfo getnameinfo getpwnam getpwuid mkdtemp mkstemp opendir posix_fallocate posix_spawn posix_spawnp pread pthread_create pthread_kill pthread_sigmask pwrite raise readdir realpath recv remove sem_wait send sigaction sigprocmask sigwait statvfs sysconf tcgetattr tcsetattr usleep waitpid"
 list() { # checkout
-  { grep -o 'S([a-z0-9_]*,' "$root/core/platform/linux/sandbox.inc" | sed -e 's/^S(//' -e 's/,$//'; printf '%s\n' $library; } | sort -u > "$T/names"
+  { grep -o 'S([a-z0-9_]*,' "$root/core/platform/linux/sandbox.inc" | sed -e 's/^S(//' -e 's/,$//'; printf '%s\n' $library
+    # and every name the kernel has, where its header is: a call that is in neither list yet
+    printf '#include <sys/syscall.h>\n' | ${CC:-cc} -E -dM - 2>/dev/null | sed -n 's/^#define __NR_\([a-z0-9_]*\) .*/\1/p'; } | sort -u > "$T/names"
   # (without comments and strings: their words are no calls)
   for f in "$1"/core/eider_core.c "$1"/core/eider_core_ext.h "$1"/core/eider_rt.c "$1"/core/eider_prof.c "$1"/core/platform/linux/*.inc "$1"/core/platform/posix/*.inc; do
     [ ! -f "$f" ] || cat "$f"
-  done | tr -d '\r' | sed -e "s/'\\\\\{0,1\}\"'//g" -e 's/\\"//g' -e 's/"[^"]*"//g' |
+  done | tr -d '\r' | awk '# (what is for macOS alone is no call on Linux)
+      /^ *# *if/ { d++; if (!s && $0 ~ /^ *# *if defined\(__APPLE__\) *$/) s = d }
+      s == d && /^ *# *(elif|else)/ { s = 0 }
+      !s
+      /^ *# *endif/ { if (s == d) s = 0; d-- }' | sed -e "s/'\\\\\{0,1\}\"'//g" -e 's/\\"//g' -e 's/"[^"]*"//g' |
     awk '{ out = ""
            while ($0 != "") {
              if (c) { i = index($0, "*/"); if (!i) break; $0 = substr($0, i + 2); c = 0; continue }

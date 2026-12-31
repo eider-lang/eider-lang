@@ -78,7 +78,7 @@ WebAssembly core module defines the three functions itself, over `ec_in_push` an
 | `int64_t ec_symlink(void)` | `in[0]` target, `in[1]` link path | `0` |
 | `int64_t ec_readlink(void)` | `in[0]` a symlink | `0`; `out` = what the link says, not resolved. `-EINVAL` when it is no link |
 | `int64_t ec_mkdir_mode(int32_t mode)` | `in[0]` path | `0`; a new directory with the permission bits `mode` (0 to `07777`, before the umask) |
-| `int64_t ec_copy_file(void)` | `in[0]` a file (a symlink is followed), `in[1]` the copy | `0`; the same bytes and rwx bits. A file or symlink at `in[1]` is replaced (never written through), and only the owner can read the new one until it has its bits. `-EINVAL` when `in[0]` is no regular file; nothing to do when both are one file |
+| `int64_t ec_copy_file(void)` | `in[0]` a file (a symlink is followed), `in[1]` the copy | `0`; the same bytes and rwx bits, with the blocks shared where the file system can (Linux: `FICLONE`, else `copy_file_range`; macOS: `fclonefileat`, which brings the extended attributes along), else read and written. A file or symlink at `in[1]` is replaced (never written through), and only the owner can read the new one until it has its bits. `-EINVAL` when `in[0]` is no regular file; nothing to do when both are one file |
 | `int64_t ec_copy_new(void)` | as `ec_copy_file` | as `ec_copy_file`, but `-EEXIST` when anything is at `in[1]` |
 | `int64_t ec_cwd(void)` | | current directory in `out` |
 | `int64_t ec_realpath(void)` | `in[0]` path | canonical absolute path (symlinks resolved) in `out`; the path must exist |

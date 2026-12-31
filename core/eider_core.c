@@ -37,6 +37,7 @@
 #if defined(__APPLE__)
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
+#include <sys/clonefile.h>
 #endif
 #include "eider_core_ext.h"
 #if defined(_WIN32)
@@ -954,6 +955,24 @@ EC_FN(int64_t, ec_mkdir_mode, (int32_t mode)) {
   return mkdir(arg(0), (mode_t)mode) == 0 ? 0 : fail();
 }
 
+/* The system's own ways to copy what is left of a file: with the blocks shared where the file system can (btrfs, XFS and
+   others: no data is read, and none takes space twice until one of the two is changed), else inside the kernel. Whatever
+   they did not do, for any reason, copy_bytes does after them, from where the two descriptors are. */
+static void copy_quick(int from, int to) {
+#if defined(__linux__)
+  if (ioctl(to, _IOW(0x94, 9, int) /* FICLONE */, from) == 0) {
+    lseek(from, 0, SEEK_END);
+    lseek(to, 0, SEEK_END);
+    return;
+  }
+  ssize_t n;
+  do n = copy_file_range(from, NULL, to, NULL, (size_t)1 << 30, 0); while (n > 0 || (n < 0 && errno == EINTR));
+#else
+  (void)from;
+  (void)to;
+#endif
+}
+
 static int64_t copy_bytes(int from, int to) {
   enum { SIZE = 1 << 17 };
   char *b = malloc(SIZE);
@@ -998,13 +1017,26 @@ static int64_t copy_file(int fresh) {
     if (remove(to) != 0) r = fail();
     there = 0;
   }
+#if defined(__APPLE__)
+  /* APFS shares the blocks too, but only into a file that it makes itself. That one is like the original in everything, so
+     not where that would matter: special mode bits, and flags such as "cannot be changed". */
+  if (r == 0 && !there && !(a.st_mode & 07000) && a.st_flags == 0 && fclonefileat(in, AT_FDCWD, to, CLONE_NOFOLLOW | CLONE_NOOWNERCOPY) == 0) {
+    struct timespec now[2] = {{0, UTIME_NOW}, {0, UTIME_NOW}}; /* a copy is a new file */
+    if (fchmodat(AT_FDCWD, to, a.st_mode & 0777, AT_SYMLINK_NOFOLLOW) != 0 || utimensat(AT_FDCWD, to, now, AT_SYMLINK_NOFOLLOW) != 0) r = fail();
+    close(in);
+    return r;
+  }
+#endif
   if (r == 0) {
     do out = open(to, O_WRONLY | O_CLOEXEC | (there ? 0 : O_CREAT | O_EXCL), 0600); while (out < 0 && errno == EINTR);
     if (out < 0) {
       r = fail();
     } else {
       if (!there && fchmod(out, a.st_mode & 0777) != 0) r = fail();
-      if (r == 0) r = copy_bytes(in, out);
+      if (r == 0) {
+        copy_quick(in, out);
+        r = copy_bytes(in, out);
+      }
       if (close(out) != 0 && errno != EINTR && r == 0) r = fail();
     }
   }

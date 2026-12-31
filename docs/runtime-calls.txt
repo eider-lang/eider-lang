@@ -16,6 +16,7 @@ clock_gettime 0.8.0
 close 0.8.0
 closedir 0.8.0
 connect 0.8.0
+copy_file_range 0.12.4
 dup2 0.8.0
 epoll_create1 0.8.0
 epoll_ctl 0.8.0

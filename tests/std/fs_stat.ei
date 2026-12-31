@@ -152,6 +152,25 @@ fn details(dir: List[u8]) -> Result[bool, error.Failure] uses io, fs {
     print(fd.info(-1).is_err() && fd.set_times(-1, 0, 0).is_err() && fd.chown(-1, None, None).is_err())
     print(fs.info(fs.join(d, l("missing"))).is_err() && fs.set_times(fs.join(d, l("missing")), 0, 0).is_err())
 
+    // a copy has the bytes and bits of the original and a time of its own, also where the system shares the blocks; and
+    // all of a file that says it is empty
+    let big = fs.join(dir, l("big.bin"))
+    fs.set_times(big, 0, 0)?
+    fs.chmod(big, 292)?
+    let c1 = fs.join(d, l("copy1"))
+    fs.copy_new(big, c1)?
+    print(fs.read(c1)? == fs.read(big)? && same_mode(c1, big)? && fs.stat(c1)?.mtime_ns > 1577836800000000000)
+    fs.chmod(big, 420)?
+    fs.append(big, l("more"))?
+    fs.copy(big, c1)?
+    print(fs.read(c1)? == fs.read(big)? && fs.info(c1)?.inode != fs.info(big)?.inode)
+    fs.append(c1, l("only here"))?
+    print(fs.stat(c1)?.size == fs.stat(big)?.size + 9)
+    if sys.OS == "linux" {
+        fs.copy(l("/proc/self/status"), c1)?
+        print(bytes.starts_with(fs.read(c1)?, l("Name:")))
+    } else { print(true) }
+
     // temporary: another name each time, only for this user, and nothing where the parent is missing
     let start = fs.join(d, l("tmp-"))
     let x = fs.temp_dir(start)?
