@@ -10,7 +10,7 @@
 # or in $library below. Which call the C library makes for a function is its own matter (`open` is `openat`).
 cd "$(dirname "$0")/.." || exit 1
 root=$PWD
-library="_exit accept4 closedir copy_file_range dlopen execvp fdopendir fopen freeaddrinfo getaddrinfo getnameinfo getpwnam getpwuid mkdtemp mkstemp opendir posix_fallocate posix_spawn posix_spawnp pread pthread_create pthread_kill pthread_sigmask pwrite raise readdir realpath recv remove sem_wait send sigaction sigprocmask sigwait statvfs sysconf tcgetattr tcsetattr usleep waitpid"
+library="_exit accept4 closedir copy_file_range dlopen execvp fdopendir fopen freeaddrinfo getaddrinfo getnameinfo getpwnam getpwuid mkdtemp mkstemp opendir posix_fallocate posix_openpt posix_spawn posix_spawnp pread pthread_create pthread_kill pthread_sigmask pwrite raise readdir realpath recv remove sem_wait send sigaction sigprocmask sigwait statvfs sysconf tcgetattr tcsetattr usleep waitpid"
 list() { # checkout
   { grep -o 'S([a-z0-9_]*,' "$root/core/platform/linux/sandbox.inc" | sed -e 's/^S(//' -e 's/,$//'; printf '%s\n' $library
     # and every name the kernel has, where its header is: a call that is in neither list yet

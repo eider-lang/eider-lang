@@ -79,6 +79,9 @@ extern "c" fn ec_signal_set(sig: i32, how: i32) -> i64
 extern "c" fn ec_signal_mask(sig: i32, block: i32) -> i64
 extern "c" fn ec_random(n: i64, nonblock: i32) -> i64
 extern "c" fn ec_spawn(in_mode: i32, out_mode: i32, err_mode: i32) -> i64
+extern "c" fn ec_term_size(fd: i32) -> i64
+extern "c" fn ec_term_resize(fd: i32, rows: i32, cols: i32) -> i64
+extern "c" fn ec_pty_open(rows: i32, cols: i32) -> i64
 extern "c" fn ec_spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64
 extern "c" fn ec_setsid() -> i64
 extern "c" fn ec_run_ex(out_mode: i32, err_mode: i32, timeout_ms: i64, max_out: i64, flags: i32, argc: i32, envc: i32) -> i64
@@ -270,6 +273,10 @@ pub fn random(n: i64, nonblock: bool) -> i64 uses io, ffi {
 
 // processes
 pub fn spawn(in_mode: i32, out_mode: i32, err_mode: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_spawn(in_mode, out_mode, err_mode) } }
+/// Terminals (core/ABI.md "Terminals"): the size as rows * 65536 + columns; a new pseudo-terminal's two ends, u32 each in `out`.
+pub fn term_size(fd: i32) -> i64 uses io, ffi { unsafe { ec_term_size(fd) } }
+pub fn term_resize(fd: i32, rows: i32, cols: i32) -> i64 uses io, ffi { unsafe { ec_term_resize(fd, rows, cols) } }
+pub fn pty_open(rows: i32, cols: i32) -> i64 uses io, ffi { unsafe { ec_pty_open(rows, cols) } }
 /// ec_spawn_ex (core/ABI.md "Processes"): the argument, environment, directory and file strings are in
 /// the input buffer.
 pub fn spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_spawn_ex(in_spec, out_spec, err_spec, flags, argc, envc) } }

@@ -11,6 +11,7 @@ channels, tasks, the event loop) has its own page, docs/runtime.md.
 | `bytes` | text as `List[u8]`: compare, find, split, trim, decimal conversion | none |
 | `fs`, `io`, `env`, `proc` | files and directories by path; stdout/stderr/stdin as raw bytes; the environment; running a program to completion | `fs`; `io`; `io`; `io, fs, net` |
 | `fd`, `net`, `poll`, `time`, `random`, `signal`, `child` | the thin OS layer over core/ABI.md (descriptors, sockets and DNS, readiness, clocks and `Duration`/`Deadline`, the CSPRNG, signals, child processes); `net.lookup_by(host, service, family, kind, dl)` resolves with a deadline (a thread of the runtime's own does the `getaddrinfo`; at the deadline the lookup is abandoned and the answer dropped) | as each call (`lookup_by`: `net, io, clock`) |
+| **`term`** | terminals (#365): `start` runs a program on a terminal of its own, a pseudo-terminal, which you read, type into and resize; `size` of a terminal. Linux and macOS |
 | **`namespace`**, **`tun`**, **`netlink`** | Linux system setup for rootless networking (#245), with no `unshare`, `nsenter` or `ip` to run: `namespace.start` runs a program in new user, network, mount, UTS, IPC or cgroup namespaces (as user 0 of a new user namespace if wanted), `socket_in`, `netlink.open_in` and `tun.open_in` make a descriptor inside another network namespace, `unshare` and `setns` are the raw calls (usable in `main` before the first `spawn`; a user namespace only through `start`); `tun.open` creates or attaches a TUN or TAP interface and gives its descriptor; `netlink` is an rtnetlink client: list links, create bridges and veth pairs, delete, up and down, master, move to a namespace, addresses and routes for IPv4 and IPv6, and a message builder and parser for other requests. Errors are `stream.Error`s. Elsewhere than Linux the calls fail with kind `Unsupported` | `sysadmin`; plus `io, fs, net` for `namespace.start`, `net` for `socket_in`, `fs` for `namespace.open` |
 | `atomic`, `sync`, `chan`, `task`, `event` | the runtime layer (docs/runtime.md) | as each call |
 | **`stream`** | `Reader`/`Writer`, typed `Error`s, `BufReader`/`BufWriter`, streams over descriptors (files, pipes, sockets, child streams, stdin/stdout/stderr) and memory; deadlines on everything | `io` (+ `clock` for deadlines); `fs` to open files, `net` to connect and accept |
@@ -70,7 +71,7 @@ form), because traits have no default methods yet.
 ## Errors (`std/ioerror`, `std/error`)
 
 Every function that asks the system for something (`fs`, `fd`, `net`, `child`, `proc`, `io`, `poll`, `event`, `signal`,
-`random`, `stream`, `namespace`, `netlink`, `tun`) fails with an `ioerror.Error` (decision C1010, issue #334):
+`random`, `stream`, `term`, `namespace`, `netlink`, `tun`) fails with an `ioerror.Error` (decision C1010, issue #334):
 
 ```eider,ignore
 pub type Error = { kind: Kind, message: String, code: i32 }
@@ -402,6 +403,24 @@ A stream is `Inherit`, `Null`, `Pipe`, `File(path)` (stdin: read it; stdout, std
 them with `clear_env()`; the program is looked up on the child's `PATH`. `with_group()` makes a new process group;
 `kill_group`, `wait_group`, `setsid`, `set_group` and `group_of` are the group and session calls. `child.start` is unchanged
 (tests/std/child_spawn.ei).
+
+## Programs on a terminal (`std/term`)
+
+Many programs behave differently on a terminal: they ask, show colours, or refuse to start without one. `term.start(argv, options, size)`
+starts a program on a new pseudo-terminal of that size, as its controlling terminal:
+
+```eider,ignore
+let t = term.start(argv, child.options(), term.Size(24, 80))?
+t.write("yes\r".bytes())?                                         // Enter is \r, Ctrl-C is byte 3
+let shown = t.read(4096)?                                          // empty when the program has ended
+t.resize(term.Size(40, 120))?                                      // the program gets signal.WINCH
+child.wait(t.pid)?
+t.close()?
+```
+
+The options are those of `child.start_with`; its three streams are the terminal. `t.fd` is a descriptor like any other, so a task can wait for it.
+`term.size(1)` is the size of the terminal that our own output goes to, an error when it is none. Not on Windows yet: `Unsupported`
+(tests/std/term.ei).
 
 ## Files: locks, modes (`std/fs`)
 
