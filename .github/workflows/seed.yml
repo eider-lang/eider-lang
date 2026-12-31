@@ -87,6 +87,6 @@ jobs:
           [ -z "$other" ] || { echo "::error::it changes more than the seed: $other"; exit 1; }
           { echo "### The new seed, $sha"; echo '```'
             git show --stat --format= "$sha"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          # main is a copy of the release branch. Refused when the branch has moved on: its own run makes its seed
-          git push -q --atomic origin "$sha:$GITHUB_REF" "$sha:refs/heads/main"
+          # refused when the branch has moved on: its own run makes its seed
+          git push -q origin "$sha:$GITHUB_REF"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"

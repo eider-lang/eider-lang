@@ -1,12 +1,15 @@
 # Signs and publishes what a run of "Release build" made and tested (docs/site/tooling/releases.md, "Publishing"; decision C937).
 #
-# Started by hand with the version. The files are the artifact `release-assets` of the newest successful run of release.yml for a commit
+# Merging a release branch into main starts it, for the version in VERSION; when that one is out already, there is nothing to do. By hand it
+# takes a version, to repeat a release or to try one. The files are the artifact `release-assets` of the newest successful run of release.yml for a commit
 # that is on main now, whatever branch it ran on, or of the run that is given. It runs in the environment `release`, which holds the
 # secret key EIDER_RELEASE_KEY, is limited to the branch main and waits for a reviewer's approval: the approval is the decision to publish.
 # No third-party action is used: only git, gh and minisign from the runner's distribution.
 name: Publish release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
@@ -30,22 +33,30 @@ permissions:
 concurrency: publish-release
 
 jobs:
-  publish:
+  # what to publish. Not in the environment `release`: nobody is asked before there is something to approve
+  find:
     runs-on: ubuntu-24.04
-    environment: release
-    timeout-minutes: 30
-    env:
-      VERSION: ${{ inputs.version }}
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+    timeout-minutes: 180
+    permissions: { contents: read, actions: read }
+    outputs:
+      version: ${{ steps.it.outputs.version }}
+      run: ${{ steps.it.outputs.run }}
     steps:
-      - name: Find the run and take its files
+      - id: it
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
           RUN: ${{ inputs.run }}
         run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "run this workflow from main, not $GITHUB_REF"; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            VERSION=$(gh api "repos/$GH_REPO/contents/VERSION?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw" | tr -d ' \n')
+            # a draft is no release yet, and has no tag
+            if gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" > /dev/null 2>&1; then echo "v$VERSION is out: nothing to release" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          fi
           case "$VERSION" in *[!0-9.]*|"") echo "not a version: $VERSION"; exit 1 ;; esac
           case "$RUN" in *[!0-9]*) echo "not a run: $RUN"; exit 1 ;; esac
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "run this workflow from main, not $GITHUB_REF"; exit 1; }
           # a commit is tested once: the branch that a run was on doesn't matter when its commit is on main
           usable() {
             gh api "repos/$GH_REPO/actions/runs/$1" --jq '[.path, .conclusion, .head_repository.full_name, .head_sha] | join(" ")' > run.txt || return 1
@@ -56,10 +67,35 @@ jobs:
             [ "$(gh api "repos/$GH_REPO/actions/runs/$1/artifacts?name=release-assets" --jq '[.artifacts[] | select(.expired | not)] | length')" -gt 0 ] || { echo "$1: it has no release files"; return 1; }
           }
           if [ -n "$RUN" ]; then usable "$RUN" || exit 1
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            # the run of the very commit that was merged. It may still be going
+            while :; do
+              for r in $(gh run list --workflow release.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq '.[].databaseId'); do if usable "$r"; then RUN=$r; break 2; fi; done
+              going=$(gh run list --workflow release.yml --commit "$GITHUB_SHA" --json status --jq '[.[] | select(.status != "completed")] | length')
+              [ "$going" != 0 ] || { echo "::error::no run of Release build passed for $GITHUB_SHA: push it to its release branch first, then run this again"; exit 1; }
+              sleep 60
+            done
           else
             for r in $(gh run list --workflow release.yml --status success --limit 30 --json databaseId --jq '.[].databaseId'); do if usable "$r"; then RUN=$r; break; fi; done
             [ -n "$RUN" ] || { echo "no successful run of release.yml for a commit on main has release files"; exit 1; }
           fi
+          { echo "version=$VERSION"; echo "run=$RUN"; } >> "$GITHUB_OUTPUT"
+          echo "To publish: v$VERSION, from run $RUN" | tee -a "$GITHUB_STEP_SUMMARY"
+  publish:
+    needs: find
+    if: needs.find.outputs.run != ''
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.find.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Take the run's files
+        env:
+          RUN: ${{ needs.find.outputs.run }}
+        run: |
           gh run download "$RUN" --name release-assets --dir "$RUNNER_TEMP/made"
           echo "Release files of run $RUN" >> "$GITHUB_STEP_SUMMARY"
       - name: Check out the commit it was made from

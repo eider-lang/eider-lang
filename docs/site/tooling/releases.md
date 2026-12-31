@@ -191,14 +191,10 @@ A library's new tag gets its record in the registry (`python3 registry.py add <a
 ## Release branches
 
 Each MAJOR.MINOR has a branch of that name, `0.12`, in eider-lang and in every repository that is released with it (`SIBLINGS` in
-`scripts/version.sh`). Changes are collected on it and released from it: 0.12.1, 0.12.2. `main` is always a copy of the newest release
-branch, and only that one is maintained. So every push goes to both:
+`scripts/version.sh`). Each feature or fix is pushed there by itself, and tested. Only the newest branch is maintained. `main` has the
+code of the last release: merging the branch into it starts the next one ([Releasing](#releasing)).
 
-```sh
-git push --atomic origin 0.12 0.12:main
-```
-
-A new MINOR starts as a new branch from `main`.
+A new MINOR starts as a new branch from the newest one.
 
 ## Releasing
 
@@ -220,9 +216,11 @@ Everything is built, tested, signed and published on GitHub's machines. No other
    A run repeats only what changed since the last one ([below](#what-a-test-run-repeats)). A failure stops the release: fix it, and push
    again. A skipped check is a failure too. When it was the machine's fault, `gh run rerun <run> --failed`; GitHub also gives up on a job
    that got no machine for 15 minutes.
-3. **Publish.** `gh workflow run publish.yml --repo eider-lang/eider-lang -f version=0.12.1` takes the files of the newest
-   successful run whose commit is on `main` and waits for approval ([below](#publishing)). **Approving that run publishes the release**, and then
+3. **Publish.** Merge the branch into `main`, in the libraries and tools that changed and then here: `git push origin 0.12:main`. That starts
+   **Publish release** (`publish.yml`), which takes the files that the run for this commit made (it waits for a run that is still going)
+   and waits for approval ([below](#publishing)). **Approving it publishes the release**, and then
    the siblings: each one with a new version gets its tag, at the commit that was tested, and the libraries' new versions go to the registry.
+   When the version in `VERSION` is out already, a push to `main` publishes nothing.
 4. **Afterwards**, on the branch: `sh scripts/previous.sh pin <version>` (from now on this release builds the compiler) and the bump of step 1.
 
 To test any branch without releasing it: `gh workflow run release.yml --ref <branch>`, with `-f only=linux` (or `macos`, `windows`) for one system.
@@ -310,7 +308,7 @@ installed on all repositories with the permission "Contents: write" alone, its I
 `EIDER_APP_KEY` of the same environment, and `scripts/app-token.sh` gets a token for an hour from it. Without the secret the workflow only
 says what it would tag. After a failure run the workflow again: what is out already stays as it is, and a draft that an interrupted upload left is made anew.
 
-With `dry_run` it stops before the tag. The workflow uses no third-party action: git, gh and the runner distribution's minisign. Anyone
+To repeat a release, or to try one: `gh workflow run publish.yml -f version=0.12.1`, and with `-f dry_run=true` it stops before the tag. The workflow uses no third-party action: git, gh and the runner distribution's minisign. Anyone
 who can change the environment `release` or approve its runs can sign a release, so keep both with the owner.
 
 ### Release tests and qualification
