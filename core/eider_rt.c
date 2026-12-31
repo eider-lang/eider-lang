@@ -2153,6 +2153,7 @@ struct ei_wait {
 };
 typedef struct {
   ei_wait *rd, *wr;
+  uint32_t arm; /* counts fd_arm: an event of an earlier one is stale */
 } fdent;
 
 /* A reactor: an epoll set, a timer heap and the waits on its descriptors. There are a few
@@ -2262,15 +2263,19 @@ static bool fd_arm(struct reactor *r, int32_t fd) {
   struct epoll_event ev;
   memset(&ev, 0, sizeof ev);
   ev.events = EPOLLONESHOT | (e->rd ? (uint32_t)EPOLLIN : 0u) | (e->wr ? (uint32_t)EPOLLOUT : 0u);
-  ev.data.u64 = (uint64_t)fd;
+  ev.data.u64 = (uint64_t)++e->arm << 32 | (uint32_t)fd;
   if (epoll_ctl(r->ep, EPOLL_CTL_MOD, fd, &ev) == 0) return true;
   if (errno == ENOENT && epoll_ctl(r->ep, EPOLL_CTL_ADD, fd, &ev) == 0) return true;
   return false;
 }
 
-static void reactor_event(struct reactor *r, int32_t fd, uint32_t events) {
+/* (r->mu held) One event of epoll. It was read before r->mu was taken, so the wait it was for may be over, and another one may
+   have begun on the descriptor since: that one armed it anew and gets an event of its own if the descriptor is ready still. */
+static void reactor_event(struct reactor *r, uint64_t data, uint32_t events) {
+  int32_t fd = (int32_t)(uint32_t)data;
   if (fd < 0 || (size_t)fd >= r->nfds) return;
   fdent *e = &r->fds[fd];
+  if (e->arm != (uint32_t)(data >> 32)) return;
   int64_t f = 0;
   if (events & EPOLLIN) f |= 1;
   if (events & EPOLLOUT) f |= 2;
@@ -2369,7 +2374,7 @@ static void shard_poll(struct reactor *r) {
   int n = epoll_wait(r->ep, evs, 64, 0);
   if (n < 0) n = 0;
   pthread_mutex_lock(&r->mu);
-  for (int i = 0; i < n; i++) reactor_event(r, (int32_t)evs[i].data.u64, evs[i].events);
+  for (int i = 0; i < n; i++) reactor_event(r, evs[i].data.u64, evs[i].events);
   pthread_mutex_unlock(&r->mu);
 }
 

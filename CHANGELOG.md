@@ -24,6 +24,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   `Invalid argument`.
 - `eider build --lib` says what the archive (`.a`) must be linked with when it needs more than itself, for example because it uses
   `core.crypto`: a line `link with <argument>` for each (#375).
+- A wait for a descriptor in a task (`fd.wait_ready`, `Token.wait_fd` and others) could say that it is ready when it was not: an event that belonged
+  to the wait before it came late. It was rare, and needed two waits on the same descriptor shortly after each other. A read after that could block.
 - `-g` no longer stops the compiler with `index out of bounds` in a program with many tuple types (#374).
 
 ## 0.12.5

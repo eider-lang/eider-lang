@@ -178,6 +178,33 @@ fn race(rounds: i64) -> i64 uses io, threads, clock {
     bad
 }
 
+/// Descriptors that were read empty are not ready, also when the wait before this one ended by the other descriptor or by
+/// a byte that is gone: how often a wait said so. Many tasks at once, so that events are handled late.
+fn stale(tasks: i64, rounds: i64) -> i64 uses io, threads, clock {
+    let mut ts: List[Task[i64]] = List.new()
+    for _ in 0..tasks {
+        ts.push(spawn(|| -> i64 {
+            let a = fd.pipe().unwrap()
+            let b = fd.pipe().unwrap()
+            let tok = task.root()
+            let mut bad: i64 = 0
+            for i in 0..rounds {
+                let p = if i % 2 == 0 { b } else { a }
+                fd.write(p.w, sys.lit("x")).unwrap()
+                tok.wait_fds(a.r, fd.READY_READ, b.r, fd.READY_READ, time.after_ms(20000)).unwrap()
+                fd.read(p.r, 8).unwrap()
+                let r = tok.wait_fds(a.r, fd.READY_READ, b.r, fd.READY_READ, time.after(time.nanos(50000))).unwrap()
+                if (r.first | r.second) != 0 { bad += 1 }
+            }
+            for x in [a.r, a.w, b.r, b.w] { fd.close(x).unwrap() }
+            bad
+        }))
+    }
+    let mut bad: i64 = 0
+    for t in ts { bad += t.join() }
+    bad
+}
+
 fn main() uses io, threads, clock {
     basics()
     print(two())
@@ -186,4 +213,5 @@ fn main() uses io, threads, clock {
     print(many_waiters(400))
     streams()
     print(race(400))
+    print(stale(32, 100))
 }
