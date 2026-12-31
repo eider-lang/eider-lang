@@ -25,7 +25,7 @@ found http 0.12.0 at https://github.com/eider-lang/eider-http.git
 added http 0.12.0 — it uses: clock, fs, io, net, threads (granted)
 ```
 
-`eider new notes --template service` starts you with a one-route server instead. Run `eider fetch` in it once, to download http.
+`eider new notes --template service` starts you with a one-route server instead. It downloads http too.
 
 ## Describe the data
 

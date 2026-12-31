@@ -1,5 +1,5 @@
 #!/bin/sh
-# End-to-end test of `eider-pkg audit` and `eider-pkg vet` (docs/site/tooling/eider-pkg.md,
+# End-to-end test of `eider audit` and `eider vet` (docs/site/tooling/eider-pkg.md,
 # "Advisories" and "Audit records"). No network: the git package is a local repository
 # fetched through a file:// URL, the store is a fresh $EIDER_HOME, and the advisories are
 # the OSV files of tests/pkg/advisories. Prints `ok   <step>` or `FAIL <step>` plus a diff.
@@ -168,30 +168,30 @@ check "audit: a file that is not an advisory" "eider-pkg: <T>/db-bad/broken.json
 exit 2" "$(pkg app audit --db "$T/db-bad")"
 mkdir -p "$T/empty"
 printf '[package]\nname = "empty"\nversion = "0.1.0"\n' > "$T/empty/eider.toml"
-check "audit: no eider.lock" "eider-pkg: no eider.lock here: run \`eider-pkg fetch\` first (audit checks the locked versions)
+check "audit: no eider.lock" "eider-pkg: no eider.lock here: run \`eider fetch\` first (audit checks the locked versions)
 exit 2" "$(pkg empty audit --db "$T/db-all")"
 
 # ---- vet
 
 check "vet: no records" "unvetted: httpx 0.3.1: no audit record
 unvetted: jsonx 1.2.0: no audit record
-vetted 0 of 2 package(s); 2 unvetted (after an audit: eider-pkg vet certify <package> --who <name>)
+vetted 0 of 2 package(s); 2 unvetted (after an audit: eider vet certify <package> --who <name>)
 exit 1" "$(pkg app vet)"
 check "vet certify: --who is required" "eider-pkg: certify needs --who <text>: the person or team that audited the package
 exit 2" "$(pkg app vet certify jsonx)"
-check "vet certify: not a locked package" "eider-pkg: \`nosuch\` is not in eider.lock (run \`eider-pkg fetch\`, or check the name with \`eider-pkg tree\`)
+check "vet certify: not a locked package" "eider-pkg: \`nosuch\` is not in eider.lock (run \`eider fetch\`, or check the name with \`eider tree\`)
 exit 2" "$(pkg app vet certify nosuch --who t)"
 check "vet: unknown subcommand" "eider-pkg: usage: eider-pkg [-C dir] vet | vet certify <package> --who <text> [--criteria <text>] [--notes <text>]
 exit 2" "$(pkg app vet approve jsonx)"
 check "vet certify the git package" "certified jsonx 1.2.0 (safe-to-deploy; uses: nothing) in supply-chain/audits.toml
 exit 0" "$(pkg app vet certify jsonx --who "Ada <ada@example.com>")"
 check "vet: one of two" "unvetted: httpx 0.3.1: no audit record
-vetted 1 of 2 package(s); 1 unvetted (after an audit: eider-pkg vet certify <package> --who <name>)
+vetted 1 of 2 package(s); 1 unvetted (after an audit: eider vet certify <package> --who <name>)
 exit 1" "$(pkg app vet)"
 check "vet certify the path package, with criteria and notes" "certified httpx 0.3.1 (safe-to-run; uses: io) in supply-chain/audits.toml
 exit 0" "$(pkg app vet certify httpx --who "Ada <ada@example.com>" --criteria safe-to-run --notes 'read server.ei; "listen" only prints')"
-check "the records" '# Audit records for this project'"'"'s dependencies: `eider-pkg vet` checks them,
-# `eider-pkg vet certify` adds one.
+check "the records" '# Audit records for this project'"'"'s dependencies: `eider vet` checks them,
+# `eider vet certify` adds one.
 
 [[audits.jsonx]]
 version = "1.2.0"
@@ -218,7 +218,7 @@ exit 0" "$(pkg app vet certify httpx --who t)"
 check "grant net" "httpx: uses = [\"io\", \"net\"] (granted net)
 exit 0" "$(pkg app grant httpx net)"
 check "vet: a granted capability was not audited" "unvetted: httpx 0.3.1: granted capability net was not part of the audit, which covers: io
-vetted 1 of 2 package(s); 1 unvetted (after an audit: eider-pkg vet certify <package> --who <name>)
+vetted 1 of 2 package(s); 1 unvetted (after an audit: eider vet certify <package> --who <name>)
 exit 1" "$(pkg app vet)"
 pkg app revoke httpx net >/dev/null
 check "vet: the grant is back inside the audit" "vetted 2 package(s)
@@ -228,7 +228,7 @@ exit 0" "$(pkg app vet)"
 cp "$T/httpx/server.ei" "$T/server.keep"
 printf '\npub fn extra() -> i64 { 1 }\n' >> "$T/httpx/server.ei"
 check "vet: hash differs" "unvetted: httpx 0.3.1: hash differs from the audited one: audited sha256-<hash>, locked sha256-<hash>
-vetted 1 of 2 package(s); 1 unvetted (after an audit: eider-pkg vet certify <package> --who <name>)
+vetted 1 of 2 package(s); 1 unvetted (after an audit: eider vet certify <package> --who <name>)
 exit 1" "$(pkg app vet)"
 cp "$T/server.keep" "$T/httpx/server.ei"
 
@@ -236,7 +236,7 @@ cp "$T/server.keep" "$T/httpx/server.ei"
 cp "$T/app/supply-chain/audits.toml" "$T/audits.keep"
 sed 's/^version = "1.2.0"/version = "1.1.0"/' "$T/audits.keep" > "$T/app/supply-chain/audits.toml"
 check "vet: other version audited" "unvetted: jsonx 1.2.0: other version audited: 1.1.0
-vetted 1 of 2 package(s); 1 unvetted (after an audit: eider-pkg vet certify <package> --who <name>)
+vetted 1 of 2 package(s); 1 unvetted (after an audit: eider vet certify <package> --who <name>)
 exit 1" "$(pkg app vet)"
 
 # imports: the records move to another project's file; this project keeps httpx's
@@ -247,7 +247,7 @@ check "vet: a record from an import" "vetted 2 package(s) (1 by this project's a
 exit 0" "$(pkg app vet)"
 sed 's/^version = "1.2.0"/version = "1.1.0"/' "$T/acme/supply-chain/audits.toml" > "$T/acme/tmp" && mv "$T/acme/tmp" "$T/acme/supply-chain/audits.toml"
 check "vet: the reason names the import" "unvetted: jsonx 1.2.0: other version audited: 1.1.0 (import acme)
-vetted 1 of 2 package(s); 1 unvetted (after an audit: eider-pkg vet certify <package> --who <name>)
+vetted 1 of 2 package(s); 1 unvetted (after an audit: eider vet certify <package> --who <name>)
 exit 1" "$(pkg app vet)"
 rm "$T/acme/supply-chain/audits.toml"
 check "vet: an import that is not there" "eider-pkg: <T>/app/supply-chain/audits.toml: [imports.acme]: no file at <T>/acme/supply-chain/audits.toml

@@ -1,5 +1,5 @@
-//! vet: `eider-pkg vet` checks that every locked dependency has an audit record, and
-//! `eider-pkg vet certify` writes one (in the manner of cargo-vet).
+//! vet: `eider vet` checks that every locked dependency has an audit record, and
+//! `eider vet certify` writes one (in the manner of cargo-vet).
 //!
 //! The records are in the project, in `supply-chain/audits.toml`:
 //!
@@ -285,7 +285,7 @@ fn count(inout l: List[u8], n: u64, what: str) {
 fn vet(dir: List[u8]) -> Result[i32, error.Failure] uses io, fs {
     let root = manifest.load(dir)?
     if !fs.exists(lockfile.file_in(dir)) {
-        return error.fail("no eider.lock here: run `eider-pkg fetch` first (vet checks the locked versions)")
+        return error.fail("no eider.lock here: run `eider fetch` first (vet checks the locked versions)")
     }
     let pkgs = lockfile.load(dir)?
     let recs = load(dir)?
@@ -338,7 +338,7 @@ fn vet(dir: List[u8]) -> Result[i32, error.Failure] uses io, fs {
     }
     if bad > 0 {
         add(inout l, "; ")
-        count(inout l, bad, "unvetted (after an audit: eider-pkg vet certify <package> --who <name>)")
+        count(inout l, bad, "unvetted (after an audit: eider vet certify <package> --who <name>)")
     }
     io.outln(l)
     Ok(if bad > 0 { 1 } else { 0 })
@@ -389,7 +389,7 @@ fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Failure] us
         None => {
             let mut m = String.from("`")
             m.append(sys.to_string(name))
-            m.push_str("` is not in eider.lock (run `eider-pkg fetch`, or check the name with `eider-pkg tree`)")
+            m.push_str("` is not in eider.lock (run `eider fetch`, or check the name with `eider tree`)")
             return error.fail(m)
         }
     }
@@ -402,7 +402,7 @@ fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Failure] us
         text = fs.read(file)?
         own = records(parse_doc(file)?, file, List.new())?
     } else {
-        text = sys.lit("# Audit records for this project's dependencies: `eider-pkg vet` checks them,\n# `eider-pkg vet certify` adds one.\n")
+        text = sys.lit("# Audit records for this project's dependencies: `eider vet` checks them,\n# `eider vet certify` adds one.\n")
     }
     let mut what = name.copy()
     what.push(32)

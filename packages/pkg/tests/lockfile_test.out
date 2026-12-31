@@ -12,10 +12,10 @@ geom 0.2.0 loc=/sub/geom want= commit= hash= deps= grants=
 -- a syntax error has its line and column
 eider.lock:4:13: unterminated string
 -- a key of the wrong type
-eider.lock:1:1: package[0].deps: expected a list, found a string (eider-pkg writes this file: restore it, or delete it and run `eider-pkg fetch`)
+eider.lock:1:1: package[0].deps: expected a list, found a string (eider-pkg writes this file: restore it, or delete it and run `eider fetch`)
 -- an entry without a name
-eider.lock:1:1: package[0]: missing field `name` (eider-pkg writes this file: restore it, or delete it and run `eider-pkg fetch`)
+eider.lock:1:1: package[0]: missing field `name` (eider-pkg writes this file: restore it, or delete it and run `eider fetch`)
 -- a git source without a commit
-eider.lock:1:1: bad git source in lockfile; run `eider-pkg update`
+eider.lock:1:1: bad git source in lockfile; run `eider update`
 -- package is not a list of tables
-eider.lock:1:1: package: expected a list, found an integer (eider-pkg writes this file: restore it, or delete it and run `eider-pkg fetch`)
+eider.lock:1:1: package: expected a list, found an integer (eider-pkg writes this file: restore it, or delete it and run `eider fetch`)

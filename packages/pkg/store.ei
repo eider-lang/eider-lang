@@ -354,7 +354,7 @@ pub fn checkout(home: List[u8], url: List[u8], commit: List[u8], name: List[u8],
             e.append(sys.to_string(commit))
             e.push_str(" (locked for `")
             e.append(sys.to_string(name))
-            e.push_str("`); run `eider-pkg update`")
+            e.push_str("`); run `eider update`")
             return error.fail(e)
         }
     }

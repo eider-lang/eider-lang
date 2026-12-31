@@ -1,4 +1,4 @@
-//! templates: the files `eider-pkg init --template <name>` (and `eider new <name> --template
+//! templates: the files `eider init --template <name>` (and `eider new <name> --template
 //! <name>`) writes (#116). Four kinds of project:
 //!
 //!   cli      a program with a `main` and a test (the default)

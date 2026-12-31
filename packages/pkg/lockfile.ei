@@ -167,7 +167,7 @@ pub fn load(root: List[u8]) -> Result[List[Pkg], error.Failure] uses fs {
         Ok(x) => x
         Err(e) => {
             let mut m = sys.to_string(serialization.error_text(e))
-            m.push_str(" (eider-pkg writes this file: restore it, or delete it and run `eider-pkg fetch`)")
+            m.push_str(" (eider-pkg writes this file: restore it, or delete it and run `eider fetch`)")
             return error.fail(manifest.at(file, 1, 1, m))
         }
     }
@@ -183,7 +183,7 @@ pub fn load(root: List[u8]) -> Result[List[Pkg], error.Failure] uses fs {
             let rest = bytes.slice(src, 4, src.len())
             let hashpos = match bytes.rfind_byte(rest, 35) {
                 Some(i) => i
-                None => { return error.fail(manifest.at(file, 1, 1, String.from("bad git source in lockfile; run `eider-pkg update`"))) }
+                None => { return error.fail(manifest.at(file, 1, 1, String.from("bad git source in lockfile; run `eider update`"))) }
             }
             let want = if rev.len() > 0 { rev } else { version.copy() }
             Pkg(name, version, true, false, bytes.slice(rest, 0, hashpos), want, rev.len() > 0,

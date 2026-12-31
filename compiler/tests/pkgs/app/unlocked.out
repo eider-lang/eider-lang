@@ -4,6 +4,6 @@ error[E0810]: package `ghost` is not in <root>/compiler/tests/pkgs/app/eider.loc
   |
 3 | import "ghost"
   | ^
-  help: run `eider-pkg fetch` in <root>/compiler/tests/pkgs/app
+  help: run `eider fetch` in <root>/compiler/tests/pkgs/app
 error: 1 error
 --- exit 1

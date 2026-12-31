@@ -1,4 +1,4 @@
-//! audit: `eider-pkg audit [--db <dir>] [--json]` matches the packages of eider.lock against
+//! audit: `eider audit [--db <dir>] [--json]` matches the packages of eider.lock against
 //! a local database of advisories (osv.ei: OSV JSON, one advisory per `.json` file).
 //!
 //! The database is a directory: `--db <dir>`, else $EIDER_ADVISORIES, else
@@ -260,7 +260,7 @@ pub fn run(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Failure] us
     }
     let db = database(dir, flag)?
     if !fs.exists(lockfile.file_in(dir)) {
-        return error.fail("no eider.lock here: run `eider-pkg fetch` first (audit checks the locked versions)")
+        return error.fail("no eider.lock here: run `eider fetch` first (audit checks the locked versions)")
     }
     let pkgs = lockfile.load(dir)?
     let advisories = load(db)?

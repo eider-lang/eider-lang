@@ -706,7 +706,7 @@ fn remove(c: Cli) -> Result[bool, error.Failure] uses io, fs, net {
     Ok(true)
 }
 
-fn init(c: Cli) -> Result[bool, error.Failure] uses io, fs {
+fn init(c: Cli) -> Result[bool, error.Failure] uses io, fs, net {
     let file = manifest.file_in(c.dir)
     if fs.exists(file) { return error.fail("eider.toml already exists") }
     // init [name] [--template <name>]
@@ -755,7 +755,7 @@ fn init(c: Cli) -> Result[bool, error.Failure] uses io, fs {
         }
     }
     if !manifest.valid_name(clean) {
-        return error.fail("can't derive a package name from the directory; pass one: eider-pkg init <name>")
+        return error.fail("can't derive a package name from the directory; pass one: eider init <name>")
     }
     fs.mkdir_all(c.dir)?
     fs.write(file, templates.manifest(tmpl, clean))?
@@ -771,6 +771,15 @@ fn init(c: Cli) -> Result[bool, error.Failure] uses io, fs {
         bytes.append(inout l, tmpl)
     }
     io.outln(l)
+    if manifest.load(c.dir)?.deps.len() == 0 { return Ok(true) }
+    // the template's packages, so that the first build works; without a network they wait
+    match sync(c, false, c.offline, accept_none()) {
+        Ok(x) => report(x.pkgs)
+        Err(e) => {
+            note(e.message)
+            io.outln(sys.lit("next: run `eider fetch` in the new directory, which downloads the packages it needs"))
+        }
+    }
     Ok(true)
 }
 
@@ -814,7 +823,7 @@ fn tree_line(pkgs: List[lockfile.Pkg], name: List[u8], depth: usize, inout seen:
             for d in p.deps { tree_line(pkgs, d, depth + 1, inout seen) }
         }
         None => {
-            bytes.append(inout l, sys.lit(" (not locked: run eider-pkg fetch)"))
+            bytes.append(inout l, sys.lit(" (not locked: run `eider fetch`)"))
             io.outln(l)
         }
     }

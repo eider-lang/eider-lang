@@ -16,6 +16,10 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   the program doesn't use.
 - A program started with `eider run` knows its own name: its help says `Usage: topwords ...` as after `eider build` (#348). It used to show a
   long number.
+- `eider new shop --template service` downloads the packages it needs, so the first `eider run` works (#346). Without a network it says how to
+  do that later. Messages now name the commands you use: `eider fetch` and `eider add`, not `eider-pkg fetch`.
+- `eider check`, `build` and `run` warn about a table or key in `eider.toml` that nothing reads, such as `[dependancies]` (#347). It is the
+  lint `unknown_setting`, so `[lints]` can turn it off or make it an error.
 - **Listing a large folder is fast** (#351): 20,000 files take 0.02 seconds in place of 4. `fs.copy_all`, `fs.remove_all` and `fs.walk` gain too.
 - Releases are built, tested and published on GitHub's machines from start to end, and the tests of the database libraries always run
   against a real PostgreSQL.

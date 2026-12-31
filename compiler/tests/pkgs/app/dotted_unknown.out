@@ -4,6 +4,6 @@ error[E0809]: unknown module `legacy.util`: `legacy` is neither this package (`a
   |
 3 | import legacy.util
   | ^
-  help: add it with `eider-pkg add legacy --path <dir>` or `eider-pkg add legacy --git <url> --version <v>`: a package imports only its own dependencies
+  help: add it with `eider add legacy --path <dir>` or `eider add legacy --git <url> --version <v>`: a package imports only its own dependencies
 error: 1 error
 --- exit 1

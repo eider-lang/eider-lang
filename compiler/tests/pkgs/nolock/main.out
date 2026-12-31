@@ -4,6 +4,6 @@ error[E0810]: can't locate package `json`: there is no eider.lock in <root>/comp
   |
 3 | import "json"
   | ^
-  help: run `eider-pkg fetch` in <root>/compiler/tests/pkgs/nolock
+  help: run `eider fetch` in <root>/compiler/tests/pkgs/nolock
 error: 1 error
 --- exit 1

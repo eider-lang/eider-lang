@@ -2500,8 +2500,7 @@ import "json"
 fn main() {}
 ```
 
-**Fix:** add the package: run `eider add json` in the directory of your `eider.toml`. (The error message shows
-`eider-pkg add`, which is the same command.)
+**Fix:** add the package: run `eider add json` in the directory of your `eider.toml`.
 
 Pass `--path <dir>` or `--git <url> --version <v>` to `eider add` for a package that isn't in the registry.
 
@@ -2521,13 +2520,13 @@ error[E0810]: can't locate package `json`: there is no eider.lock in <dir>
   |
 2 | import json
   | ^
-  help: run `eider-pkg fetch` in <dir>
+  help: run `eider fetch` in <dir>
 ```
 
 **Why:** building never downloads anything. The file `eider.lock` says which version of each package to use and where it
 is, and `eider fetch` writes it.
 
-**Fix:** run `eider fetch` in the directory of your `eider.toml` (`eider-pkg fetch` in the message is the same command).
+**Fix:** run `eider fetch` in the directory of your `eider.toml`.
 Do this after you clone a project, and after you edit `[deps]` by hand.
 
 **Also E0810:** `eider.lock` has no entry for the package, or names a directory that doesn't exist; or an `eider.toml` or

@@ -4,6 +4,6 @@ error[E0809]: unknown package `json`: this file is in no package (no eider.toml 
   |
 3 | import "json"
   | ^
-  help: packages are imported from inside a package: create eider.toml with `eider-pkg init`, then `eider-pkg add json ...`; a path import names a file with its extension, like `"json.ei"`
+  help: packages are imported from inside a package: create eider.toml with `eider init`, then `eider add json ...`; a path import names a file with its extension, like `"json.ei"`
 error: 1 error
 --- exit 1

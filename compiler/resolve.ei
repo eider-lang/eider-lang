@@ -868,9 +868,9 @@ fn locate_dotted(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Resul
         }
     }
     if h.len() == 0 {
-        h = sys.lit("add it with `eider-pkg add ")
+        h = sys.lit("add it with `eider add ")
         bytes.append(inout h, head)
-        bytes.append(inout h, sys.lit(" --path <dir>` or `eider-pkg add "))
+        bytes.append(inout h, sys.lit(" --path <dir>` or `eider add "))
         bytes.append(inout h, head)
         bytes.append(inout h, sys.lit(" --git <url> --version <v>`: a package imports only its own dependencies"))
     }
@@ -1187,7 +1187,7 @@ fn clash_diag(p: Program, n: ast.Node, pk: u32, st: List[u8], a: List[u8], b: Li
     if !in_pkg {
         d.help = sys.lit("rename one of the files, or put them in packages (an eider.toml above each): outside a package a module is named by its file name")
     } else {
-        d.help = sys.lit("a program loads each package from one directory: import the package by name (`eider-pkg fetch` locks one copy for the whole graph)")
+        d.help = sys.lit("a program loads each package from one directory: import the package by name (`eider fetch` locks one copy for the whole graph)")
     }
     d
 }
@@ -1462,7 +1462,7 @@ fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[
     }
     let pk = p.mods[m as usize].pkg
     if pk == NOPKG {
-        let mut h = sys.lit("packages are imported from inside a package: create eider.toml with `eider-pkg init`, then `eider-pkg add ")
+        let mut h = sys.lit("packages are imported from inside a package: create eider.toml with `eider init`, then `eider add ")
         bytes.append(inout h, head)
         bytes.append(inout h, sys.lit(" ...`; a path import names a file with its extension, like `\""))
         bytes.append(inout h, spec)
@@ -1470,7 +1470,7 @@ fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[
         return Err(pkg_diag("E0809", n, quoted("unknown package `", head, "`: this file is in no package (no eider.toml above it)"), h))
     }
     let own = p.pkgs[pk as usize].copy()
-    if own.err.len() > 0 { return Err(pkg_diag("E0810", n, own.err, sys.lit("fix eider.toml (`eider-pkg fetch` checks it)"))) }
+    if own.err.len() > 0 { return Err(pkg_diag("E0810", n, own.err, sys.lit("fix eider.toml (`eider fetch` checks it)"))) }
     let mut dir = own.dir.copy()
     if bytes.eq(head, own.name) && contains(own.deps, head) {
         let mut msg = quoted("`", head, "` is both this package and one of its dependencies (")
@@ -1485,9 +1485,9 @@ fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[
             bytes.append(inout msg, sys.lit("` ("))
             bytes.append(inout msg, join(own.dir, sys.lit("eider.toml")))
             bytes.append(inout msg, sys.lit(")"))
-            let mut h = sys.lit("add it with `eider-pkg add ")
+            let mut h = sys.lit("add it with `eider add ")
             bytes.append(inout h, head)
-            bytes.append(inout h, sys.lit(" --path <dir>` or `eider-pkg add "))
+            bytes.append(inout h, sys.lit(" --path <dir>` or `eider add "))
             bytes.append(inout h, head)
             bytes.append(inout h, sys.lit(" --git <url> --version <v>`: a package imports only its own dependencies"))
             return Err(pkg_diag("E0809", n, msg, h))
@@ -1497,7 +1497,7 @@ fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[
         let ld = if root != NOPKG && p.pkgs[root as usize].err.len() == 0 { p.pkgs[root as usize].dir } else { own.dir }
         let li = lock_at(inout p, ld)
         let lk = p.locks[li as usize]
-        let fetch = quoted("run `eider-pkg fetch` in ", ld, "")
+        let fetch = quoted("run `eider fetch` in ", ld, "")
         if lk.err.len() > 0 { return Err(pkg_diag("E0810", n, lk.err, fetch)) }
         if lk.missing {
             let mut msg = quoted("can't locate package `", head, "`: there is no eider.lock in ")
@@ -1545,7 +1545,7 @@ fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[
     let dp = package_in(inout p, dir)
     if dp == NOPKG { return Ok(join(dir, bytes.concat(head, sys.lit(".ei")))) }
     let dk = p.pkgs[dp as usize]
-    if dk.err.len() > 0 { return Err(pkg_diag("E0810", n, dk.err, sys.lit("fix eider.toml (`eider-pkg fetch` checks it)"))) }
+    if dk.err.len() > 0 { return Err(pkg_diag("E0810", n, dk.err, sys.lit("fix eider.toml (`eider fetch` checks it)"))) }
     Ok(join(dir, dk.entry))
 }
 

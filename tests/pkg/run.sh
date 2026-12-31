@@ -165,8 +165,10 @@ check "cli template tests pass" "test greeting ... ok
 
 1 tests, 0 failed
 exit 0" "$(cd "$T/tool" && "$EC" test main.ei 2>&1; echo "exit $?")"
+# (its package is downloaded at once; without a network it says how to do that later)
 check "init --template service" "created package \`svc\` from the template service
-exit 0" "$(pkg svc init --template service)"
+next: run \`eider fetch\` in the new directory, which downloads the packages it needs
+exit 0" "$(pkg svc init --template service --offline | grep -v '^eider-pkg: note: ')"
 # (the series from VERSION, so that a version bump has nothing to rewrite here)
 series=$(sed -n '1s/^\([0-9]*\.[0-9]*\)\..*/\1/p' VERSION)
 check "service manifest depends on eider-http at the toolchain's series" '[package]
@@ -351,7 +353,7 @@ printf 'import util\n\nfn main() uses io { print(util.level()) }\n' > "$T/app/in
 got=$(run app indirect.ei)
 check "the root can't import an indirect dep" "1
 1
-exit 1" "$(printf '%s\n' "$got" | grep -c "E0809.*\`util\` is neither this package (\`app\`) nor one of its dependencies"; printf '%s\n' "$got" | grep -c "eider-pkg add util"; printf '%s\n' "$got" | tail -1)"
+exit 1" "$(printf '%s\n' "$got" | grep -c "E0809.*\`util\` is neither this package (\`app\`) nor one of its dependencies"; printf '%s\n' "$got" | grep -c "eider add util"; printf '%s\n' "$got" | tail -1)"
 printf 'import "deps/geom/geom.ei"\n\nfn main() uses io { print(geom.area(1, 1)) }\n' > "$T/app/old.ei"
 got=$(run app old.ei)
 check "an import through the old link farm says what changed" "1
