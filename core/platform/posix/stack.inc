@@ -23,6 +23,7 @@ static void on_fault(int sig, siginfo_t *si, void *ctx) {
        the process is ending, and the worst case (this thread overflowed inside stdio, which
        owns the lock) is a second fault, which ends it with SIGSEGV as before. */
     if (ftrylockfile(stdout) == 0) fflush(stdout);
+    if (ec_term_restore) ec_term_restore();
     fault_write("eider: runtime error: stack overflow (");
     fault_write(file ? file : "");
     fault_write(")\n");
@@ -37,6 +38,7 @@ static void on_fault(int sig, siginfo_t *si, void *ctx) {
     old->sa_handler(sig);
     return;
   }
+  if (ec_term_restore) ec_term_restore();
   /* the default action: returning repeats the faulting access, which now ends the process */
   struct sigaction dfl;
   memset(&dfl, 0, sizeof dfl);

@@ -17,6 +17,8 @@ fn err_of[T, E: Show](r: Result[T, E]) -> String {
     }
 }
 
+type Job = { name: String, stop: task.CancellationToken }
+
 fn main() uses io, clock, threads {
     // tokens: a tree, cancelled from any node downwards, never upwards
     let root = task.root()
@@ -73,7 +75,7 @@ fn main() uses io, clock, threads {
     let mut g: task.Group[i64] = task.group(root)
     for i in 0..8 {
         let k = i as i64
-        g.spawn(|t: task.Token| -> Result[i64, error.Failure] {
+        g.spawn(|t: task.CancellationToken| -> Result[i64, error.Failure] {
             time.sleep_ms(8 - k)
             Ok(k * k)
         })
@@ -92,7 +94,7 @@ fn main() uses io, clock, threads {
         let k = i as i64
         let fin = finished
         let sta = nstarted
-        h.spawn(|t: task.Token| -> Result[i64, error.Failure] {
+        h.spawn(|t: task.CancellationToken| -> Result[i64, error.Failure] {
             if k == 2 {
                 while sta.load(atomic.SeqCst) < 5 { time.sleep_ms(1) }
                 fin.add(1, atomic.SeqCst)
@@ -116,7 +118,7 @@ fn main() uses io, clock, threads {
     let t1 = time.mono_ns()
     let mut d: task.Group[i64] = task.group_until(root, time.after_ms(30))
     for i in 0..3 {
-        d.spawn(|t: task.Token| -> Result[i64, error.Failure] {
+        d.spawn(|t: task.CancellationToken| -> Result[i64, error.Failure] {
             while !t.is_cancelled() { time.sleep_ms(1) }
             t.check()?
             Ok(1)
@@ -131,7 +133,7 @@ fn main() uses io, clock, threads {
     // cancelling the parent reaches a running group
     let p = root.child()
     let mut pg: task.Group[i64] = task.group(p)
-    pg.spawn(|t: task.Token| -> Result[i64, error.Failure] {
+    pg.spawn(|t: task.CancellationToken| -> Result[i64, error.Failure] {
         t.wait(time.after_ms(10000))
         t.check()?
         Ok(0)
@@ -143,7 +145,7 @@ fn main() uses io, clock, threads {
     let ran = atomic.new(0)
     let mut late: task.Group[i64] = task.group(p)
     let rr = ran
-    late.spawn(|t: task.Token| -> Result[i64, error.Failure] {
+    late.spawn(|t: task.CancellationToken| -> Result[i64, error.Failure] {
         rr.add(1, atomic.SeqCst)
         Ok(1)
     })
@@ -164,7 +166,7 @@ fn main() uses io, clock, threads {
     let mut pgr: task.Group[i64] = task.group(root)
     for i in 0..10 {
         let k = i as i64
-        pgr.spawn_on(pool, |t: task.Token| -> Result[i64, error.Failure] { Ok(k + 100) })
+        pgr.spawn_on(pool, |t: task.CancellationToken| -> Result[i64, error.Failure] { Ok(k + 100) })
     }
     let pr = pgr.wait().unwrap()
     print(pr[0] + pr[9])
@@ -204,4 +206,10 @@ fn main() uses io, clock, threads {
     print(err_of(small.submit(|| {}, time.never())))
     pool.shutdown()
     pool.shutdown()
+
+    // a record with a token can be copied, and the copy has the same token
+    let j = Job(String.from("a"), task.root())
+    let k = j.copy()
+    k.stop.cancel()
+    print(j.stop.is_cancelled())
 }

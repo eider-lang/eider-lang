@@ -77,7 +77,7 @@ You keep blocking code without `async`, tasks that are cheap, channels, errors a
 | `go f()` | `let t = spawn(\|\| f())`, and `t.join()` for the result |
 | `make(chan T, 8)` | `chan.bounded(8)` from `std/chan` |
 | `select { ... }` | `chan.select(cases, deadline)` |
-| `context.Context` | `task.Token` from `std/task` |
+| `context.Context` | `task.CancellationToken` from `std/task` |
 | `errgroup.Group` | `task.group(token)` |
 | `if err != nil { return err }` | `?` |
 | `fmt.Errorf("loading: %w", err)` | `.context("loading")` from `std/error` |

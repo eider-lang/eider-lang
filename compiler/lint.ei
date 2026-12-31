@@ -31,6 +31,7 @@ pub fn defs() -> List[Def] {
     out.push(Def("unused_uses", "caps", WARN, "a capability in a function's `uses` that its body never needs"))
     out.push(Def("undeclared_ffi", "caps", WARN, "an `extern \"c\"` function in a package whose eider.toml has no `[ffi]` table"))
     out.push(Def("unused_result", "correctness", WARN, "a `Result` computed in a statement and dropped"))
+    out.push(Def("unjoined_task", "correctness", WARN, "a `Task` that nothing joins: its drop waits for the thread, where nobody sees it"))
     out.push(Def("unused_item", "unused", WARN, "a private function, type, trait or constant that nothing uses"))
     out.push(Def("unused_variable", "unused", WARN, "a variable that is never read"))
     out.push(Def("unused_import", "unused", WARN, "an imported module the file never names"))

@@ -8,8 +8,10 @@ import std.bytes
 import std.fd
 import std.fs
 import std.io
+import std.ioerror
 import std.net
 import std.poll
+import std.task
 import std.time
 
 fn show(b: List[u8]) uses io, ffi { io.outln(b) }
@@ -172,6 +174,14 @@ fn names() -> Result[bool, error.Failure] uses io, net, clock, ffi {
     // with a deadline: the same answer, from the thread the runtime resolves on
     let by = net.lookup_by(sys.lit("localhost"), sys.lit("80"), 0, net.STREAM, time.after_ms(10000))?
     print(by.len() == all.len())
+    // until a token is cancelled
+    let tok = task.root()
+    print(net.lookup_cancellable(sys.lit("localhost"), sys.lit("80"), 0, net.STREAM, tok, time.after_ms(10000))?.len() == all.len())
+    tok.cancel()
+    match net.lookup_cancellable(sys.lit("localhost"), sys.lit("80"), 0, net.STREAM, tok, time.after_ms(10000)) {
+        Ok(_) => print("an answer")
+        Err(e) => print(e.kind == ioerror.Interrupted)
+    }
     let num = net.lookup_by(sys.lit("127.0.0.1"), sys.lit("8080"), 4, net.STREAM, time.never())?
     show(net.text(num[0]))
     show(net.text(net.parse(sys.lit("10.1.2.3"), 8080)?))

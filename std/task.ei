@@ -1,6 +1,6 @@
 //! std/task: structured concurrency (decision C4; docs/runtime.md "Tasks").
 //!
-//! - `Token`: a cancellation token with an optional deadline. Tokens form a tree: cancelling a
+//! - `CancellationToken`: a cancellation token with an optional deadline. Tokens form a tree: cancelling a
 //!   token cancels every token made from it, and a child's deadline is never later than its
 //!   parent's. A token past its deadline counts as cancelled. Cancellation is cooperative:
 //!   code checks `is_cancelled`/`check`, or waits with the token's deadline, a `cancel_case`
@@ -22,6 +22,8 @@
 //! - `spawn_thread(f)`: `spawn` on an OS thread of its own, for code that blocks in system
 //!   calls or C libraries, uses C thread-locals, or computes for long (#180).
 //!
+//! - `background(f)`: a thread that nobody waits for; it ends when the program ends.
+//!
 //! `spawn` makes a lightweight task where the platform has them (docs/runtime.md "Tasks"), so a
 //! group's children and a pool's workers are tasks; `spawn_thread` is the way to an OS thread.
 
@@ -38,34 +40,43 @@ const NEVER: i64 = 9223372036854775807
 type TokSt = {
     cancelled: bool,
     deadline_ns: i64,
-    kids: List[Token],
+    kids: List[CancellationToken],
     next_id: i64,
     waiters: List[sync.Parker],
 }
 
 /// A cancellation token; copies share it (see the module comment).
-pub type Token = { st: sync.Lock[TokSt], id: i64 }
+pub type CancellationToken = { st: sync.Lock[TokSt], id: i64 }
+
+/// The name of `CancellationToken` before 0.12.6.
+@[deprecated("use `task.CancellationToken`: only the name has changed", since = "0.12.6")]
+pub type Token = CancellationToken
 
 /// A token that is cancelled only by `cancel` (the root of a tree).
-pub fn root() -> Token { Token(sync.lock(TokSt(false, NEVER, List.new(), 1, List.new())), 0) }
+pub fn root() -> CancellationToken { CancellationToken(sync.lock(TokSt(false, NEVER, List.new(), 1, List.new())), 0) }
 
 /// A root token that also expires at `dl`.
-pub fn root_until(dl: time.Deadline) -> Token {
-    Token(sync.lock(TokSt(false, dl.mono_ns(), List.new(), 1, List.new())), 0)
+pub fn root_until(dl: time.Deadline) -> CancellationToken {
+    CancellationToken(sync.lock(TokSt(false, dl.mono_ns(), List.new(), 1, List.new())), 0)
 }
 
-impl Token {
+/// `t.copy()` is the same token, like any other copy of it: so a record that holds one can be copied.
+impl Copy for CancellationToken {
+    fn copy(self) -> CancellationToken { CancellationToken(self.st, self.id) }
+}
+
+impl CancellationToken {
     /// A token cancelled when this one is (and by its own `cancel`, which doesn't reach
     /// this one). Already cancelled if this one is.
-    fn child(self) -> Token { self.child_until(time.never()) }
+    fn child(self) -> CancellationToken { self.child_until(time.never()) }
 
     /// A child (as `child`) that also expires at `dl`: its deadline is the earlier of `dl`
     /// and this token's.
-    fn child_until(self, dl: time.Deadline) -> Token {
-        let made = self.st.modify(|inout t: TokSt| -> Token {
+    fn child_until(self, dl: time.Deadline) -> CancellationToken {
+        let made = self.st.modify(|inout t: TokSt| -> CancellationToken {
             let mut at = dl.mono_ns()
             if t.deadline_ns < at { at = t.deadline_ns }
-            let kid = Token(sync.lock(TokSt(t.cancelled, at, List.new(), 1, List.new())), t.next_id)
+            let kid = CancellationToken(sync.lock(TokSt(t.cancelled, at, List.new(), 1, List.new())), t.next_id)
             t.next_id += 1
             if !t.cancelled { t.kids.push(kid) }
             kid
@@ -76,7 +87,7 @@ impl Token {
     /// Cancels this token and every token made from it, and wakes whoever waits on them.
     /// Cancelling twice is harmless.
     fn cancel(self) uses io {
-        let kids = self.st.modify(|inout t: TokSt| -> List[Token] {
+        let kids = self.st.modify(|inout t: TokSt| -> List[CancellationToken] {
             if t.cancelled { return List.new() }
             t.cancelled = true
             sync.wake_all(t.waiters)
@@ -137,6 +148,18 @@ impl Token {
     /// wait is woken by `cancel` at once, not at its own deadline (decision C841). Cancel-safe:
     /// it only waits.
     fn wait_fd(self, f: i32, interest: i32, dl: time.Deadline) -> Result[bool, ioerror.Error] uses io, clock {
+        Ok(self.wait_on(f, interest, -1, 0, dl)? != 0)
+    }
+
+    /// `wait_fd` for two descriptors at once, which must differ: what each is ready for, as `fd.wait_ready2` says it. Both zero:
+    /// `dl` passed.
+    fn wait_fds(self, a: i32, for_a: i32, b: i32, for_b: i32, dl: time.Deadline) -> Result[fd.Ready2, ioerror.Error] uses io, clock {
+        let n = self.wait_on(a, for_a, b, for_b, dl)?
+        Ok(fd.Ready2((n & 15) as i32, ((n >> 4) & 15) as i32))
+    }
+
+    // (g < 0: only f) the flags, 0 when dl passed
+    fn wait_on(self, f: i32, for_f: i32, g: i32, for_g: i32, dl: time.Deadline) -> Result[i64, ioerror.Error] uses io, clock {
         match self.reason() {
             Some(r) => { return Err(self.stopped(r)) }
             None => {}
@@ -148,25 +171,26 @@ impl Token {
             t.cancelled
         })
         let until = dl.earlier(self.deadline())
-        let mut out: Result[bool, ioerror.Error] = Ok(false)
+        let mut out: Result[i64, ioerror.Error] = Ok(0)
         if c {
             out = Err(ioerror.new(ioerror.Interrupted, "cancelled"))
         } else {
             while true {
-                let n = os.fd_wait_ev_ns(f, interest, me.h, until.timeout_ns())
+                let left = until.timeout_ns()
+                let n = if g < 0 { os.fd_wait_ev_ns(f, for_f, me.h, left) } else { os.fd_wait2_ev_ns(f, for_f, g, for_g, me.h, left) }
                 if n < 0 {
                     out = Err(fd.error("wait", n))
                     break
                 }
                 if (n & 255) != 0 {
-                    out = Ok(true)
+                    out = Ok(n & 255)
                     break
                 }
                 if n != 0 || until.expired() {
                     // the unpark (a cancel) or the deadline of the token or of `dl`
                     match self.reason() {
                         Some(r) => { out = Err(self.stopped(r)) }
-                        None => { out = Ok(false) }
+                        None => { out = Ok(0) }
                     }
                     if n != 0 && out.is_ok() { continue }
                     break
@@ -200,10 +224,10 @@ impl Token {
 
     /// Forgets `kid`, a finished child: it is no longer cancelled with this token (a Group
     /// does this in `wait`, so a long-lived parent doesn't collect dead children).
-    fn detach(self, kid: Token) {
+    fn detach(self, kid: CancellationToken) {
         let id = kid.id
         self.st.modify(|inout t: TokSt| -> () {
-            let mut keep: List[Token] = List.new()
+            let mut keep: List[CancellationToken] = List.new()
             for k in t.kids {
                 if k.id != id { keep.push(k) }
             }
@@ -223,18 +247,18 @@ pub fn dump() uses io { os.task_dump() }
 /// A task group (see the module comment). Start children with `spawn` (a thread each) or
 /// `spawn_on` (a pool's workers), then `wait`.
 pub type Group[T] = {
-    parent: Token,
-    tok: Token,
+    parent: CancellationToken,
+    tok: CancellationToken,
     results: List[chan.Channel[Result[T, error.Failure]]],
     threads: List[Task[i32]],
     errs: sync.Lock[List[error.Failure]],
 }
 
 /// A group whose token is a child of `parent`.
-pub fn group[T](parent: Token) -> Group[T] { group_until(parent, time.never()) }
+pub fn group[T](parent: CancellationToken) -> Group[T] { group_until(parent, time.never()) }
 
 /// A group whose token also expires at `dl`: children see it as cancelled from then on.
-pub fn group_until[T](parent: Token, dl: time.Deadline) -> Group[T] {
+pub fn group_until[T](parent: CancellationToken, dl: time.Deadline) -> Group[T] {
     Group(parent, parent.child_until(dl), List.new(), List.new(), sync.lock(List.new()))
 }
 
@@ -268,10 +292,33 @@ pub fn spawn_thread[T](f: fn() -> T) -> Task[T] uses threads {
     spawn(f)
 }
 
+/// Runs `f` on a thread of its own that nobody waits for: it ends when `f` returns, or when the
+/// program ends, wherever it is then. For work with no end of its own, such as a clock on the
+/// screen or a watcher of a file. `spawn` and `spawn_thread` can't do that: dropping their
+/// `Task` waits for the end.
+///
+/// `f` may capture what a closure for `spawn` may, and keeps it alive for as long as it runs.
+/// The program doesn't wait for a write that is under way, and the `drop` of what `f` owns
+/// doesn't run when the program ends first. So don't use it for work that must be finished: give
+/// that a `CancellationToken` and `join` it. A trap in `f` ends the program, as on any thread.
+@[allow(unjoined_task)]
+pub fn background(f: fn()) uses threads {
+    // taken out of the channel by the thread, which so frees what `f` captured when `f` has returned
+    let once: Chan[fn()] = Chan.new()
+    once.send(f)
+    os.spawn_background()
+    spawn(|| -> () {
+        match once.recv() {
+            Some(g) => g()
+            None => {}
+        }
+    })
+}
+
 /// What a child runs: `f` with the token (unless it is cancelled already), recording an
 /// error and cancelling the siblings when it fails. A child that traps fails (its text is
 /// the error).
-fn run_child[T](f: fn(Token) -> Result[T, error.Failure], tok: Token, errs: sync.Lock[List[error.Failure]], out: chan.Channel[Result[T, error.Failure]]) uses io, clock {
+fn run_child[T](f: fn(CancellationToken) -> Result[T, error.Failure], tok: CancellationToken, errs: sync.Lock[List[error.Failure]], out: chan.Channel[Result[T, error.Failure]]) uses io, clock {
     let r: Result[T, error.Failure] = match tok.reason() {
         Some(why) => Err(error.Failure.of(why))
         None => {
@@ -293,10 +340,10 @@ fn run_child[T](f: fn(Token) -> Result[T, error.Failure], tok: Token, errs: sync
 
 impl[T] Group[T] {
     /// The group's token (what every child gets).
-    fn token(self) -> Token { self.tok }
+    fn token(self) -> CancellationToken { self.tok }
 
     /// Starts `f(token)` on a thread of its own.
-    fn spawn(inout self, f: fn(Token) -> Result[T, error.Failure]) uses threads, io, clock {
+    fn spawn(inout self, f: fn(CancellationToken) -> Result[T, error.Failure]) uses threads, io, clock {
         let out: chan.Channel[Result[T, error.Failure]] = chan.bounded(1)
         let tok = self.tok
         let errs = self.errs
@@ -311,7 +358,7 @@ impl[T] Group[T] {
     /// Starts `f(token)` as a job on `p`, waiting while its queue is full until the group's
     /// deadline. A child that can't be queued by then (or because the pool is shut down)
     /// fails with "deadline exceeded" / "pool is shut down" and cancels the group.
-    fn spawn_on(inout self, p: Pool, f: fn(Token) -> Result[T, error.Failure]) uses io, clock {
+    fn spawn_on(inout self, p: Pool, f: fn(CancellationToken) -> Result[T, error.Failure]) uses io, clock {
         let out: chan.Channel[Result[T, error.Failure]] = chan.bounded(1)
         let tok = self.tok
         let errs = self.errs

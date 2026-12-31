@@ -3,10 +3,13 @@ import std.bytes
 import std.child
 import std.env
 import std.fd
+import std.fs
 import std.io
 import std.ioerror
+import std.proc
 import std.signal
 import std.strings
+import std.task
 import std.term
 import std.time
 
@@ -33,20 +36,95 @@ fn rest(t: term.Started) -> Result[String, ioerror.Error] uses io {
     Ok(strings.trim(String.from_bytes(seen).unwrap_or(String.from("?"))))
 }
 
-fn main() -> Result[(), ioerror.Error] uses io, fs, net, clock {
+fn deep(n: i64) -> i64 { if n == 0 { 0 } else { deep(n + 1) + n } }
+
+fn second() -> bool uses io { term.raw(0, "".bytes()).is_ok() }
+
+// what one of two that wait at once got
+fn got(r: Result[term.Event, ioerror.Error]) -> i64 {
+    match r {
+        Ok(e) => match e {
+            term.Input(_) => 1
+            term.TimedOut => 10
+            _ => 100
+        }
+        Err(_) => 1000
+    }
+}
+
+// the program on the terminal: l lends it, 2 waits in two threads, w watches Ctrl-Z's signal, q ends, t and o are errors, x is exit, Ctrl-Z stops
+fn child_main() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
+    let t = term.raw(0, "[undo]".bytes())?
+    print("raw {child.id()}.")
+    let worker = task.spawn_thread(|| 1)
+    let mut n: usize = 0
+    let mut on = true
+    while on {
+        match t.next(time.after_ms(20000))? {
+            term.Input(b) => {
+                for k in b {
+                    print("key {k}")
+                    n += 1
+                    if k == 26 {
+                        t.suspend()?
+                        print("back")
+                    } else if k == "l".byte(0) {
+                        t.pause()
+                        print("a second one while it is lent: {second()}")
+                        child.wait(child.start_with(sh("stty -a | tr ' ;' '\\n\\n' | grep '^-*icanon$'"), child.options())?.pid)?
+                        t.resume()?
+                        print("again")
+                    } else if k == "2".byte(0) {
+                        let other = t
+                        let w = task.spawn_thread(|| got(other.next(time.after_ms(300))))
+                        print("both")
+                        let mine = got(t.next(time.after_ms(300)))
+                        print("one key, one time out {mine + w.join() == 11}")
+                    } else if k == "w".byte(0) {
+                        signal.watch(signal.TSTP)?
+                    } else if k == "q".byte(0) {
+                        on = false
+                    } else if k == "t".byte(0) {
+                        print(List[1, 2][n + 5])
+                    } else if k == "o".byte(0) {
+                        print(deep(1))
+                    } else if k == "x".byte(0) {
+                        env.exit(3)
+                    }
+                }
+            }
+            term.Resized(s) => print("size {s.rows} {s.cols}")
+            term.TimedOut => print("time out")
+            term.Ended => return Ok(())
+        }
+    }
+    print(term.raw(0, "".bytes()).is_err())
+    print("{n} {worker.join()}")
+    Ok(())
+}
+
+fn flat(s: String) -> String { strings.replace(s, "\r\n", "|") }
+
+fn main() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
+    let args = env.args()
+    if args.len() > 1 { return child_main() }
+    let me = env.args()[0].copy()
     let t = term.start(sh("test -t 0 && test -t 1 && test -t 2 && echo all three; stty size; trap 'stty size; exit 7' WINCH; echo ready; while :; do sleep 0.05; done"), child.options(), term.Size(24, 80))?
-    print(strings.replace(until(t, "ready")?, "\r\n", "|"))
+    print(flat(until(t, "ready")?))
     print(term.size(t.fd)?)
     t.resize(term.Size(40, 132))?
     print(rest(t)?)
     print(child.wait(t.pid)?.code)
     t.close()?
 
-    // Ctrl-C goes to the program, because the terminal is its own; the size counts from the start; the environment is as asked
-    let c = term.start(sh("echo $TERM; stty size; echo go; exec sleep 30"), child.options().with_env("TERM".bytes(), "dumb".bytes()), term.Size(5, 7))?
-    print(strings.replace(until(c, "go")?, "\r\n", "|"))
+    // Ctrl-C goes to the program, because the terminal is its own, also when it is ignored here; the size counts from the start; the environment is as asked
+    signal.ignore(signal.INT)?
+    let c = term.start(sh("echo $TERM; stty size; echo go; while :; do sleep 0.05; done"), child.options().with_env("TERM".bytes(), "dumb".bytes()), term.Size(5, 7))?
+    print(flat(until(c, "go")?))
     c.write(List[3])?
+    rest(c)?   // (on macOS a program does not end before what it wrote was read)
     print(child.wait(c.pid)?.signal == signal.INT)
+    signal.reset(signal.INT)?
     c.close()?
 
     // what is typed, and the end of the input
@@ -59,10 +137,66 @@ fn main() -> Result[(), ioerror.Error] uses io, fs, net, clock {
     print(child.wait(e.pid)?.code)
     e.close()?
 
+    // each key at once, a new size, and the terminal as it was after every way to end
+    let g = r"g() { stty -g | sed 's/lflag=20*\(...\):/lflag=\1:/'; }; "   // (macOS notes there that typed input is to be read again)
+    let before = "{g}a=$(g); \"$0\" keys; echo \"code $?\"; [ \"$a\" = \"$(g)\" ] && echo as before || echo CHANGED"
+    for keys in ["\x03l2q", "t", "o", "x"] {
+        let k = term.start(List["sh".bytes(), "-c".bytes(), before.bytes(), me], child.options().with_stderr(child.Null), term.Size(24, 80))?
+        until(k, ".\r\n")?
+        if keys == "x" {
+            k.resize(term.Size(30, 90))?
+            until(k, "size 30 90\r\n")?
+        }
+        for b in keys.bytes() {
+            k.write(List[b])?
+            if b == "l".byte(0) { print(flat(until(k, "again\r\n")?)) }
+            if b == "2".byte(0) {
+                until(k, "both\r\n")?
+                k.write("z".bytes())?
+                until(k, "true\r\n")?
+            }
+        }
+        print(flat(rest(k)?))
+        child.wait(k.pid)?
+        k.close()?
+    }
+    // ended by a signal; stopped, and continued: a shell with job control says how (macOS's sh is a bash that does not notice in a
+    // script that a job stopped, but it has dash; what shells say about jobs is not our output, nor is what they do after an interrupt)
+    let shell = if fs.exists("/bin/dash".bytes()) { "/bin/dash" } else { "sh" }
+    let job = "{g}set -m; case $BASH in ?*) ;; *) exec 2>/dev/null;; esac; trap : INT; a=$(g); same() {{ [ \"$a\" = \"$(g)\" ] && echo as before || echo CHANGED; }}; \"$0\" keys; c=$?; echo; case $c in 146|148) c=stop;; esac; echo \"code $c\"; same; if [ $c = stop ]; then echo stopped; fg >/dev/null; same; fi"
+    // (0: Ctrl-Z while the program watches its signal)
+    for sig in [signal.TERM, signal.INT, signal.HUP, 6, signal.PIPE, signal.TSTP, 0] {
+        let k = term.start(List[shell.bytes(), "-c".bytes(), job.bytes(), me], child.options(), term.Size(24, 80))?
+        let first = until(k, ".\r\n")?
+        let digits = strings.split(strings.split(first, "raw ")[1], ".")[0]
+        let pid = bytes.parse_u64(digits.bytes()).unwrap() as i32
+        let stop = sig == signal.TSTP || sig == 0
+        if sig == 0 {
+            k.write("w".bytes())?
+            until(k, "key 119\r\n")?
+        }
+        if stop { k.write(List[26])? } else { child.kill(pid, sig)? }
+        if stop {
+            print(flat(until(k, "back\r\n")?))
+            k.write("q".bytes())?
+        }
+        let said = flat(rest(k)?)
+        let shown = if sig == signal.INT { said.slice(0, 6) } else { said }
+        print("{sig}: {shown}")
+        child.wait(k.pid)?
+        k.close()?
+    }
+
     // no terminal, no size, no program
     let p = fd.pipe()?
     print(term.size(p.r).is_err())
+    print(term.is_terminal(p.r))
+    print(term.raw(p.r, "".bytes()).is_err())
     print(term.start(sh("true"), child.options(), term.Size(0, 80)).is_err())
+    match proc.run_spec(sh("true"), proc.captured(), proc.Spec(child.options().with_terminal(p.r), List.new(), false, 0)) {
+        Ok(_) => print("ran?")
+        Err(x) => print(x)
+    }
     match term.start(List["no-such-program-eider".bytes()], child.options(), term.Size(24, 80)) {
         Ok(_) => print("started?")
         Err(x) => print(x)

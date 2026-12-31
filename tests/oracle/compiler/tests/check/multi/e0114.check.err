@@ -1,16 +1,22 @@
-error[E0114]: type C2 has no variant or constructor `Q`
-  --> compiler/tests/check/multi/e0114.ei:22:9
+error[E0114]: type fd.Woke has no variant or constructor `Unparked`
+  --> compiler/tests/check/multi/e0114.ei:33:9
    |
-22 |         Q(x) => 1
+33 |         Unparked() => 2
+   |         ^
+  help: write `fd.Unparked`: the type is another module's
+error[E0114]: type C2 has no variant or constructor `Q`
+  --> compiler/tests/check/multi/e0114.ei:24:9
+   |
+24 |         Q(x) => 1
    |         ^
 error[E0114]: enum `C` has no variant `Blue`
-  --> compiler/tests/check/multi/e0114.ei:15:15
+  --> compiler/tests/check/multi/e0114.ei:17:15
    |
-15 |     let c = C.Blue
+17 |     let c = C.Blue
    |               ^
 error[E0114]: type P has no variant or constructor `Q`
-  --> compiler/tests/check/multi/e0114.ei:8:9
-  |
-8 |         Q(n) => n
-  |         ^
-error: 3 errors
+  --> compiler/tests/check/multi/e0114.ei:10:9
+   |
+10 |         Q(n) => n
+   |         ^
+error: 4 errors

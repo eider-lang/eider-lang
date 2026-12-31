@@ -375,8 +375,11 @@ bool ei_bytes_eq(const void *a, const void *b, uint64_t n) { return n == 0 || me
    1: there is no core. */
 int64_t ec_random_fill(void *dst, uint64_t n);
 __attribute__((weak)) int64_t ec_random_fill(void *dst, uint64_t n) { (void)dst; (void)n; return 1; }
+void ec_term_restore(void);
+__attribute__((weak)) void ec_term_restore(void) {}
 #else
 extern int64_t ec_random_fill(void *dst, uint64_t n) __attribute__((weak));
+extern void ec_term_restore(void) __attribute__((weak)); /* a terminal in raw mode, as it was: before an end that runs no atexit */
 #endif
 
 static _Thread_local struct { uint64_t k0, k1, ctr; bool ready; } map_rng;
@@ -2150,6 +2153,7 @@ struct ei_wait {
 };
 typedef struct {
   ei_wait *rd, *wr;
+  uint32_t arm; /* counts fd_arm: an event of an earlier one is stale */
 } fdent;
 
 /* A reactor: an epoll set, a timer heap and the waits on its descriptors. There are a few
@@ -2259,15 +2263,19 @@ static bool fd_arm(struct reactor *r, int32_t fd) {
   struct epoll_event ev;
   memset(&ev, 0, sizeof ev);
   ev.events = EPOLLONESHOT | (e->rd ? (uint32_t)EPOLLIN : 0u) | (e->wr ? (uint32_t)EPOLLOUT : 0u);
-  ev.data.u64 = (uint64_t)fd;
+  ev.data.u64 = (uint64_t)++e->arm << 32 | (uint32_t)fd;
   if (epoll_ctl(r->ep, EPOLL_CTL_MOD, fd, &ev) == 0) return true;
   if (errno == ENOENT && epoll_ctl(r->ep, EPOLL_CTL_ADD, fd, &ev) == 0) return true;
   return false;
 }
 
-static void reactor_event(struct reactor *r, int32_t fd, uint32_t events) {
+/* (r->mu held) One event of epoll. It was read before r->mu was taken, so the wait it was for may be over, and another one may
+   have begun on the descriptor since: that one armed it anew and gets an event of its own if the descriptor is ready still. */
+static void reactor_event(struct reactor *r, uint64_t data, uint32_t events) {
+  int32_t fd = (int32_t)(uint32_t)data;
   if (fd < 0 || (size_t)fd >= r->nfds) return;
   fdent *e = &r->fds[fd];
+  if (e->arm != (uint32_t)(data >> 32)) return;
   int64_t f = 0;
   if (events & EPOLLIN) f |= 1;
   if (events & EPOLLOUT) f |= 2;
@@ -2366,7 +2374,7 @@ static void shard_poll(struct reactor *r) {
   int n = epoll_wait(r->ep, evs, 64, 0);
   if (n < 0) n = 0;
   pthread_mutex_lock(&r->mu);
-  for (int i = 0; i < n; i++) reactor_event(r, (int32_t)evs[i].data.u64, evs[i].events);
+  for (int i = 0; i < n; i++) reactor_event(r, evs[i].data.u64, evs[i].events);
   pthread_mutex_unlock(&r->mu);
 }
 
@@ -2706,7 +2714,7 @@ typedef struct {
   int64_t (*fd_wait)(int32_t fd, int32_t interest, int64_t timeout_ns);
   int64_t (*sleep_ns)(int64_t ns);
   int64_t (*fd_wait2)(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ns);
-  int64_t (*wait_ev)(int32_t fd, int32_t interest, int64_t parker, int64_t timeout_ns);
+  int64_t (*wait_ev)(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t parker, int64_t timeout_ns);
   void (*dump)(void);
   int (*in_task)(void);
 } ec_block_ops;
@@ -2731,10 +2739,10 @@ static int64_t hook_fd_wait2(int32_t fd, int32_t interest, int32_t fd2, int32_t 
   return task_wait(t, fd, interest, fd2, interest2, deadline_of(timeout_ns), 0);
 }
 
-static int64_t hook_wait_ev(int32_t fd, int32_t interest, int64_t pk, int64_t timeout_ns) {
+static int64_t hook_wait_ev(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t pk, int64_t timeout_ns) {
   ei_task *t = task_self();
   if (!t) return EC_NOT_A_TASK;
-  return task_wait(t, fd, interest, -1, 0, deadline_of(timeout_ns), pk);
+  return task_wait(t, fd, interest, fd2, interest2, deadline_of(timeout_ns), pk);
 }
 
 static int64_t hook_sleep_ns(int64_t ns) {
@@ -3624,10 +3632,81 @@ void ei_h_inc(void *h) {
 bool ei_h_dec(void *h) { return h && ei_rc_dec(&((ei_h_head *)h)->rc); }
 void ei_h_lock(void *h) { ei_mutex_lock(&((ei_h_head *)h)->mu); }
 void ei_h_unlock(void *h) { ei_mutex_unlock(&((ei_h_head *)h)->mu); }
+
+/* The threads that end with the process (std/task `background`). The handle counted here is given back only when the thread has
+   ended, so no drop waits for it: one that has ended is freed when the next one starts. */
+typedef struct kept {
+  struct kept *next;
+  ei_h_head *h;
+  void *(*run)(void *);
+  atomic_bool ended;
+} kept;
+static kept *kept_all;
+static pthread_mutex_t kept_mu = PTHREAD_MUTEX_INITIALIZER;
+static _Thread_local bool next_kept;
+__attribute__((noinline)) void ei_spawn_background(void) {
+  next_kept = true;
+  ei_spawn_dedicated();
+}
+__attribute__((noinline)) static bool kept_take(void) {
+  bool k = next_kept;
+  next_kept = false;
+  return k;
+}
+static void *kept_run(void *p) {
+  kept *k = p;
+  void *r = k->run(k->h);
+  atomic_store(&k->ended, true);
+  return r;
+}
+/* What the program's drop of a Task[()] does: the thread, its closure (a fn value: core/RUNTIME.md "Closures"), the handle. */
+static void kept_free(kept *k) {
+  struct { void *env, *code; void (*drop)(void *); } *f = ei_h_data(k->h);
+  ei_h_join(k->h);
+  if (ei_h_dec(k->h)) {
+    if (f->env) f->drop(f->env);
+    ei_h_free(k->h);
+  }
+  free(k);
+}
+static void kept_start(ei_h_head *h, void *(*run)(void *)) {
+  kept *k = calloc(1, sizeof *k), *old = NULL;
+  if (!k) trap_errno("cannot create a thread", ENOMEM);
+  k->h = h;
+  k->run = run;
+  ei_rc_inc(&h->rc);
+  pthread_mutex_lock(&kept_mu);
+  for (kept **p = &kept_all; *p;) {
+    kept *x = *p;
+    if (!atomic_load(&x->ended)) {
+      p = &x->next;
+      continue;
+    }
+    *p = x->next;
+    x->next = old;
+    old = x;
+  }
+  k->next = kept_all;
+  kept_all = k;
+  pthread_mutex_unlock(&kept_mu);
+  /* (without the lock: a join can wait) */
+  while (old) {
+    kept *x = old;
+    old = x->next;
+    kept_free(x);
+  }
+  ei_spawn_dedicated();
+  ei_thread_start(&h->th, kept_run, k);
+}
+
 void ei_h_start(void *h, void *(*run)(void *)) {
   ei_h_head *x = h;
   x->started = true;
-  ei_thread_start(&x->th, run, h);
+  if (kept_take()) {
+    kept_start(x, run);
+  } else {
+    ei_thread_start(&x->th, run, h);
+  }
 }
 void ei_h_join(void *h) {
   ei_h_head *x = h;

@@ -317,7 +317,7 @@ impl Fd {
     /// `wait` that also ends when `tok` is cancelled or expires (decision C841): Err of kind
     /// `Interrupted` ("<what>: cancelled") for a cancelled token, `TimedOut` for an expired
     /// one or for `dl`.
-    fn wait_tok(self, interest: i32, tok: task.Token, dl: time.Deadline, what: str) -> Result[(), ioerror.Error] uses io, clock {
+    fn wait_cancellable(self, interest: i32, tok: task.CancellationToken, dl: time.Deadline, what: str) -> Result[(), ioerror.Error] uses io, clock {
         match tok.wait_fd(self.fd, interest, dl) {
             Ok(true) => Ok(())
             Ok(false) => Err(ioerror.timed_out(what))
@@ -330,10 +330,10 @@ impl Fd {
 
     /// `read_by` that `tok.cancel()` interrupts: the wait ends at once with `Interrupted`, and
     /// nothing is consumed. The token's own deadline applies too.
-    fn read_tok(inout self, max: usize, tok: task.Token) -> Result[List[u8], ioerror.Error] uses io, clock {
+    fn read_cancellable(inout self, max: usize, tok: task.CancellationToken) -> Result[List[u8], ioerror.Error] uses io, clock {
         if max == 0 { return Err(bad_max()) }
         while true {
-            self.wait_tok(READY_READ, tok, time.never(), "read")?
+            self.wait_cancellable(READY_READ, tok, time.never(), "read")?
             let n = sys.read_fd(self.fd, max as i64)
             if n >= 0 { return Ok(sys.take()) }
             if os.err_kind(n) != 1 { return Err(ioerror.from_status("read", n)) }
@@ -342,10 +342,10 @@ impl Fd {
     }
 
     /// `write_by` that `tok.cancel()` interrupts: `Interrupted`, and nothing is written.
-    fn write_tok(inout self, data: List[u8], tok: task.Token) -> Result[usize, ioerror.Error] uses io, clock {
+    fn write_cancellable(inout self, data: List[u8], tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock {
         if data.len() == 0 { return Ok(0) }
         while true {
-            self.wait_tok(READY_WRITE, tok, time.never(), "write")?
+            self.wait_cancellable(READY_WRITE, tok, time.never(), "write")?
             if self.fd == 1 || self.fd == 2 { return std_write(self.fd, data) }
             sys.send(data)
             let n = os.fd_write(self.fd)
@@ -354,6 +354,10 @@ impl Fd {
         }
         Ok(0)
     }
+    @[deprecated("use `read_cancellable`", since = "0.12.6")]
+    fn read_tok(inout self, max: usize, tok: task.CancellationToken) -> Result[List[u8], ioerror.Error] uses io, clock { self.read_cancellable(max, tok) }
+    @[deprecated("use `write_cancellable`", since = "0.12.6")]
+    fn write_tok(inout self, data: List[u8], tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock { self.write_cancellable(data, tok) }
 }
 
 impl Reader for Fd {

@@ -682,6 +682,9 @@ void ei_thread_start(ei_thread *t, void *(*run)(void *), void *arg);
    task (core/RUNTIME.md "A thread of its own"; std/task `spawn_thread` calls it right before
    its `spawn`). Where spawn starts threads anyway it changes nothing. */
 void ei_spawn_dedicated(void);
+/* As ei_spawn_dedicated, and the runtime keeps a handle of the ei_h_start that takes the mark: nobody
+   waits for the thread, and it ends with the process (std/task `background`). */
+void ei_spawn_background(void);
 /* Waits for the thread; safe to call from several threads and more than once. */
 void ei_thread_join(ei_thread *t);
 /* Joins if needed, then releases the handle. Only the last owner calls it. */

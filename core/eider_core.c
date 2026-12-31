@@ -250,6 +250,10 @@ static void put_signal(int n) {
 #if defined(_WIN32)
 static void ignore_sigpipe_once(void) {} /* there is no SIGPIPE: a write answers EPIPE */
 #else
+/* platform/posix/terminal.inc */
+static void size_changed(void);
+static void term_again(void);
+static void term_on_signal(int n);
 #include "platform/posix/signal_handling.inc"
 #endif
 
@@ -792,9 +796,10 @@ EC_NOINLINE static int64_t write_file_task(unsigned char *b, size_t n, int32_t a
     heap_done(b, n);
     return fd;
   }
-  int64_t r = 0, off = 0;
+  /* an append has no offset: what pwrite does with one on such a descriptor depends on the C library (#376) */
+  int64_t r = 0, off = append ? -1 : 0;
   while (at < n) {
-    r = f_write((int)fd, b + at, n - at, off); /* an append ignores the offset */
+    r = f_write((int)fd, b + at, n - at, off);
     if (r == -ESPIPE && off >= 0) {
       off = -1; /* a pipe or a terminal: it has no positions, so write as a thread does */
       continue;
@@ -2160,7 +2165,7 @@ typedef struct {
   int64_t (*fd_wait)(int32_t fd, int32_t interest, int64_t timeout_ns);
   int64_t (*sleep_ns)(int64_t ns);
   int64_t (*fd_wait2)(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ns);
-  int64_t (*wait_ev)(int32_t fd, int32_t interest, int64_t parker, int64_t timeout_ns);
+  int64_t (*wait_ev)(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t parker, int64_t timeout_ns);
   void (*dump)(void);
   int (*in_task)(void); /* whether the caller is a task (its file operations then go through io_uring) */
 } ec_block_ops;
@@ -2590,9 +2595,9 @@ static int64_t poll_flags(short revents);
 #include "platform/posix/parker.inc"
 #endif
 
-/* Waits for the parker's permit, and for fd if it is >= 0: the fd's flags, plus PK_FLAG if the
-   permit was taken; 0 when timeout_ns ran out; -errno. */
-static int64_t pk_wait(int32_t fd, int32_t interest, int64_t h, int64_t timeout_ns) {
+/* Waits for the parker's permit, for fd if it is >= 0, and then for fd2 if it is: their flags as in ec_fd_wait2, plus
+   PK_FLAG if the permit was taken; 0 when timeout_ns ran out; -errno. */
+static int64_t pk_wait(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t h, int64_t timeout_ns) {
   pthread_mutex_t *m;
   pk_ent *e = pk_lock(h, &m);
   if (!e) return -EBADF;
@@ -2604,7 +2609,7 @@ static int64_t pk_wait(int32_t fd, int32_t interest, int64_t h, int64_t timeout_
   pthread_mutex_unlock(m);
   const ec_block_ops *blk = atomic_load(&ec_block_hook);
   if (blk && blk->wait_ev) {
-    int64_t r = blk->wait_ev(fd, interest, h, timeout_ns);
+    int64_t r = blk->wait_ev(fd, interest, fd2, interest2, h, timeout_ns);
     if (r != EC_NOT_A_TASK) return r;
   }
   if (timeout_ns == 0 && fd < 0) return 0;
@@ -2616,12 +2621,12 @@ static int64_t pk_wait(int32_t fd, int32_t interest, int64_t h, int64_t timeout_
   int64_t got = ec_pk_attach(h, (void *)(intptr_t)k->w, pk_wake_fd);
   if (got < 0) return got;
   if (got == 1) return PK_FLAG;
-  struct pollfd p[2];
-  int np = 0;
-  if (fd >= 0) {
-    p[np].fd = fd;
-    p[np].events = (short)(((interest & 1) ? POLLIN : 0) | ((interest & 2) ? POLLOUT : 0));
-    np++;
+  struct pollfd p[3];
+  int nf = fd < 0 ? 0 : fd2 < 0 ? 1 : 2, np = nf;
+  const int32_t fds[2] = {fd, fd2}, ints[2] = {interest, interest2};
+  for (int j = 0; j < nf; j++) {
+    p[j].fd = fds[j];
+    p[j].events = (short)(((ints[j] & 1) ? POLLIN : 0) | ((ints[j] & 2) ? POLLOUT : 0));
   }
   p[np].fd = k->r;
   p[np].events = POLLIN;
@@ -2629,7 +2634,7 @@ static int64_t pk_wait(int32_t fd, int32_t interest, int64_t h, int64_t timeout_
   int64_t end = wait_end(timeout_ns);
   int64_t res = 0;
   for (;;) {
-    p[0].revents = p[np - 1].revents = 0;
+    for (int j = 0; j < np; j++) p[j].revents = 0;
     int n = poll_ns(p, (nfds_t)np, wait_left(timeout_ns, end));
     if (n < 0 && errno == EINTR) continue;
     if (n < 0) {
@@ -2640,11 +2645,11 @@ static int64_t pk_wait(int32_t fd, int32_t interest, int64_t h, int64_t timeout_
       if (timeout_ns > 0 && mono_ns() < end) continue; /* a wait longer than one call's */
       break;
     }
-    if (np == 2 && (p[0].revents & POLLNVAL)) {
-      res = -EBADF;
-      break;
+    /* (the parker's side is read from the permit below) */
+    for (int j = 0; j < nf && res >= 0; j++) {
+      if (p[j].revents & POLLNVAL) res = -EBADF;
+      else res |= poll_flags(p[j].revents) << (4 * j);
     }
-    if (np == 2) res = poll_flags(p[0].revents); /* the parker's side is read from the permit below */
     break;
   }
   int64_t pend = ec_pk_detach(h, 1);
@@ -2670,7 +2675,7 @@ EC_FN(int64_t, ec_task_dump, (void)) {
 /* Waits until unparked or timeout_ns passes (< 0 forever, 0 not at all): 1 when unparked (the
    permit is taken), 0 when the time ran out, -errno (-EBADF: not a parker). */
 EC_FN(int64_t, ec_parker_park_ns, (int64_t h, int64_t timeout_ns)) {
-  int64_t r = pk_wait(-1, 0, h, timeout_ns);
+  int64_t r = pk_wait(-1, 0, -1, 0, h, timeout_ns);
   if (r < 0) return r;
   return (r & PK_FLAG) ? 1 : 0;
 }
@@ -2681,7 +2686,13 @@ EC_FN(int64_t, ec_parker_park, (int64_t h, int64_t timeout_ms)) { return ec_park
    the permit was taken. How a wait on a descriptor is cancelled (std/task Token.wait_fd). */
 EC_FN(int64_t, ec_fd_wait_ev_ns, (int32_t fd, int32_t interest, int64_t h, int64_t timeout_ns)) {
   if ((interest & 3) == 0 || (interest & ~3) != 0 || fd < 0) return -EINVAL;
-  return pk_wait(fd, interest, h, timeout_ns);
+  return pk_wait(fd, interest, -1, 0, h, timeout_ns);
+}
+
+/* ec_fd_wait2 that also ends when the parker is unparked (std/task Token.wait_fds). */
+EC_FN(int64_t, ec_fd_wait2_ev_ns, (int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t h, int64_t timeout_ns)) {
+  if ((interest & 3) == 0 || (interest & ~3) != 0 || (interest2 & 3) == 0 || (interest2 & ~3) != 0 || fd < 0 || fd2 < 0 || fd == fd2) return -EINVAL;
+  return pk_wait(fd, interest, fd2, interest2, h, timeout_ns);
 }
 
 EC_FN(int64_t, ec_fd_wait_ev, (int32_t fd, int32_t interest, int64_t h, int64_t timeout_ms)) {
@@ -2858,7 +2869,9 @@ EC_FN(int64_t, ec_signal_fd, (void)) {
 
 #if defined(_WIN32)
 #include "platform/windows/signals.inc"
+#include "platform/windows/terminal.inc"
 #else
+#include "platform/posix/terminal.inc"
 #include "platform/posix/signals.inc"
 #endif
 
@@ -3120,9 +3133,9 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
       stage = SP_FDS;
     }
 #if defined(_WIN32)
-  if (!err && (flags & (SPAWN_USER | SPAWN_FDS | SPAWN_TERMINAL))) {
+  if (!err && (flags & (SPAWN_USER | SPAWN_FDS))) {
     err = -ENOSYS;
-    stage = (flags & SPAWN_USER) ? SP_USER : (flags & SPAWN_FDS) ? SP_FDS : SP_TERMINAL;
+    stage = (flags & SPAWN_USER) ? SP_USER : SP_FDS;
   }
   (void)low;
   int64_t pid = -1;
@@ -3130,7 +3143,8 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
     int src[3];
     for (int k = 0; k < 3; k++)
       src[k] = mode[k] == 0 ? k : mode[k] == 1 ? nul : mode[k] == 2 ? p[k][k == 0 ? 0 : 1] : mode[k] == 5 ? sfd[k] : mode[k] == 6 ? src[1] : fsrc[k];
-    pid = w32_spawn(prog, argc, argv, cwd, envp, src, (flags & SPAWN_NEW_GROUP) != 0, (flags & SPAWN_NEW_SESSION) != 0, &stage);
+    pid = w32_spawn(prog, argc, argv, cwd, envp, src, (flags & SPAWN_NEW_GROUP) != 0, (flags & SPAWN_NEW_SESSION) != 0,
+                    (flags & SPAWN_TERMINAL) != 0, &stage);
     if (pid < 0) err = fail();
   }
 #else
@@ -3149,7 +3163,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
   if (pid == 0) {
     /* only async-signal-safe calls until exec; every source lifted above what the child gets first, so no
        dup2 overwrites one still needed */
-    child_reset_signals();
+    child_reset_signals((flags & SPAWN_TERMINAL) != 0);
     int x = lifted(xp[1], low);
     int src[3];
     for (int k = 0; k < 3; k++)
@@ -3232,65 +3246,6 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
 
 EC_FN(int64_t, ec_spawn_ex, (int32_t in_spec, int32_t out_spec, int32_t err_spec, int32_t flags, int32_t argc, int32_t envc)) {
   return spawn_impl(in_spec, out_spec, err_spec, flags, argc, envc, 0);
-}
-
-// ---- terminals (ABI.md "Terminals")
-
-/* The size of the terminal `fd` in characters: rows * 65536 + columns. */
-EC_FN(int64_t, ec_term_size, (int32_t fd)) {
-#if defined(_WIN32)
-  (void)fd;
-  return -ENOSYS;
-#else
-  struct winsize w;
-  return ioctl(fd, TIOCGWINSZ, &w) < 0 ? fail() : (int64_t)w.ws_row << 16 | w.ws_col;
-#endif
-}
-
-/* Sets it: the programs in the terminal's foreground get SIGWINCH when it is another. */
-EC_FN(int64_t, ec_term_resize, (int32_t fd, int32_t rows, int32_t cols)) {
-  if (rows < 1 || rows > 65535 || cols < 1 || cols > 65535) return -EINVAL;
-#if defined(_WIN32)
-  (void)fd;
-  return -ENOSYS;
-#else
-  struct winsize w = {(unsigned short)rows, (unsigned short)cols, 0, 0};
-  return ioctl(fd, TIOCSWINSZ, &w) < 0 ? fail() : 0;
-#endif
-}
-
-/* A new pseudo-terminal of that size: out = our end, then the end for the program (u32 each; close-on-exec). */
-EC_FN(int64_t, ec_pty_open, (int32_t rows, int32_t cols)) {
-  out_len = 0;
-  if (rows < 1 || rows > 65535 || cols < 1 || cols > 65535) return -EINVAL;
-#if defined(_WIN32)
-  return -ENOSYS;
-#else
-  char name[128];
-  int ours = posix_openpt(O_RDWR | O_NOCTTY), theirs = -1;
-  int64_t r = 0;
-  if (ours < 0) return fail();
-  if (fcntl(ours, F_SETFD, FD_CLOEXEC) < 0 || grantpt(ours) < 0 || unlockpt(ours) < 0) r = fail();
-#if defined(__linux__)
-  if (!r && (errno = ptsname_r(ours, name, sizeof name)) != 0) r = fail();
-#elif defined(__APPLE__)
-  if (!r && ioctl(ours, TIOCPTYGNAME, name) < 0) r = fail();
-#else
-  const char *n = r ? NULL : ptsname(ours);
-  if (!r && (!n || strlen(n) >= sizeof name)) r = -ENOTTY;
-  if (!r) strcpy(name, n);
-#endif
-  if (!r && (theirs = open(name, O_RDWR | O_NOCTTY | O_CLOEXEC)) < 0) r = fail();
-  if (!r) r = ec_term_resize(theirs, rows, cols);
-  if (r) {
-    close_fd(&theirs);
-    close_fd(&ours);
-    return r;
-  }
-  out_u32((uint32_t)ours);
-  out_u32((uint32_t)theirs);
-  return 0;
-#endif
 }
 
 /* ec_spawn_ex with the child in new namespaces (`ns`, above). -ENOSYS where there are none. */

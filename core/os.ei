@@ -82,6 +82,11 @@ extern "c" fn ec_spawn(in_mode: i32, out_mode: i32, err_mode: i32) -> i64
 extern "c" fn ec_term_size(fd: i32) -> i64
 extern "c" fn ec_term_resize(fd: i32, rows: i32, cols: i32) -> i64
 extern "c" fn ec_pty_open(rows: i32, cols: i32) -> i64
+extern "c" fn ec_term_raw(fd: i32, id: i64) -> i64
+extern "c" fn ec_term_read(fd: i32, max: i64) -> i64
+extern "c" fn ec_term_pause(id: i64)
+extern "c" fn ec_term_end(id: i64)
+extern "c" fn ec_term_suspend() -> i64
 extern "c" fn ec_spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64
 extern "c" fn ec_setsid() -> i64
 extern "c" fn ec_run_ex(out_mode: i32, err_mode: i32, timeout_ms: i64, max_out: i64, flags: i32, argc: i32, envc: i32) -> i64
@@ -277,6 +282,14 @@ pub fn spawn(in_mode: i32, out_mode: i32, err_mode: i32) -> i64 uses io, fs, net
 pub fn term_size(fd: i32) -> i64 uses io, ffi { unsafe { ec_term_size(fd) } }
 pub fn term_resize(fd: i32, rows: i32, cols: i32) -> i64 uses io, ffi { unsafe { ec_term_resize(fd, rows, cols) } }
 pub fn pty_open(rows: i32, cols: i32) -> i64 uses io, ffi { unsafe { ec_pty_open(rows, cols) } }
+/// Key by key: the bytes to write at the end are in the input buffer; the id; two descriptors, u32 each, in `out`.
+pub fn term_raw(fd: i32, id: i64) -> i64 uses io, ffi { unsafe { ec_term_raw(fd, id) } }
+/// Only `ffi`: for a `Drop`.
+/// What was typed, or -EAGAIN when nothing is there.
+pub fn term_read(fd: i32, max: i64) -> i64 uses io, ffi { unsafe { ec_term_read(fd, max) } }
+pub fn term_pause(id: i64) uses ffi { unsafe { ec_term_pause(id) } }
+pub fn term_end(id: i64) uses ffi { unsafe { ec_term_end(id) } }
+pub fn term_suspend() -> i64 uses io, ffi { unsafe { ec_term_suspend() } }
 /// ec_spawn_ex (core/ABI.md "Processes"): the argument, environment, directory and file strings are in
 /// the input buffer.
 pub fn spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_spawn_ex(in_spec, out_spec, err_spec, flags, argc, envc) } }
@@ -318,6 +331,9 @@ extern "c" fn ec_parker_park_ns(h: i64, timeout_ns: i64) -> i64
 pub fn parker_park_ns(h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_parker_park_ns(h, timeout_ns) } }
 extern "c" fn ec_fd_wait_ev_ns(fd: i32, interest: i32, h: i64, timeout_ns: i64) -> i64
 pub fn fd_wait_ev_ns(fd: i32, interest: i32, h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait_ev_ns(fd, interest, h, timeout_ns) } }
+/// `fd_wait2_ns` that also ends when the parker `h` is unparked: 256 more then.
+extern "c" fn ec_fd_wait2_ev_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, h: i64, timeout_ns: i64) -> i64
+pub fn fd_wait2_ev_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait2_ev_ns(fd, interest, fd2, interest2, h, timeout_ns) } }
 pub fn parker_unpark(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_unpark(h) } }
 pub fn parker_clear(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_clear(h) } }
 pub fn parker_close(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_close(h) } }
@@ -357,3 +373,6 @@ pub fn atomic_cas(h: i64, expected: i64, desired: i64, order: i32) -> i64 uses f
 // "A thread of its own"; std/task `spawn_thread`). Only the `ffi` capability, like guard_enter.
 extern "c" fn ei_spawn_dedicated()
 pub fn spawn_dedicated() uses ffi { unsafe { ei_spawn_dedicated() } }
+// The same, and nobody waits for that thread: it ends with the program (std/task `background`).
+extern "c" fn ei_spawn_background()
+pub fn spawn_background() uses ffi { unsafe { ei_spawn_background() } }

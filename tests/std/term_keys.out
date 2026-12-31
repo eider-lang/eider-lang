@@ -1,0 +1,22 @@
+q: true Size { rows: 24, cols: 80 }
+true
+true
+true
+true
+0
+t: true Size { rows: 24, cols: 80 }
+true
+true
+true
+0
+o: true Size { rows: 24, cols: 80 }
+true
+true
+true
+0
+x: true Size { rows: 24, cols: 80 }
+true
+true
+true
+0
+exit 0

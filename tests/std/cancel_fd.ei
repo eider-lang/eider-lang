@@ -1,5 +1,5 @@
-// Cancellation reaches descriptor waits (decision C841): `Token.wait_fd` and the stream
-// `Fd.read_tok`/`write_tok` end at once when the token is cancelled or expires, not at their
+// Cancellation reaches descriptor waits (decision C841): `CancellationToken.wait_fd` and the stream
+// `Fd.read_cancellable`/`write_cancellable` end at once when the token is cancelled or expires, not at their
 // own deadline, in a task or a thread; a ready descriptor and a cancel can race and either
 // outcome is whole (the byte is never lost).
 
@@ -15,6 +15,34 @@ fn show(r: Result[bool, ioerror.Error]) -> String {
         Ok(b) => "ok {b}"
         Err(e) => "err {e}"
     }
+}
+
+// two descriptors and the token: on a thread, and in a task
+fn two() -> List[String] uses io, threads, clock {
+    let a = fd.pipe().unwrap()
+    let b = fd.pipe().unwrap()
+    let tok = task.root()
+    let mut seen: List[String] = List.new()
+    let wait = |ms: i64| -> String match tok.wait_fds(a.r, fd.READY_READ, b.r, fd.READY_READ, time.after_ms(ms)) {
+        Ok(r) => "{r.first & 1} {r.second & 1}"
+        Err(e) => "err {e}"
+    }
+    seen.push(wait(20))
+    fd.write(b.w, sys.lit("B")).unwrap()
+    seen.push(wait(5000))
+    fd.read(b.r, 8).unwrap()
+    fd.write(a.w, sys.lit("A")).unwrap()
+    seen.push(wait(5000))
+    fd.read(a.r, 8).unwrap()
+    let ender = spawn(|| -> i32 {
+        time.sleep_ms(30)
+        tok.cancel()
+        0
+    })
+    seen.push(wait(20000))
+    ender.join()
+    for x in [a.r, a.w, b.r, b.w] { fd.close(x).unwrap() }
+    seen
 }
 
 fn basics() uses io, clock {
@@ -91,7 +119,7 @@ fn streams() uses io, threads, clock {
     let tok = task.root()
     let reader = spawn(|| -> String {
         let mut s = stream.Fd(r)
-        match s.read_tok(16, tok) {
+        match s.read_cancellable(16, tok) {
             Ok(b) => "read {b.len()}"
             Err(e) => "{e.kind}: {e.message}"
         }
@@ -102,13 +130,13 @@ fn streams() uses io, threads, clock {
     // the same descriptor still reads what arrives, with another token
     let w = fd.write(p.w, sys.lit("abc"))
     let mut s = stream.Fd(r)
-    match s.read_tok(16, task.root()) {
+    match s.read_cancellable(16, task.root()) {
         Ok(b) => print("read {b.len()}")
         Err(e) => print("{e.kind}")
     }
     // a token that expired: TimedOut
     let mut s2 = stream.Fd(r)
-    match s2.read_tok(16, task.root_until(time.after_ms(30))) {
+    match s2.read_cancellable(16, task.root_until(time.after_ms(30))) {
         Ok(b) => print("read {b.len()}")
         Err(e) => print("{e.kind}")
     }
@@ -150,10 +178,40 @@ fn race(rounds: i64) -> i64 uses io, threads, clock {
     bad
 }
 
+/// Descriptors that were read empty are not ready, also when the wait before this one ended by the other descriptor or by
+/// a byte that is gone: how often a wait said so. Many tasks at once, so that events are handled late.
+fn stale(tasks: i64, rounds: i64) -> i64 uses io, threads, clock {
+    let mut ts: List[Task[i64]] = List.new()
+    for _ in 0..tasks {
+        ts.push(spawn(|| -> i64 {
+            let a = fd.pipe().unwrap()
+            let b = fd.pipe().unwrap()
+            let tok = task.root()
+            let mut bad: i64 = 0
+            for i in 0..rounds {
+                let p = if i % 2 == 0 { b } else { a }
+                fd.write(p.w, sys.lit("x")).unwrap()
+                tok.wait_fds(a.r, fd.READY_READ, b.r, fd.READY_READ, time.after_ms(20000)).unwrap()
+                fd.read(p.r, 8).unwrap()
+                let r = tok.wait_fds(a.r, fd.READY_READ, b.r, fd.READY_READ, time.after(time.nanos(50000))).unwrap()
+                if (r.first | r.second) != 0 { bad += 1 }
+            }
+            for x in [a.r, a.w, b.r, b.w] { fd.close(x).unwrap() }
+            bad
+        }))
+    }
+    let mut bad: i64 = 0
+    for t in ts { bad += t.join() }
+    bad
+}
+
 fn main() uses io, threads, clock {
     basics()
+    print(two())
+    print(spawn(|| two()).join())
     print(cancel_wakes())
     print(many_waiters(400))
     streams()
     print(race(400))
+    print(stale(32, 100))
 }

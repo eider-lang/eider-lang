@@ -1,3 +1,4 @@
-{"error":"E0114","span":{"file":"compiler/tests/check/multi/e0114.ei","line":22,"col":9},"message":"type C2 has no variant or constructor `Q`"}
-{"error":"E0114","span":{"file":"compiler/tests/check/multi/e0114.ei","line":15,"col":15},"message":"enum `C` has no variant `Blue`"}
-{"error":"E0114","span":{"file":"compiler/tests/check/multi/e0114.ei","line":8,"col":9},"message":"type P has no variant or constructor `Q`"}
+{"error":"E0114","span":{"file":"compiler/tests/check/multi/e0114.ei","line":33,"col":9},"message":"type fd.Woke has no variant or constructor `Unparked`","help":"write `fd.Unparked`: the type is another module's"}
+{"error":"E0114","span":{"file":"compiler/tests/check/multi/e0114.ei","line":24,"col":9},"message":"type C2 has no variant or constructor `Q`"}
+{"error":"E0114","span":{"file":"compiler/tests/check/multi/e0114.ei","line":17,"col":15},"message":"enum `C` has no variant `Blue`"}
+{"error":"E0114","span":{"file":"compiler/tests/check/multi/e0114.ei","line":10,"col":9},"message":"type P has no variant or constructor `Q`"}

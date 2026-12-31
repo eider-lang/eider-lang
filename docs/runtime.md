@@ -23,7 +23,7 @@ The std modules, bottom up:
 | `std/atomic` | `Atomic`: shared 64-bit integers with orderings | none |
 | `std/sync` | `Lock[T]` (state changed under a lock, with a result; poisoned by a contained trap in its closure, `poisoned()`/`reset(v)`), `Parker` (wait with a deadline, woken from any thread) | `io` for Parkers (a table entry of the core), `clock` for deadlines |
 | `std/chan` | `Channel[T]` (bounded by default), `select` over channels, timers and tokens | `io, clock` to wait; `io` to wake |
-| `std/task` | `Token` (cancellation and deadlines), `Group[T]` (structured task groups), `Pool` (worker threads) | `threads` to start threads; `io, clock` to wait |
+| `std/task` | `CancellationToken` (cancellation and deadlines), `Group[T]` (structured task groups), `Pool` (worker threads) | `threads` to start threads; `io, clock` to wait |
 | `std/event` | `Loop`: a poller, a waker and a timer heap | `io`, `clock` |
 | `std/fd` | `wait_ready`, `read_by`: one descriptor with a deadline; `wait_ready2`: two descriptors at once; `wait_ready_or_unpark`: a descriptor or a `sync.Parker`'s unpark (one registration with the poller, where a second descriptor for the signal is two) | `io, clock` |
 | `std/profile` | the profiler from inside the program: start, stop, reset, snapshots, labels ("Profiler") | `fs` to write a snapshot, `io, clock` to capture one |
@@ -222,7 +222,7 @@ by them.
 
 ```
 let mut g: task.Group[Reply] = task.group_until(tok, time.after_ms(500))
-for b in backends { g.spawn(|t: task.Token| -> Result[Reply, error.Failure] { ask(b, t) }) }
+for b in backends { g.spawn(|t: task.CancellationToken| -> Result[Reply, error.Failure] { ask(b, t) }) }
 let replies = g.wait()?          // every result in start order, or the first error
 ```
 

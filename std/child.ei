@@ -135,7 +135,7 @@ impl Spawn {
         o
     }
     /// The terminal `fd` is the child's: all three streams, and in a session of its own the one whose Ctrl-C
-    /// and window size it gets. std/term's `start` opens a new one for a program. Not on Windows.
+    /// and window size it gets. std/term's `start` opens a new one for a program.
     fn with_terminal(self, fd: i32) -> Spawn {
         let mut o = self.copy()
         o.stdin = Fd(fd)

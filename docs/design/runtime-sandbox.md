@@ -125,7 +125,7 @@ group. A group is allowed when the capability set says so.
 | io_uring | `fs` and `net` | `io_uring_setup`, `io_uring_enter`, `io_uring_register` |
 | net | `net` | `socket` (any family), `socketpair`, `connect`, `accept`, `accept4`, `listen`, `shutdown`, `getpeername`, `sendmmsg`, `recvmmsg` |
 | a socket's own calls | `net` or `sysadmin` | `bind`, `getsockname`, `sendto`, `recvfrom`, `sendmsg`, `recvmsg`, `setsockopt`, `getsockopt`; with `sysadmin` alone `socket` only for `AF_NETLINK` |
-| other processes | `io`, `fs` and `net` | `fork`, `vfork`, `clone` without `CLONE_THREAD`, `clone3`, `execve`, `execveat`, `wait4`, `waitid`, `kill`, `tkill`, `tgkill` for another process, `rt_sigqueueinfo`, `rt_tgsigqueueinfo`, `setpgid`, `getpgid`, `getpgrp`, `setsid`, `getsid`, `pidfd_*`, `kcmp`, `process_madvise`, `process_mrelease`, `prlimit64` of another process |
+| other processes | `io`, `fs` and `net` | `fork`, `vfork`, `clone` without `CLONE_THREAD`, `clone3`, `execve`, `execveat`, `wait4`, `waitid`, `kill`, `tkill`, `tgkill` for another process, `rt_sigqueueinfo`, `rt_tgsigqueueinfo`, `setpgid`, `getpgid` of another process, `getpgrp`, `setsid`, `getsid`, `pidfd_*`, `kcmp`, `process_madvise`, `process_mrelease`, `prlimit64` of another process |
 | the system | `sysadmin` | `mount`, `umount2`, the new mount calls, `pivot_root`, `chroot`, `unshare`, `setns`, `clone` of a thread into new namespaces, `swapon`/`swapoff`, `reboot`, `sethostname`, `setdomainname`, setting the clock, the module calls, `kexec_*`, `acct`, `quotactl*`, `iopl`, `ioperm`, `syslog`, `ptrace`, `process_vm_readv`/`writev`, `bpf`, `perf_event_open`, `userfaultfd`, `fanotify_*`, `name_to_handle_at`, `open_by_handle_at`, the `set*uid`/`set*gid` calls, `setgroups`, `capset`, `personality`, the key calls, `vhangup`, `lsm_set_self_attr`; the ioctls `TIOCSTI` and `TIOCLINUX` |
 
 What each capability means for the sandbox:
@@ -165,8 +165,9 @@ What each capability means for the sandbox:
 
 `ioctl` is filtered by request, since it is a door to everything a driver offers. A program
 with none of `fs`, `net` and `sysadmin` and no unmanaged code gets the requests stdio and the
-core make of a descriptor (`TCGETS`, `TCGETS2`, `TIOCGWINSZ`, `FIONREAD`, `FIONBIO`,
-`FIOCLEX`, `FIONCLEX`); every other program gets all requests except `TIOCSTI` and
+core make of a descriptor (`TCGETS`, `TCGETS2`, `TIOCGWINSZ`, `TIOCGPGRP`, `FIONREAD`, `FIONBIO`,
+`FIOCLEX`, `FIONCLEX`) and what `std.term` sets of an open terminal (`TCSETS` and its kin,
+`TIOCSWINSZ`); every other program gets all requests except `TIOCSTI` and
 `TIOCLINUX` (typing into the terminal the program was started from), which need `sysadmin`.
 
 ### `net` without `fs`

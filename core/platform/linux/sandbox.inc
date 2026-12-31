@@ -348,7 +348,7 @@ static const sb_call sb_calls[] = {
   S(rt_sigqueueinfo, 129, 138, G_PROC)
   S(rt_tgsigqueueinfo, 297, 240, G_PROC)
   S(setpgid, 109, 154, G_PROC)
-  S(getpgid, 121, 155, G_PROC)
+  S(getpgid, 121, 155, G_ARG)
   S(getpgrp, 111, -1, G_PROC)
   S(setsid, 112, 157, G_PROC)
   S(getsid, 124, 156, G_PROC)
@@ -426,9 +426,12 @@ static const sb_call sb_calls[] = {
 #define SB_NCALLS (sizeof sb_calls / sizeof sb_calls[0])
 
 /* The ioctl requests of a program with none of fs, net and sysadmin: what stdio and the core ask
-   of a descriptor (is it a terminal, how wide, how much can be read, blocking or not, close-on-exec). */
+   of a descriptor (is it a terminal, how wide, how much can be read, blocking or not, close-on-exec),
+   and what std.term sets of a terminal that is open (its settings, its size). */
 static const uint32_t sb_ioctls[] = {
-  0x5401 /* TCGETS */, 0x802c542a /* TCGETS2 */, 0x5413 /* TIOCGWINSZ */, 0x541b /* FIONREAD */,
+  0x5402 /* TCSETS */, 0x5403 /* TCSETSW */, 0x5404 /* TCSETSF */, 0x402c542b /* TCSETS2 */, 0x402c542c /* TCSETSW2 */,
+  0x402c542d /* TCSETSF2 */, 0x5414 /* TIOCSWINSZ */,
+  0x5401 /* TCGETS */, 0x802c542a /* TCGETS2 */, 0x5413 /* TIOCGWINSZ */, 0x540f /* TIOCGPGRP */, 0x541b /* FIONREAD */,
   0x5421 /* FIONBIO */, 0x5451 /* FIOCLEX */, 0x5450 /* FIONCLEX */
 };
 /* The prctl options of an allow-list: names, queries, and narrowing. */
@@ -589,6 +592,10 @@ static void sb_special(sb_prog *p, const sb_cfg *c, const char *name) {
        call that "returned" */
     if (c->children) sb_ret(p, allow);
     else sb_if_eq(p, 0, 31u, SB_RET_ERRNO | (uint32_t)EPERM, allow);
+  } else if (strcmp(name, "getpgid") == 0) {
+    /* this process's group (pid 0): whether it is in the terminal's foreground */
+    if (sb_allowed(c, G_PROC)) sb_ret(p, allow);
+    else sb_if_eq(p, 0, 0, allow, sb_action(c, G_PROC));
   } else if (strcmp(name, "prlimit64") == 0) {
     /* this process's limits (pid 0), not another's */
     if (sb_allowed(c, G_PROC)) sb_ret(p, allow);
@@ -639,6 +646,7 @@ static void sb_on_sigsys(int sig, siginfo_t *si, void *uc) {
     /* sent by someone (kill -SYS). The default action would end the process; the handler cannot
        be taken off again (the filter refuses that), so end it here, with the shell's code for
        a process a signal ended */
+    ec_term_restore();
     _exit(128 + sig);
   }
   int nr = si->si_syscall;
@@ -680,6 +688,7 @@ static void sb_on_sigsys(int sig, siginfo_t *si, void *uc) {
     if (w <= 0) break;
     done += (size_t)w;
   }
+  ec_term_restore();
   _exit(101);
 }
 

@@ -8217,6 +8217,7 @@ fn stmt(inout c: C, st: u32) -> Result[u32, diag.Diag] {
                 l = ir.local(inout c.ir, n.a, fin, kind, n.line)
                 emit(inout c, ir.S_COPY, l, o, 0, 0, fin, n.line)
             }
+            let_task(inout c, n, fin)
             register(inout c, l, fin)
             declare(inout c, local_at(resolve.key(0, n.a), fin, n.d != 0, n.line, n.col, l))?
             end_temps(inout c, held)
@@ -8990,7 +8991,33 @@ fn compile_value(inout c: C, e: u32, dest: Dest, exp: u32) -> Result[u32, diag.D
         let msg = q("the `", ts(c, v.ty), "` of this expression is dropped, and an error in it goes unnoticed")
         lint_hit(inout c, "unused_result", n.line, n.col, msg, "handle it (`match`, `?`), or write `let _ = ...` to drop it on purpose")
     }
+    if dest.kind == D_DISCARD && is_task(c, v.ty) {
+        lint_hit(inout c, "unjoined_task", n.line, n.col, s("the program waits here until this task ends, because its handle is dropped"), TASK_HELP)
+    }
     Ok(types.UNIT)
+}
+
+const TASK_HELP: str = "keep the handle and `join` it where the program should wait, or use `task.background(f)` for a thread that ends with the program"
+
+fn is_task(c: C, ty: u32) -> bool { ty != NONE && types.kind(c.t, ty) == types.T_TASK }
+
+/// Lint `unjoined_task` for `let _name = <a Task>` whose name is not used again: its drop at the end of the block waits.
+/// (`let name = ...` is `unused_variable`'s, which says to begin the name with `_`.)
+fn let_task(inout c: C, n: ast.Node, ty: u32) {
+    let name = intern.name(c.p.names, n.a)
+    if !is_task(c, ty) || name.len() == 0 || name[0] != 95 { return }
+    let toks = c.p.mods[c.am as usize].toks
+    let mut depth: i32 = 0
+    let mut i = lex.tok_at(toks, n.e, n.f)
+    while i < toks.len() && depth >= 0 {
+        if unused.names(toks, i, n.a) { return }
+        if toks[i].kind == lex.LBrace { depth += 1 }
+        if toks[i].kind == lex.RBrace { depth -= 1 }
+        i += 1
+    }
+    let what = if name.len() == 1 { s("this task") } else { q("the task in `", name, "`") }
+    let msg = q("the end of this block waits until ", what, " ends: nothing joins it")
+    lint_hit(inout c, "unjoined_task", n.line, n.col, msg, TASK_HELP)
 }
 
 /// The help for closure n when it starts a line that may be meant to continue the one above.
@@ -9281,9 +9308,26 @@ fn lower_pat(inout c: C, pat: u32, ty: u32, place: u32, inout lw: Lowered) -> Re
             if other != NONE {
                 return Err(err("E0401", n.line, n.col, q3("`", kt(c, k), "` is a variant of ", kt(c, c.t.defs[other as usize].key), ", but the value has type ", ts(c, ty), "")))
             }
-            Err(err("E0114", n.line, n.col, q2("type ", ts(c, ty), " has no variant or constructor `", kt(c, k), "`")))
+            Err(no_variant(c, n, ty, k))
         }
     }
+}
+
+/// Pattern `n` names `k`, which the value's type has not; when that type is another module's and has a variant of the name, how to write it.
+fn no_variant(c: C, n: ast.Node, ty: u32, k: u64) -> diag.Diag {
+    let msg = q2("type ", ts(c, ty), " has no variant or constructor `", kt(c, k), "`")
+    if types.get(c.t, ty).kind == types.T_ENUM {
+        let d = types.def_of(c.t, ty)
+        for i in 0..d.len {
+            let v = types.variant(c.t, d, i).key
+            if v % 4294967296 == k % 4294967296 {
+                let mut e = err("E0114", n.line, n.col, msg)
+                e.help = q("write `", kt(c, v), "`: the type is another module's")
+                return e
+            }
+        }
+    }
+    err("E0114", n.line, n.col, msg)
 }
 
 /// The names pattern `pat` binds, all to `place` of the error type ty.
@@ -16219,7 +16263,7 @@ fn record_pat(inout c: C, n: ast.Node, ty: u32, place: u32, inout lw: Lowered) -
     if other != NONE {
         return Err(err("E0401", n.line, n.col, q3("`", kt(c, k), "` is a variant of ", kt(c, c.t.defs[other as usize].key), ", but the value has type ", ts(c, ty), "")))
     }
-    Err(err("E0114", n.line, n.col, q2("type ", ts(c, ty), " has no variant or constructor `", kt(c, k), "`")))
+    Err(no_variant(c, n, ty, k))
 }
 
 /// The pattern for field `fkey` in record pattern n: the one written, `name` alone (a binding

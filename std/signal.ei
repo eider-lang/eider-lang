@@ -19,6 +19,10 @@ pub const PIPE: i32 = 13
 pub const ALRM: i32 = 14
 pub const TERM: i32 = 15
 pub const CHLD: i32 = 17
+/// The program goes on after a stop.
+pub const CONT: i32 = 18
+/// Ctrl-Z: stop until continued.
+pub const TSTP: i32 = 20
 pub const WINCH: i32 = 28
 
 fn set(sig: i32, how: i32) -> Result[bool, ioerror.Error] uses io {

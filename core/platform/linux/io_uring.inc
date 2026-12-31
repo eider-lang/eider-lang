@@ -299,7 +299,7 @@ EC_NOINLINE static int64_t ur_run(int opcode, int fd, uint64_t off, const void *
     }
     pthread_mutex_unlock(&UR.mu);
     while (!atomic_load(&op->done)) {
-      if (pk > 0 && pk_wait(-1, 0, pk, -1) >= 0) continue;
+      if (pk > 0 && pk_wait(-1, 0, -1, 0, pk, -1) >= 0) continue;
       /* no parker to be had: look for the completion now and then */
       ec_sleep_ns(200000);
       pthread_mutex_lock(&UR.mu);

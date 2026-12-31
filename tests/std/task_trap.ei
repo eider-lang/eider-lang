@@ -64,8 +64,8 @@ fn main() uses io, clock, threads {
 
     // a group: a child that traps fails the group and cancels the others
     let mut g: task.Group[i64] = task.group(task.root())
-    g.spawn(|tk: task.Token| -> Result[i64, error.Failure] { Ok(boom(4)) })
-    g.spawn(|tk: task.Token| -> Result[i64, error.Failure] {
+    g.spawn(|tk: task.CancellationToken| -> Result[i64, error.Failure] { Ok(boom(4)) })
+    g.spawn(|tk: task.CancellationToken| -> Result[i64, error.Failure] {
         tk.wait(time.after_ms(2000))
         Ok(1)
     })

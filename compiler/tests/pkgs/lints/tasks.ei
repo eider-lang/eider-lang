@@ -1,0 +1,18 @@
+// pkgtest: lint
+// unjoined_task: a Task that nothing joins; quiet where it is joined, returned or stored
+fn give() -> Task[i32] uses threads { spawn(|| 2) }
+
+fn quiet() -> i32 uses threads {
+    let _a = spawn(|| 1)
+    let ts = List[spawn(|| 3), give()]
+    _a.join() + ts[0].join()
+}
+
+fn main() uses io, threads {
+    print(quiet())
+    let _w = spawn(|| 1)
+    let _ = give()
+    if quiet() == 4 {
+        spawn(|| 2)
+    }
+}

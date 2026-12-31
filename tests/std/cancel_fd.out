@@ -3,11 +3,14 @@ ok false
 err cancelled
 err deadline exceeded
 true
+["0 0", "0 1", "1 0", "err cancelled"]
+["0 0", "0 1", "1 0", "err cancelled"]
 err cancelled
 true
 true
 Interrupted: read: cancelled
 read 3
 TimedOut
+0
 0
 exit 0

@@ -236,7 +236,7 @@ static void agg_add(uint32_t kind, uint32_t label, const prof_fr *f, uint32_t n,
     agg = na;
     agg_cap = nc;
   }
-  if (pool_len + n > pool_cap) {
+  if (!pool || pool_len + n > pool_cap) { /* (a stack without frames too: pool + off is taken of each) */
     size_t nc = pool_cap ? pool_cap * 2 : 16384;
     while (nc < pool_len + n) nc *= 2;
     prof_fr *np = realloc(pool, nc * sizeof *np);

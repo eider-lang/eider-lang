@@ -1,0 +1,28 @@
+// runs its arguments on a terminal, presses a key once it says "raw", and shows what the terminal showed
+import std.bytes
+import std.child
+import std.env
+import std.io
+import std.ioerror
+import std.term
+
+fn main() -> Result[(), ioerror.Error] uses io, fs, net {
+    let mut argv = env.args()
+    argv.remove(0)
+    let t = term.start(argv, child.options(), term.Size(24, 80))?
+    let mut shown: List[u8] = List.new()
+    let mut pressed = false
+    while true {
+        let b = t.read(4096)?
+        if b.len() == 0 { break }
+        bytes.append(inout shown, b)
+        if !pressed && bytes.find(shown, "raw\r\n".bytes(), 0).is_some() {
+            pressed = true
+            t.write("k".bytes())?
+        }
+    }
+    io.out(shown)
+    print("code {child.wait(t.pid)?.code}")
+    t.close()?
+    Ok(())
+}
