@@ -5,6 +5,11 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.12.6
+
+- `child.options().with_stdin(child.Fd(n))` works: a program can read from an open file, pipe or socket of yours. It was refused with
+  `Invalid argument`.
+
 ## 0.12.5
 
 - Crypto is several times faster with an installed Eider, and so are TLS and everything else that uses it (#372): the toolchains for Linux and

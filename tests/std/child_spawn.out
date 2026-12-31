@@ -9,6 +9,9 @@ from a file
 0
 via fd
 and ours
+fd
+and ours
+0
 added
 /usr/bin:/bin
 ONLY=1

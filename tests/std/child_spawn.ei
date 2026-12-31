@@ -96,6 +96,13 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
     fd.write_all(f, l("and ours\n"))?
     fd.close(f)?
     io.out(fs.read(log)?)
+    // and one that it reads as its stdin, from where we are in the file
+    let again = fd.open(log, fd.READ, 0)?
+    fd.read(again, 4)?
+    let cg = child.start_with(argv1("cat"), child.options().with_stdin(child.Fd(again)).with_stdout(child.Pipe))?
+    fd.close(again)?
+    io.out(drain(cg.stdout)?)
+    print(run_to_end(cg)?)
 
     // environment: added, replacing ours, and replaced entirely
     let e = child.options().with_stdout(child.Pipe).with_env(l("EIDER_CHILD_NEW"), l("added")).with_env(l("PATH"), l("/usr/bin:/bin"))
