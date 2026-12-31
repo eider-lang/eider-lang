@@ -521,12 +521,12 @@ pub fn lookup_by(host: List[u8], service: List[u8], family: i32, kind: i32, dl: 
     look_up(host, service, family, kind, None, dl)
 }
 
-/// `lookup_by` that also ends when `stop` is cancelled or its time is up, at once: an error then, as `Token.wait_fd` gives it.
-pub fn lookup_unless(host: List[u8], service: List[u8], family: i32, kind: i32, stop: task.Token, dl: time.Deadline) -> Result[List[Addr], ioerror.Error] uses net, io, clock {
+/// `lookup_by` that also ends when `stop` is cancelled or its time is up, at once: an error then, as `CancellationToken.wait_fd` gives it.
+pub fn lookup_cancellable(host: List[u8], service: List[u8], family: i32, kind: i32, stop: task.CancellationToken, dl: time.Deadline) -> Result[List[Addr], ioerror.Error] uses net, io, clock {
     look_up(host, service, family, kind, Some(stop), dl)
 }
 
-fn look_up(host: List[u8], service: List[u8], family: i32, kind: i32, stop: Option[task.Token], dl: time.Deadline) -> Result[List[Addr], ioerror.Error] uses net, io, clock {
+fn look_up(host: List[u8], service: List[u8], family: i32, kind: i32, stop: Option[task.CancellationToken], dl: time.Deadline) -> Result[List[Addr], ioerror.Error] uses net, io, clock {
     let mut p: List[List[u8]] = List.new()
     p.push(host)
     p.push(service)

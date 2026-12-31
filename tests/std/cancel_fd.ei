@@ -1,5 +1,5 @@
-// Cancellation reaches descriptor waits (decision C841): `Token.wait_fd` and the stream
-// `Fd.read_tok`/`write_tok` end at once when the token is cancelled or expires, not at their
+// Cancellation reaches descriptor waits (decision C841): `CancellationToken.wait_fd` and the stream
+// `Fd.read_cancellable`/`write_cancellable` end at once when the token is cancelled or expires, not at their
 // own deadline, in a task or a thread; a ready descriptor and a cancel can race and either
 // outcome is whole (the byte is never lost).
 
@@ -119,7 +119,7 @@ fn streams() uses io, threads, clock {
     let tok = task.root()
     let reader = spawn(|| -> String {
         let mut s = stream.Fd(r)
-        match s.read_tok(16, tok) {
+        match s.read_cancellable(16, tok) {
             Ok(b) => "read {b.len()}"
             Err(e) => "{e.kind}: {e.message}"
         }
@@ -130,13 +130,13 @@ fn streams() uses io, threads, clock {
     // the same descriptor still reads what arrives, with another token
     let w = fd.write(p.w, sys.lit("abc"))
     let mut s = stream.Fd(r)
-    match s.read_tok(16, task.root()) {
+    match s.read_cancellable(16, task.root()) {
         Ok(b) => print("read {b.len()}")
         Err(e) => print("{e.kind}")
     }
     // a token that expired: TimedOut
     let mut s2 = stream.Fd(r)
-    match s2.read_tok(16, task.root_until(time.after_ms(30))) {
+    match s2.read_cancellable(16, task.root_until(time.after_ms(30))) {
         Ok(b) => print("read {b.len()}")
         Err(e) => print("{e.kind}")
     }

@@ -176,9 +176,9 @@ fn names() -> Result[bool, error.Failure] uses io, net, clock, ffi {
     print(by.len() == all.len())
     // until a token is cancelled
     let tok = task.root()
-    print(net.lookup_unless(sys.lit("localhost"), sys.lit("80"), 0, net.STREAM, tok, time.after_ms(10000))?.len() == all.len())
+    print(net.lookup_cancellable(sys.lit("localhost"), sys.lit("80"), 0, net.STREAM, tok, time.after_ms(10000))?.len() == all.len())
     tok.cancel()
-    match net.lookup_unless(sys.lit("localhost"), sys.lit("80"), 0, net.STREAM, tok, time.after_ms(10000)) {
+    match net.lookup_cancellable(sys.lit("localhost"), sys.lit("80"), 0, net.STREAM, tok, time.after_ms(10000)) {
         Ok(_) => print("an answer")
         Err(e) => print(e.kind == ioerror.Interrupted)
     }

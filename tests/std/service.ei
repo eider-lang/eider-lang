@@ -15,7 +15,7 @@ fn main() uses io, fs, net, clock, threads {
     let mut g: task.Group[i64] = task.group(root)
     for i in 0..3 {
         let k = i as i64
-        g.spawn(|t: task.Token| -> Result[i64, error.Failure] {
+        g.spawn(|t: task.CancellationToken| -> Result[i64, error.Failure] {
             t.wait(time.after_ms(20000))
             t.check()?
             Ok(k)

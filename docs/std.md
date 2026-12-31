@@ -30,7 +30,7 @@ channels, tasks, the event loop) has its own page, docs/runtime.md.
 | **`error`**, **`checked`**, **`math`**, **`embed`** | `Error`, `Failure` and `.context` ("Errors and std/error"); `checked_*` integer arithmetic returning `Option`; math functions; files packed into the program at compile time ("Embedded files") | none |
 | **`config`** | a service's settings from defaults, a TOML file, the environment and flags (in that order of precedence), read as typed values (`str`, `int`, `bool`, `duration_ms`) or into a record by reflection (`config.load[T]`, `@[config(name, default, help)]`, the `Setting` trait; #161) | `io` for `env` |
 | **`validate`** | the named formats of `@[check(format = "...")]` (`email`, `uuid`, `uri`, `date`, ...) as plain functions on bytes | none |
-| **`service`** | draining on SIGTERM and SIGINT (`cancel_on`, `cancel_on_term` cancel a `task.Token`) and process exit codes (`exit_code`) | `io, clock, threads` |
+| **`service`** | draining on SIGTERM and SIGINT (`cancel_on`, `cancel_on_term` cancel a `task.CancellationToken`) and process exit codes (`exit_code`) | `io, clock, threads` |
 | **`profile`** | the profiler from inside a program built with `--profile`: `start`, `stop`, `reset`, `snapshot`, `capture`, `with_label` (docs/runtime.md "Profiler") | `fs`; `capture`: `fs, io, clock` |
 | **`floatconv`** | decimal text to exactly rounded IEEE 754 bits in integer arithmetic; what the compiler reads float literals with and `strings.parse_f64` wraps | none |
 | **`testing`** | `assert_eq` with a diff, `Suite`, `diff_lines`, `table`, `bench`, `fuzz`, `temp_dir`, `wait_until`, `listen_local`; test doubles: `FakeClock`, scripted Reader and Writer, an in-memory pipe | `io` to print |
@@ -423,9 +423,9 @@ while true {
   does elsewhere (not on Windows, where it is an error). Ctrl-D is 4.
 - **One read can have several keys**, when they come fast or when text is pasted. An arrow or a function key is several bytes.
 - **The terminal is put back** when the last copy of `t` goes, and also after `env.exit`, an error that stops the program, a stack overflow, `kill`, and Ctrl-Z
-  until `fg`. Only `kill -9` leaves it as it is (the command `reset` helps then). `undo` is written before that: what turns off again what you turned on.
+  until `fg`. Only `kill -9` and `kill -STOP` leave it as it is (the command `reset` helps then). `undo` is written before that: what turns off again what you turned on.
 - **To start an editor or a pager**: `t.pause()`, run it, `t.resume()?`, and draw the screen again.
-- `t.next` waits as a task does, so other tasks run meanwhile. `t.next_unless(token, dl)` also ends, with an error, when the token is cancelled. `t.input` and `t.resized` are descriptors for a poller of your own.
+- `t.next` waits as a task does, so other tasks run meanwhile. `t.next_cancellable(token, dl)` also ends, with an error, when the token is cancelled. `t.input` and `t.resized` are descriptors for a poller of your own.
 - `term.is_terminal(0)` says whether there is a terminal at all. In a pipe or in CI there is none, and `raw` is an error.
 
 Keys by name, line editing and prompts are not here: they belong in a library.

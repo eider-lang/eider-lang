@@ -7,24 +7,29 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 ## 0.12.6
 
+- **`task.Token` is called `task.CancellationToken` now**: it is what stops work that is under way, and "token" alone can be many things. Functions that
+  take one end with `_cancellable`: `read_tok` and `write_tok` of `std.stream` are `read_cancellable` and `write_cancellable`. The old names still
+  work, with a warning that says the new one.
 - New: `std.term` (#365). `term.start(argv, options, term.Size(24, 80))` runs a program on a terminal of its own, so that it behaves as in a
   window: read what it shows, type, press Ctrl-C, and change the window's size. `term.size(1)` is the size of your own program's terminal.
   `child.options().with_terminal(fd)` starts a program on a terminal that you have. On Windows too.
 - New: `term.raw(0, undo)` gives each key as it is pressed, for programs with a prompt or a screen of their own (#364). `next` waits for keys
   or for a new size of the window. The terminal is put back however the program ends: also after an error, a stack overflow, `kill`, and Ctrl-Z
   until `fg`. `pause` and `resume` lend it to an editor. `term.is_terminal(1)`; `signal.CONT` and `signal.TSTP`. On Windows without Ctrl-Z.
-- New: `task.Token.wait_fds` waits for two descriptors and the token at once, as `wait_fd` does for one.
-- New: `net.lookup_unless` looks up a name until a token is cancelled.
+- `task.CancellationToken` can be copied with `.copy()`, and so can a record that holds one: the copy is the same token.
+- `child.Spawn` has a new field, `terminal`. Code that makes one with `child.options()` and its `with_...` functions needs no change.
+- New: `task.CancellationToken.wait_fds` waits for two descriptors and the token at once, as `wait_fd` does for one.
+- New: `net.lookup_cancellable` looks up a name until a token is cancelled.
 - New: `task.background(f)`, a thread that nobody waits for: it ends when the program ends (#366).
 - New lint `unjoined_task`: a task that nothing joins, as in `let _t = spawn(...)`, makes the end of the block wait, which is easy to miss.
 - An error about an unknown variant suggests the full name, such as `term.Input`, when the type is another module's.
 - System calls: `posix_openpt` (it opens `/dev/ptmx`), and `ioctl` with `TIOCSCTTY`, `TIOCSWINSZ` and `TIOCGWINSZ`,
-  `tcgetattr`, `tcsetattr` and `raise`, only for `std.term`.
+  `TIOCGPGRP`, `tcgetattr`, `tcgetpgrp`, `tcsetattr` and `raise`, only for `std.term`.
 - `child.options().with_stdin(child.Fd(n))` works: a program can read from an open file, pipe or socket of yours. It was refused with
   `Invalid argument`.
 - `eider build --lib` says what the archive (`.a`) must be linked with when it needs more than itself, for example because it uses
   `core.crypto`: a line `link with <argument>` for each (#375).
-- A wait for a descriptor in a task (`fd.wait_ready`, `Token.wait_fd` and others) could say that it is ready when it was not: an event that belonged
+- A wait for a descriptor in a task (`fd.wait_ready`, `CancellationToken.wait_fd` and others) could say that it is ready when it was not: an event that belonged
   to the wait before it came late. It was rare, and needed two waits on the same descriptor shortly after each other. A read after that could block.
 - `fs.append` in a task works in a static program for Linux (musl). It failed with `Not supported`, and on Linux 6.9 and later it could write over the
   start of the file (#376). Programs built the usual way, for glibc, never had this problem.

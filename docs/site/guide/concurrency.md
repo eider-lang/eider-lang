@@ -259,7 +259,7 @@ import std.error
 import std.task
 import std.time
 
-fn lookup(id: i64, tok: task.Token) -> Result[String, error.Failure] uses clock {
+fn lookup(id: i64, tok: task.CancellationToken) -> Result[String, error.Failure] uses clock {
     if id == 3 { return error.fail("backend 3 is down") }
     for step in 0..4 {
         tok.check()?                    // stop early when another one failed
@@ -271,7 +271,7 @@ fn lookup(id: i64, tok: task.Token) -> Result[String, error.Failure] uses clock 
 fn ask_all(ids: List[i64]) -> Result[List[String], error.Failure] uses io, clock, threads {
     let mut g: task.Group[String] = task.group_until(task.root(), time.after_ms(1000))
     for id in ids {
-        g.spawn(|t: task.Token| -> Result[String, error.Failure] { lookup(id, t) })
+        g.spawn(|t: task.CancellationToken| -> Result[String, error.Failure] { lookup(id, t) })
     }
     g.wait()
 }

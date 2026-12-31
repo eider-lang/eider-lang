@@ -15,7 +15,7 @@ a thread, and nothing the program already says changes: `spawn`, `Task[T]`, `joi
 ## What the user sees
 
 Kept: `spawn(f)`, `Task[T]`, `join`, `Chan`, `Mutex`, `sync.Lock`, `Parker`, `chan.select`,
-`task.Token`/`Group`/`Pool`, `Task.catch` (#54), deadlines (C5), `uses threads` to spawn.
+`task.CancellationToken`/`Group`/`Pool`, `Task.catch` (#54), deadlines (C5), `uses threads` to spawn.
 No `async`, no `await`, no coloured functions: any function can block, a blocking call parks
 the task it runs in.
 
@@ -190,7 +190,7 @@ owns. A task using it blocks in `Loop.poll`, which is `ec_poll_wait` and parks t
 
 ## Cancellation (C836, M2)
 
-Cancellation stays cooperative and structured (#97): a `Token`'s `cancel` wakes the Parkers
+Cancellation stays cooperative and structured (#97): a `CancellationToken`'s `cancel` wakes the Parkers
 and select cases waiting on it, which is how a task parked in a `select`, `recv` with a
 token's deadline, or `Group.wait` is interrupted today and keeps working on tasks. M2 adds
 the missing half (N15: a late handler stuck in an `Fd` wait): `fd.wait_cancel(fd, interest,
