@@ -1,0 +1,7 @@
+// args: --wasm
+// A standard module that WebAssembly doesn't have is named at its import; one it has is not (#345).
+import std.strings
+import std.fs
+import std.net
+
+export fn size(text: String) -> i64 { strings.trim(text).len() as i64 }

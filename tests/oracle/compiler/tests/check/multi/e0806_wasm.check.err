@@ -1,0 +1,13 @@
+error[E0806]: `std.fs` isn't available when targeting WebAssembly: a module there can't open files
+  --> compiler/tests/check/multi/e0806_wasm.ei:4:1
+  |
+4 | import std.fs
+  | ^
+  help: do this in the program that loads the module, and pass the result to an `export fn`
+error[E0806]: `std.net` isn't available when targeting WebAssembly: a module there has no network
+  --> compiler/tests/check/multi/e0806_wasm.ei:5:1
+  |
+5 | import std.net
+  | ^
+  help: do this in the program that loads the module, and pass the result to an `export fn`
+error: 2 errors

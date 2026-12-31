@@ -167,7 +167,8 @@ const calc = await load(wasm, {
 | Message | Cause, and what to do |
 |---|---|
 | `WebAssembly exports take only integers, f32, f64, bool, String and List[u8]` (E0806) | Pass other data as text, such as JSON, or as bytes |
-| `threads ... aren't available when targeting WebAssembly` (E0806) | The program uses tasks, or imports a module that does. `std/fs` is one: let the page read the file and pass the text |
+| `` `std.fs` isn't available when targeting WebAssembly `` (E0806) | The program imports a module for files, the network or threads. Let the page read the file and pass the text |
+| `threads ... aren't available when targeting WebAssembly` (E0806) | The program starts tasks itself. Do the work in one function, and let the page call it |
 | ``a library needs at least one `export fn` `` (E0805) | Write `export` before the functions that JavaScript calls |
 
 ## Next

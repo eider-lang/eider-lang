@@ -192,7 +192,7 @@ compile-fail tests (tests/checks/fail)
   ok   e0804_unknown_module_namespace.ei E0804 at 6:5
   ok   e0805_generic_export.ei      E0805 at 2:11
   ok   e0806_wasm_str.ei            E0806 at 3:17
-  ok   e0806_wasm_threads.ei        E0806 at 1:1
+  ok   e0806_wasm_threads.ei        E0806 at 4:13
   ok   e0807_comptime_failed_import.ei E0807 at 13:7
   ok   e0807_comptime_failed_module.ei E0807 at 11:11
   ok   e0807_comptime_failed_record.ei E0807 at 18:7

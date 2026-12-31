@@ -5962,7 +5962,7 @@ fn finish(inout c: C) -> Checked {
             let mut d2 = in_file(c, d, c.err_mod)
             // Until eiderc checks threads, `spawn` and the thread types stop it with
             // `unsupported`; thread types are noted for the E0806 at the end (wasm_threads).
-            if c.wasm && bytes.eq(d.msg, s("not yet supported by eiderc: threads")) { d2 = wasm_threads_error() }
+            if c.wasm && bytes.eq(d.msg, s("not yet supported by eiderc: threads")) { d2 = wasm_threads_errors(c)[0] }
             if c.diags.len() == 0 { c.diags.push(d2) }
         }
     }
@@ -5984,8 +5984,80 @@ pub fn check_ide(p: resolve.Program) -> Recorded {
     Recorded(k.c, k.diags)
 }
 
-fn wasm_threads_error() -> diag.Diag {
-    err("E0806", 1, 1, s("threads (`spawn`, `Task`, `Mutex`, `Chan`) aren't available when targeting WebAssembly"))
+/// E0806 for a program that needs threads in WebAssembly: at its own first use of them, or at each of its
+/// imports of a standard module that needs them (the message then says what that module is for).
+fn wasm_threads_errors(c: C) -> List[diag.Diag] {
+    let mut out: List[diag.Diag] = List.new()
+    for m in c.p.order {
+        if m == c.p.prelude || in_toolchain(c, m) { continue }
+        match thread_word(c.p.mods[m as usize]) {
+            Some(t) => {
+                out.push(in_file(c, err("E0806", t.line, t.col, s("threads (`spawn`, `Task`, `Mutex`, `Chan`) aren't available when targeting WebAssembly")), m))
+                return out
+            }
+            None => {}
+        }
+    }
+    for m in c.p.order {
+        if m == c.p.prelude || in_toolchain(c, m) { continue }
+        for a in c.p.mods[m as usize].aliases {
+            for j in c.p.order {
+                if a.pre == 0 || c.p.mods[j as usize].pre != a.pre || !in_toolchain(c, j) || !needs_threads(c.p, j) { continue }
+                let name = mod_shown(c, j)
+                let mut msg = s("`")
+                bytes.append(inout msg, name)
+                bytes.append(inout msg, s("` isn't available when targeting WebAssembly: a module there "))
+                bytes.append(inout msg, wasm_lacks(name))
+                let mut d = err("E0806", a.line, a.col, msg)
+                d.help = s("do this in the program that loads the module, and pass the result to an `export fn`")
+                out.push(in_file(c, d, m))
+            }
+        }
+    }
+    if out.len() == 0 { out.push(err("E0806", 1, 1, s("threads (`spawn`, `Task`, `Mutex`, `Chan`) aren't available when targeting WebAssembly"))) }
+    out
+}
+
+fn in_toolchain(c: C, m: u32) -> bool {
+    let pk = c.p.mods[m as usize].pkg
+    pk != resolve.NOPKG && resolve.toolchain_pkg(c.p, pk)
+}
+
+/// What a WebAssembly module can't do that the standard module `name` is for.
+fn wasm_lacks(name: List[u8]) -> List[u8] {
+    if bytes.eq(name, s("std.fs")) { return s("can't open files") }
+    if bytes.eq(name, s("std.net")) { return s("has no network") }
+    s("has no threads")
+}
+
+/// The first word of module x that names threads (`x.spawn` and `fn spawn` are something else's name).
+fn thread_word(x: resolve.Module) -> Option[lex.Tok] {
+    let mut named = false
+    for t in x.toks {
+        let w = bytes.slice(x.src, t.start as usize, t.end as usize)
+        if !named && (bytes.eq(w, s("spawn")) || bytes.eq(w, s("Task")) || bytes.eq(w, s("Mutex")) || bytes.eq(w, s("Chan"))) { return Some(t) }
+        named = bytes.eq(w, s(".")) || bytes.eq(w, s("fn"))
+    }
+    None
+}
+
+/// Whether module m, or one it imports, names threads.
+fn needs_threads(p: resolve.Program, m: u32) -> bool {
+    let mut todo: List[u32] = List[m]
+    let mut seen: Map[u32, bool] = Map.new()
+    while todo.len() > 0 {
+        let x = todo[todo.len() - 1]
+        todo.pop()
+        if seen.contains(x) { continue }
+        seen.insert(x, true)
+        if thread_word(p.mods[x as usize]).is_some() { return true }
+        for a in p.mods[x as usize].aliases {
+            for j in p.order {
+                if a.pre > 0 && p.mods[j as usize].pre == a.pre { todo.push(j) }
+            }
+        }
+    }
+    false
 }
 
 /// Whether the program uses a thread type (`Task`, `Mutex` or `Chan`, wherever it is met;
@@ -6330,7 +6402,9 @@ fn run(inout c: C) -> Result[bool, diag.Diag] {
     } else if !c.fns.contains(resolve.key(0, c.w.main)) && !skipped {
         record(inout c, err("E0112", 1, 1, s("no `main` function")))
     }
-    if c.wasm && uses_thread_types(c) { record(inout c, wasm_threads_error()) }
+    if c.wasm && uses_thread_types(c) {
+        for d in wasm_threads_errors(c) { record(inout c, d) }
+    }
     Ok(true)
 }
 

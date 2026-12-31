@@ -1,0 +1,2 @@
+{"error":"E0806","span":{"file":"compiler/tests/check/multi/e0806_wasm.ei","line":4,"col":1},"message":"`std.fs` isn't available when targeting WebAssembly: a module there can't open files","help":"do this in the program that loads the module, and pass the result to an `export fn`"}
+{"error":"E0806","span":{"file":"compiler/tests/check/multi/e0806_wasm.ei","line":5,"col":1},"message":"`std.net` isn't available when targeting WebAssembly: a module there has no network","help":"do this in the program that loads the module, and pass the result to an `export fn`"}
