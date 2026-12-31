@@ -257,6 +257,11 @@ own tests for a given compiler binary. The record's key is a hash of the unit's 
 - the versions of the compilers, linkers, node, Lean, CBMC and the C library, and the settings that change what is tested;
 - for a library: its own checkout and those of the libraries it builds on.
 
+The units that only run programs (`std`, `core`, `crypto` and `clang`, and their parts on macOS and Windows) depend on the checker only
+through the programs it lets the compiler make. When a change is in the checker's files alone, and the IR and the messages of every program
+in `tests/`, `examples/` and `packages/` are the same as before (`scripts/ir-key.sh`, a few seconds), their records still count. The
+checker's own tests, the memory-safety tests and the fuzzing run after every change of the compiler.
+
 Inside a unit that does run, the compile cache is kept from run to run (`target/test-cache`, or `EIDER_TEST_CACHE`; `scripts/test-cache.sh`),
 and a program of the compiler's tests that passed as exactly the same compiled program is not run again
 ([compiler.md](../../compiler.md), "C8.139: the graph, and unchanged tests"). `VERIFY_ALL=1` begins with an empty cache and runs everything.

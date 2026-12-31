@@ -35,6 +35,13 @@ here=$(pwd -P)
 G=${EIDER_GREEN_DIR:-$here/target/green}
 sibs=${EIDER_SIBLINGS:-$here/..}
 
+# The units that only run programs: what they give depends on the compiler through the programs it makes. For them the files of the checker
+# (`front`) are no inputs, but the hash of the IR and the messages of every program of the checkout is (scripts/ir-key.sh). A file of
+# compiler/ that is not named here (the IR, LLVM, linking, the driver, a new one) is an input of theirs like any other. What tests the
+# checker itself, memory safety and its fuzzing among it, is not here: every change of the compiler runs it. Nor are the libraries, whose
+# programs are not in that hash.
+front='^compiler/(check|parse|lex|resolve|interp|consteval|pats|diag|unused|lint|lock|ide|doc|expsrc|fmt|fmtcmd|dump|watch)[.]ei$'
+by_ir() { case $1 in core|std|crypto|clang|platform-core|platform-core-again|platform-std) ;; *) return 1 ;; esac; }
 # ignored <unit>: an extended regular expression of the paths the unit does not read
 ignored() {
   # prose and what only people read: read by the docs and misc legs
@@ -120,6 +127,8 @@ inputs() {
   # clang-<N>: which clang that is (its path is not an input: its version is)
   case $1 in oracle) echo "binary $(git hash-object "$2")" ;; clang-*) echo "clang $(first "$2" --version)" ;; esac
   ig=$(ignored "$1"); own=; case $ig in *" own "*) own=${ig##* own }; ig=${ig% own *} ;; esac
+  # (when the hash can't be made, those files are inputs)
+  if by_ir "$1" && p=$(sh scripts/ir-key.sh 2>/dev/null) && [ -n "$p" ]; then echo "programs $p"; ig="$ig|$front"; fi
   tree . "$ig" "$own"
   for r in $(uses "$1" | sort -u); do
     d=$(sib_dir "$r")

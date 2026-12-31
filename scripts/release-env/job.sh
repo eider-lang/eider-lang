@@ -94,8 +94,8 @@ part() { # checkout unit...: which of the setup a unit needs is at the end
   case " $* " in *" tool-"* | *" misc "*) run siblings siblings && cd $R/eider-lang || return 1 ;; esac
   case " $* " in *" misc "*) run vendor sh scripts/vendor.sh fetch || return 1 ;; esac
   p=; case " $* " in *" package "*) p=1; n=$#; while [ $n -gt 0 ]; do u=$1; shift; n=$((n - 1)); [ $u = package ] || set -- "$@" $u; done ;; esac
+  run previous sh scripts/previous.sh fetch || return 1   # (some keys need the compiler: scripts/ir-key.sh)
   for u in "$@"; do case $u in crypto | eider | pkg | tool-*) sh scripts/green.sh show "$(sh scripts/green.sh key $u)" > /dev/null || b=1 ;; esac; done
-  run previous sh scripts/previous.sh fetch || return 1
   if [ -n "$b" ]; then
     kept=; [ ! -d target/crypto ] || kept=1
     [ -n "$kept" ] || run awslc sh scripts/fetch-awslc.sh || return 1

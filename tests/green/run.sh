@@ -72,6 +72,18 @@ change ../eider-toml/a.ei "tool-toml"
 # a file nobody listed, not committed: an input of every unit
 echo x >new.txt; each "a new file" "$noncore memsafe"; rm new.txt
 each "as at the start" none
+# the checker's files and the IR of the programs (scripts/ir-key.sh, which here says what target/ir has)
+mkdir -p target; echo one >target/ir; for f in check llvm; do echo one >compiler/$f.ei; done
+echo '[ -f target/ir ] && cat target/ir' >scripts/ir-key.sh
+for u in $all; do pass "$u"; done
+checked=$(echo " $noncore " | sed 's/ std / /; s/ core / /; s/ clang / /; s/ crypto / /')
+change compiler/check.ei "$checked"        # the same programs
+change compiler/llvm.ei "$noncore"         # not a file of the checker
+echo two >target/ir; change compiler/check.ei "$noncore"   # other programs
+rm target/ir; change compiler/check.ei "$noncore"          # nobody knows
+echo one >target/ir; each "the same programs again" none
+rm compiler/check.ei compiler/llvm.ei scripts/ir-key.sh target/ir
+each "without them" none
 # a file that goes
 mv std/a.ei "$T/a.ei"; runs std "a file removed"; mv "$T/a.ei" std/a.ei
 # settings and tools
