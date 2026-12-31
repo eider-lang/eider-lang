@@ -232,6 +232,9 @@ Ask your user before you post anything from their code. For a security problem, 
 Read [HANDOFF.md](HANDOFF.md) for how the compiler, its library and its tests fit together, [LAYERS.md](LAYERS.md) for what may depend on what, and
 [docs/decisions.md](docs/decisions.md) for why things are as they are.
 
+Before you propose or add a feature, check it against [TENETS.md](TENETS.md): it says what belongs in the language, in std, in the tools and in a
+library.
+
 ```sh
 sh scripts/previous.sh fetch            # the last release builds the compiler: seconds in place of minutes
 scripts/ei run examples/warehouse.ei    # builds the compiler of this checkout, and runs a program with it

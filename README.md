@@ -7,7 +7,7 @@
 
 **A fast, memory-safe language built on LLVM.**
 
-[Get started](#get-started) · [Guide](docs/site/guide/getting-started.md) · [Tour](docs/site/guide/tour.md) · [Examples](#examples) · [Libraries](#libraries) · [For coding agents](AGENTS.md)
+[Get started](#get-started) · [Guide](docs/site/guide/getting-started.md) · [Tour](docs/site/guide/tour.md) · [Examples](#examples) · [Libraries](#libraries) · [Tenets](TENETS.md) · [For coding agents](AGENTS.md)
 
 </div>
 

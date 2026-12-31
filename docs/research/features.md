@@ -8,22 +8,14 @@ Three research tracks (2026-10-31) surveyed leading languages and ecosystems:
 combined priority order; every item is a GitHub issue (new ones say "Status: proposal" until
 reviewed) on the board https://github.com/users/klxdev/projects/6.
 
-## Principles the research converged on
+## What this research decided against
 
-- **No macro system.** Typed, read-only comptime reflection plus typed, declared attributes,
-  and "derive" through reflective trait default methods: ordinary generic code, visible to the
-  analyzer, no hygiene problems, compile cost only where used.
-- **One data model** (serde-like, smaller) shared by JSON, TOML, protobuf, SQL rows and CLI/env,
-  with validation attributes that also generate JSON Schema / OpenAPI: one source of truth.
-- **No ORM.** sqlc-style SQL checked at compile time against the migrations, no database at
-  build time (comptime has no capabilities).
-- **Keep the language small.** Not adding: exceptions, async/await, actors, lifetimes, linear or
-  reference capabilities, higher-kinded types, specialization, operator or function overloading,
-  varargs, refinement types with SMT, units of measure.
-- **Capabilities must reach generic code** (capability polymorphism), or they turn into Java's
-  checked exceptions.
-- **Tooling is the product**: zero-config formatter, one test tool, real debugging through
-  Eider source, a lint framework, and a supply chain that uses capabilities as a defence.
+What belongs in the language is decided by [the tenets](../../TENETS.md). Following from them:
+
+- **No macro system.** Typed, read-only comptime reflection and declared attributes do the job as ordinary generic code.
+- **No ORM.** SQL is checked at compile time against the migrations, in a library.
+- **Not in the language:** exceptions, async/await, actors, lifetimes, linear or reference capabilities, higher-kinded types,
+  specialization, operator or function overloading, varargs, refinement types with SMT, units of measure.
 
 ## Priority order
 
