@@ -19,18 +19,21 @@ limits() {
   ip link set lo up 2>/dev/null; ulimit -n 1048576; ulimit -u 1000000
 }
 fetch() { curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1000 --speed-time 60 -o "$2" "$1" && echo "$3  $2" | sha256sum -c -; }   # url file sha256
+# Fedora's packages, from the ones GitHub keeps for a week (linux.yml) when they are there: its mirrors take from one minute to twelve
+packages() {
+  o="-y -q --setopt=keepcache=True --setopt=install_weak_deps=False"
+  { [ -f /var/cache/libdnf5/kept ] && dnf -C $o install "$@"; } || dnf $o install "$@"
+}
 base() { # what `seed` needs: the packages of the list given, the user
-  set -e
-  dnf -y -q --setopt=install_weak_deps=False install $(cat "$1") sudo
-  id dev >/dev/null 2>&1 || useradd -m -u 10001 dev
+  packages $(cat "$1") sudo || return 1
+  id dev >/dev/null 2>&1 || useradd -m -u 10001 dev || return 1
   mkdir -p $R/h $R/src; chown -R dev:dev /home/dev
 }
-sysroots() { sh "$1" /opt/sysroots; ln -sf qemu-aarch64-static /usr/bin/qemu-aarch64; }
+sysroots() { sh "$1" /opt/sysroots && ln -sf qemu-aarch64-static /usr/bin/qemu-aarch64; }
 lean() {
-  [ -x /opt/lean/bin/lean ] || {
-    fetch https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst /var/tmp/lean.tar.zst 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
-    mkdir -p /opt/lean; tar --zstd -xf /var/tmp/lean.tar.zst -C /opt/lean --strip-components=1; }
-  rm -rf /var/tmp/*.tar.*
+  [ -x /opt/lean/bin/lean ] ||
+    { fetch https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst /var/tmp/lean.tar.zst 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb &&
+      mkdir -p /opt/lean && tar --zstd -xf /var/tmp/lean.tar.zst -C /opt/lean --strip-components=1 && rm /var/tmp/lean.tar.zst; }
 }
 # ---- the steps that run as dev
 env_() {
@@ -73,7 +76,7 @@ seed() { # checkout
   if run from-seed sh scripts/selfhost.sh --from-seed; then
     echo no > $R/made
     # here and not only in the leg `driver`: a mistake that takes seconds to find stops the run before every other job begins
-    run lint target/eiderc lint compiler/main.ei; return
+    run lint scripts/ei lint compiler/main.ei; return
   fi
   seed_too_old && new_seed && echo yes > $R/made
 }
@@ -85,13 +88,20 @@ part() { # checkout unit...: which of the setup a unit needs is at the end
   export EIDER_GREEN_DIR=$EIDER_TEST_CACHE/green; mkdir -p $EIDER_GREEN_DIR
   cp $R/green/*.ok $EIDER_GREEN_DIR/ 2>/dev/null; touch $R/began
   # the crypto backends take minutes to build: only when a unit that links them must run
+  # and they are kept (linux.yml): crypto-build.sh makes again only what its own inputs changed
+  [ ! -d $R/crypto ] || { mkdir -p target && mv $R/crypto target/crypto; } || return 1
   export GREEN_BACKENDS="$BACKENDS" VERIFY_SCOPE=qualify EIDER_SANITIZERS=1; b=   # (as qualify.sh sets them)
   case " $* " in *" tool-"* | *" misc "*) run siblings siblings && cd $R/eider-lang || return 1 ;; esac
   case " $* " in *" misc "*) run vendor sh scripts/vendor.sh fetch || return 1 ;; esac
   p=; case " $* " in *" package "*) p=1; n=$#; while [ $n -gt 0 ]; do u=$1; shift; n=$((n - 1)); [ $u = package ] || set -- "$@" $u; done ;; esac
   for u in "$@"; do case $u in crypto | eider | pkg | tool-*) sh scripts/green.sh show "$(sh scripts/green.sh key $u)" > /dev/null || b=1 ;; esac; done
   run previous sh scripts/previous.sh fetch || return 1
-  [ -z "$b" ] || { run awslc sh scripts/fetch-awslc.sh && backends; } || return 1
+  if [ -n "$b" ]; then
+    kept=; [ ! -d target/crypto ] || kept=1
+    [ -n "$kept" ] || run awslc sh scripts/fetch-awslc.sh || return 1
+    backends || return 1
+    [ -n "$kept" ] || { mkdir $R/crypto && for d in target/crypto/*; do [ $d = target/crypto/fetch ] || cp -a $d $R/crypto/ || return 1; done; }
+  fi
   run units sh scripts/qualify.sh part "$@"; rc=$?
   mkdir -p target/green; find $EIDER_GREEN_DIR -name '*.ok' -newer $R/began -exec cp {} target/green/ \;   # those this run made or used
   find $EIDER_GREEN_DIR -type f -mtime +30 -exec rm {} \;
@@ -113,11 +123,13 @@ files() { # checkout: everything of a release but the signatures, from what the 
 case $1 in
 seed | part | files)
   step=$1 from=$2 to=$3 here=$(cd "$(dirname "$0")" && pwd); shift 3; mkdir -p $L "$to"
-  ( base "$here/packages.txt"
+  # (each step says that it failed: `set -e` does nothing in front of a `||`)
+  ( base "$here/packages.txt" || exit 1
     # (`files` runs none of their tests, but which programs there are, and their versions, are part of what a record is for)
-    case "$step $* " in "files "* | *" driver "* | *" core "* | *" package "*) sysroots "$here/sysroots.sh" ;; esac
-    case "$step $* " in "files "* | *" memsafe "*) lean ;; esac
-    case "$step $* " in "files "* | "part "*" tool-"*) sh "$here/libtools.sh" /opt/libtools ;; esac ) > $L/base.log 2>&1 || { tail -n 40 $L/base.log; exit 1; }
+    case "$step $* " in "files "* | *" driver "* | *" core "* | *" package "*) sysroots "$here/sysroots.sh" || exit 1 ;; esac
+    case "$step $* " in "files "* | *" memsafe "*) lean || exit 1 ;; esac
+    case "$step $* " in "files "* | "part "*" tool-"*) packages $(cat "$here/packages-libraries.txt") && sh "$here/libtools.sh" /opt/libtools || exit 1 ;; esac
+    touch /var/cache/libdnf5/kept ) > $L/base.log 2>&1 || { tail -n 40 $L/base.log; exit 1; }
   git config --system --add safe.directory '*'   # the checkout is another user's
   mkdir -p $R/green; find "$to" -name '*.ok' -exec cp {} $R/green/ \;
   [ $step != files ] || cp -r "$to" $R/native

@@ -54,6 +54,13 @@ jobs:
         with:
           merge-multiple: true
           path: made
+      # Fedora's packages, kept for a week: job.sh, `packages`
+      - id: week
+        run: echo "is=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/libdnf5
+          key: fedora-libraries-${{ steps.week.outputs.is }}-${{ hashFiles('scripts/release-env/packages*.txt') }}
       - run: sh scripts/release-env/job.sh files "$GITHUB_WORKSPACE" made
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

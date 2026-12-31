@@ -6,7 +6,7 @@
 set -e
 d=$1; mkdir -p "$d/bin" "$d/pwsh"
 fetch() { curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1000 --speed-time 60 -o "$2" "$1" && echo "$3  $2" | sha256sum -c -; }   # url file sha256
-dnf -y -q --setopt=install_weak_deps=False install zsh fish cargo nghttp2 libnghttp2-devel libicu
+# (and Fedora's own packages for them: packages-libraries.txt, which job.sh installs)
 fetch https://github.com/summerwind/h2spec/releases/download/v2.6.0/h2spec_linux_amd64.tar.gz "$d/h2spec.tgz" 157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318
 tar -xzf "$d/h2spec.tgz" -C "$d/bin" h2spec
 fetch https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/powershell-7.7.1-linux-x64.tar.gz "$d/pwsh.tgz" a65a8c81e51dbc4d4f492c737b0a0c635444107748bfb470b04819932dde79eb

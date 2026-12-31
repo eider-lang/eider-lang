@@ -7,6 +7,7 @@ glibc's `longjmp` (`can't find longjmp buf`), so there those tests skip.
 | File | What |
 |---|---|
 | `packages.txt` | the packages (clang, the sanitizers, gdb, lldb, CBMC, PostgreSQL, qemu-aarch64, node, ...) |
+| `packages-libraries.txt` | more of them, for the libraries' tests. GitHub keeps the downloaded packages for a week |
 | `libtools.sh` | other implementations that the libraries' tests talk to (h2spec, grpcurl, PowerShell, protobuf for Python, ...), each at a fixed version |
 | `sysroots.sh` | builds the C libraries for cross builds from their sources, on any Linux distribution |
 | `job.sh` | one job of a release's Linux work in a fresh Fedora 44 container: what GitHub's workflows run |

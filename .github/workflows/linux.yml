@@ -52,6 +52,19 @@ jobs:
           key: ${{ matrix.units }}-${{ hashFiles('scripts/clang-matrix.sh') }}
       - id: name
         run: echo "name=$(echo '${{ matrix.name }}' | tr ' ' -)" >> "$GITHUB_OUTPUT"
+      # Fedora's packages, kept for a week: job.sh, `packages`
+      - id: week
+        run: echo "is=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/libdnf5
+          key: fedora-${{ contains(matrix.units, 'tool-') && 'libraries' || 'base' }}-${{ steps.week.outputs.is }}-${{ hashFiles('scripts/release-env/packages*.txt') }}
+      # the crypto backends, which the units that link them need: minutes to build, and their sources seldom change
+      - if: contains(matrix.units, 'tool-') || contains(matrix.units, 'crypto') || contains(matrix.units, 'pkg')
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/dev/run/crypto
+          key: crypto-${{ steps.week.outputs.is }}-${{ hashFiles('core/crypto/**', 'scripts/crypto-build.sh', 'scripts/fetch-awslc.sh', 'scripts/release-env/job.sh') }}
       # the compile cache as the last run of this job left it (why: system.yml)
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

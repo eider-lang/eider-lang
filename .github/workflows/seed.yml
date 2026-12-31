@@ -36,6 +36,15 @@ jobs:
         with:
           path: seed-is-current
           key: seed-${{ hashFiles('VERSION', 'seed/**', 'scripts/selfhost.sh', 'scripts/previous.sh', 'core/**', 'std/**', 'compiler/**') }}
+      # Fedora's packages, kept for a week: job.sh, `packages`
+      - id: week
+        if: steps.known.outputs.cache-hit != 'true'
+        run: echo "is=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - if: steps.known.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/libdnf5
+          key: fedora-base-${{ steps.week.outputs.is }}-${{ hashFiles('scripts/release-env/packages*.txt') }}
       - id: seed
         if: steps.known.outputs.cache-hit != 'true'
         run: sh scripts/release-env/job.sh seed "$GITHUB_WORKSPACE" seed-out
