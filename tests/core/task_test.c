@@ -1411,12 +1411,13 @@ static void test_few_descriptors(void) {
 
 // ---- appending to a file from a task: at its end with every C library (#376: musl's pwrite takes the offset seriously)
 
+static atomic_int append_failed;
 static void *appender(void *arg) {
   (void)arg;
   for (int i = 0; i < 50; i++) {
     static const uint8_t in[] = "task_append.tmp\0line\n";
     ec_in_set(in, sizeof in - 1);
-    EQI(ec_write_file(1), 0);
+    if (ec_write_file(1) != 0) atomic_fetch_add(&append_failed, 1);
   }
   return NULL;
 }
@@ -1429,6 +1430,7 @@ static void test_append(void) {
     ei_thread_join(&th[i]);
     ei_thread_destroy(&th[i]);
   }
+  EQI(atomic_load(&append_failed), 0);
   struct stat st;
   EQI(stat("task_append.tmp", &st), 0);
   EQI(st.st_size, 4 * 50 * 5);

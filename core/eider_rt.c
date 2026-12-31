@@ -3633,13 +3633,13 @@ bool ei_h_dec(void *h) { return h && ei_rc_dec(&((ei_h_head *)h)->rc); }
 void ei_h_lock(void *h) { ei_mutex_lock(&((ei_h_head *)h)->mu); }
 void ei_h_unlock(void *h) { ei_mutex_unlock(&((ei_h_head *)h)->mu); }
 
-/* The threads that end with the process (std/task `background`). The handle counted here is never given back, so no drop
-   joins them, and what the thread uses stays. One that has ended gives back its stack when the next one starts. */
+/* The threads that end with the process (std/task `background`). The handle counted here is given back only when the thread has
+   ended, so no drop waits for it: one that has ended is freed when the next one starts. */
 typedef struct kept {
   struct kept *next;
   ei_h_head *h;
   void *(*run)(void *);
-  atomic_int state; /* 0: runs, 1: has ended, 2: joined */
+  atomic_bool ended;
 } kept;
 static kept *kept_all;
 static pthread_mutex_t kept_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -3656,24 +3656,44 @@ __attribute__((noinline)) static bool kept_take(void) {
 static void *kept_run(void *p) {
   kept *k = p;
   void *r = k->run(k->h);
-  atomic_store(&k->state, 1);
+  atomic_store(&k->ended, true);
   return r;
 }
+/* What the program's drop of a Task[()] does: the thread, its closure (a fn value: core/RUNTIME.md "Closures"), the handle. */
+static void kept_free(kept *k) {
+  struct { void *env, *code; void (*drop)(void *); } *f = ei_h_data(k->h);
+  ei_h_join(k->h);
+  if (ei_h_dec(k->h)) {
+    if (f->env) f->drop(f->env);
+    ei_h_free(k->h);
+  }
+  free(k);
+}
 static void kept_start(ei_h_head *h, void *(*run)(void *)) {
-  kept *k = calloc(1, sizeof *k), *old;
+  kept *k = calloc(1, sizeof *k), *old = NULL;
   if (!k) trap_errno("cannot create a thread", ENOMEM);
   k->h = h;
   k->run = run;
   ei_rc_inc(&h->rc);
   pthread_mutex_lock(&kept_mu);
-  old = kept_all;
-  k->next = old;
+  for (kept **p = &kept_all; *p;) {
+    kept *x = *p;
+    if (!atomic_load(&x->ended)) {
+      p = &x->next;
+      continue;
+    }
+    *p = x->next;
+    x->next = old;
+    old = x;
+  }
+  k->next = kept_all;
   kept_all = k;
   pthread_mutex_unlock(&kept_mu);
-  /* (without the lock: a join can wait, and entries are only added in front) */
-  for (; old; old = old->next) {
-    int ended = 1;
-    if (atomic_compare_exchange_strong(&old->state, &ended, 2)) ei_thread_join(&old->h->th);
+  /* (without the lock: a join can wait) */
+  while (old) {
+    kept *x = old;
+    old = x->next;
+    kept_free(x);
   }
   ei_spawn_dedicated();
   ei_thread_start(&h->th, kept_run, k);
