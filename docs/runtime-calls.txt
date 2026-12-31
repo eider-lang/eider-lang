@@ -72,6 +72,7 @@ opendir 0.8.0
 pipe 0.8.0
 pipe2 0.8.0
 poll 0.8.0
+posix_openpt 0.12.6
 ppoll 0.10.2
 prctl 0.10.2
 pread 0.8.0

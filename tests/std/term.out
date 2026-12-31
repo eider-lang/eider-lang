@@ -1,0 +1,13 @@
+all three|24 80|ready|
+Size { rows: 24, cols: 80 }
+40 132
+7
+dumb|5 7|go|
+true
+0
+0
+true
+true
+cannot run no-such-program-eider: No such file or directory
+cannot run sh: cannot give it a terminal: Inappropriate ioctl for device
+exit 0

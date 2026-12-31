@@ -607,18 +607,25 @@ fn add_libs(inout argv: List[List[u8]], libs: List[List[u8]]) uses io, fs, net {
         argv.push(s("-Wl,--no-insert-timestamp"))
         argv.push(s("-Wno-unused-command-line-argument"))
     }
+    for a in lib_args(libs) { argv.push(a) }
+}
+
+/// The linker's arguments for the libraries that the program or its packages name.
+fn lib_args(libs: List[List[u8]]) -> List[List[u8]] {
+    let mut out: List[List[u8]] = List.new()
     for l in libs {
         if l.len() > 0 && l[0] == 45 {
             // a linker flag as it is (-L<dir>, -Wl,...): crypto_libs
-            argv.push(l)
+            out.push(l)
         } else if l.len() > 0 && l[0] == 64 {
             // `@...` is only part of the link cache key (key_libs)
         } else {
             let mut a = s("-l")
             bytes.append(inout a, l)
-            argv.push(a)
+            out.push(a)
         }
     }
+    out
 }
 
 // ------------------------------------------------------------------ the crypto backend
@@ -1092,6 +1099,12 @@ fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8
     }
     bytes.append(inout m, hfile)
     io.outln(m)
+    // the archive holds none of the libraries that the shared one was linked with: a line for each, for who links it
+    for x in lib_args(libs) {
+        let mut l = s("link with ")
+        bytes.append(inout l, x)
+        io.outln(l)
+    }
 }
 
 // ------------------------------------------------------------------ building the IR

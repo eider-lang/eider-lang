@@ -33,6 +33,8 @@ $E build --lib --no-opt "$T/mathlib.ei" -o "$T/mathlib" >/dev/null || { echo "FA
 [ "$(cksum < "$T/opt.a")" != "$(cksum < "$T/libmathlib.a")" ] || { echo "FAIL --no-opt: the library is optimized"; exit 1; }
 $CC -std=c11 -Wall -I"$T" -o "$T/d_noopt" "$T/driver.c" "$T/libmathlib.a" || { echo "FAIL --no-opt link"; exit 1; }
 [ "$("$T/d_noopt" | tr -d "\r")" = "$want" ] || { echo "FAIL --no-opt output"; exit 1; }
+# what an archive needs besides itself is printed (tests/crypto/run.sh); nothing when it needs nothing (#375)
+$E build --lib "$T/mathlib.ei" -o "$T/mathlib" | grep -q "^link with" && { echo "FAIL link with: mathlib needs nothing"; exit 1; }
 # the header must also be valid C++
 if command -v c++ >/dev/null; then
   printf '#include "mathlib.h"\nint main(){return eider_add(1,2)==3?0:1;}\n' > "$T/t.cpp"

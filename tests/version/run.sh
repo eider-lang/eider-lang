@@ -119,7 +119,7 @@ has "releases page output block" "$L/docs/site/tooling/releases.md" "$NEW"
 awk -v v="$NEW" -v s="$NEWS" 'prev == v && $0 == s { f = 1 } { prev = $0 } END { exit !f }' "$L/docs/site/tooling/releases.md" && ok || no "releases page prints VERSION then SERIES"
 has "toolchain install text" "$L/docs/site/tooling/eider.md" "eider toolchain install $NEWS"
 has "eider add --version (docs)" "$L/docs/site/tooling/eider-pkg.md" "--version $NEW"
-lacks "the changelog is history" "$L/CHANGELOG.md" "## $NEW"
+cmp -s "$root/CHANGELOG.md" "$L/CHANGELOG.md" && ok || no "the changelog is history: the bump changed it"
 has "decisions are history" "$L/docs/decisions.md" "| C874 |"
 
 has "language server session golden" "$W/eider-lsp/tests/sessions/a.out" "\"name\":\"eider-lsp\",\"version\":\"$NEW\""

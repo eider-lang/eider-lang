@@ -51,7 +51,7 @@ pub type Var = { name: List[u8], value: List[u8] }
 /// whole environment with `clear_env`. `cwd` is changed to in the child when `has_cwd`.
 /// `new_session` is `setsid` (a new session and process group, no controlling terminal);
 /// `new_group` is `setpgid(0, 0)` (a new group in our session). `name`, `user` and `fds`: see the methods.
-pub type Spawn = { stdin: Stdio, stdout: Stdio, stderr: Stdio, env: List[Var], clear_env: bool, cwd: List[u8], has_cwd: bool, new_session: bool, new_group: bool, name: Option[List[u8]], user: Option[User], fds: List[ExtraFd] }
+pub type Spawn = { stdin: Stdio, stdout: Stdio, stderr: Stdio, env: List[Var], clear_env: bool, cwd: List[u8], has_cwd: bool, new_session: bool, new_group: bool, name: Option[List[u8]], user: Option[User], fds: List[ExtraFd], terminal: bool }
 
 /// A user and group by number, for `with_user`.
 pub type User = { uid: u32, gid: u32 }
@@ -61,7 +61,7 @@ pub type ExtraFd = { child: i32, ours: i32 }
 
 /// Everything inherited: what `start(argv, INHERIT, INHERIT, INHERIT)` does.
 pub fn options() -> Spawn {
-    Spawn(Inherit, Inherit, Inherit, List.new(), false, List.new(), false, false, false, None, None, List.new())
+    Spawn(Inherit, Inherit, Inherit, List.new(), false, List.new(), false, false, false, None, None, List.new(), false)
 }
 
 impl Spawn {
@@ -132,6 +132,16 @@ impl Spawn {
     fn with_fd(self, child: i32, ours: i32) -> Spawn {
         let mut o = self.copy()
         o.fds.push(ExtraFd(child, ours))
+        o
+    }
+    /// The terminal `fd` is the child's: all three streams, and in a session of its own the one whose Ctrl-C
+    /// and window size it gets. std/term's `start` opens a new one for a program. Not on Windows.
+    fn with_terminal(self, fd: i32) -> Spawn {
+        let mut o = self.copy()
+        o.stdin = Fd(fd)
+        o.stdout = Fd(fd)
+        o.stderr = Fd(fd)
+        o.terminal = true
         o
     }
 }
@@ -238,6 +248,8 @@ pub fn describe_failure(argv0: List[u8], o: Spawn, stage: u32, status: i64) -> S
         }
     } else if stage == 27 {
         m.push_str("cannot give it a further descriptor: ")
+    } else if stage == 28 {
+        m.push_str("cannot give it a terminal: ")
     }
     m.append(sys.error_text(status))
     m
@@ -245,7 +257,7 @@ pub fn describe_failure(argv0: List[u8], o: Spawn, stage: u32, status: i64) -> S
 
 /// What a start needs besides its streams: the argument, environment and directory strings the core
 /// takes (in that order), its flags (1 new session, 4 clear environment, 8 directory, 32 another program
-/// than `argv[0]`, 64 another user, 128 further descriptors) and how many of the strings are environment entries. Used by `start_with` and by `proc.run_spec`; checks them all.
+/// than `argv[0]`, 64 another user, 128 further descriptors, 256 stdin is its terminal) and how many of the strings are environment entries. Used by `start_with` and by `proc.run_spec`; checks them all.
 pub type Plan = { strings: List[List[u8]], flags: i32, envc: i32 }
 
 pub fn plan(argv: List[List[u8]], o: Spawn) -> Result[Plan, ioerror.Error] {
@@ -275,6 +287,7 @@ pub fn plan(argv: List[List[u8]], o: Spawn) -> Result[Plan, ioerror.Error] {
     let mut flags: i32 = 0
     if o.new_session { flags += 1 }
     if o.clear_env { flags += 4 }
+    if o.terminal { flags += 256 }
     if o.has_cwd {
         if o.cwd.len() == 0 || has_nul(o.cwd) { return Err(bad("the directory", "empty or with a NUL byte")) }
         flags += 8

@@ -1,0 +1,75 @@
+// std/term: a program on a terminal of its own (#365): it sees a terminal, its size and a change of it; Ctrl-C and the end
+import std.bytes
+import std.child
+import std.env
+import std.fd
+import std.io
+import std.ioerror
+import std.signal
+import std.strings
+import std.term
+import std.time
+
+fn sh(script: str) -> List[List[u8]] { List["sh".bytes(), "-c".bytes(), script.bytes()] }
+
+// reads until `want` was shown
+fn until(t: term.Started, want: str) -> Result[String, ioerror.Error] uses io {
+    let mut seen: List[u8] = List.new()
+    while bytes.find(seen, want.bytes(), 0).is_none() {
+        let b = t.read(4096)?
+        if b.len() == 0 { return Err(ioerror.new(ioerror.UnexpectedEof, "the program ended")) }
+        bytes.append(inout seen, b)
+    }
+    Ok(String.from_bytes(seen).unwrap_or(String.from("?")))
+}
+
+fn rest(t: term.Started) -> Result[String, ioerror.Error] uses io {
+    let mut seen: List[u8] = List.new()
+    while true {
+        let b = t.read(4096)?
+        if b.len() == 0 { break }
+        bytes.append(inout seen, b)
+    }
+    Ok(strings.trim(String.from_bytes(seen).unwrap_or(String.from("?"))))
+}
+
+fn main() -> Result[(), ioerror.Error] uses io, fs, net, clock {
+    let t = term.start(sh("test -t 0 && test -t 1 && test -t 2 && echo all three; stty size; trap 'stty size; exit 7' WINCH; echo ready; while :; do sleep 0.05; done"), child.options(), term.Size(24, 80))?
+    print(strings.replace(until(t, "ready")?, "\r\n", "|"))
+    print(term.size(t.fd)?)
+    t.resize(term.Size(40, 132))?
+    print(rest(t)?)
+    print(child.wait(t.pid)?.code)
+    t.close()?
+
+    // Ctrl-C goes to the program, because the terminal is its own; the size counts from the start; the environment is as asked
+    let c = term.start(sh("echo $TERM; stty size; echo go; exec sleep 30"), child.options().with_env("TERM".bytes(), "dumb".bytes()), term.Size(5, 7))?
+    print(strings.replace(until(c, "go")?, "\r\n", "|"))
+    c.write(List[3])?
+    print(child.wait(c.pid)?.signal == signal.INT)
+    c.close()?
+
+    // what is typed, and the end of the input
+    let e = term.start(sh("stty -echo; echo go; cat"), child.options(), term.Size(24, 80))?
+    until(e, "go")?
+    e.write("typed\r".bytes())?
+    until(e, "typed")?
+    e.write(List[4])?
+    print(rest(e)?.len())
+    print(child.wait(e.pid)?.code)
+    e.close()?
+
+    // no terminal, no size, no program
+    let p = fd.pipe()?
+    print(term.size(p.r).is_err())
+    print(term.start(sh("true"), child.options(), term.Size(0, 80)).is_err())
+    match term.start(List["no-such-program-eider".bytes()], child.options(), term.Size(24, 80)) {
+        Ok(_) => print("started?")
+        Err(x) => print(x)
+    }
+    match child.start_with(sh("true"), child.options().with_terminal(p.r)) {
+        Ok(_) => print("started?")
+        Err(x) => print(x)
+    }
+    Ok(())
+}

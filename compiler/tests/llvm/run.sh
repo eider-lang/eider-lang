@@ -44,5 +44,11 @@ for v in shape_arg scale_arg acc_total origin_pt names_list flag_ok ages_map onc
 done
 grep -q "DW_TAG_enumerator" $T/dwarf.txt || { echo "FAIL llvm dwarf: an enum's tag has no enumerators (the variant names the debugger prints)"; exit 1; }
 grep -q "DW_TAG_formal_parameter" $T/dwarf.txt && grep -q "DW_OP_fbreg" $T/dwarf.txt || { echo "FAIL llvm dwarf: no parameter with a frame location"; exit 1; }
+# more tuple types than definitions: a tuple's description must not look for a definition
+awk 'BEGIN { print "fn main() uses io {"; split("i64 u8 u32 i32 u64 u16", t, " ")
+  for (i = 0; i < 216; i++) { a = t[i % 6 + 1]; b = t[int(i / 6) % 6 + 1]; c = t[int(i / 36) + 1]
+    printf "    let t%d: (%s, %s, %s, %s) = (1, 2, 3, 4)\n    print(t%d.0)\n", i, a, b, c, a, i }
+  print "}" }' > $T/tuples.ei
+EIDER_CACHE=off EIDER_CFLAGS=-O0 $E build -g $T/tuples.ei -o $T/tuples >$T/tuples.log 2>&1 || { echo "FAIL build -g with many tuple types"; cat $T/tuples.log; exit 1; }
 rm -rf $T
 echo "ok   llvm dwarf: -g describes parameters, locals and their types (records, enums, List, String) with frame locations"

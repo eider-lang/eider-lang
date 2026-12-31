@@ -4196,9 +4196,10 @@ fn di_type(inout e: E, p: lower.P, ty: u32) -> u32 {
     let mut ms: List[u32] = List.new()
     if k == types.T_TUPLE || (k == types.T_RECORD && !lower.shared_rec(p, ty)) {
         let parts = abi.parts(p, ty, NONE)
-        let d = types.def_of(p.t, ty)
+        // a tuple has no definition: its `a` is a list of types
+        let start = if k == types.T_RECORD { types.def_of(p.t, ty).start } else { 0 }
         for j in 0..parts.len() {
-            let nm = if k == types.T_RECORD { intern.name(p.names, types.field(p.t, d.start, j as u32).name) } else { bytes.from_u64(j as u64) }
+            let nm = if k == types.T_RECORD { intern.name(p.names, types.field(p.t, start, j as u32).name) } else { bytes.from_u64(j as u64) }
             let off = abi.offset_of(inout e.lay, p, parts, j as u32) * 8
             ms.push(di_member(inout e, p, nm, parts[j], off))
         }

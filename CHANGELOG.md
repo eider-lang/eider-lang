@@ -18,8 +18,15 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 ## 0.12.6
 
+- New: `std.term` (#365). `term.start(argv, options, term.Size(24, 80))` runs a program on a terminal of its own, so that it behaves as in a
+  window: read what it shows, type, press Ctrl-C, and change the window's size. `term.size(1)` is the size of your own program's terminal.
+  `child.options().with_terminal(fd)` starts a program on a terminal that you have. Linux and macOS; on Windows an error for now.
+- System calls: `posix_openpt` (it opens `/dev/ptmx`), and `ioctl` with `TIOCSCTTY`, `TIOCSWINSZ` and `TIOCGWINSZ`, only for `std.term`.
 - `child.options().with_stdin(child.Fd(n))` works: a program can read from an open file, pipe or socket of yours. It was refused with
   `Invalid argument`.
+- `eider build --lib` says what the archive (`.a`) must be linked with when it needs more than itself, for example because it uses
+  `core.crypto`: a line `link with <argument>` for each (#375).
+- `-g` no longer stops the compiler with `index out of bounds` in a program with many tuple types (#374).
 
 ## 0.12.5
 

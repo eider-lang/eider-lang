@@ -209,7 +209,23 @@ cc -std=c11 -o app app.c -L. -ltemps             # shared: run it with LD_LIBRAR
 warmer: sensor 2
 ```
 
-C++ includes the same header. The library needs nothing else.
+C++ includes the same header.
+
+A library that uses `core.crypto`, or a package with C libraries of its own, needs more when you link the archive (`.a`). Eider then prints a
+line for each argument to add:
+
+```text
+$ eider build --lib sign.ei -o sign
+built libsign.a, libsign.so, sign.h
+link with -L/home/you/.eider/lib/crypto/awslc
+link with -leider_crypto
+```
+
+```sh
+cc -std=c11 -o app app.c libsign.a -L/home/you/.eider/lib/crypto/awslc -leider_crypto
+```
+
+The shared library already has them.
 
 - An exported function can't be generic (E0805). [The reference](../reference/ffi.md#exporting-functions) lists the types it can take and return.
 - **An error that stops an Eider program also stops the C program.** An overflow or an index out of range ends the process with

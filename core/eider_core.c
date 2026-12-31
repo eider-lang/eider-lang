@@ -57,6 +57,7 @@
 #define EC_EPOLL 1
 #elif defined(__APPLE__) || defined(EC_BSD)
 #include <sys/event.h>
+#include <sys/ioctl.h>
 #define EC_KQUEUE 1
 #endif
 
@@ -2948,11 +2949,12 @@ extern char **environ;
 #define SPAWN_PROGRAM 32
 #define SPAWN_USER 64
 #define SPAWN_FDS 128
+#define SPAWN_TERMINAL 256
 #define SPAWN_MAX_FDS 64    /* further descriptors of a child */
 #define SPAWN_TOP_FD 1023   /* the highest number one of them can have */
 #define SPAWN_MODES 0xff
 #define SPAWN_MAX_STRINGS 100000000 /* arguments or environment entries: far above any ARG_MAX */
-enum { SP_FORK = 0, SP_OPEN = 10 /* + stream 0..2 */, SP_CHDIR = 20, SP_SESSION = 21, SP_STDIO = 22, SP_EXEC = 23, SP_UNSHARE = 24, SP_IDMAP = 25, SP_USER = 26, SP_FDS = 27 };
+enum { SP_FORK = 0, SP_OPEN = 10 /* + stream 0..2 */, SP_CHDIR = 20, SP_SESSION = 21, SP_STDIO = 22, SP_EXEC = 23, SP_UNSHARE = 24, SP_IDMAP = 25, SP_USER = 26, SP_FDS = 27, SP_TERMINAL = 28 };
 
 /* The decimal numbers of `s`, separated by one space, into v: how many, or -1 (none, more than max, something else). */
 static int spawn_numbers(const char *s, uint32_t *v, int max) {
@@ -3004,7 +3006,8 @@ static int spawn_extra_strings(int flags) {
    3 file: read for stdin, created and truncated for stdout and stderr, 4 file appended (not stdin),
    5 a descriptor of ours in bits 8.. (a duplicate), 6 stderr only: the same as stdout), `flags`:
    1 new session, 2 new process group, 4 the environment is only the given entries, 8 a working
-   directory, 32 the program to run is not argv[0], 64 another user, 128 further descriptors. `in` = argc
+   directory, 32 the program to run is not argv[0], 64 another user, 128 further descriptors, 256 a new
+   session whose terminal is the child's stdin. `in` = argc
    argument strings, envc `NAME=value` strings, the directory when flag 8, the program when 32, `uid gid`
    when 64, `to from to from ...` when 128 (the child's number, then ours; decimal), then the path of each
    stream of mode 3 or 4, in stream order, all NUL-terminated. On failure
@@ -3017,7 +3020,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
   int32_t spec[3] = {in_spec, out_spec, err_spec};
   int mode[3], sfd[3];
   out_len = 0;
-  if (argc < 1 || envc < 0 || flags < 0 || (flags & ~(15 | SPAWN_PROGRAM | SPAWN_USER | SPAWN_FDS))) return -EINVAL;
+  if (argc < 1 || envc < 0 || flags < 0 || (flags & ~(15 | SPAWN_PROGRAM | SPAWN_USER | SPAWN_FDS | SPAWN_TERMINAL))) return -EINVAL;
   if (ns < 0 || ns > (EC_NS_ALL | 256) || ((ns & 256) && !(ns & 1))) return -EINVAL;
 #if defined(EC_LINUX_SETUP)
   char umap[48] = "", gmap[48] = "";
@@ -3117,9 +3120,9 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
       stage = SP_FDS;
     }
 #if defined(_WIN32)
-  if (!err && (flags & (SPAWN_USER | SPAWN_FDS))) {
+  if (!err && (flags & (SPAWN_USER | SPAWN_FDS | SPAWN_TERMINAL))) {
     err = -ENOSYS;
-    stage = (flags & SPAWN_USER) ? SP_USER : SP_FDS;
+    stage = (flags & SPAWN_USER) ? SP_USER : (flags & SPAWN_FDS) ? SP_FDS : SP_TERMINAL;
   }
   (void)low;
   int64_t pid = -1;
@@ -3170,7 +3173,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
       if ((ns & 1) && ns_map_self(umap, gmap) < 0) SPAWN_FAIL(SP_IDMAP);
     }
 #endif
-    if ((flags & SPAWN_NEW_SESSION) ? setsid() < 0 : (flags & SPAWN_NEW_GROUP) && setpgid(0, 0) < 0) SPAWN_FAIL(SP_SESSION);
+    if ((flags & (SPAWN_NEW_SESSION | SPAWN_TERMINAL)) ? setsid() < 0 : (flags & SPAWN_NEW_GROUP) && setpgid(0, 0) < 0) SPAWN_FAIL(SP_SESSION);
     /* the groups while there is the right to change them, the user last; the directory with the new user's rights */
     if ((flags & SPAWN_USER) && (setgroups(0, NULL) < 0 || setgid((gid_t)ids[1]) < 0 || setuid((uid_t)ids[0]) < 0)) SPAWN_FAIL(SP_USER);
     if (cwd && chdir(cwd) < 0) SPAWN_FAIL(SP_CHDIR);
@@ -3182,6 +3185,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
       if (src[k] < 0 || dup2(src[k], k) < 0) SPAWN_FAIL(SP_STDIO);
     }
     if (mode[2] == 6 && dup2(1, 2) < 0) SPAWN_FAIL(SP_STDIO);
+    if ((flags & SPAWN_TERMINAL) && ioctl(0, TIOCSCTTY, 0) < 0) SPAWN_FAIL(SP_TERMINAL);
     for (int k = 0; k < nfds; k += 2)
       if (dup2(from[k / 2], (int)fds[k]) < 0) SPAWN_FAIL(SP_FDS);
     if (envp) EC_ENVIRON = envp;
@@ -3228,6 +3232,65 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
 
 EC_FN(int64_t, ec_spawn_ex, (int32_t in_spec, int32_t out_spec, int32_t err_spec, int32_t flags, int32_t argc, int32_t envc)) {
   return spawn_impl(in_spec, out_spec, err_spec, flags, argc, envc, 0);
+}
+
+// ---- terminals (ABI.md "Terminals")
+
+/* The size of the terminal `fd` in characters: rows * 65536 + columns. */
+EC_FN(int64_t, ec_term_size, (int32_t fd)) {
+#if defined(_WIN32)
+  (void)fd;
+  return -ENOSYS;
+#else
+  struct winsize w;
+  return ioctl(fd, TIOCGWINSZ, &w) < 0 ? fail() : (int64_t)w.ws_row << 16 | w.ws_col;
+#endif
+}
+
+/* Sets it: the programs in the terminal's foreground get SIGWINCH when it is another. */
+EC_FN(int64_t, ec_term_resize, (int32_t fd, int32_t rows, int32_t cols)) {
+  if (rows < 1 || rows > 65535 || cols < 1 || cols > 65535) return -EINVAL;
+#if defined(_WIN32)
+  (void)fd;
+  return -ENOSYS;
+#else
+  struct winsize w = {(unsigned short)rows, (unsigned short)cols, 0, 0};
+  return ioctl(fd, TIOCSWINSZ, &w) < 0 ? fail() : 0;
+#endif
+}
+
+/* A new pseudo-terminal of that size: out = our end, then the end for the program (u32 each; close-on-exec). */
+EC_FN(int64_t, ec_pty_open, (int32_t rows, int32_t cols)) {
+  out_len = 0;
+  if (rows < 1 || rows > 65535 || cols < 1 || cols > 65535) return -EINVAL;
+#if defined(_WIN32)
+  return -ENOSYS;
+#else
+  char name[128];
+  int ours = posix_openpt(O_RDWR | O_NOCTTY), theirs = -1;
+  int64_t r = 0;
+  if (ours < 0) return fail();
+  if (fcntl(ours, F_SETFD, FD_CLOEXEC) < 0 || grantpt(ours) < 0 || unlockpt(ours) < 0) r = fail();
+#if defined(__linux__)
+  if (!r && (errno = ptsname_r(ours, name, sizeof name)) != 0) r = fail();
+#elif defined(__APPLE__)
+  if (!r && ioctl(ours, TIOCPTYGNAME, name) < 0) r = fail();
+#else
+  const char *n = r ? NULL : ptsname(ours);
+  if (!r && (!n || strlen(n) >= sizeof name)) r = -ENOTTY;
+  if (!r) strcpy(name, n);
+#endif
+  if (!r && (theirs = open(name, O_RDWR | O_NOCTTY | O_CLOEXEC)) < 0) r = fail();
+  if (!r) r = ec_term_resize(theirs, rows, cols);
+  if (r) {
+    close_fd(&theirs);
+    close_fd(&ours);
+    return r;
+  }
+  out_u32((uint32_t)ours);
+  out_u32((uint32_t)theirs);
+  return 0;
+#endif
 }
 
 /* ec_spawn_ex with the child in new namespaces (`ns`, above). -ENOSYS where there are none. */
