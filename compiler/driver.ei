@@ -1773,7 +1773,7 @@ pub fn run_cached(st: manifest.Stored, file: List[u8], release: bool, libs: List
 /// The program `exe` (a file of the cache, named by a hash) under the name the user knows it by, which it sees as its first
 /// argument: a link in the work directory `dir`, or a copy where links aren't allowed (Windows). The name is the package's when
 /// `file` is the package's program, else the file's.
-fn called(exe: List[u8], dir: List[u8], file: List[u8]) -> List[u8] uses io, fs {
+fn called(exe: List[u8], dir: List[u8], file: List[u8]) -> List[u8] uses fs {
     let mut name = stem(file)
     match fs.read(fs.join(fs.dirname(file), s("eider.toml"))) {
         Ok(t) => {
