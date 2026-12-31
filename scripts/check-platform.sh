@@ -18,8 +18,8 @@ cd "$(dirname "$0")/.." || exit 1
 root=$(pwd)
 # the groups a target must have records of. The compiler's tests take 24 minutes on GitHub's Windows machines, so there they are four
 # groups: three with the parts named here, and the last with every other part of scripts/test-compiler.sh, so none can be forgotten
-# macOS is qualified on two versions, and both must have every group
-macos_versions="15 27"
+# a release needs macOS 15. 27 is tested too (.github/workflows/macos-27.yml), but holds up no release: GitHub has few machines with it
+macos_versions="15"
 groups_of() {
   case $1 in
     windows-*) echo "safety core programs compiler-1 compiler-2 compiler-3 compiler-4" ;;

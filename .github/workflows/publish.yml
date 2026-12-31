@@ -81,6 +81,11 @@ jobs:
           fi
           { echo "version=$VERSION"; echo "run=$RUN"; } >> "$GITHUB_OUTPUT"
           echo "To publish: v$VERSION, from run $RUN" | tee -a "$GITHUB_STEP_SUMMARY"
+          # not needed for a release (scripts/check-platform.sh), but whoever approves it should know
+          sha=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .head_sha)
+          mac=$(gh run list --workflow macos-27.yml --commit "$sha" --limit 1 --json status,conclusion --jq '.[] | if .status == "completed" then .conclusion else .status end') || mac=
+          echo "macOS 27: ${mac:-not tested}" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$mac" != failure ] || echo "::warning::The tests on macOS 27 failed for this commit"
   publish:
     needs: find
     if: needs.find.outputs.run != ''

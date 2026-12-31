@@ -236,6 +236,7 @@ Read [HANDOFF.md](HANDOFF.md) for how the compiler, its library and its tests fi
 sh scripts/previous.sh fetch            # the last release builds the compiler: seconds in place of minutes
 scripts/ei run examples/warehouse.ei    # builds the compiler of this checkout, and runs a program with it
 sh scripts/verify.sh                    # the tests whose inputs changed; must end with ALL GREEN
+sh scripts/before-push.sh               # before every push: the quick checks, in about a minute
 ```
 
 Extend the test that covers an area before you add a new one. A change of behaviour comes with its docs, a line in `CHANGELOG.md` and,

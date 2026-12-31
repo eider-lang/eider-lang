@@ -5,7 +5,7 @@
 # `skip`, and a release's checks take no skip for a pass (scripts/qualify.sh part). Every version is fixed here.
 set -e
 d=$1; mkdir -p "$d/bin" "$d/pwsh"
-fetch() { curl -fsSL --retry 3 -o "$2" "$1" && echo "$3  $2" | sha256sum -c -; }   # url file sha256
+fetch() { curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1000 --speed-time 60 -o "$2" "$1" && echo "$3  $2" | sha256sum -c -; }   # url file sha256
 dnf -y -q --setopt=install_weak_deps=False install zsh fish cargo nghttp2 libnghttp2-devel libicu
 fetch https://github.com/summerwind/h2spec/releases/download/v2.6.0/h2spec_linux_amd64.tar.gz "$d/h2spec.tgz" 157ee0de702e01ad40e752dbf074b366027e550c8e7504f9450da2809e279318
 tar -xzf "$d/h2spec.tgz" -C "$d/bin" h2spec

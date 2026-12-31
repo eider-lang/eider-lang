@@ -27,17 +27,9 @@ jobs:
   macos:
     needs: seed
     if: contains(fromJSON('["", "macos"]'), inputs.only || '')
-    # macOS 15 and 27, and a release needs both (scripts/check-platform.sh); GitHub's machine with 27 is called xcode-27. The package
-    # is built on the older one
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-15, package: true }
-          - { os: xcode-27, package: false }
-    name: ${{ matrix.os }}
+    # (macOS 27 is tested in a run of its own, macos-27.yml, for which no release waits)
     uses: ./.github/workflows/system.yml
-    with: { os: "${{ matrix.os }}", package: "${{ matrix.package }}", target: macos-aarch64, sha: "${{ needs.seed.outputs.sha }}", groups: '["safety+core+programs", "compiler"]' }
+    with: { os: macos-15, target: macos-aarch64, sha: "${{ needs.seed.outputs.sha }}", groups: '["safety+core+programs", "compiler"]' }
   windows:
     needs: seed
     if: contains(fromJSON('["", "windows"]'), inputs.only || '')

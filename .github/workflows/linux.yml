@@ -59,6 +59,7 @@ jobs:
           key: tests-linux-${{ steps.name.outputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: tests-linux-${{ steps.name.outputs.name }}-
       - name: Qualification
+        timeout-minutes: 30   # it takes 13 at most; when it hangs, the step below shows the logs
         run: sh scripts/release-env/job.sh part "$GITHUB_WORKSPACE" records ${{ matrix.units }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() }}

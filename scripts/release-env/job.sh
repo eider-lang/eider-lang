@@ -18,7 +18,7 @@ limits() {
   echo 1000000 > /proc/sys/kernel/threads-max; echo 1 > /proc/sys/vm/overcommit_memory
   ip link set lo up 2>/dev/null; ulimit -n 1048576; ulimit -u 1000000
 }
-fetch() { curl -fsSL --retry 3 -o "$2" "$1" && echo "$3  $2" | sha256sum -c -; }   # url file sha256
+fetch() { curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1000 --speed-time 60 -o "$2" "$1" && echo "$3  $2" | sha256sum -c -; }   # url file sha256
 base() { # what `seed` needs: the packages of the list given, the user
   set -e
   dnf -y -q --setopt=install_weak_deps=False install $(cat "$1") sudo
@@ -41,8 +41,8 @@ env_() {
   export EIDER_CLANG_FETCH=1 VERIFY_JOBS=${VERIFY_JOBS:-4}
 }
 run() { # name command...: log/<name>.log, a line in STATUS; the command's status
-  n=$1; shift; "$@" > "$L/$n.log" 2>&1; rc=$?
-  say "  $n exit=$rc fails=$(grep -a -c '^ *FAIL' "$L/$n.log") skips=$(grep -a -c '^ *skip' "$L/$n.log") $(tail -n 1 "$L/$n.log" | cut -c1-120)"; return $rc
+  n=$1; shift; "$@" > "$L/$n.log" 2>&1; ran=$?   # (not `rc`: sh has no local variables, and `part` keeps its own in that)
+  say "  $n exit=$ran fails=$(grep -a -c '^ *FAIL' "$L/$n.log") skips=$(grep -a -c '^ *skip' "$L/$n.log") $(tail -n 1 "$L/$n.log" | cut -c1-120)"; return $ran
 }
 siblings() { # the repositories that are released together, to src/: the branch of the version's series (0.12), or main where there is none
   s=$(sed 's/\.[0-9]*$//' $R/eider-lang/VERSION); cd $R || return 1
@@ -70,7 +70,11 @@ seed() { # checkout
   clone "$1" || return 1
   git config user.name klxdev && git config user.email 7481925+klxdev@users.noreply.github.com
   run previous sh scripts/previous.sh fetch || return 1
-  if run from-seed sh scripts/selfhost.sh --from-seed; then echo no > $R/made; return 0; fi
+  if run from-seed sh scripts/selfhost.sh --from-seed; then
+    echo no > $R/made
+    # here and not only in the leg `driver`: a mistake that takes seconds to find stops the run before every other job begins
+    run lint target/eiderc lint compiler/main.ei; return
+  fi
   seed_too_old && new_seed && echo yes > $R/made
 }
 BACKENDS="awslc awslc-fips boringssl libressl"
@@ -117,9 +121,10 @@ seed | part | files)
   git config --system --add safe.directory '*'   # the checkout is another user's
   mkdir -p $R/green; find "$to" -name '*.ok' -exec cp {} $R/green/ \;
   [ $step != files ] || cp -r "$to" $R/native
-  limits; cp "$0" $R/job.sh; chown -R dev:dev $R
+  limits; say "$step: the machine is set up"; cp "$0" $R/job.sh; chown -R dev:dev $R
+  tail -n +1 -f $L/STATUS & shown=$!   # each step as it ends: a job that hangs says where
   setpriv --reuid=dev --regid=dev --init-groups sh $R/job.sh as_dev $step "$from" "$@"; rc=$?
-  cat $L/STATUS; [ ! -f $L/units.log ] || cat $L/units.log
+  sleep 1; kill $shown; [ ! -f $L/units.log ] || cat $L/units.log
   cp $R/eider-lang/target/green/*.ok "$to/" 2>/dev/null   # of what passed, whatever else failed
   for f in package install ship; do [ ! -f $L/$f.log ] || cat $L/$f.log; done
   [ $rc = 0 ] || exit $rc

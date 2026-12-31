@@ -1,0 +1,16 @@
+# The tests of a release branch on macOS 27. A run of its own, so that no release waits for it: GitHub has few machines with that system
+# (it calls them xcode-27). "Publish release" says how this run ended for the commit that it publishes.
+name: macOS 27
+on:
+  push:
+    branches: ['[0-9]+.[0-9]+']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macos-27-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  macos-27:
+    uses: ./.github/workflows/system.yml
+    with: { os: xcode-27, package: false, target: macos-aarch64, sha: "${{ github.sha }}", groups: '["safety+core+programs", "compiler"]' }

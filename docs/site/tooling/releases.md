@@ -53,7 +53,7 @@ fn main() uses io {
 ```
 
 ```output
-0.12.1
+0.12.2
 0.12
 ```
 
@@ -210,8 +210,13 @@ Everything is built, tested, signed and published on GitHub's machines. No other
    |---|---|
    | Bootstrap | builds the compiler from the seed and from the previous release (`seed/previous.txt`), and requires the same one from both. Only when the seed can't build these sources, it makes a new one and puts it on the branch, as a commit of its own; `git pull` then |
    | Linux | the qualification and the libraries' own tests, side by side in Fedora 44 containers (`linux.yml`). The job `tools` also makes the Linux packages and installs them as a user does |
-   | macOS 15 and 27, Windows | the qualification there, which also makes the package and installs it as a user does (`system.yml`) |
+   | macOS 15, Windows | the qualification there, which also makes the package and installs it as a user does (`system.yml`) |
    | Release files | collects the packages and adds the other files of the release and the record of everything that passed (`scripts/ship.sh`): the artifact `release-assets` |
+
+   Before a push, `sh scripts/before-push.sh` finds in about a minute what would fail there after many.
+
+   macOS 27 is tested by a workflow of its own (`macos-27.yml`) that no release waits for, since GitHub has few machines with it.
+   Before you approve a release, the summary of **Publish release** says how that ended.
 
    A run repeats only what changed since the last one ([below](#what-a-test-run-repeats)). A failure stops the release: fix it, and push
    again. A skipped check is a failure too. When it was the machine's fault, `gh run rerun <run> --failed`; GitHub also gives up on a job

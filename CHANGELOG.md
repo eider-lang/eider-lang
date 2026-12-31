@@ -5,6 +5,11 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.12.2
+
+- Releases are tested in less time: a mistake that can be found in seconds stops the run at its start, and no release waits for a machine
+  with macOS 27, which is tested in a run of its own.
+
 ## 0.12.1
 
 - **`fs.copy_all` keeps private files private** (#350). Before, a file that only you could read was readable by everyone in the copy. Now
