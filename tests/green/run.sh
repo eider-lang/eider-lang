@@ -113,6 +113,8 @@ rm -r target/crypto; runs crypto "without the backends"; GREEN_BACKENDS="awslc l
 f=target/green/$(g key std).ok; pass std; touch -t 202001010000 "$f"; kept std "an old record"; if [ -n "$(find "$f" -mtime -1)" ]; then ok; else no "a used record keeps its old time"; fi
 # a record that is empty or cut (the machine stopped while it was written)
 for c in ': >' 'sed -i \$d'; do pass std; f=target/green/$(g key std).ok; eval "$c \"\$f\""; runs std "a record after \`$c\`"; done
+# the last job of a release asks for the records with this set (scripts/release-env/job.sh, `files`), the jobs that made them had it not
+pass std; if [ "$(g key std)" = "$(GREEN_RECORDED=1 g key std)" ]; then ok; else no "GREEN_RECORDED changes a key"; fi
 # the reason
 pass std; echo two >>tests/std/a.ei
 case $(g why std) in *"changed since its last green run: tests/std/a.ei") ok ;; *) no "why std: $(g why std)" ;; esac

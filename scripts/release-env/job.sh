@@ -119,7 +119,7 @@ files() { # checkout: everything of a release but the signatures, from what the 
   mkdir -p target/green; cp $R/green/*.ok target/green/ || return 1
   export GREEN_BACKENDS="$BACKENDS"   # as in the jobs, or their records are for other inputs
   # the tests ran in the other jobs: this only collects their records, and stops at one that is missing (scripts/verify.sh)
-  run recorded env VERIFY_RECORDED=1 sh scripts/qualify.sh || return 1
+  run recorded env GREEN_RECORDED=1 sh scripts/qualify.sh || return 1
   run ship sh scripts/ship.sh "$(cat VERSION)" --native=$R/native
 }
 case $1 in
