@@ -3162,7 +3162,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
   if (pid == 0) {
     /* only async-signal-safe calls until exec; every source lifted above what the child gets first, so no
        dup2 overwrites one still needed */
-    child_reset_signals();
+    child_reset_signals((flags & SPAWN_TERMINAL) != 0);
     int x = lifted(xp[1], low);
     int src[3];
     for (int k = 0; k < 3; k++)

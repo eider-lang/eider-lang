@@ -8,14 +8,14 @@ true
 0
 key 3|key 108|[undo]icanon|again|
 key 113|true|5 1|[undo]code 0|as before
-key 116|eider: runtime error: index out of bounds (tests/std/term.ei:63)|[undo]code 101|as before
+key 116|eider: runtime error: index out of bounds (tests/std/term.ei:64)|[undo]code 101|as before
 key 111|[undo]eider: runtime error: stack overflow (tests/std/term.ei)|code 101|as before
 key 120|[undo]code 3|as before
 15: [undo]|code 143|as before
 2: [undo]
 1: [undo]|code 129|as before
 6: [undo]|code 134|as before
-key 26|[undo]|code 148|as before|stopped|back|
+key 26|[undo]|code stop|as before|stopped|back|
 20: key 113|true|4 1|[undo]as before
 true
 false

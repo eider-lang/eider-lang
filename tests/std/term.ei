@@ -3,6 +3,7 @@ import std.bytes
 import std.child
 import std.env
 import std.fd
+import std.fs
 import std.io
 import std.ioerror
 import std.signal
@@ -93,12 +94,14 @@ fn main() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
     print(child.wait(t.pid)?.code)
     t.close()?
 
-    // Ctrl-C goes to the program, because the terminal is its own; the size counts from the start; the environment is as asked
+    // Ctrl-C goes to the program, because the terminal is its own, also when it is ignored here; the size counts from the start; the environment is as asked
+    signal.ignore(signal.INT)?
     let c = term.start(sh("echo $TERM; stty size; echo go; while :; do sleep 0.05; done"), child.options().with_env("TERM".bytes(), "dumb".bytes()), term.Size(5, 7))?
     print(flat(until(c, "go")?))
     c.write(List[3])?
     rest(c)?   // (on macOS a program does not end before what it wrote was read)
     print(child.wait(c.pid)?.signal == signal.INT)
+    signal.reset(signal.INT)?
     c.close()?
 
     // what is typed, and the end of the input
@@ -129,10 +132,12 @@ fn main() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
         child.wait(k.pid)?
         k.close()?
     }
-    // ended by a signal; stopped, and continued: a shell with job control says how
-    let job = "{g}set -m; trap : INT; a=$(g); same() {{ [ \"$a\" = \"$(g)\" ] && echo as before || echo CHANGED; }}; \"$0\" keys; c=$?; echo; echo \"code $c\"; same; if [ -n \"$(jobs)\" ]; then echo stopped; fg >/dev/null; same; fi"
+    // ended by a signal; stopped, and continued: a shell with job control says how (macOS's sh is a bash that does not notice in a
+    // script that a job stopped, but it has dash; what shells say about jobs is not our output, nor is what they do after an interrupt)
+    let shell = if fs.exists("/bin/dash".bytes()) { "/bin/dash" } else { "sh" }
+    let job = "{g}set -m; case $BASH in ?*) ;; *) exec 2>/dev/null;; esac; trap : INT; a=$(g); same() {{ [ \"$a\" = \"$(g)\" ] && echo as before || echo CHANGED; }}; \"$0\" keys; c=$?; echo; case $c in 146|148) c=stop;; esac; echo \"code $c\"; same; if [ $c = stop ]; then echo stopped; fg >/dev/null; same; fi"
     for sig in [signal.TERM, signal.INT, signal.HUP, 6, signal.TSTP] {
-        let k = term.start(List["sh".bytes(), "-c".bytes(), job.bytes(), me], child.options(), term.Size(24, 80))?
+        let k = term.start(List[shell.bytes(), "-c".bytes(), job.bytes(), me], child.options(), term.Size(24, 80))?
         let first = until(k, ".\r\n")?
         let digits = strings.split(strings.split(first, "raw ")[1], ".")[0]
         let pid = bytes.parse_u64(digits.bytes()).unwrap() as i32
@@ -141,7 +146,9 @@ fn main() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
             print(flat(until(k, "back\r\n")?))
             k.write("q".bytes())?
         }
-        print("{sig}: {flat(rest(k)?)}")
+        let said = flat(rest(k)?)
+        let shown = if sig == signal.INT { said.slice(0, 6) } else { said }
+        print("{sig}: {shown}")
         child.wait(k.pid)?
         k.close()?
     }

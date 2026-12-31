@@ -38,8 +38,9 @@ static void restore_signals(const sigset_t *old) { pthread_sigmask(SIG_SETMASK, 
 
 /* In a forked child, before exec (async-signal-safe calls only): signals the core delivers
    to the signal pipe, and SIGPIPE, go back to their defaults, and the mask is emptied, so the
-   new program starts as it would from a shell. */
-static void child_reset_signals(void) {
+   new program starts as it would from a shell. With `all`, signals that are ignored too: for a program on
+   a terminal of its own, whose Ctrl-C must work however we were started (a shell ignores it for `tool &`). */
+static void child_reset_signals(int all) {
   struct sigaction dfl, cur;
   memset(&dfl, 0, sizeof dfl);
   dfl.sa_handler = SIG_DFL;
@@ -47,7 +48,7 @@ static void child_reset_signals(void) {
   for (size_t i = 0; i < SIG_COUNT; i++) {
     int n = sig_map[i][1];
     if (n == SIGKILL || n == SIGSTOP) continue;
-    if (sigaction(n, NULL, &cur) == 0 && (cur.sa_handler == on_signal || cur.sa_handler == term_on_signal || n == SIGPIPE))
+    if (sigaction(n, NULL, &cur) == 0 && (all || cur.sa_handler == on_signal || cur.sa_handler == term_on_signal || n == SIGPIPE))
       sigaction(n, &dfl, NULL);
   }
   sigset_t none;
