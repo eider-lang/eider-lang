@@ -237,7 +237,7 @@ here. By default a write is on the disk before the call returns. Only one proces
 | `sslmode must be disable, prefer, require, verify-ca or verify-full` | A misspelled `sslmode` at the end of the URL |
 | `requires capability fs` (E0201) | The pool needs `uses net, io, clock, fs` |
 | `expected postgres.Value, found i32` (E0401) | Wrap the parameters: `List[postgres.Int(5), postgres.Text(name)]` |
-| ``unknown function `users.get_user` `` (E0112) | A query in the `.sql` file has a mistake. `eider-sql check` shows [which](#find-mistakes-before-the-program-runs) |
+| ``comptime evaluation of `users` failed`` (E0807) | A query in the `.sql` file has a mistake, which the rest of the message names. `eider-sql check` shows [all of them](#find-mistakes-before-the-program-runs) |
 | `kv: the store is open elsewhere` | Another process has the store open, or this one opened it twice. Open it once, and pass the store on |
 
 ## Next

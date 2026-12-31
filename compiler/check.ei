@@ -912,7 +912,7 @@ fn restore(inout c: C, sp: Snap) {
     c.lam = no_hint()
 }
 
-fn is_code(d: diag.Diag, code: str) -> bool { bytes.eq(sys.lit(d.code), sys.lit(code)) }
+pub fn is_code(d: diag.Diag, code: str) -> bool { bytes.eq(sys.lit(d.code), sys.lit(code)) }
 
 /// A diagnostic that ends checking even with recovery.
 fn fatal(d: diag.Diag) -> bool { is_code(d, "unsupported") }

@@ -141,7 +141,9 @@ pub fn eval_all(p: resolve.Program) -> Evaluated uses fs {
                         progress = true
                         continue
                     }
-                    d = t2.d
+                    // (an import that ran and failed keeps that reason: now everything that names its module is unknown too)
+                    let imported = prog.mods[x.m as usize].ast.nodes[x.id as usize].f == 1
+                    if !(imported && check.is_code(t.d, "E0807")) { d = t2.d }
                 }
                 failed(inout prog, x)
                 if !is_quiet(d) {
