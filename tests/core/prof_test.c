@@ -123,6 +123,10 @@ int main(int argc, char **argv) {
   ei_prof_init(&tab);
   ei_prof_init(&tab); /* idempotent */
   CHECK(ec_prof(0, 0) == 3); /* profiling and sampling */
+  /* a snapshot whose only samples have no frames */
+  burn(100);
+  send(snap, strlen(snap));
+  CHECK(ec_prof(4, 0) == 0);
   ei_prof_frame *f = ei_prof_enter(1);
   f->line = 5;
   /* ten allocations at main:5, one kept */
