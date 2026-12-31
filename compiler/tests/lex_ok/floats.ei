@@ -1,3 +1,4 @@
+#!/usr/bin/env -S eider run  
 // float literals: a fraction, an exponent, a suffix; `1.` and `t.0.1` stay integers and dots
 let a = 1.5
 let b = 0.25f32

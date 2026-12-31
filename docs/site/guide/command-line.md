@@ -160,6 +160,15 @@ topwords: cannot read missing.txt: No such file or directory
 
 While you work on it, `eider run main.ei -- notes.txt -n 2` builds and runs it in one step. Everything after `--` goes to your program.
 
+A small program can also be a script. Make this its first line:
+
+```text
+#!/usr/bin/env -S eider run
+```
+
+After `chmod +x topwords.ei`, start it as `./topwords.ei notes.txt -n 2`. All options go to the script, without `--`. It is built the
+first time you run it, and after that only when it changes. (Windows ignores the line: use `eider run` there.)
+
 ## Test it
 
 ```eider,ignore

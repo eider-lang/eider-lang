@@ -141,7 +141,7 @@ fn pass(src: List[u8]) -> Fmt {
             line_start = true
             space = false
             i += 1
-        } else if c == 47 && i + 1 < n && src[i + 1] == 47 {
+        } else if c == 47 && i + 1 < n && src[i + 1] == 47 || i == 0 && lex.is_script(src) {
             if line_start {
                 spaces(inout out, depth * 4)
             } else if space {

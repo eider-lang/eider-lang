@@ -563,6 +563,8 @@ fn parse_args() -> Args uses io, fs {
             cmd = a
         } else if file.len() == 0 {
             file = a
+            // the options of a script are its own: the system starts `./x.ei --all` as `eider run ./x.ei --all`
+            if is(cmd, "run") && lex.is_script(fs.read(a).unwrap_or(List.new())) { dashes = i >= argv.len() || !is(argv[i], "--") }
         } else if is(cmd, "run") {
             pargs.push(a)
         } else if is(cmd, "expand") && filter.len() == 0 {

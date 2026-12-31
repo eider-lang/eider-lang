@@ -1145,6 +1145,11 @@ cmp -s $tmp/args_want $tmp/args_got || { echo "FAIL usage: run args.ei a -- ... 
 printf '1: [x]\n2: [y]\nargs: 2\n' >$tmp/args_want
 EIDER_CACHE=off $new run compiler/tests/driver/args.ei --release x y >$tmp/args_got 2>&1
 cmp -s $tmp/args_want $tmp/args_got || { echo "FAIL usage: run --release args.ei x y gives:"; head -5 $tmp/args_got; uok=0; }
+# a script (its first line starts with `#!`, #332) gets every argument, as the system starts it
+{ echo '#!/usr/bin/env -S eider run'; cat compiler/tests/driver/args.ei; } >$tmp/script.ei
+printf '1: [--release]\n2: [x]\nscript: 2\n1: [--json]\nscript: 1\n' >$tmp/args_want
+{ EIDER_CACHE=off $new run $tmp/script.ei --release x; EIDER_CACHE=off $new run $tmp/script.ei -- --json; } >$tmp/args_got 2>&1
+cmp -s $tmp/args_want $tmp/args_got || { echo "FAIL usage: run of a script gives:"; head -5 $tmp/args_got; uok=0; }
 $new check compiler/tests/driver/args.ei -- x >/dev/null 2>&1
 [ $? = 2 ] || { echo "FAIL usage: program arguments to check are not an error"; uok=0; }
 # the toolchain root (toolchain.ei, shared by the driver and resolve): an eiderc two levels

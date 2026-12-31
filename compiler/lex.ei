@@ -415,6 +415,9 @@ pub fn lex_all(src: List[u8], inout names: intern.Interner) -> Lexed2 {
     Lexed2(r.lexed, ds)
 }
 
+/// Whether the file starts with `#!`, as a program that is run by its name does.
+pub fn is_script(src: List[u8]) -> bool { at(src, 0) == 35 && at(src, 1) == 33 }
+
 /// The lexer: stops at the first error (`lex`), or with `all` records each one and goes on.
 /// A run of adjacent bad characters is reported once, at its first.
 fn run(src: List[u8], inout names: intern.Interner, all: bool) -> Run {
@@ -424,6 +427,8 @@ fn run(src: List[u8], inout names: intern.Interner, all: bool) -> Run {
     let mut l = L(0, 1, 1)
     // the offset just past the last bad character (0: none yet)
     let mut bad_end: usize = 0
+    // a first line for the system, which says what runs the file as a script
+    if is_script(src) { while l.i < src.len() && src[l.i] != 10 { step(src, inout l) } }
     scan(src, inout l, src.len(), all, inout toks, inout strs, inout bad, inout bad_end, inout names)
     if !all && bad.len() > 0 { return Run(Lexed(toks, strs, src), bad) }
     toks.push(Tok(Eof, l.i as u32, l.i as u32, l.line, l.col, l.col, 0, false))

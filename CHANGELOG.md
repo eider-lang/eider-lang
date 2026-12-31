@@ -10,6 +10,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - **`fs.copy_all` keeps private files private** (#350). Before, a file that only you could read was readable by everyone in the copy. Now
   files and folders keep their permissions, so programs also stay executable, and links are copied as links. A large file is no longer read
   into memory as a whole. New: `fs.read_link(path)` says where a link leads.
+- **An Eider file can be a script** (#332): with `#!/usr/bin/env -S eider run` as the first line, `./report.ei --all` builds and runs it, and
+  its options go to the script.
 - `let _ = ...` can be written more than once in a block (#357). It used to be an error, though the compiler itself advises to write it.
 - A mistake in the database that an `import name = comptime ...` reads is reported as such, not as `unknown function` where the module is used (#344).
 - Building for WebAssembly names the module that isn't available there, such as `std.fs`, at its import (#345). It used to blame threads that

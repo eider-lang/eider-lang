@@ -78,6 +78,8 @@ true
 - `//` starts a line comment, to the end of the line.
 - `/* ... */` is a block comment. Block comments don't nest: the first `*/` ends it. An
   unterminated block comment is E0001.
+- A first line that starts with `#!` is ignored, so a file can be [run as a script](../guide/command-line.md). Anywhere else `#!` is
+  E0001.
 - `///` before an item is its documentation, which `eider doc` turns into pages. Its first sentence is the item's
   summary, and code blocks in it can be run as tests ([eider-doc](../tooling/eider-doc.md)).
 
