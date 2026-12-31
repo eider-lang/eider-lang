@@ -14,6 +14,11 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - `testing.recorded("tests/report.txt", text)` compares a text with a file, and `eider test --update` writes what changed to such files and to the
   `.out` files of the programs in `tests/`.
 
+## 0.12.6
+
+- `child.options().with_stdin(child.Fd(n))` works: a program can read from an open file, pipe or socket of yours. It was refused with
+  `Invalid argument`.
+
 ## 0.12.5
 
 - Crypto is several times faster with an installed Eider, and so are TLS and everything else that uses it (#372): the toolchains for Linux and

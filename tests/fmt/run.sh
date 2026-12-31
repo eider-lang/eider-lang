@@ -86,6 +86,8 @@ echo "fmt: diagnostics equal before and after on $c files"
 # fuzz: layout-only mangling must not change the result
 awk_mangle='
 BEGIN { srand(seed) }
+# (only a file that begins with #! is a script)
+NR == 1 && /^#!/ { print; next }
 {
   line = $0
   sub(/^[ \t]+/, "", line)

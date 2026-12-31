@@ -3035,7 +3035,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
     if (spec[k] < 0) return -EINVAL;
     mode[k] = spec[k] & SPAWN_MODES;
     sfd[k] = spec[k] >> 8;
-    int top = k == 0 ? 3 : k == 1 ? 5 : 6;
+    int top = k == 2 ? 6 : 5;
     if (mode[k] > top || (k == 0 && mode[k] == 4)) return -EINVAL;
     if (mode[k] == 3 || mode[k] == 4) nstr++;
   }
