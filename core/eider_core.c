@@ -3126,9 +3126,9 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
       stage = SP_FDS;
     }
 #if defined(_WIN32)
-  if (!err && (flags & (SPAWN_USER | SPAWN_FDS | SPAWN_TERMINAL))) {
+  if (!err && (flags & (SPAWN_USER | SPAWN_FDS))) {
     err = -ENOSYS;
-    stage = (flags & SPAWN_USER) ? SP_USER : (flags & SPAWN_FDS) ? SP_FDS : SP_TERMINAL;
+    stage = (flags & SPAWN_USER) ? SP_USER : SP_FDS;
   }
   (void)low;
   int64_t pid = -1;
@@ -3136,7 +3136,8 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
     int src[3];
     for (int k = 0; k < 3; k++)
       src[k] = mode[k] == 0 ? k : mode[k] == 1 ? nul : mode[k] == 2 ? p[k][k == 0 ? 0 : 1] : mode[k] == 5 ? sfd[k] : mode[k] == 6 ? src[1] : fsrc[k];
-    pid = w32_spawn(prog, argc, argv, cwd, envp, src, (flags & SPAWN_NEW_GROUP) != 0, (flags & SPAWN_NEW_SESSION) != 0, &stage);
+    pid = w32_spawn(prog, argc, argv, cwd, envp, src, (flags & SPAWN_NEW_GROUP) != 0, (flags & SPAWN_NEW_SESSION) != 0,
+                    (flags & SPAWN_TERMINAL) != 0, &stage);
     if (pid < 0) err = fail();
   }
 #else
@@ -3238,65 +3239,6 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
 
 EC_FN(int64_t, ec_spawn_ex, (int32_t in_spec, int32_t out_spec, int32_t err_spec, int32_t flags, int32_t argc, int32_t envc)) {
   return spawn_impl(in_spec, out_spec, err_spec, flags, argc, envc, 0);
-}
-
-// ---- terminals (ABI.md "Terminals")
-
-/* The size of the terminal `fd` in characters: rows * 65536 + columns. */
-EC_FN(int64_t, ec_term_size, (int32_t fd)) {
-#if defined(_WIN32)
-  (void)fd;
-  return -ENOSYS;
-#else
-  struct winsize w;
-  return ioctl(fd, TIOCGWINSZ, &w) < 0 ? fail() : (int64_t)w.ws_row << 16 | w.ws_col;
-#endif
-}
-
-/* Sets it: the programs in the terminal's foreground get SIGWINCH when it is another. */
-EC_FN(int64_t, ec_term_resize, (int32_t fd, int32_t rows, int32_t cols)) {
-  if (rows < 1 || rows > 65535 || cols < 1 || cols > 65535) return -EINVAL;
-#if defined(_WIN32)
-  (void)fd;
-  return -ENOSYS;
-#else
-  struct winsize w = {(unsigned short)rows, (unsigned short)cols, 0, 0};
-  return ioctl(fd, TIOCSWINSZ, &w) < 0 ? fail() : 0;
-#endif
-}
-
-/* A new pseudo-terminal of that size: out = our end, then the end for the program (u32 each; close-on-exec). */
-EC_FN(int64_t, ec_pty_open, (int32_t rows, int32_t cols)) {
-  out_len = 0;
-  if (rows < 1 || rows > 65535 || cols < 1 || cols > 65535) return -EINVAL;
-#if defined(_WIN32)
-  return -ENOSYS;
-#else
-  char name[128];
-  int ours = posix_openpt(O_RDWR | O_NOCTTY), theirs = -1;
-  int64_t r = 0;
-  if (ours < 0) return fail();
-  if (fcntl(ours, F_SETFD, FD_CLOEXEC) < 0 || grantpt(ours) < 0 || unlockpt(ours) < 0) r = fail();
-#if defined(__linux__)
-  if (!r && (errno = ptsname_r(ours, name, sizeof name)) != 0) r = fail();
-#elif defined(__APPLE__)
-  if (!r && ioctl(ours, TIOCPTYGNAME, name) < 0) r = fail();
-#else
-  const char *n = r ? NULL : ptsname(ours);
-  if (!r && (!n || strlen(n) >= sizeof name)) r = -ENOTTY;
-  if (!r) strcpy(name, n);
-#endif
-  if (!r && (theirs = open(name, O_RDWR | O_NOCTTY | O_CLOEXEC)) < 0) r = fail();
-  if (!r) r = ec_term_resize(theirs, rows, cols);
-  if (r) {
-    close_fd(&theirs);
-    close_fd(&ours);
-    return r;
-  }
-  out_u32((uint32_t)ours);
-  out_u32((uint32_t)theirs);
-  return 0;
-#endif
 }
 
 /* ec_spawn_ex with the child in new namespaces (`ns`, above). -ENOSYS where there are none. */

@@ -97,6 +97,7 @@ fn main() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
     let c = term.start(sh("echo $TERM; stty size; echo go; exec sleep 30"), child.options().with_env("TERM".bytes(), "dumb".bytes()), term.Size(5, 7))?
     print(flat(until(c, "go")?))
     c.write(List[3])?
+    rest(c)?   // (on macOS a program does not end before what it wrote was read)
     print(child.wait(c.pid)?.signal == signal.INT)
     c.close()?
 

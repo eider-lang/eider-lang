@@ -27,6 +27,7 @@ __attribute__((no_sanitize("address"))) static LONG CALLBACK w32_on_fault(EXCEPT
     while (part[i][n]) n++;
     WriteFile(e, part[i], n, &n, NULL);
   }
+  if (ec_term_restore) ec_term_restore();
   TerminateProcess(GetCurrentProcess(), 101);
   return EXCEPTION_CONTINUE_SEARCH;
 }

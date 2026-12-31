@@ -11,7 +11,7 @@ channels, tasks, the event loop) has its own page, docs/runtime.md.
 | `bytes` | text as `List[u8]`: compare, find, split, trim, decimal conversion | none |
 | `fs`, `io`, `env`, `proc` | files and directories by path; stdout/stderr/stdin as raw bytes; the environment; running a program to completion | `fs`; `io`; `io`; `io, fs, net` |
 | `fd`, `net`, `poll`, `time`, `random`, `signal`, `child` | the thin OS layer over core/ABI.md (descriptors, sockets and DNS, readiness, clocks and `Duration`/`Deadline`, the CSPRNG, signals, child processes); `net.lookup_by(host, service, family, kind, dl)` resolves with a deadline (a thread of the runtime's own does the `getaddrinfo`; at the deadline the lookup is abandoned and the answer dropped) | as each call (`lookup_by`: `net, io, clock`) |
-| **`term`** | terminals: `raw` gives each key as it is pressed and tells when the window changes its size, and puts the terminal back however the program ends (#364); `start` (#365) runs a program on a terminal of its own, a pseudo-terminal, which you read, type into and resize; `size` of a terminal. Linux and macOS |
+| **`term`** | terminals: `raw` gives each key as it is pressed and tells when the window changes its size, and puts the terminal back however the program ends (#364); `start` (#365) runs a program on a terminal of its own, a pseudo-terminal, which you read, type into and resize; `size` of a terminal |
 | **`namespace`**, **`tun`**, **`netlink`** | Linux system setup for rootless networking (#245), with no `unshare`, `nsenter` or `ip` to run: `namespace.start` runs a program in new user, network, mount, UTS, IPC or cgroup namespaces (as user 0 of a new user namespace if wanted), `socket_in`, `netlink.open_in` and `tun.open_in` make a descriptor inside another network namespace, `unshare` and `setns` are the raw calls (usable in `main` before the first `spawn`; a user namespace only through `start`); `tun.open` creates or attaches a TUN or TAP interface and gives its descriptor; `netlink` is an rtnetlink client: list links, create bridges and veth pairs, delete, up and down, master, move to a namespace, addresses and routes for IPv4 and IPv6, and a message builder and parser for other requests. Errors are `stream.Error`s. Elsewhere than Linux the calls fail with kind `Unsupported` | `sysadmin`; plus `io, fs, net` for `namespace.start`, `net` for `socket_in`, `fs` for `namespace.open` |
 | `atomic`, `sync`, `chan`, `task`, `event` | the runtime layer (docs/runtime.md) | as each call |
 | **`stream`** | `Reader`/`Writer`, typed `Error`s, `BufReader`/`BufWriter`, streams over descriptors (files, pipes, sockets, child streams, stdin/stdout/stderr) and memory; deadlines on everything | `io` (+ `clock` for deadlines); `fs` to open files, `net` to connect and accept |
@@ -420,7 +420,7 @@ while true {
 ```
 
 - **Ctrl-C is a key like any other**: the byte 3. It doesn't end the program; leave when you read it. Ctrl-Z is 26: call `t.suspend()` for what it
-  does elsewhere. Ctrl-D is 4.
+  does elsewhere (not on Windows, where it is an error). Ctrl-D is 4.
 - **One read can have several keys**, when they come fast or when text is pasted. An arrow or a function key is several bytes.
 - **The terminal is put back** when the last copy of `t` goes, and also after `env.exit`, an error that stops the program, a stack overflow, `kill`, and Ctrl-Z
   until `fg`. Only `kill -9` leaves it as it is (the command `reset` helps then). `undo` is written before that: what turns off again what you turned on.
@@ -440,13 +440,15 @@ let t = term.start(argv, child.options(), term.Size(24, 80))?
 t.write("yes\r".bytes())?                                         // Enter is \r, Ctrl-C is byte 3
 let shown = t.read(4096)?                                          // empty when the program has ended
 t.resize(term.Size(40, 120))?                                      // the program gets signal.WINCH
+while t.read(4096)?.len() > 0 {}                                   // to the end first: on macOS a program waits for it
 child.wait(t.pid)?
 t.close()?
 ```
 
 The options are those of `child.start_with`; its three streams are the terminal. `t.fd` is a descriptor like any other, so a task can wait for it.
-`term.size(1)` is the size of the terminal that our own output goes to, an error when it is none. Not on Windows yet: `Unsupported`
-(tests/std/term.ei).
+`term.size(1)` is the size of the terminal that our own output goes to, an error when it is none.
+On Windows the system draws the screen of the program itself: you read the same text, with other escape sequences, and after `resize` it can
+come again (tests/std/term.ei, tests/std/term_keys.ei).
 
 ## Files: locks, modes (`std/fs`)
 

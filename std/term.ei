@@ -20,7 +20,8 @@
 //!     t.write("print(6 * 7)\r".bytes())?
 //!     let shown = t.read(4096)?
 //!
-//! Linux and macOS. On Windows these functions fail with `ioerror.Unsupported`.
+//! On Windows a terminal is a console, from Windows 10 (1809) on. What the program shows comes from the system, which draws the
+//! screen itself: the same text, with other escape sequences, and it can come again after `resize`.
 
 import core.os
 import core.sys
@@ -41,7 +42,8 @@ pub fn size(n: i32) -> Result[Size, ioerror.Error] uses io {
 }
 
 /// A program that runs on a terminal of its own: its process id, for `child.wait` and `child.kill`, and our end of the
-/// terminal. `fd` can be polled and made non-blocking like any descriptor. Call `close` when done, and always `child.wait`.
+/// terminal. `fd` can be polled and made non-blocking like any descriptor. Read until the end, then `child.wait` and `close`: on
+/// macOS a program does not end before what it wrote was read.
 pub type Started = { pid: i32, fd: i32 }
 
 /// Starts `argv` as `child.start_with` does, on a new terminal of that size. Of `o`, the three streams don't count.
@@ -76,7 +78,7 @@ impl Started {
     }
     /// Types `keys`: Enter is `\r`, Ctrl-C is byte 3, Ctrl-D (the end of the input) byte 4.
     fn write(self, keys: List[u8]) -> Result[bool, ioerror.Error] uses io { fd.write_all(self.fd, keys) }
-    /// Gives the window another size. The program gets `signal.WINCH`.
+    /// Gives the window another size. The program is told: by `signal.WINCH`, on Windows by an event of its console.
     fn resize(self, s: Size) -> Result[bool, ioerror.Error] uses io {
         let r = os.term_resize(self.fd, s.rows, s.cols)
         if r < 0 { return Err(ioerror.from_status("terminal size", r)) }
@@ -134,7 +136,7 @@ impl Raw {
         let r = fd.wait_ready2(self.input, fd.READY_READ, self.resized, fd.READY_READ, dl)?
         if r.second != 0 {
             while sys.read_fd(self.resized, 256) == 256 {}
-            return Ok(Resized(size(self.input)?))
+            return Ok(Resized(size(self.terminal)?))
         }
         if r.first == 0 { return Ok(TimedOut) }
         match fd.read(self.input, 4096) {
@@ -151,7 +153,8 @@ impl Raw {
     }
     /// What Ctrl-Z does in other programs, for when you read the byte 26: puts the terminal back and stops the program, so that the
     /// shell is there. After `fg` it goes on here, and each key comes at once again. Then draw the screen again. A Ctrl-Z from
-    /// elsewhere does the same; `signal.watch(signal.CONT)` tells you that the program went on.
+    /// elsewhere does the same; `signal.watch(signal.CONT)` tells you that the program went on. Windows has no stopped programs: there
+    /// it is an error, `ioerror.Unsupported`, and nothing changes.
     fn suspend(self) -> Result[bool, ioerror.Error] uses io {
         let r = os.term_suspend()
         if r < 0 { return Err(ioerror.from_status("suspend", r)) }

@@ -315,8 +315,49 @@ static char *w32_path_out(const wchar_t *w) {
 
 // ---- the descriptor table
 
-enum { K_FILE = 1, K_PIPE, K_CHAR, K_DIR, K_SOCK, K_POLL };
+enum { K_FILE = 1, K_PIPE, K_CHAR, K_DIR, K_SOCK, K_POLL, K_PTY };
 struct w32_poller;
+
+/* A pseudo-console. The system keeps it when its programs have ended, so it is closed here once nobody has the programs' end any more:
+   descriptors of it, and children that were started on it. Then a read of our end gets to its end. */
+typedef struct w32_pty {
+  atomic_int refs;  /* both ends, and who closes it */
+  atomic_int users; /* of the programs' end */
+  SRWLOCK mu;       /* closed, size */
+  int closed;
+  HPCON pc;
+  COORD size;
+} w32_pty;
+static void w32_pty_unref(w32_pty *p) {
+  if (atomic_fetch_sub(&p->refs, 1) == 1) free(p);
+}
+static DWORD WINAPI w32_pty_end(void *x) {
+  w32_pty *p = x;
+  ClosePseudoConsole(p->pc);
+  w32_pty_unref(p);
+  return 0;
+}
+/* On a thread of its own: the call waits until what is on the screen has been read. */
+static void w32_pty_close(w32_pty *p) {
+  AcquireSRWLockExclusive(&p->mu);
+  int was = p->closed;
+  p->closed = 1;
+  ReleaseSRWLockExclusive(&p->mu);
+  if (was) return;
+  atomic_fetch_add(&p->refs, 1);
+  HANDLE t = CreateThread(NULL, 65536, w32_pty_end, p, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+  if (t) CloseHandle(t);
+  else w32_pty_end(p);
+}
+static void w32_pty_use(w32_pty *p) {
+  atomic_fetch_add(&p->refs, 1);
+  atomic_fetch_add(&p->users, 1);
+}
+static void w32_pty_leave(w32_pty *p) {
+  if (atomic_fetch_sub(&p->users, 1) == 1) w32_pty_close(p);
+  w32_pty_unref(p);
+}
+
 typedef struct w32_file {
   atomic_int refs; /* descriptors, and calls that use it now */
   int kind;
@@ -334,6 +375,8 @@ typedef struct w32_file {
   atomic_int watched;  /* registrations in pollers */
   uint64_t id;         /* never reused */
   struct w32_poller *poll;
+  HANDLE h2;           /* our end of a pseudo-console: where it is written (h: where it is read) */
+  w32_pty *pty;        /* either end of one */
   pthread_mutex_t mu;  /* the file position around a positional read or write */
 } w32_file;
 
@@ -363,7 +406,14 @@ static void w32_unref(w32_file *f) {
   if (!f || atomic_fetch_sub(&f->refs, 1) != 1) return;
   if (f->kind == K_SOCK) closesocket(f->s);
   else if (f->kind == K_POLL) w32_poll_free(f->poll);
-  else if (!f->keep) CloseHandle(f->h);
+  else if (!f->keep && f->kind != K_PTY) CloseHandle(f->h);
+  if (f->h2) CloseHandle(f->h2);
+  if (f->kind == K_PTY) {
+    w32_pty_leave(f->pty);
+  } else if (f->pty) {
+    w32_pty_close(f->pty);
+    w32_pty_unref(f->pty);
+  }
   if (f->dirlock) CloseHandle(f->dirlock);
   pthread_mutex_destroy(&f->mu);
   free(f);
@@ -846,7 +896,7 @@ static ssize_t w32_write_at(int fd, const void *b, size_t n, int64_t off) {
     r = ok ? (ssize_t)put : w32_err();
   } else if (off >= 0) {
     errno = ESPIPE;
-  } else if (f->kind == K_PIPE && (f->fl & O_NONBLOCK)) {
+  } else if (f->kind == K_PIPE && (f->fl & O_NONBLOCK) && !f->h2) {
     /* PIPE_NOWAIT: a write that does not fit answers 0 bytes, so smaller ones are tried */
     r = n ? -1 : 0;
     for (size_t k = n > 65536 ? 65536 : n; k > 0; k /= 2) {
@@ -856,7 +906,7 @@ static ssize_t w32_write_at(int fd, const void *b, size_t n, int64_t off) {
     }
     if (r < 0 && errno == EAGAIN) w32_rearm(f, 2);
   } else {
-    r = WriteFile(f->h, b, (DWORD)n, &put, NULL) ? (ssize_t)put : w32_err();
+    r = WriteFile(f->h2 ? f->h2 : f->h, b, (DWORD)n, &put, NULL) ? (ssize_t)put : w32_err();
   }
   int e = errno;
   w32_unref(f);
@@ -1483,7 +1533,7 @@ static int w32_fcntl(int fd, int cmd, ...) {
     if (f->kind == K_SOCK) {
       u_long m = (u_long)on;
       if (ioctlsocket(f->s, (long)FIONBIO, &m) != 0) r = w32_sockerr();
-    } else if (f->kind == K_PIPE && (f->fl & (O_WRONLY | O_RDWR))) {
+    } else if (f->kind == K_PIPE && !f->h2 && (f->fl & (O_WRONLY | O_RDWR))) {
       DWORD m = PIPE_READMODE_BYTE | (on ? PIPE_NOWAIT : PIPE_WAIT);
       SetNamedPipeHandleState(f->h, &m, NULL, NULL); /* (the read end asks first: w32_read_at) */
     }
@@ -2110,7 +2160,9 @@ static short w32_ready(w32_file *f, short ev, int64_t waited) {
         r |= POLLIN;
       }
     }
-    if (ev & POLLOUT) {
+    if ((ev & POLLOUT) && f->h2) {
+      r |= POLLOUT;
+    } else if (ev & POLLOUT) {
       pthread_once(&w32_ntq_once, w32_ntq_make);
       w32_iosb io;
       w32_pipe_local pl;
@@ -2519,7 +2571,9 @@ static int w32_raise(int sig) {
   if (put) w32_sig_put(sig);
   return taken;
 }
+void ec_term_restore(void);
 static _Noreturn void w32_die(int sig) {
+  ec_term_restore();
   TerminateProcess(GetCurrentProcess(), W32_SIG_EXIT | (unsigned)sig);
   for (;;) Sleep(INFINITE);
 }
@@ -2530,7 +2584,10 @@ static BOOL WINAPI w32_console(DWORD t) {
   pthread_mutex_lock(&w32_sig_mu);
   how = w32_sig_how[sig] || w32_sig_held[sig];
   pthread_mutex_unlock(&w32_sig_mu);
-  if (!how) return FALSE; /* the default handler ends the process */
+  if (!how) {
+    ec_term_restore();
+    return FALSE; /* the default handler ends the process */
+  }
   w32_raise(sig);
   if (sig == SIGHUP) Sleep(INFINITE); /* the system ends us when this returns, or some seconds from now */
   return TRUE;
@@ -2607,6 +2664,7 @@ typedef struct w32_child {
   int pgid;
   HANDLE h, job, wait; /* job: the process group, for a child that leads one */
   int done, status, msys;
+  w32_pty *pty; /* its terminal, if we made it */
 } w32_child;
 static pthread_mutex_t w32_ch_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t w32_ch_cv = PTHREAD_COND_INITIALIZER;
@@ -2632,6 +2690,8 @@ static void CALLBACK w32_child_end(void *p, BOOLEAN timeout) {
   w32_child *c = p;
   DWORD code = 0;
   GetExitCodeProcess(c->h, &code);
+  if (c->pty) w32_pty_leave(c->pty);
+  c->pty = NULL;
   pthread_mutex_lock(&w32_ch_mu);
   /* an MSYS2 or Cygwin program that a signal ended leaves its number in the second byte */
   if (c->msys && code >= 0x100 && code < (W32_SIGS << 8) && (code & 0xff) == 0) c->status = (int)(code >> 8);
@@ -2999,10 +3059,59 @@ static int w32_real_pipe(int fds[2]) {
   return -1;
 }
 
-/* Starts argv with `fd` as its three streams (-1: none). group: it leads a process group (a job),
+/* A pseudo-console of that size: fds[0] is our end, which reads its screen and types, fds[1] the programs'. */
+static int w32_pty_open(int rows, int cols, int fds[2]) {
+  HANDLE ir, iw, sr, sw;
+  w32_pty *p = calloc(1, sizeof *p);
+  if (!p) { errno = ENOMEM; return -1; }
+  if (!CreatePipe(&ir, &iw, NULL, 65536)) { free(p); return w32_err(); }
+  if (!CreatePipe(&sr, &sw, NULL, 65536)) {
+    w32_err();
+    CloseHandle(ir);
+    CloseHandle(iw);
+    free(p);
+    return -1;
+  }
+  InitializeSRWLock(&p->mu);
+  p->size.X = (SHORT)cols;
+  p->size.Y = (SHORT)rows;
+  HRESULT hr = CreatePseudoConsole(p->size, ir, sw, 0, &p->pc);
+  CloseHandle(ir);
+  CloseHandle(sw);
+  if (FAILED(hr)) {
+    CloseHandle(iw);
+    CloseHandle(sr);
+    free(p);
+    errno = EIO;
+    return -1;
+  }
+  atomic_init(&p->refs, 1);
+  w32_pty_use(p);
+  w32_file *a = w32_new(K_PIPE, sr, INVALID_SOCKET, O_RDWR), *b = w32_new(K_PTY, NULL, INVALID_SOCKET, O_RDWR);
+  if (a) {
+    a->h2 = iw;
+    a->pty = p;
+  } else {
+    CloseHandle(iw);
+    CloseHandle(sr);
+    w32_pty_unref(p);
+  }
+  if (b) b->pty = p;
+  else w32_pty_leave(p);
+  fds[0] = a ? w32_put(a, 0) : -1;
+  fds[1] = b ? w32_put(b, 0) : -1;
+  if (fds[0] >= 0 && fds[1] >= 0) return 0;
+  int e = errno;
+  if (fds[0] >= 0) w32_close(fds[0]);
+  if (fds[1] >= 0) w32_close(fds[1]);
+  errno = e ? e : EMFILE;
+  return -1;
+}
+
+/* Starts argv with `fd` as its three streams (-1: none), or on the terminal fd[0]. group: it leads a process group (a job),
    detached: also without our console (a new session). The pid, or -1 with errno; *step is 20 when the
    directory was the trouble, else 23 (ABI.md ec_spawn_ex). */
-static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cwd, wchar_t *env, const int fd[3], int group, int detached, int *step) {
+static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cwd, wchar_t *env, const int fd[3], int group, int detached, int terminal, int *step) {
   static SRWLOCK one = SRWLOCK_INIT;
   int64_t pid = -1;
   wchar_t *wcwd = NULL, *file = NULL, *path = NULL;
@@ -3011,7 +3120,20 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
   HANDLE hs[3] = {NULL, NULL, NULL}, uniq[3];
   LPPROC_THREAD_ATTRIBUTE_LIST al = NULL;
   int script = 0, e = 0;
+  w32_pty *pty = NULL;
   *step = 23;
+  if (terminal) {
+    w32_file *f = w32_get(fd[0]);
+    if (f && f->kind == K_PTY) w32_pty_use(pty = f->pty);
+    else if (f) errno = ENOTTY;
+    e = errno;
+    w32_unref(f);
+    errno = e;
+    if (!pty) {
+      *step = 28;
+      return -1;
+    }
+  }
   if (cwd) {
     wcwd = w32_path(cwd);
     DWORD a = wcwd ? GetFileAttributesW(wcwd) : INVALID_FILE_ATTRIBUTES;
@@ -3084,7 +3206,7 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
   si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
   int nu = 0, msys = w32_is_msys(file);
   for (int k = 0; k < 3; k++) {
-    if (fd[k] < 0) continue;
+    if (fd[k] < 0 || pty) continue; /* (with a terminal: no handles, so that ours are not taken) */
     hs[k] = w32_child_handle(fd[k], msys);
     if (hs[k]) uniq[nu++] = hs[k];
     else if (errno != EBADF) {
@@ -3096,8 +3218,9 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
   si.StartupInfo.hStdOutput = hs[1];
   si.StartupInfo.hStdError = hs[2];
   DWORD fl = CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT;
-  if (group || detached) fl |= CREATE_NEW_PROCESS_GROUP | CREATE_SUSPENDED;
-  if (detached) fl |= CREATE_NO_WINDOW;
+  if (pty) fl |= CREATE_SUSPENDED; /* (the leader of a new group would not get Ctrl-C) */
+  else if (group || detached) fl |= CREATE_NEW_PROCESS_GROUP | CREATE_SUSPENDED;
+  if (detached && !pty) fl |= CREATE_NO_WINDOW;
   SIZE_T sz = 0;
   InitializeProcThreadAttributeList(NULL, 1, 0, &sz);
   al = malloc(sz);
@@ -3109,6 +3232,10 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
   }
   /* only these handles, whatever else is inheritable in this process */
   if (nu && !UpdateProcThreadAttribute(al, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, uniq, (SIZE_T)nu * sizeof *uniq, NULL, NULL)) {
+    w32_err();
+    goto out;
+  }
+  if (pty && !UpdateProcThreadAttribute(al, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, pty->pc, sizeof pty->pc, NULL, NULL)) {
     w32_err();
     goto out;
   }
@@ -3141,7 +3268,9 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
   c->pid = pi.dwProcessId;
   c->msys = msys;
   c->h = pi.hProcess;
-  if (group || detached) {
+  c->pty = pty;
+  pty = NULL;
+  if (fl & CREATE_SUSPENDED) {
     c->pgid = (int)c->pid;
     c->job = CreateJobObjectW(NULL, NULL);
     if (c->job && !AssignProcessToJobObject(c->job, c->h)) {
@@ -3166,6 +3295,7 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
   }
 out:
   e = errno;
+  if (pty) w32_pty_leave(pty);
   for (int k = 0; k < 3; k++)
     if (hs[k]) CloseHandle(hs[k]);
   if (al) {
