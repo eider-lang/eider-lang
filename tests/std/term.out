@@ -6,21 +6,25 @@ dumb|5 7|go|
 true
 0
 0
-key 3|key 108|[undo]icanon|again|
-key 113|true|5 1|[undo]code 0|as before
-key 116|eider: runtime error: index out of bounds (tests/std/term.ei:64)|[undo]code 101|as before
+key 3|key 108|[undo]a second one while it is lent: false|icanon|again|
+key 113|true|4 1|[undo]code 0|as before
+key 116|eider: runtime error: index out of bounds (tests/std/term.ei:88)|[undo]code 101|as before
 key 111|[undo]eider: runtime error: stack overflow (tests/std/term.ei)|code 101|as before
 key 120|[undo]code 3|as before
 15: [undo]|code 143|as before
 2: [undo]
 1: [undo]|code 129|as before
 6: [undo]|code 134|as before
+13: [undo]|code 141|as before
 key 26|[undo]|code stop|as before|stopped|back|
-20: key 113|true|4 1|[undo]as before
+20: key 113|true|2 1|[undo]as before
+key 26|[undo]|code stop|as before|stopped|back|
+0: key 113|true|3 1|[undo]as before
 true
 false
 true
 true
+proc: a program on a terminal has no output to collect: use term.start or child.start_with
 cannot run no-such-program-eider: No such file or directory
 cannot run sh: cannot give it a terminal: Inappropriate ioctl for device
 exit 0

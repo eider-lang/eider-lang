@@ -18,7 +18,12 @@ EC_FN(int64_t, ec_pty_open, (int32_t rows, int32_t cols)) {
   out_len = 0;
   if (rows < 1 || rows > 65535 || cols < 1 || cols > 65535) return -EINVAL;
   char name[128];
+#if defined(__APPLE__)
+  /* (it takes no O_CLOEXEC: a program that another thread starts right now can inherit it) */
   int ours = posix_openpt(O_RDWR | O_NOCTTY), theirs = -1;
+#else
+  int ours = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC), theirs = -1;
+#endif
   int64_t r = 0;
   if (ours < 0) return fail();
   if (fcntl(ours, F_SETFD, FD_CLOEXEC) < 0 || grantpt(ours) < 0 || unlockpt(ours) < 0) r = fail();
@@ -57,26 +62,34 @@ static struct {
   struct termios was, keys;
   unsigned char undo[TERM_UNDO]; /* written before the settings are put back */
   size_t nundo;
-  int64_t id, ids;   /* who has it, and how many there were */
+  int64_t id, ids;   /* who has it, also while it is paused (0: nobody), and how many there were */
 } term = {.fd = -1, .out = -1};
 static pthread_mutex_t term_mu = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int term_guarded;          /* the handlers below are installed */
 static int size_pipe[2] = {-1, -1};      /* readable when a window changed its size */
 
-/* The settings. A program in the background is stopped there (SIGTTOU) until it has the terminal again; but not when it ends. */
-static void term_set(const struct termios *t, int ends) {
+/* The settings: 0, or -1 and errno. A program in the background is stopped there (SIGTTOU) until it has the terminal again; but not when
+   it ends. */
+static int term_set(const struct termios *t, int ends) {
   sigset_t s, old;
+  int r;
   sigemptyset(&s);
   if (ends) sigaddset(&s, SIGTTOU);
   pthread_sigmask(SIG_BLOCK, &s, &old);
-  while (tcsetattr(term.fd, TCSANOW, t) < 0 && errno == EINTR) {}
+  while ((r = tcsetattr(term.fd, TCSANOW, t)) < 0 && errno == EINTR) {}
+  int e = errno;
   pthread_sigmask(SIG_SETMASK, &old, NULL);
+  errno = e;
+  return r;
 }
 
 static void term_undo(int next) {
   int one = 1;
   if (atomic_load(&term.on) != 1 || term.pid != getpid()) return;
   if (!atomic_compare_exchange_strong(&term.on, &one, next)) return;
+  /* in the background the terminal is another program's, a shell's mostly, with that one's settings */
+  pid_t front = tcgetpgrp(term.fd);
+  if (front > 0 && front != getpgid(0)) return;
   if (term.out >= 0 && term.nundo) (void)!write(term.out, term.undo, term.nundo);
   term_set(&term.was, 1);
 }
@@ -134,7 +147,12 @@ static void term_on_signal(int n) {
 }
 
 static const int term_signals[] = {SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGABRT, SIGALRM, SIGUSR1, SIGUSR2,
-                                   SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGTRAP, SIGTSTP, SIGCONT, SIGWINCH};
+                                   SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGTRAP, SIGPIPE, SIGXCPU, SIGXFSZ,
+                                   SIGSYS, SIGVTALRM, SIGPROF, SIGTSTP, SIGCONT, SIGWINCH,
+#if defined(__linux__)
+                                   SIGIO, SIGPWR, SIGSTKFLT, /* (elsewhere they do nothing by default, or don't exist) */
+#endif
+};
 
 /* What ec_signal_set puts in place of the default action. */
 static void (*term_default(int n))(int) {
@@ -182,8 +200,8 @@ static int term_same(int a, int b) {
 }
 
 /* The terminal `fd` gives each key at once and shows none; in = what to write to it before it is put back (at most 256 bytes).
-   id: 0, or what an earlier call gave, to begin again after ec_term_end. Returns the id (1 and up). out = the descriptor to read
-   the keys from, then one that is readable when the size changed (u32 each; both stay ours). -EBUSY: a terminal is in this mode. */
+   id: 0, or what an earlier call gave, to begin again after ec_term_pause. Returns the id (1 and up). out = the descriptor to read
+   the keys from, then one that is readable when the size changed (u32 each; both stay ours). -EBUSY: someone has a terminal in this mode, or paused. */
 EC_FN(int64_t, ec_term_raw, (int32_t fd, int64_t id)) {
   size_t n = in_len;
   int64_t r = 0;
@@ -191,7 +209,7 @@ EC_FN(int64_t, ec_term_raw, (int32_t fd, int64_t id)) {
   out_len = 0;
   if (n > TERM_UNDO || id < 0) return -EINVAL;
   pthread_mutex_lock(&term_mu);
-  if (atomic_load(&term.on) && term.pid == getpid()) {
+  if (term.id && term.pid == getpid() && (id != term.id || atomic_load(&term.on))) {
     r = -EBUSY;
   } else {
     struct termios t;
@@ -219,18 +237,41 @@ EC_FN(int64_t, ec_term_raw, (int32_t fd, int64_t id)) {
       term.nundo = n;
       term.id = id ? id : ++term.ids;
       atomic_store(&term.on, 1);
-      term_set(&term.keys, 0);
-      out_u32((uint32_t)own);
-      out_u32((uint32_t)size_pipe[0]);
-      r = term.id;
+      if (term_set(&term.keys, 0) < 0) {
+        r = fail();
+        atomic_store(&term.on, 0);
+        term.id = id; /* (one that was paused stays so) */
+      } else {
+        out_u32((uint32_t)own);
+        out_u32((uint32_t)size_pipe[0]);
+        r = term.id;
+      }
     }
   }
   pthread_mutex_unlock(&term_mu);
   return r;
 }
 
-/* The terminal as it was, if `id` is who has it. */
-EC_FN(void, ec_term_end, (int64_t id)) {
+/* What was typed, as ec_read_fd, or -EAGAIN when nothing is there: of several that saw the terminal readable, one gets it, and the
+   others don't wait in the read. (Without O_NONBLOCK, which every program on the terminal would see.) */
+EC_FN(int64_t, ec_term_read, (int32_t fd, int64_t max)) {
+  struct pollfd p = {fd, POLLIN, 0};
+  int64_t r;
+  int n;
+  pthread_mutex_lock(&term_mu);
+  while ((n = poll(&p, 1, 0)) < 0 && errno == EINTR) {}
+  if (n > 0) {
+    r = ec_read_fd(fd, max);
+  } else {
+    r = n < 0 ? fail() : -EAGAIN;
+    out_len = 0;
+  }
+  pthread_mutex_unlock(&term_mu);
+  return r;
+}
+
+/* The terminal as it was, if `id` is who has it: `id` keeps it, and ec_term_raw begins again. */
+EC_FN(void, ec_term_pause, (int64_t id)) {
   pthread_mutex_lock(&term_mu);
   if (term.id == id && atomic_load(&term.on)) {
     fflush(stdout);
@@ -240,6 +281,21 @@ EC_FN(void, ec_term_end, (int64_t id)) {
   pthread_mutex_unlock(&term_mu);
 }
 
+/* The same, and `id` has it no more. */
+EC_FN(void, ec_term_end, (int64_t id)) {
+  ec_term_pause(id);
+  pthread_mutex_lock(&term_mu);
+  if (term.id == id) term.id = 0;
+  pthread_mutex_unlock(&term_mu);
+}
+
 /* What Ctrl-Z does elsewhere: the terminal as it was, and the program stops until it is continued. Only this process: to signal the
-   others of its group takes more than `io`. */
-EC_FN(int64_t, ec_term_suspend, (void)) { return raise(SIGTSTP) != 0 ? fail() : 0; }
+   others of its group takes more than `io`. It stops also when the program watches or ignores SIGTSTP. */
+EC_FN(int64_t, ec_term_suspend, (void)) {
+  struct sigaction was;
+  if (sigaction(SIGTSTP, NULL, &was) < 0) return fail();
+  if (was.sa_handler != term_on_signal) term_handler(SIGTSTP, term_on_signal);
+  int64_t r = raise(SIGTSTP) != 0 ? fail() : 0;
+  if (was.sa_handler != term_on_signal) sigaction(SIGTSTP, &was, NULL);
+  return r;
+}

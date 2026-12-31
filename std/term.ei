@@ -100,8 +100,8 @@ pub type Event = | Input(List[u8]) | Resized(Size) | TimedOut | Ended
 /// first is readable when something was typed, the second when the size changed. Don't close them.
 pub type Raw = { input: i32, resized: i32, terminal: i32, id: i64, undo: List[u8], own: Mutex[Back] }
 
-/// What the copies of a `Raw` share, so that the last one puts the terminal back. Not something to make by hand.
-pub type Back = { id: i64 }
+/// What the copies of a `Raw` share, so that the last one puts the terminal back.
+type Back = { id: i64 }
 
 impl Drop for Back {
     fn drop(inout self) { os.term_end(self.id) }
@@ -111,8 +111,8 @@ impl Drop for Back {
 /// are the bytes 3, 26 and 4 then, and don't end or stop the program. What the program prints looks as always.
 ///
 /// The terminal is put back when the last copy of the `Raw` goes, so keep it in a variable, and also when the program ends in
-/// another way: by `exit`, by an error that stops it, or by a signal such as Ctrl-C from elsewhere or `kill`. Only `kill -9` leaves
-/// it as it is. `undo` is written to the terminal before that, at most 256 bytes: what turns off again what you turned on, such as
+/// another way: by `exit`, by an error that stops it, or by a signal such as Ctrl-C from elsewhere or `kill`. Only `kill -9` and
+/// `kill -STOP` leave it as it is. `undo` is written to the terminal before that, at most 256 bytes: what turns off again what you turned on, such as
 /// "\x1b[?25h" to show the cursor.
 ///
 /// An error when `n` is no terminal, and when there is a `Raw` already: a program has one at a time.
@@ -134,25 +134,40 @@ fn begin(n: i32, undo: List[u8], id: i64) -> Result[Begun, ioerror.Error] uses i
 impl Raw {
     /// Waits for the next thing to happen, until `dl` at the latest. In a task, others run meanwhile.
     fn next(self, dl: time.Deadline) -> Result[Event, ioerror.Error] uses io, clock {
-        self.event(fd.wait_ready2(self.input, fd.READY_READ, self.resized, fd.READY_READ, dl)?)
+        while true {
+            match self.event(fd.wait_ready2(self.input, fd.READY_READ, self.resized, fd.READY_READ, dl)?)? {
+                Some(e) => return Ok(e)
+                None => {}
+            }
+        }
+        Ok(TimedOut)
     }
-    /// `next` that also ends when `stop` is cancelled or its time is up, at once: an error then, as `Token.wait_fd` gives it.
-    fn next_unless(self, stop: task.Token, dl: time.Deadline) -> Result[Event, ioerror.Error] uses io, clock {
-        self.event(stop.wait_fds(self.input, fd.READY_READ, self.resized, fd.READY_READ, dl)?)
+    /// `next` that also ends when `stop` is cancelled or its time is up, at once: an error then, as `CancellationToken.wait_fd` gives it.
+    fn next_cancellable(self, stop: task.CancellationToken, dl: time.Deadline) -> Result[Event, ioerror.Error] uses io, clock {
+        while true {
+            match self.event(stop.wait_fds(self.input, fd.READY_READ, self.resized, fd.READY_READ, dl)?)? {
+                Some(e) => return Ok(e)
+                None => {}
+            }
+        }
+        Ok(TimedOut)
     }
-    fn event(self, r: fd.Ready2) -> Result[Event, ioerror.Error] uses io {
+    // (None: another copy was faster)
+    fn event(self, r: fd.Ready2) -> Result[Option[Event], ioerror.Error] uses io {
         if r.second != 0 {
             while sys.read_fd(self.resized, 256) == 256 {}
-            return Ok(Resized(size(self.terminal)?))
+            return Ok(Some(Resized(size(self.terminal)?)))
         }
-        if r.first == 0 { return Ok(TimedOut) }
-        match fd.read(self.input, 4096) {
-            Ok(b) => Ok(if b.len() == 0 { Ended } else { Input(b) })
-            Err(e) => if e.code == 5 { Ok(Ended) } else { Err(e) }
-        }
+        if r.first == 0 { return Ok(Some(TimedOut)) }
+        let n = os.term_read(self.input, 4096)
+        if fd.would_block(n) { return Ok(None) }
+        if n > 0 { return Ok(Some(Input(sys.take()))) }
+        let e = ioerror.from_status("read", n)
+        if n == 0 || e.code == 5 { Ok(Some(Ended)) } else { Err(e) }
     }
-    /// The terminal as it was, to lend it to another program: an editor, a pager, a shell. Then `resume`.
-    fn pause(self) uses io { os.term_end(self.id) }
+    /// The terminal as it was, to lend it to another program: an editor, a pager, a shell. Then `resume`. It stays this `Raw`'s:
+    /// another `raw` is an error meanwhile.
+    fn pause(self) uses io { os.term_pause(self.id) }
     /// Each key at once again, after `pause`. Turn on again what `undo` turned off, and draw the screen again.
     fn resume(self) -> Result[bool, ioerror.Error] uses io {
         begin(self.terminal, self.undo, self.id)?

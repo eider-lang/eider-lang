@@ -45,10 +45,9 @@ static void child_reset_signals(int all) {
   memset(&dfl, 0, sizeof dfl);
   dfl.sa_handler = SIG_DFL;
   sigemptyset(&dfl.sa_mask);
-  for (size_t i = 0; i < SIG_COUNT; i++) {
-    int n = sig_map[i][1];
+  for (int n = 1; n < NSIG; n++) { /* (any other handler goes with exec) */
     if (n == SIGKILL || n == SIGSTOP) continue;
-    if (sigaction(n, NULL, &cur) == 0 && (all || cur.sa_handler == on_signal || cur.sa_handler == term_on_signal || n == SIGPIPE))
+    if (sigaction(n, NULL, &cur) == 0 && ((all && cur.sa_handler == SIG_IGN) || cur.sa_handler == on_signal || cur.sa_handler == term_on_signal || n == SIGPIPE))
       sigaction(n, &dfl, NULL);
   }
   sigset_t none;

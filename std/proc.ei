@@ -90,6 +90,7 @@ impl Spec {
 ///     let o = proc.run_spec(argv, proc.captured(), proc.spec().with_stdin(text).with_cwd(dir))?
 pub fn run_spec(argv: List[List[u8]], opts: Options, sp: Spec) -> Result[Output, ioerror.Error] uses io, fs, net {
     if sp.max_output < 0 { return Err(ioerror.new(ioerror.InvalidInput, "proc: the output limit is negative")) }
+    if sp.spawn.terminal { return Err(ioerror.new(ioerror.InvalidInput, "proc: a program on a terminal has no output to collect: use term.start or child.start_with")) }
     let p = child.plan(argv, sp.spawn)?
     let mut buf: List[u8] = List.new()
     for s in p.strings {

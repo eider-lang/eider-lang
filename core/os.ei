@@ -83,6 +83,8 @@ extern "c" fn ec_term_size(fd: i32) -> i64
 extern "c" fn ec_term_resize(fd: i32, rows: i32, cols: i32) -> i64
 extern "c" fn ec_pty_open(rows: i32, cols: i32) -> i64
 extern "c" fn ec_term_raw(fd: i32, id: i64) -> i64
+extern "c" fn ec_term_read(fd: i32, max: i64) -> i64
+extern "c" fn ec_term_pause(id: i64)
 extern "c" fn ec_term_end(id: i64)
 extern "c" fn ec_term_suspend() -> i64
 extern "c" fn ec_spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64
@@ -283,6 +285,9 @@ pub fn pty_open(rows: i32, cols: i32) -> i64 uses io, ffi { unsafe { ec_pty_open
 /// Key by key: the bytes to write at the end are in the input buffer; the id; two descriptors, u32 each, in `out`.
 pub fn term_raw(fd: i32, id: i64) -> i64 uses io, ffi { unsafe { ec_term_raw(fd, id) } }
 /// Only `ffi`: for a `Drop`.
+/// What was typed, or -EAGAIN when nothing is there.
+pub fn term_read(fd: i32, max: i64) -> i64 uses io, ffi { unsafe { ec_term_read(fd, max) } }
+pub fn term_pause(id: i64) uses ffi { unsafe { ec_term_pause(id) } }
 pub fn term_end(id: i64) uses ffi { unsafe { ec_term_end(id) } }
 pub fn term_suspend() -> i64 uses io, ffi { unsafe { ec_term_suspend() } }
 /// ec_spawn_ex (core/ABI.md "Processes"): the argument, environment, directory and file strings are in

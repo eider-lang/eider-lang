@@ -172,9 +172,15 @@ EC_FN(int64_t, ec_term_raw, (int32_t fd, int64_t id)) {
   if (n > TERM_UNDO || id < 0) return -EINVAL;
   int64_t r = ec_term_size(fd);
   if (r < 0) return r;
+  /* our end of a pseudo-console is no console: its program's mode is that program's */
+  w32_file *f = w32_get(fd);
+  if (!f) return fail();
+  int pty = f->pty != NULL;
+  w32_unref(f);
+  if (pty) return -ENOTTY;
   pthread_mutex_lock(&term_mu);
   pthread_once(&term_once, term_guard);
-  if (atomic_load(&term.on)) {
+  if (term.id && (id != term.id || term.thread)) {
     r = -EBUSY;
   } else if ((r = term_pipe(term.keys)) == 0 && (r = term_pipe(term.size)) == 0) {
     if (!term.stop) {
@@ -208,7 +214,10 @@ EC_FN(int64_t, ec_term_raw, (int32_t fd, int64_t id)) {
   return r;
 }
 
-EC_FN(void, ec_term_end, (int64_t id)) {
+/* (a pipe that never waits) */
+EC_FN(int64_t, ec_term_read, (int32_t fd, int64_t max)) { return ec_read_fd(fd, max); }
+
+EC_FN(void, ec_term_pause, (int64_t id)) {
   pthread_mutex_lock(&term_mu);
   if (term.id == id && term.thread) {
     SetEvent(term.stop);
@@ -218,6 +227,13 @@ EC_FN(void, ec_term_end, (int64_t id)) {
     fflush(stdout);
     ec_term_restore();
   }
+  pthread_mutex_unlock(&term_mu);
+}
+
+EC_FN(void, ec_term_end, (int64_t id)) {
+  ec_term_pause(id);
+  pthread_mutex_lock(&term_mu);
+  if (term.id == id) term.id = 0;
   pthread_mutex_unlock(&term_mu);
 }
 
