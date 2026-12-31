@@ -1591,7 +1591,8 @@ fn main() uses io, fs, net, clock {
         if !wt {
             // the C libraries the packages' `[ffi] libs` name
             for x in resolve.ffi_libs(c.p) { libs.push(x) }
-            for x in driver.crypto_libs(paths, a.file, a.crypto) { libs.push(x) }
+            // (emit-llvm links nothing)
+            if !is(a.cmd, "emit-llvm") { for x in driver.crypto_libs(paths, a.file, a.crypto) { libs.push(x) } }
         }
         // the target: wasm32, else the one clang builds for (x86-64 or AArch64)
         if !wt { driver.ask(inout said) }
