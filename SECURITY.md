@@ -25,7 +25,7 @@ release-note footnote: it has a regression test in `tests/safety/` and is added 
 
 ## Supported versions
 
-The latest release. A soundness fix is released as a patch of the latest minor series (`0.N.x`).
+The latest minor series (`0.N.x`), and the one before it for security fixes only. A soundness fix is released as a patch of both that have the bug.
 
 ## Outside this policy
 

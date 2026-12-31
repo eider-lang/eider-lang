@@ -28,7 +28,7 @@
 #    Linux ones itself. The toolchain archive eider-<VERSION>-<target>.tar.gz holds eider-<VERSION>-<target>/: bin/{eiderc, eider-pkg,
 #    eider-doc, eider}, core/, std/, compiler/ (the compiler's sources without its tests: the eiderc package, which eider-lsp imports
 #    from the toolchain it is built with), packages/crypto (the crypto package, `[deps.crypto] toolchain = true`) and lib/crypto/
-#    awslc-noasm/ (AWS-LC built for the target, `libeider_crypto.a`: what a program that imports crypto links, compiler/driver.ei
+#    awslc/ (AWS-LC built for the target, `libeider_crypto.a`: what a program that imports crypto links, compiler/driver.ei
 #    shipped_backend), VERSION, LICENSE, toolchain.toml and README.md; `eider` alone is eider-<VERSION>-<target>.
 # 5. Collects the release's files in target/release/assets/v<VERSION>/, what publish.sh
 #    uploads and a release directory `eider` installs from (EIDER_RELEASES=file://<assets>):

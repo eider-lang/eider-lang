@@ -35,7 +35,7 @@ export EIDER_CACHE=off
 scripts/ei --version > /dev/null || die "the compiler does not build"
 [ "$("target/eiderc$x" --version | tr -d '\r')" = "eiderc $V" ] || die "target/eiderc is not $V (core/version.ei)"
 sh scripts/vendor.sh fetch > /dev/null || die "the pinned libraries (scripts/vendor.sh fetch)"
-sh scripts/crypto-build.sh --check awslc-noasm || die "AWS-LC (scripts/fetch-awslc.sh)"
+sh scripts/crypto-build.sh --check awslc || die "AWS-LC (scripts/fetch-awslc.sh)"
 clang="$(clang --version | head -1 | tr -d '\r"')"
 U=$(mktemp -d); trap 'rm -rf "$U"' EXIT
 [ -z "$x" ] || U=$(cygpath -ml "$U")
@@ -46,9 +46,9 @@ build() { # build <source> <program> [options]
   if [ $os = linux ]; then
     # a cross build for this machine's architecture too: the same musl for both
     root=${EIDER_SYSROOT:-}; [ $arch != aarch64 ] || root=${EIDER_SYSROOT_AARCH64:-$([ $host != linux-aarch64 ] || echo "${EIDER_SYSROOT:-}")}
-    env -u CC -u EIDER_SYSROOT ${root:+EIDER_SYSROOT="$root"} EIDER_LLVM_LTO=0 EIDER_CFLAGS="-s -L$W/crypto/awslc-noasm" target/eiderc build "$f" --target $arch-linux-musl -o "$W/bin/$p" "$@"
-  else EIDER_ROOT=$here EIDER_CFLAGS="-s -L$W/crypto/awslc-noasm" "target/eiderc$x" build "$f" -o "$W/bin/$p$x" "$@"
-  fi > "$W/$p.log" 2>&1 || { tail -20 "$W/$p.log" >&2; die "$t: $p did not build"; }
+    env -u CC -u EIDER_SYSROOT ${root:+EIDER_SYSROOT="$root"} EIDER_LLVM_LTO=0 EIDER_CFLAGS="-s -L$W/crypto/awslc" target/eiderc build "$f" --target $arch-linux-musl -o "$W/bin/$p" "$@"
+  else EIDER_ROOT=$here EIDER_CFLAGS="-s -L$W/crypto/awslc" "target/eiderc$x" build "$f" -o "$W/bin/$p$x" "$@"
+  fi > "$W/${p##*/}.log" 2>&1 || { tail -20 "$W/${p##*/}.log" >&2; die "$t: $p did not build"; }
 }
 only_system() { # only_system <program>: it needs nothing but what every such system has, and is for the right machine
   b=$1 f=$W/bin/$1$x
@@ -71,27 +71,27 @@ only_system() { # only_system <program>: it needs nothing but what every such sy
 for t in $targets; do
 arch=${t#*-} name=eider-$V-$t W=$here/target/release/build-$t
 rm -rf "$W"; mkdir -p "$W/bin" "$W/src"
-if [ $os = linux ]; then CC="sh $here/scripts/cross-cc.sh $arch-linux-musl" AR=llvm-ar EIDER_CRYPTO_OUT=$W/crypto sh scripts/crypto-build.sh awslc-noasm
-else EIDER_CRYPTO_OUT=$W/crypto sh scripts/crypto-build.sh awslc-noasm; fi > "$W/crypto.log" 2>&1 || { tail -20 "$W/crypto.log" >&2; die "$t: AWS-LC did not build"; }
+if [ $os = linux ]; then CC="sh $here/scripts/cross-cc.sh $arch-linux-musl" AR=llvm-ar EIDER_CRYPTO_OUT=$W/crypto sh scripts/crypto-build.sh awslc
+else EIDER_CRYPTO_OUT=$W/crypto sh scripts/crypto-build.sh awslc; fi > "$W/crypto.log" 2>&1 || { tail -20 "$W/crypto.log" >&2; die "$t: AWS-LC did not build"; }
 build compiler/main.ei eiderc
 build packages/pkg/main.ei eider-pkg
 build packages/doc/main.ei eider-doc
-if [ $os = linux ]; then build packages/eider/main.ei eider -l eider_crypto; else build packages/eider/main.ei eider --crypto awslc-noasm; fi
+if [ $os = linux ]; then build packages/eider/main.ei eider -l eider_crypto; else build packages/eider/main.ei eider --crypto awslc; fi
 for b in eiderc eider-pkg eider-doc eider; do only_system $b; done
 if [ $os = linux ]; then
   # so is the crypto backend, which programs link
-  got=$(readelf -h "$W/crypto/awslc-noasm/libeider_crypto.a" | sed -n 's/^ *Machine: *//p' | sort -u)
+  got=$(readelf -h "$W/crypto/awslc/libeider_crypto.a" | sed -n 's/^ *Machine: *//p' | sort -u)
   same "libeider_crypto.a is for it" "$got" "$(readelf -h "$W/bin/eiderc" | sed -n 's/^ *Machine: *//p')"
 fi
 
 # ---- the toolchain directory
 T=$W/$name
 git -c core.autocrlf=false archive --format=tar HEAD -- core std compiler debug packages/crypto VERSION LICENSE ':(exclude)compiler/tests' | tar -C "$W/src" -xf - || die "git archive"
-mkdir -p "$T/bin" "$T/packages" "$T/lib/crypto/awslc-noasm"
+mkdir -p "$T/bin" "$T/packages" "$T/lib/crypto/awslc"
 cp "$W"/bin/* "$T/bin/"
 for f in core std compiler debug VERSION LICENSE; do cp -R "$W/src/$f" "$T/"; done
 cp -R "$W/src/packages/crypto" "$T/packages/"
-cp "$W/crypto/awslc-noasm/libeider_crypto.a" "$W/crypto/awslc-noasm/libs" "$T/lib/crypto/awslc-noasm/"
+cp "$W/crypto/awslc/libeider_crypto.a" "$W/crypto/awslc/libs" "$T/lib/crypto/awslc/"
 with=$clang tested=true how="on $(uname -sm): --version, programs built and run"
 [ $os != linux ] || with="clang $(clang --version | sed -n '1s/.*version \([0-9.]*\).*/\1/p') --target=$arch-linux-musl (static)"
 [ $t = $host ] || { tested=false how="cross-built on $(uname -sm), not run on an $arch machine"; }
@@ -130,6 +130,24 @@ UT=$U/$name
 emu=; [ $t = $host ] || emu=$(command -v qemu-$arch)
 if [ $t = $host ] || [ -n "$emu" ]; then
   for b in eiderc eider-pkg eider-doc eider; do same "$b --version" "$($emu "$UT/bin/$b$x" --version 2>&1 | tr -d '\r')" "$b $V"; done
+fi
+# the crypto library in the archive, with the published test vectors: as the CPU is, and as one without the instructions that its assembly
+# is for (tests/crypto/run.sh has more, for the build of a checkout)
+if [ $t = $host ] || [ -n "$emu" ]; then
+  mkdir "$W/vectors"
+  for v in rfc cavp pubkey kdf; do
+    if [ $os = linux ]; then set -- -l eider_crypto; else set -- --crypto awslc; fi
+    build tests/crypto/$v.ei ../vectors/$v --release "$@" &
+  done
+  wait
+  for v in rfc cavp pubkey kdf; do
+    [ -f "$W/vectors/$v$x" ] || die "$t: tests/crypto/$v.ei did not build"
+    old="env OPENSSL_ia32cap=0:0"; [ $arch != aarch64 ] || old=; [ -z "$emu" ] || old="$emu -cpu cortex-a53"
+    for how in "$emu" ${old:+"$old"}; do
+      got=$($how "$W/vectors/$v$x" 2>&1) || { echo "$got" | tail -5 >&2; die "$t: tests/crypto/$v.ei failed (${how:-as the CPU is})"; }
+      echo "ok   $t: crypto $v${how:+ ($(echo "$how" | sed "s|^/[^ ]*/||"))}: $(echo "$got" | tail -1 | tr -d '\r')"
+    done
+  done
 fi
 if [ $t = $host ]; then
 mkdir "$U/hello" "$U/crypto"

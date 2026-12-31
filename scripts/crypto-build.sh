@@ -82,11 +82,14 @@ awslc() {
   lc=$out
   if [ "$backend" = awslc-aead ]; then lc=$crypto_out/awslc$suffix; GLUE_FLAGS="$GLUE_FLAGS -DEIDER_CRYPTO_EVP_AEAD=1"; fi
   mkdir -p "$lc"
-  if [ "$backend" != awslc-noasm ] && [ "$(uname -s)" = Linux ]; then
-    case $(uname -m) in
-      x86_64|amd64) lists="universal linux_x86_64"; arch=x86_64 ;;
-      aarch64|arm64) lists="universal linux_aarch64"; arch=aarch64 ;;
+  if [ "$backend" != awslc-noasm ]; then
+    # what $CC compiles for, which is not always this machine. (Windows' assembly needs NASM: the portable build there, as on every other system)
+    case $($CC -dM -E -x c /dev/null 2>/dev/null | sed -nE "s/^#define __(linux|APPLE|x86_64|aarch64)__ 1\$/\\1/p" | LC_ALL=C sort | tr '\n' ' ') in
+      "linux x86_64 ") arch=linux_x86_64 ;;
+      "aarch64 linux ") arch=linux_aarch64 ;;
+      "APPLE aarch64 ") arch=apple_aarch64 ;;
     esac
+    [ $arch = portable ] || lists="universal $arch"
   fi
   [ $arch = portable ] && defs="$defs -DOPENSSL_NO_ASM=1"
   [ -n "$win" ] && defs="$defs $AWSLC_WIN_DEFS"
@@ -99,13 +102,15 @@ awslc() {
     rm -rf "$lc/obj"; mkdir -p "$lc/obj"
     start=$(date +%s)
     for l in $lists; do cat "$root/core/crypto/awslc/sources/$l.txt"; done |
-      # $1 = output dir, $2 = cc, $3 = flags, $4 = source dir, $5 = the file (from xargs)
+      # $1 = output dir, $2 = cc, $3 = flags, $4 = source dir, $5 = the assembly, $6 = the file (from xargs)
       xargs -P "$jobs" -n 1 sh -c '
-        f=$5; o=$1/obj/$(echo "$f" | tr / _).o; extra=
+        f=$6; o=$1/obj/$(echo "$f" | tr / _).o; extra=
         case $f in third_party/s2n-bignum/*) extra=-DS2N_BN_HIDE_SYMBOLS=1 ;; esac
-        case $f in *.S) extra="$extra -Wa,--noexecstack" ;; esac
+        case $f in *.S) [ "$5" = apple_aarch64 ] || extra="$extra -Wa,--noexecstack" ;; esac
+        # (called only where the CPU has these instructions)
+        case $f in */sha3_keccak_f1600_alt.S | */sha3_keccak2_f1600.S | */sha3_keccak4_f1600_alt2.S) extra="$extra -march=armv8.4-a+sha3" ;; esac
         $2 $3 $extra -c "$4/$f" -o "$o" || { echo "crypto-build: failed to compile $f" >&2; exit 255; }
-      ' sh "$lc" "$CC" "$flags" "$v" 2>"$lc/build.log" ||
+      ' sh "$lc" "$CC" "$flags" "$v" "$arch" 2>"$lc/build.log" ||
       { cat "$lc/build.log" >&2; echo "crypto-build: AWS-LC did not build (log: $lc/build.log)" >&2; exit 1; }
     rm -f "$lc/libcrypto.a"
     $AR rcs "$lc/libcrypto.a" "$lc"/obj/*.o

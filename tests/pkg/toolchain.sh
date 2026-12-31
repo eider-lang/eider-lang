@@ -1,7 +1,7 @@
 #!/bin/sh
 # A package that imports crypto builds with only an installed toolchain (docs/decisions.md
 # C898): the layout of a release's toolchain archive (bin/, core/, std/, packages/crypto and
-# lib/crypto/awslc-noasm/, and no scripts/, no sources of AWS-LC, no checkout) is made here
+# lib/crypto/awslc/, and no scripts/, no sources of AWS-LC, no checkout) is made here
 # from this checkout's files and the compiler from compiler/, and a project, and a library
 # fetched from a local git repository, depend on crypto with `[deps.crypto] toolchain = true`.
 # The grants rules (`uses`) hold for it like for any dependency. No network.
@@ -20,18 +20,18 @@ EC=${EIDERC:-$R/target/eiderc-next}
 [ -x "$EC" ] || { echo "FAIL toolchain: no compiler at $EC"; exit 1; }
 scripts/eider-pkg >/dev/null 2>&1
 [ -x target/eider-pkg ] || { echo "FAIL toolchain: no target/eider-pkg"; exit 1; }
-sh scripts/crypto-build.sh --check awslc-noasm >/dev/null 2>&1 || { echo "skip: toolchain package: no AWS-LC sources (sh scripts/fetch-awslc.sh)"; exit 0; }
-sh scripts/crypto-build.sh awslc-noasm >"$T/crypto.log" 2>&1 || { cat "$T/crypto.log"; echo "FAIL toolchain: awslc-noasm did not build"; exit 1; }
+sh scripts/crypto-build.sh --check awslc >/dev/null 2>&1 || { echo "skip: toolchain package: no AWS-LC sources (sh scripts/fetch-awslc.sh)"; exit 0; }
+sh scripts/crypto-build.sh awslc >"$T/crypto.log" 2>&1 || { cat "$T/crypto.log"; echo "FAIL toolchain: awslc did not build"; exit 1; }
 
 # the toolchain, as the release lays it out
 TC=$T/eider-toolchain
-mkdir -p "$TC/bin" "$TC/packages/crypto" "$TC/lib/crypto/awslc-noasm"
+mkdir -p "$TC/bin" "$TC/packages/crypto" "$TC/lib/crypto/awslc"
 cp "$EC" "$TC/bin/eiderc"
 cp target/eider-pkg "$TC/bin/eider-pkg"
 cp -R core std "$TC/"
 cp VERSION "$TC/"
 cp packages/crypto/eider.toml packages/crypto/crypto.ei "$TC/packages/crypto/"
-cp target/crypto/awslc-noasm/libeider_crypto.a target/crypto/awslc-noasm/libs "$TC/lib/crypto/awslc-noasm/"
+cp target/crypto/awslc/libeider_crypto.a target/crypto/awslc/libs "$TC/lib/crypto/awslc/"
 [ ! -e "$TC/scripts" ] || bad "the toolchain layout has no scripts/"
 unset EIDER_TOOLCHAIN EIDER_CRYPTO
 EIDER_HOME="$T/home"; EIDER_CACHE=off; EIDER_ROOT="$TC"; EIDERC="$TC/bin/eiderc"
@@ -157,7 +157,7 @@ mv "$TC/packages/crypto.off" "$TC/packages/crypto"
 mv "$TC/lib/crypto" "$TC/lib/crypto.off"
 sed -i 's/^uses = .*/uses = ["io"]/' "$T/direct/eider.toml"
 out=$(cd "$T/direct" && "$EC" build main.ei -o "$T/direct/out" 2>&1)
-contains "a toolchain with neither scripts/crypto-build.sh nor lib/crypto says so" "$out" "has neither scripts/crypto-build.sh nor lib/crypto/awslc-noasm/libeider_crypto.a"
+contains "a toolchain with neither scripts/crypto-build.sh nor lib/crypto says so" "$out" "has neither scripts/crypto-build.sh nor lib/crypto/awslc/libeider_crypto.a"
 mv "$TC/lib/crypto.off" "$TC/lib/crypto"
 out=$(cd "$T/direct" && "$EC" build main.ei -o "$T/direct/out" --crypto openssl 2>&1)
 contains "an installed toolchain ships awslc only" "$out" "this toolchain has no crypto backend \`openssl\`"

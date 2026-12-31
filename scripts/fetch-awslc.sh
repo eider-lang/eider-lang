@@ -80,7 +80,7 @@ cmp -s "$cdir/aws-lc/include/openssl/base.h" "$src/include/openssl/base.h" ||
 # source lists: the quoted paths in builder/cc_builder/<platform>.rs (jitterentropy is the
 # FIPS build's entropy source, which the default build leaves out)
 mkdir -p "$dir/sources"
-for p in universal linux_x86_64 linux_aarch64; do
+for p in universal linux_x86_64 linux_aarch64 apple_aarch64; do
   grep -o '"[^"]*"' "$cdir/builder/cc_builder/$p.rs" | tr -d '"' | grep -v jitterentropy > "$dir/sources/$p.txt"
 done
 
@@ -104,10 +104,11 @@ while read -r f; do
 done < "$dir/sources/linux_x86_64.txt"
 if clang --target=aarch64-linux-gnu -E -x assembler-with-cpp /dev/null >/dev/null 2>&1; then
   # aarch64 as its compiler sees the files (-MG: no aarch64 system headers needed here)
-  for l in universal linux_aarch64; do
+  for l in universal linux_aarch64 apple_aarch64; do
+    t=aarch64-linux-gnu; [ $l != apple_aarch64 ] || t=arm64-apple-macos11
     while read -r f; do
       n=$((n + 1))
-      clang --target=aarch64-linux-gnu -std=c11 $defs $inc -MM -MG -MF "$deps/$n.d" -MT x "$src/$f" >/dev/null 2>&1 || echo "$src/$f" > "$deps/$n.d"
+      clang --target=$t -std=c11 $defs $inc -MM -MG -MF "$deps/$n.d" -MT x "$src/$f" >/dev/null 2>&1 || echo "$src/$f" > "$deps/$n.d"
     done < "$dir/sources/$l.txt"
   done
 else
@@ -115,7 +116,7 @@ else
 fi
 {
   cat "$deps"/*.d | tr ' \\' '\n\n' | grep "^$src/" | xargs realpath --relative-to="$src"
-  cat "$dir/sources/universal.txt" "$dir/sources/linux_x86_64.txt" "$dir/sources/linux_aarch64.txt"
+  cat "$dir/sources/universal.txt" "$dir/sources/linux_x86_64.txt" "$dir/sources/linux_aarch64.txt" "$dir/sources/apple_aarch64.txt"
   (cd "$src" && find include/openssl -type f)
   printf '%s\n' LICENSE NOTICE third_party/s2n-bignum/s2n-bignum-imported/LICENSE third_party/s2n-bignum/s2n-bignum-imported/NOTICE
 } | LC_ALL=C sort -u > "$fetch/files.txt"

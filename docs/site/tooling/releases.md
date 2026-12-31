@@ -191,10 +191,17 @@ A library's new tag gets its record in the registry (`python3 registry.py add <a
 ## Release branches
 
 Each MAJOR.MINOR has a branch of that name, `0.12`, in eider-lang and in every repository that is released with it (`SIBLINGS` in
-`scripts/version.sh`). Each feature or fix is pushed there by itself, and tested. Only the newest branch is maintained. `main` has the
+`scripts/version.sh`). Each feature or fix is pushed there by itself, and tested. `main` has the
 code of the last release: merging the branch into it starts the next one ([Releasing](#releasing)).
 
-A new MINOR starts as a new branch from the newest one.
+A new MINOR starts as a new branch from the newest one, while that one still gets features and releases. What is new on the older branch is
+merged into the newer one often, never the other way round.
+
+| Branch | What it gets |
+|---|---|
+| the next MINOR, not released yet | everything, breaking changes too |
+| the current one | features and fixes; when the next MINOR is out, only security fixes |
+| the ones before | nothing |
 
 ## Releasing
 
@@ -450,7 +457,7 @@ scripts/release.sh [--skip-verify] [--native=<directory>] [--no-binaries]
    target is musl, built from its source with its published security patches, with the kernel's headers and LLVM's compiler
    runtime (`scripts/release-env/sysroots.sh`: every source is pinned, and any Linux distribution will do), and `scripts/cross-cc.sh` is the C compiler for AWS-LC. `eider-<version>-<target>.tar.gz` holds `eider-<version>-<target>/` with
    `bin/{eiderc,eider-pkg,eider-doc,eider}`, `core/`, `std/`, `compiler/`, `packages/crypto/`
-   and `lib/crypto/awslc-noasm/` (AWS-LC built for the target with the same clang, the backend a
+   and `lib/crypto/awslc/` (AWS-LC built for the target with the same clang, the backend a
    program that imports crypto links: decision C898), `VERSION`, `LICENSE`, `toolchain.toml` and a README; `eider-<version>-<target>` is `eider` alone, for `install.sh` and `eider
    self update`. Smoke tests: `file` and `readelf` check that every binary is a static
    executable for the target's machine, and on a machine of the target's architecture

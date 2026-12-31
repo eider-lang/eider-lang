@@ -7,6 +7,11 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 ## 0.12.5
 
+- Crypto is several times faster with an installed Eider, and so are TLS and everything else that uses it (#372): the toolchains for Linux and
+  for macOS now bring AWS-LC with its assembly. On an x86-64 processor SHA-256 went from 396 to 2245 MB/s, AES-256-GCM from 182 to 9535, and
+  ChaCha20-Poly1305 from 511 to 2080; signatures and key exchange are 2 to 5 times as fast. It still runs on a processor without the special
+  instructions. Nothing to change: build the program again. Windows keeps the slower build. The library's directory in a toolchain is
+  now `lib/crypto/awslc`, not `lib/crypto/awslc-noasm`, and `awslc-noasm` can only be chosen in a checkout of Eider.
 - A new release number alone no longer repeats the tests that don't depend on it (for who works on Eider itself).
 
 ## 0.12.4

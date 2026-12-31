@@ -8,7 +8,7 @@ linked:
 | Backend | Where it comes from | Status here (x86-64 Fedora 44) |
 |---|---|---|
 | **AWS-LC** (`awslc`, default) | v5.12.0, pinned and hash-checked, fetched by `scripts/fetch-awslc.sh` into `target/crypto/awslc-src`, compiled with `$CC` only (no CMake, Go or Perl) | tested: all vectors, cross checks, ASan+UBSan |
-| AWS-LC without assembly (`awslc-noasm`) | the same sources with `OPENSSL_NO_ASM` (the portable build every other platform gets) | tested |
+| AWS-LC without assembly (`awslc-noasm`) | the same sources with `OPENSSL_NO_ASM` (the portable build that Windows and every other platform get) | tested |
 | AWS-LC, EVP_AEAD path (`awslc-aead`) | the glue's BoringSSL path for ChaCha20-Poly1305, run on AWS-LC | tested |
 | **OpenSSL 3** (`openssl`) | the system's libcrypto, linked dynamically; headers from pkg-config, `$EIDER_OPENSSL_INCLUDE`, or `scripts/crypto-build.sh fetch-openssl-headers` | tested against the installed 3.5.8 (headers of 3.5.9 from Fedora's openssl-devel, fetched with `dnf download`, since openssl-devel isn't installed) |
 | LibreSSL (`libressl`) | 4.4.0, pinned, fetched and built into `target/` by `scripts/crypto-build.sh libressl` (its configure + make) | tested |
@@ -249,10 +249,10 @@ paths also gets an rpath), and puts the SHA-256 of the archive in the program.s 
 rebuilt backend relinks. A program that does not import it is untouched (no script is run).
 Decision C802.
 
-An installed toolchain has no `scripts/`: it ships AWS-LC's portable build for its target,
-`lib/crypto/awslc-noasm/libeider_crypto.a` with its `libs` file (decision C898), and the driver
-links that when there is no `scripts/crypto-build.sh` next to `core/`. There `awslc` and
-`awslc-noasm` name it; `openssl`, `libressl`, `boringssl`, `awslc-fips`, `awslc-aead` and the sanitizer build
+An installed toolchain has no `scripts/`: it ships AWS-LC for its target (with assembly but on Windows),
+`lib/crypto/awslc/libeider_crypto.a` with its `libs` file (decisions C898, C1026), and the driver
+links that when there is no `scripts/crypto-build.sh` next to `core/`. There `awslc` is
+the only one; `awslc-noasm`, `openssl`, `libressl`, `boringssl`, `awslc-fips`, `awslc-aead` and the sanitizer build
 (`EIDER_CRYPTO_SAN`) need an eider-lang checkout. The archive is built for the release's target
 with clang against musl and links into programs built with the host's libc.
 
@@ -319,8 +319,13 @@ with SHA-NI/AVX2 (`sha*-x86_64.S`, `aesni-sha*-x86_64.S`), P-256 (`p256-x86_64-a
 `curve25519_x25519*`, `edwards25519_*`), P-384/P-521 and SHA-3 (s2n-bignum), RSA
 (`x86_64-mont*.S`, `rsaz-*.S`), ML-KEM/ML-DSA AVX2, `rdrand-x86_64.S`, MD5. The CPU is probed
 at run time (AWS-LC's cpucap), so one build runs on any x86-64. aarch64 Linux uses
-`sources/linux_aarch64.txt` (fetched too, not run here); every other platform builds the
-portable `awslc-noasm` configuration, which is what `awslc-noasm` tests.
+`sources/linux_aarch64.txt` and Apple silicon `sources/apple_aarch64.txt`: AES, SHA-1/256/512 and SHA-3 instructions where the CPU has them,
+NEON otherwise. What `$CC` compiles for decides, not the machine it runs on. Every other platform builds the portable
+`awslc-noasm` configuration; Windows too, whose assembly files need NASM. `scripts/release-native.sh` runs the RFC, CAVP, public key and
+password vectors on the library of each package: as the CPU is, and as one without these instructions.
+
+The assembly is AWS-LC's: part of what Eider trusts, like its C. The sanitizers and Eider's proofs don't see into it. (AWS-LC proves
+much of it itself, all of s2n-bignum among that.)
 
 **FIPS.** The default build is not a FIPS build. The FIPS build is a separate, opt-in
 backend: "FIPS" below.
