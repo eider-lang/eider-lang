@@ -244,6 +244,43 @@ fn main() {}
 
 You can use several of them in one test. The file of `testing.recorded` is included.
 
+### A case for each file
+
+When you want to run the same check on many files, let each file be a case of its own. This test reads every `.txt` file in `tests/calc`,
+adds up its numbers, and compares the result with the `.out` file beside it:
+
+```eider
+import std.strings
+import std.testing
+
+fn total(text: String) -> i64 {
+    let mut sum: i64 = 0
+    for line in strings.lines(text) { sum += strings.parse_i64(line).unwrap_or(0) }
+    sum
+}
+
+test "totals" {
+    testing.cases("tests/calc", ".txt", |c: testing.Case| {
+        c.recorded(c.beside(".out"), "{total(c.text())}\n")
+    })
+}
+
+fn main() {}
+```
+
+To add a case, add a file and run `eider test --update`. Several cases run at the same time, one that fails doesn't stop the others, and the
+next run leaves out those whose files didn't change:
+
+```text
+FAIL tests/calc/negative.txt: not the text of tests/calc/negative.out
+   got: 5
+  want: -5
+...
+1 of 40 cases failed, 39 unchanged (one alone: `eider test --case tests/calc/negative.txt`)
+```
+
+If a case uses another file, say so with `c.input(path)`.
+
 > **Note:** Name everything that the test uses, also the files that a program reads which you start. Eider doesn't notice what you left out, and
 > then reports the test as unchanged although it would fail.
 

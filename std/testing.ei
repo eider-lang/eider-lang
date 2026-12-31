@@ -30,6 +30,7 @@ import std.time
 import std.ioerror
 import std.stream
 import std.strings
+import std.sync
 
 // ---- assertions
 
@@ -1005,14 +1006,11 @@ pub fn property[T: Arbitrary + Show, N: strings.Text](name: N, seed: u64, runs: 
 // `eiderc test` leaves out a test that passed when its code is the same. One that reads files or starts programs runs every time,
 // unless it says what it depends on: then it is left out while those are the same, too.
 
-fn depends(kind: str, on: String) uses io {
-    for b in on.bytes() {
-        if b < 32 {
-            note(String.from("input !"))
-            return
-        }
-    }
-    note("input {kind}{on}")
+fn depends(kind: str, on: String) uses io { note(depend_line(kind, on)) }
+
+fn depend_line(kind: str, on: String) -> String {
+    for b in on.bytes() { if b < 32 { return String.from("input !") } }
+    "input {kind}{on}"
 }
 
 /// Says that the running test depends on the file or folder `path` (with everything in it), so that the test runs again only when
@@ -1053,8 +1051,12 @@ fn unix_lines(t: List[u8]) -> List[u8] {
 @[track_caller]
 pub fn recorded[P: strings.Text, T: strings.Text](path: P, got: T) uses io, fs {
     let name = path.text()
-    let text = got.text()
     depends("f ", name)
+    compare(name, got.text())
+}
+
+@[track_caller]
+fn compare(name: String, text: String) uses io, fs {
     let want = fs.read(name.bytes())
     match want {
         Ok(w) if bytes.eq(unix_lines(w), unix_lines(text.bytes())) => { return }
@@ -1064,7 +1066,7 @@ pub fn recorded[P: strings.Text, T: strings.Text](path: P, got: T) uses io, fs {
     if update {
         match fs.write(name.bytes(), text.bytes()) {
             Ok(_) => { io.errln("wrote {name}".bytes()) }
-            Err(e) => panic("could not write {name}: {e}")
+            Err(e) => panic(e.to_string())
         }
         return
     }
@@ -1074,8 +1076,137 @@ pub fn recorded[P: strings.Text, T: strings.Text](path: P, got: T) uses io, fs {
             m.push_str("\n  (`eider test --update` writes it, if it is right)")
             panic(m)
         }
-        Err(e) => panic("could not read {name}: {e} (`eider test --update` makes it)")
+        Err(e) => panic("{e} (`eider test --update` makes it)")
     }
+}
+
+// ---- a case for each file
+
+/// One file of `cases`. `path` is where it is, from the directory that the tests run in.
+pub type Case = { path: String, id: String }
+
+impl Case {
+    /// The path of the file beside this one with another ending: `beside(".out")` of `tests/calc/add.txt` is `tests/calc/add.out`.
+    fn beside(self, ending: str) -> String {
+        let p = self.path.bytes()
+        let mut end = p.len()
+        for i in 0..p.len() {
+            if p[i] == 46 { end = i }
+            if p[i] == 47 { end = p.len() }
+        }
+        "{String.from_bytes(bytes.slice(p, 0, end)).unwrap_or(self.path)}{ending}"
+    }
+
+    /// The text of the file.
+    fn text(self) -> String uses fs {
+        match fs.read_text(self.path.bytes()) {
+            Ok(t) => t
+            Err(e) => panic(e.to_string())
+        }
+    }
+
+    /// `testing.input` for this case only.
+    fn input[P: strings.Text](self, path: P) uses io {
+        let line = depend_line("f ", path.text())
+        note("case {self.id} {line}")
+    }
+
+    /// `testing.recorded` for this case only.
+    @[track_caller]
+    fn recorded[P: strings.Text, T: strings.Text](self, path: P, got: T) uses io, fs {
+        let name = path.text()
+        self.input(name)
+        compare(name, got.text())
+    }
+}
+
+/// The name of the running test, from the log.
+fn running() -> String uses io, fs {
+    let mut out: List[u8] = List.new()
+    for l in bytes.lines(fs.read(env_flag("EIDER_TEST_LOG").unwrap_or(List.new())).unwrap_or(List.new())) {
+        if bytes.starts_with(l, "test ".bytes()) && l.len() > 14 { out = bytes.slice(l, 14, l.len()) }
+    }
+    String.from_bytes(out).unwrap_or(String.from(""))
+}
+
+/// Calls `f` for every file in `folder`, and the folders in it, whose name ends with `ending`. Each file is a case of its own: a
+/// failure names it and the others go on, several run at the same time, and in the next run a case is left out while its file, what
+/// else it names (`Case.input`, `Case.recorded`, `testing.input`) and the code are the same. `eider test --case add.txt` runs only
+/// the cases with that in their path. A folder without such a file is a failure.
+///
+///     test "calculations" {
+///         testing.cases("tests/calc", ".txt", |c: testing.Case| { c.recorded(c.beside(".out"), calc(c.text())) })
+///     }
+@[track_caller]
+pub fn cases[P: strings.Text](folder: P, ending: str, f: fn(Case)) uses io, fs, threads {
+    let dir = folder.text()
+    let line = depend_line("f ", dir)
+    // (of the test alone: another file in the folder is nothing to a case)
+    note("case -------- {line}")
+    let names = match fs.walk(dir.bytes(), List.new()) {
+        Ok(ns) => ns.filter(|n: List[u8]| -> bool bytes.ends_with(n, ending.bytes()))
+        Err(e) => panic(e.to_string())
+    }
+    if names.len() == 0 { panic("{dir} has no file that ends with {ending}") }
+    let name = running()
+    let same = env_flag("EIDER_TEST_SAME").unwrap_or(List.new())
+    let only = env_flag("EIDER_TEST_CASE").unwrap_or(List.new())
+    let mut todo: List[Case] = List.new()
+    let mut left_out: usize = 0
+    for n in names {
+        let at = fs.join(dir.bytes(), n)
+        if bytes.find(at, only, 0).is_none() { continue }
+        let path = match String.from_bytes(at) {
+            Ok(p) => p
+            Err(_) => panic("a file in {dir} has a name that is no text")
+        }
+        let c = Case(path, hex32(checksum("{name}: {path}".bytes())))
+        if bytes.find(same, c.id.bytes(), 0).is_some() {
+            note("case {c.id} same")
+            left_out += 1
+        } else {
+            todo.push(c)
+        }
+    }
+    let next: sync.Lock[usize] = sync.lock(0)
+    let failed: sync.Lock[Map[usize, String]] = sync.lock(Map.new())
+    let mut tasks: List[Task[()]] = List.new()
+    let most = bytes.parse_u64(env_flag("EIDER_TEST_JOBS").unwrap_or(List.new())).unwrap_or(4) as usize
+    let workers = if todo.len() < most { todo.len() } else { most }
+    for w in 0..workers {
+        tasks.push(spawn(|| -> () {
+                    while true {
+                        let i = next.modify(|inout n: usize| -> usize {
+                                n += 1
+                                n - 1
+                            })
+                        if i >= todo.len() { return }
+                        let c = todo[i]
+                        c.input(c.path)
+                        match Task.catch(|| -> () { f(c) }) {
+                            Ok(_) => note("case {c.id} ok")
+                            Err(why) => failed.modify(|inout m: Map[usize, String]| -> () { m.insert(i, why) })
+                        }
+                    }
+                }))
+    }
+    for t in tasks { t.join() }
+    let bad = failed.modify(|inout m: Map[usize, String]| -> Map[usize, String] { m.copy() })
+    if bad.len() == 0 { return }
+    // (after `test ... `)
+    io.errln(List.new())
+    let mut first = String.from("")
+    for i in 0..todo.len() {
+        match bad.get(i) {
+            Some(why) => {
+                io.errln("FAIL {todo[i].path}: {why}".bytes())
+                if first.len() == 0 { first = todo[i].path }
+            }
+            None => {}
+        }
+    }
+    let rest = if left_out > 0 { ", {left_out} unchanged" } else { String.from("") }
+    panic("{bad.len()} of {todo.len() + left_out} cases failed{rest} (one alone: `eider test --case {first}`)")
 }
 
 // ---- fixtures

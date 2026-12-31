@@ -7170,7 +7170,7 @@ Removed: `eiderc migrate` ("C8.103"), `migrate-strings`, `migrate-imports` and `
 ## C8.144: a test's inputs
 
 Decision C1028. Code: inputs.ei, passes.ei (`Tests.open`, `passed`, `keep`), links.ei (`open`), std/testing.ei (`input`, `program`, `setting`,
-`no_inputs`, `recorded`), driver.ei (`judge`, `updating`).
+`no_inputs`, `recorded`, `cases`), driver.ei (`judge`, `updating`).
 
 A test that can call something outside `graph.repeatable` is *open*: its result says nothing about the next run (C8.139). When such a test names
 what it depends on, its result is kept, too, together with those inputs:
@@ -7185,6 +7185,16 @@ what it depends on, its result is kept, too, together with those inputs:
 - An input that changed after the run began is not what the test may have read: the pass isn't kept, and the test runs once more. What can't be
   read is never kept.
 - Nobody checks whether the list is complete.
+
+A test with a case for each file (`testing.cases`) is one test to the runtime. Its log has more lines:
+
+- `case <hash> input ...`, `case <hash> ok` and `case <hash> same`; the hash is that of `<test>: <path>`, and `--------` stands for the test alone
+  (the folder, so that a new file runs the test but not the other cases).
+- Each case has the two entries of an open test, under the test's key and the case's hash; what the test names itself counts for every case. The
+  list of a test's cases is kept, too, so that the next run can put the cases that passed in EIDER_TEST_SAME while the test itself runs.
+- The test's inputs are all those of its cases; for a case that was left out they come from its entry. When all are the same the test doesn't start.
+- Like all passes these are kept only when the run ended with 0: while one case fails, the next run repeats those that ran.
+- `--case` (EIDER_TEST_CASE) runs some of them and keeps nothing. EIDER_TEST_JOBS says how many run at the same time: `-j`, or one per CPU.
 
 `--update` (EIDER_TEST_UPDATE) lets `testing.recorded` write its file, and `judge` the `.out` of a program that ended with 0. No pass is kept from
 such a run. It leaves out unchanged tests like any other: what they compare with is right.

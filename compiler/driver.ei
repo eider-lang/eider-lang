@@ -48,7 +48,6 @@ import std.path as filepath
 import std.proc
 import std.time
 import eiderc.build
-import eiderc.inputs
 import eiderc.llvm
 import eiderc.lock
 import eiderc.manifest
@@ -1937,13 +1936,13 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
             let ns = time.mono_ns() - t0
             let ok = judge(p, fs.read(outfile).unwrap_or(List.new()), code, updating(envs))
             code = if ok { 0 } else { 1 }
-            let said = inputs.named(bytes.split(log, 10))
+            let said = bytes.split(log, 10).filter(|l: List[u8]| -> bool bytes.starts_with(l, s("input ")) || bytes.starts_with(l, s("case ")))
             log = s("test ")
             bytes.append(inout log, passes.name_hash(p.name))
             log.push(32)
             bytes.append(inout log, p.name)
             for q in said {
-                bytes.append(inout log, s("\ninput "))
+                log.push(10)
                 bytes.append(inout log, q)
             }
             bytes.append(inout log, s(if ok { "\nok " } else { "\nfail " }))

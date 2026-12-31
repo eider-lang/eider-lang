@@ -106,6 +106,8 @@ type Args = {
     /// when the total is below it (tenths of a percent; 0: no minimum)
     cov_fns: bool,
     cov_min: u64,
+    /// `test --case TEXT`: of std/testing's `cases`, only those whose file has it in its path
+    one: List[u8],
     /// `run --watch`, `test --watch` (watch.ei); `build --no-opt`: compile at -O0 as `run` does
     watch: bool,
     no_opt: bool,
@@ -178,6 +180,7 @@ fn usage_text() -> List[u8] {
         "  eiderc test ... --all                      also the tests that passed before and whose code did not change",
         "  eiderc test ... --uses <function>          name the tests that can reach the function, and run none",
         "  eiderc test ... --strict                   a skipped test (`skip(reason)`) is a failure: for CI",
+        "  eiderc test ... --case TEXT                of a test with a case for each file (`testing.cases`), only the files with TEXT in their path",
         "  eiderc test ... --update                   write what changed to the files that tests compare with (`testing.recorded`, `.out`)",
         "  eiderc test [<dir>] --jobs N               run up to N test files of the package at once, each with a TMPDIR of its own",
         "  eiderc build|run|test ... -j N             compile at most N units at once (default $EIDER_JOBS, else one per CPU)",
@@ -358,6 +361,7 @@ fn parse_args() -> Args uses io, fs {
     let mut cov_data: List[u8] = List.new()
     let mut cov_fns = false
     let mut cov_min: u64 = 0
+    let mut one: List[u8] = List.new()
     let mut bench = false
     let mut strict = false
     let mut update = false
@@ -494,6 +498,10 @@ fn parse_args() -> Args uses io, fs {
             bench = true
         } else if is(a, "--strict") {
             strict = true
+        } else if is(a, "--case") {
+            if i >= argv.len() || argv[i].len() == 0 { usage_error(sys.lit("`--case` needs a part of the file's name")) }
+            one = argv[i]
+            i += 1
         } else if is(a, "--update") {
             update = true
         } else if is(a, "--all") {
@@ -620,6 +628,7 @@ fn parse_args() -> Args uses io, fs {
     if uses_fn.len() > 0 && !is(cmd, "test") { usage_error(sys.lit("`--uses` goes with `test`")) }
     if all && !is(cmd, "test") { usage_error(sys.lit("`--all` goes with `test`")) }
     if strict && !is(cmd, "test") { usage_error(sys.lit("`--strict` goes with `test`")) }
+    if one.len() > 0 && !is(cmd, "test") { usage_error(sys.lit("`--case` goes with `test`")) }
     if update && !is(cmd, "test") { usage_error(sys.lit("`--update` goes with `test`")) }
     if test_jobs != 1 && !is(cmd, "test") { usage_error(sys.lit("`--jobs` goes with `test` (for compile jobs: `-j`)")) }
     if (bench || fuzz > 0) && !is(cmd, "test") { usage_error(sys.lit("`--bench` and `--fuzz` go with `test`")) }
@@ -652,7 +661,7 @@ fn parse_args() -> Args uses io, fs {
     if coverage && (profile > 0) { usage_error(sys.lit("`--coverage` and `--profile` don't go together")) }
     if sandbox > 0 && (tests || lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "emit-llvm"))) { usage_error(sys.lit("`--sandbox` and `--no-sandbox` go with build, run or emit-llvm of a program (not a test driver, --lib or --wasm)")) }
     if sandbox == 1 && profile > 0 { usage_error(sys.lit("`--sandbox` and `--profile` don't go together: the profiler writes its file when the program ends")) }
-    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, filter, bench, strict, update, all, uses_fn, tree_only, None, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
+    Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, filter, bench, strict, update, all, uses_fn, tree_only, None, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, one, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
 }
 
 /// Print `d` as tests/oracle records: JSON on stdout, or the rendered form (against the source of
@@ -802,13 +811,16 @@ fn run_doc(a: Args) uses io, fs {
 /// The settings `eiderc test` starts the test program with: `--filter NAME` (only the tests whose
 /// name contains it run; the runtime's ei_test), `--bench` (std/testing's `bench` measures) and
 /// `--fuzz N` (std/testing's `fuzz` runs N cases).
-fn test_env(a: Args) -> List[List[u8]] {
+fn test_env(a: Args) -> List[List[u8]] uses io, fs {
     let mut out: List[List[u8]] = List.new()
     if !is(a.cmd, "test") { return out }
     if a.filter.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_FILTER="), a.filter)) }
     if a.bench { out.push(sys.lit("EIDER_TEST_BENCH=1")) }
     if a.strict { out.push(sys.lit("EIDER_TEST_STRICT=1")) }
     if a.update { out.push(sys.lit("EIDER_TEST_UPDATE=1")) }
+    if a.one.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_CASE="), a.one)) }
+    // (how many of a test's cases run at the same time)
+    out.push(bytes.concat(sys.lit("EIDER_TEST_JOBS="), bytes.from_u64(if a.jobs > 0 { a.jobs } else { build.cpus() })))
     if a.fuzz > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_FUZZ="), bytes.from_u64(a.fuzz))) }
     if a.rerun.seeds.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_SEEDS="), a.rerun.seeds)) }
     if a.rerun.replay.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_REPLAY="), a.rerun.replay)) }
@@ -821,7 +833,7 @@ fn test_env(a: Args) -> List[List[u8]] {
 /// Whether the tests that passed before and that no change reaches are left out (passes.ei): not when every test is asked for,
 /// or some by name of their failure, nor when the run measures or tries other values.
 fn only_changed(a: Args) -> bool uses io {
-    if !is(a.cmd, "test") || a.all || a.bench || a.fuzz > 0 || a.coverage || a.profile > 0 || a.pargs.len() > 0 { return false }
+    if !is(a.cmd, "test") || a.all || a.bench || a.one.len() > 0 || a.fuzz > 0 || a.coverage || a.profile > 0 || a.pargs.len() > 0 { return false }
     if a.rerun.only.len() > 0 || a.rerun.seeds.len() > 0 || a.rerun.replay.len() > 0 || a.rerun.slowest > 0 { return false }
     match env.get(sys.lit("EIDER_TEST_ALL")) {
         Some(v) => v.len() == 0 || bytes.eq(v, sys.lit("0"))
@@ -930,6 +942,10 @@ fn test_flags(a: Args) -> List[List[u8]] {
     if a.bench { out.push(sys.lit("--bench")) }
     if a.strict { out.push(sys.lit("--strict")) }
     if a.update { out.push(sys.lit("--update")) }
+    if a.one.len() > 0 {
+        out.push(sys.lit("--case"))
+        out.push(a.one)
+    }
     // (times are asked for: every test has to have one)
     if a.all || a.rerun.slowest > 0 { out.push(sys.lit("--all")) }
     if a.fuzz > 0 {

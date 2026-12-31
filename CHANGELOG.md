@@ -13,6 +13,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   or programs and says nothing still runs every time.
 - `testing.recorded("tests/report.txt", text)` compares a text with a file, and `eider test --update` writes what changed to such files and to the
   `.out` files of the programs in `tests/`.
+- `testing.cases("tests/calc", ".txt", |c| ...)` makes every file of a folder a case of its own: several run at the same time, a failure names the
+  file and the others go on, and only the cases whose files changed run again. `eider test --case <text>` runs one.
 
 ## 0.12.6
 

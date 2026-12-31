@@ -1314,7 +1314,7 @@ EI
 pk_in() { pk_test "$1" $2 "$3" "$4 tests/inputs_test.ei"; }
 pk_path=$PATH; PATH="$pk/bin:$PATH"; PK_SETTING=1; export PK_SETTING
 pk_in "nothing recorded yet" 1 "5 tests, 1 failed"
-grep -q 'could not read shown.txt: .*eider test --update' $tmp/pk_got || { echo "FAIL usage: a missing recorded file gives:"; cat $tmp/pk_got; uok=0; }
+grep -q 'cannot read shown.txt: .*eider test --update' $tmp/pk_got || { echo "FAIL usage: a missing recorded file gives:"; cat $tmp/pk_got; uok=0; }
 pk_in "record it" 0 "5 tests, 0 failed" --update
 [ "$(cat $pk/shown.txt)" = "one
 two" ] || { echo "FAIL usage: test --update wrote:"; cat $pk/shown.txt; uok=0; }
@@ -1341,6 +1341,40 @@ pk_test "a program with an input" 0 "1 tests, 0 failed" tests/reads_test.ei
 pk_test "a program with the same input" 0 "1 tests, 0 failed, 1 unchanged" tests/reads_test.ei
 echo '# more' >>$pk/eider.toml
 pk_test "a program with another input" 0 "1 tests, 0 failed" tests/reads_test.ei
+# a test with a case for each file of a folder: which cases ran is what they wrote
+mkdir -p $pk/calc/more $pk/ran
+for i in 1 2 3; do echo $i >$pk/calc/$i.txt; done; echo 4 >$pk/calc/more/4.txt
+cat >$pk/tests/cases_test.ei <<'EI'
+import std.fs
+import std.strings
+import std.testing
+
+test "doubled" {
+    testing.cases("calc", ".txt", |c: testing.Case| {
+        let name = strings.replace(c.path, "/", "_")
+        let _ = fs.write("ran/{name}".bytes(), List.new())
+        c.recorded(c.beside(".out"), "{c.text()}{c.text()}")
+    })
+}
+EI
+pk_cases() { # <what> <exit code> <the last line> <the cases that ran> [option]
+  rm -f $pk/ran/*; pk_test "$1" $2 "$3" "$5 tests/cases_test.ei"
+  [ "$(cd $pk/ran && echo *)" = "$4" ] || { echo "FAIL usage: test with cases ($1) ran: $(cd $pk/ran && echo *)"; uok=0; }
+}
+pk_cases "nothing recorded" 1 "1 tests, 1 failed" "calc_1.txt calc_2.txt calc_3.txt calc_more_4.txt"
+[ "$(grep -c '^FAIL calc/.*cannot read calc/.*\.out' $tmp/pk_got)" = 4 ] && grep -q '4 of 4 cases failed (one alone: .eider test --case calc/1.txt.)' $tmp/pk_got || { echo "FAIL usage: failed cases give:"; cat $tmp/pk_got; uok=0; }
+pk_cases "record them" 0 "1 tests, 0 failed" "calc_1.txt calc_2.txt calc_3.txt calc_more_4.txt" --update
+pk_cases "one of them" 0 "1 tests, 0 failed" "calc_more_4.txt" "--case more/4"
+pk_cases "all of them" 0 "1 tests, 0 failed" "calc_1.txt calc_2.txt calc_3.txt calc_more_4.txt"
+pk_cases "nothing changed" 0 "1 tests, 0 failed, 1 unchanged" "*"
+echo 5 >$pk/calc/5.txt; printf '5\n5\n' >$pk/calc/5.out
+pk_cases "a new file" 0 "1 tests, 0 failed" "calc_5.txt"
+pk_cases "nothing changed after it" 0 "1 tests, 0 failed, 1 unchanged" "*"
+echo 6 >$pk/calc/2.out
+pk_cases "another expected output" 1 "1 tests, 1 failed" "calc_2.txt"
+grep -q '1 of 5 cases failed, 4 unchanged' $tmp/pk_got || { echo "FAIL usage: one failed case gives:"; cat $tmp/pk_got; uok=0; }
+pk_cases "right again" 0 "1 tests, 0 failed" "calc_2.txt" --update
+rm -rf $pk/calc $pk/ran $pk/tests/cases_test.ei
 (cd $pk && $newabs test --jobs 0) >/dev/null 2>&1
 [ $? = 2 ] || { echo "FAIL usage: test --jobs 0 is not a usage error"; uok=0; }
 (cd $pk && $newabs check --jobs 2 lib.ei) >/dev/null 2>&1

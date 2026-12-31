@@ -7,6 +7,7 @@
 //   <cache>/pass/<k2>/<key>   that test passed; empty
 //   <cache>/pass/<k2>/<key>   for a linked program: its tests' hashes and keys, for a run that the manifest serves
 //   <cache>/pass/<k2>/<key>   for a test that can use something outside its code: what it said it depends on (inputs.ei)
+//   <cache>/pass/<k2>/<key>   for a test with cases (std/testing's `cases`): their hashes; each case has the two entries of a test
 //
 // So there is nothing to forget: other code is another name. Only passes of a run without a failure are kept (the
 // leak check comes after the last test, and only then), never a skip; and only of tests that can use nothing that
@@ -70,29 +71,52 @@ fn pass(cache: List[u8], run: List[u8], key: List[u8], with: List[List[u8]]) -> 
 /// (With the directory: the same package elsewhere has other files.)
 fn inputs_key(run: List[u8], key: List[u8], n: inputs.Now) -> List[u8] { build.key(List[s("inputs of"), run, key, n.cwd]) }
 
-/// Whether test `i` of `ts` passed as it is, with its inputs as they are now.
-fn passed(cache: List[u8], run: List[u8], ts: Tests, i: usize, inout n: inputs.Now) -> bool uses io, fs {
+/// The key of the case with the hash `h` of the test with `key`.
+fn case_key(key: List[u8], h: List[u8]) -> List[u8] { build.key(List[s("case"), key, h]) }
+
+fn cases_key(run: List[u8], key: List[u8], n: inputs.Now) -> List[u8] { build.key(List[s("cases of"), run, key, n.cwd]) }
+
+/// Whether the test (or case) with `key` passed as it is, with its inputs as they are now.
+fn passed(cache: List[u8], run: List[u8], key: List[u8], open: bool, inout n: inputs.Now) -> bool uses io, fs {
     let mut with: List[List[u8]] = List.new()
-    if ts.open[i] {
-        match build.kept(cache, "pass", inputs_key(run, ts.keys[i], n)) {
+    if open {
+        match build.kept(cache, "pass", inputs_key(run, key, n)) {
             Some(t) => { with = inputs.values(inout n, bytes.split(t, 10)).0 }
             None => { return false }
         }
     }
     // (touched: `trim` removes what was not used for long)
-    fd.touch(pass(cache, run, ts.keys[i], with)).is_ok()
+    fd.touch(pass(cache, run, key, with)).is_ok()
 }
 
-/// The hashes of the tests that passed as they are, separated by commas; `run`: what the program is built with. No more than fit
+/// Keeps that the open test (or case) with `key` passed with the inputs `qs`, unless they changed since `start`: then they may not
+/// be what it saw. Whether it is kept.
+fn keep_open(cache: List[u8], run: List[u8], key: List[u8], qs: List[List[u8]], start: i64, inout n: inputs.Now) -> bool uses io, fs {
+    let (vs, at) = inputs.values(inout n, qs)
+    if qs.len() == 0 || at >= start { return false }
+    build.keep(cache, "pass", inputs_key(run, key, n), bytes.join(qs, s("\n")))
+    build.put(pass(cache, run, key, vs), List.new())
+}
+
+/// The hashes of the tests that passed as they are, and of such cases of the others, separated by commas; `run`: what the program is built with. No more than fit
 /// in a variable of any system: the rest run.
 pub fn known(cache: List[u8], run: List[u8], ts: Tests) -> List[u8] uses io, fs {
     let mut n = inputs.now()
     let mut out: List[u8] = List.new()
     for i in 0..ts.keys.len() {
-        if out.len() > 30000 { break }
-        if !passed(cache, run, ts, i, inout n) { continue }
-        if out.len() > 0 { out.push(44) }
-        bytes.append(inout out, ts.hashes[i])
+        let mut hs: List[List[u8]] = List.new()
+        if passed(cache, run, ts.keys[i], ts.open[i], inout n) {
+            hs.push(ts.hashes[i])
+        } else if ts.open[i] {
+            for h in bytes.split(build.kept(cache, "pass", cases_key(run, ts.keys[i], n)).unwrap_or(List.new()), 10) {
+                if h.len() == 8 && passed(cache, run, case_key(ts.keys[i], h), true, inout n) { hs.push(h) }
+            }
+        }
+        for h in hs {
+            if out.len() > 30000 { break }
+            if out.len() > 0 { out.push(44) }
+            bytes.append(inout out, h)
+        }
     }
     out
 }
@@ -100,7 +124,7 @@ pub fn known(cache: List[u8], run: List[u8], ts: Tests) -> List[u8] uses io, fs 
 /// Whether every test of `ts` passed as it is.
 pub fn all_known(cache: List[u8], run: List[u8], ts: Tests) -> bool uses io, fs {
     let mut n = inputs.now()
-    for i in 0..ts.keys.len() { if !passed(cache, run, ts, i, inout n) { return false } }
+    for i in 0..ts.keys.len() { if !passed(cache, run, ts.keys[i], ts.open[i], inout n) { return false } }
     true
 }
 
@@ -119,22 +143,55 @@ pub fn keep(cache: List[u8], run: List[u8], ts: Tests, log: List[u8], start: i64
         own.push(l)
         if !bytes.starts_with(l, s("ok ")) { continue }
         match at.get(cur) {
-            Some(i) => {
-                let mut with: List[List[u8]] = List.new()
-                if ts.open[i] {
-                    let qs = inputs.named(own)
-                    let (vs, at) = inputs.values(inout n, qs)
-                    // (what changed since the run began may not be what the test saw)
-                    if qs.len() == 0 || at >= start { continue }
-                    build.keep(cache, "pass", inputs_key(run, ts.keys[i], n), bytes.join(qs, s("\n")))
-                    with = vs
-                }
-                // (one that can't be kept runs again)
-                let _ = build.put(pass(cache, run, ts.keys[i], with), List.new())
+            // (one that can't be kept runs again)
+            Some(i) if ts.open[i] => {
+                let (qs, all) = keep_cases(cache, run, ts.keys[i], own, start, inout n)
+                if all { let _ = keep_open(cache, run, ts.keys[i], qs, start, inout n) }
             }
+            Some(i) => { let _ = build.put(pass(cache, run, ts.keys[i], List.new()), List.new()) }
             None => {}
         }
     }
+}
+
+/// The lines `case <hash> <what>` that the test with `key` left in `log`: `ok`, it passed; `same`, it was left out; `input ...`, as a
+/// test's. What a case and the test name are inputs of the case, what any case names is one of the test. A line with `--------` is of
+/// no case. Those, and whether every case
+/// is kept.
+fn keep_cases(cache: List[u8], run: List[u8], key: List[u8], log: List[List[u8]], start: i64, inout n: inputs.Now) -> (List[List[u8]], bool) uses io, fs {
+    let mut every: List[List[u8]] = List.new()
+    for l in log { every.push(if bytes.starts_with(l, s("case ")) && l.len() > 14 { bytes.slice(l, 14, l.len()) } else { l }) }
+    let mut of: Map[List[u8], List[List[u8]]] = Map.new()
+    let mut own: List[List[u8]] = List.new()
+    let mut order: List[List[u8]] = List.new()
+    for l in log {
+        if !bytes.starts_with(l, s("case ")) || l.len() <= 14 {
+            own.push(l)
+            continue
+        }
+        let h = bytes.slice(l, 5, 13)
+        if bytes.eq(h, s("--------")) { continue }
+        let mut ls = of.get(h).unwrap_or(List.new())
+        if ls.len() == 0 { order.push(h) }
+        ls.push(bytes.slice(l, 14, l.len()))
+        of.insert(h, ls)
+    }
+    let mut all = true
+    for h in order {
+        let mut ls = of.get(h).unwrap()
+        let k = case_key(key, h)
+        if ls.any(|x: List[u8]| -> bool bytes.eq(x, s("same"))) {
+            match build.kept(cache, "pass", inputs_key(run, k, n)) {
+                Some(t) => { for q in bytes.split(t, 10) { every.push(bytes.concat(s("input "), q)) } }
+                None => { all = false }
+            }
+            continue
+        }
+        for l in own { ls.push(l) }
+        if !keep_open(cache, run, k, inputs.named(ls), start, inout n) { all = false }
+    }
+    if order.len() > 0 { build.keep(cache, "pass", cases_key(run, key, n), bytes.join(order, s("\n"))) }
+    (inputs.named(every), all)
 }
 
 fn list_key(exe: List[u8]) -> List[u8] { build.key(List[s("tests of"), exe]) }

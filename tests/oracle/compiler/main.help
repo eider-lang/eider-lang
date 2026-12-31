@@ -36,6 +36,7 @@ usage:
   eiderc test ... --all                      also the tests that passed before and whose code did not change
   eiderc test ... --uses <function>          name the tests that can reach the function, and run none
   eiderc test ... --strict                   a skipped test (`skip(reason)`) is a failure: for CI
+  eiderc test ... --case TEXT                of a test with a case for each file (`testing.cases`), only the files with TEXT in their path
   eiderc test ... --update                   write what changed to the files that tests compare with (`testing.recorded`, `.out`)
   eiderc test [<dir>] --jobs N               run up to N test files of the package at once, each with a TMPDIR of its own
   eiderc build|run|test ... -j N             compile at most N units at once (default $EIDER_JOBS, else one per CPU)
