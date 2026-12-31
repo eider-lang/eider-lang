@@ -712,6 +712,79 @@ fn main -> () uses io
     drop %1: Map[i64, Rec]
   }
 
+fn load -> Result[Doc, u32]
+  %0 param n: u64
+  %1 temp: u64
+  %2 temp: bool
+  %3 temp: Result[Doc, u32]
+  %4 temp: u64
+  %5 temp: List[u64]
+  %6 temp: Doc
+  %7 temp: Result[Doc, u32]
+  {
+    %1 = read %0
+    %2 = %1 == 0u64
+    if %2 {
+      trace_reset()
+      %3 = Result[Doc, u32].<1>(1u32)
+      return %3
+    } else {
+      %4 = read %0
+      %5 = list_new()
+      push(inout %5, %4)
+      %6 = Doc(%5)
+      %7 = Result[Doc, u32].<0>(%6)
+      return %7
+    }
+  }
+
+fn first_write -> u64
+  %0 var a: Doc
+  %1 temp: Result[Doc, u32]
+  %2 temp: bool
+  %3 let d: Doc
+  %4 temp: Doc
+  %5 temp: Doc
+  %6 temp: List[u64]
+  %7 temp: Doc
+  %8 temp: Result[Doc, u32]
+  %9 temp: List[u64]
+  %10 temp: Doc
+  %11 temp: Doc
+  %12 temp: u64
+  %13 temp: u64
+  %14 temp: u64
+  {
+    %1 = call load(1u64)
+    %2 = tag %1 is <0>
+    if %2 {
+      %3 = read %1.<0>.0
+      %4 = read %3
+      %5 = clone %4
+      %0 = %5
+    } else {
+      %6 = list_new()
+      %7 = Doc(%6)
+      %0 = %7
+    }
+    drop %1: Result[Doc, u32]
+    store %0.0[0usize]@138 = 2u64
+    %8 = call load(3u64)
+    %9 = list_new()
+    %10 = Doc(%9)
+    %11 = call Result[Doc, u32].unwrap_or(%8, %10)
+    drop %0: Doc
+    store %0 = %11
+    drop %10: Doc
+    drop %8: Result[Doc, u32]
+    %12 = read %0.0[0usize]@140
+    %13 = %12 + 1u64  @140
+    store %0.0[0usize]@140 = %13
+    %14 = read %0.0[0usize]@141
+    drop %0: Doc
+    return %14
+  }
+
 fn Rec.total -> i64
   %0 param self: Rec
   %1 temp: i64
@@ -729,6 +802,27 @@ fn Rec.total -> i64
 fn Res.drop -> ()
   %0 inout self: Res
   {
+  }
+
+fn Result[Doc, u32].unwrap_or -> Doc
+  %0 param self: Result[Doc, u32]
+  %1 param default: Doc
+  %2 temp: bool
+  %3 temp: Doc
+  %4 temp: Doc
+  %5 temp: Doc
+  %6 temp: Doc
+  {
+    %2 = tag %0 is <0>
+    if %2 {
+      %3 = read %0.<0>.0
+      %4 = clone %3
+      return %4
+    } else {
+      %5 = read %1
+      %6 = clone %5
+      return %6
+    }
   }
 
 fn Option[Res].is_some -> bool

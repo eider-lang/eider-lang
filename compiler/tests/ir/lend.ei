@@ -127,3 +127,16 @@ fn main() uses io {
     let hs = List[Holder(None, 3)]
     print(with_drop(dm, hs, Box.new(Cell(Ref.new(1), 4))) + drop_bindings(hs))
 }
+
+type Doc = { lines: List[u64] }
+
+fn load(n: u64) -> Result[Doc, u32] { if n == 0 { Err(1) } else { Ok(Doc(List[n])) } }
+
+// the temporary a `let` or an assignment matched is dropped at its end, so the first write copies nothing (#355)
+fn first_write() -> u64 {
+    let mut a = match load(1) { Ok(d) => d, Err(_) => Doc(List.new()) }
+    a.lines[0] = 2
+    a = load(3).unwrap_or(Doc(List.new()))
+    a.lines[0] += 1
+    a.lines[0]
+}

@@ -1463,6 +1463,21 @@ fn cancel(inout c: C, l: u32) {
     c.fresh.remove(l)
 }
 
+/// Drop the temporaries that the statement just checked left in the enclosing frame, from entry `from` on: none of them
+/// can be named after it, and a buffer that one still shares would be copied at the next write (#355). One whose drop
+/// can be observed (`drop_seen`) stays to the end of the block, as before, and so do all of them in a generator.
+fn end_temps(inout c: C, from: usize) {
+    if c.g.on { return }
+    let mut i = c.frames.len()
+    while i > from {
+        i -= 1
+        let o = c.frames[i].copy()
+        if o.l == DEFER || o.l == NONE || !c.fresh.contains(o.l) || drop_seen(c, o.ty) { continue }
+        drop_local(inout c, o)
+        cancel(inout c, o.l)
+    }
+}
+
 fn is_fresh(c: C, o: u32) -> bool {
     if !ir.op_is_local(c.ir, o) { return false }
     c.fresh.contains(ir.op_local_id(c.ir, o))
@@ -8179,6 +8194,7 @@ fn stmt(inout c: C, st: u32) -> Result[u32, diag.Diag] {
             let alias_ro = place_init && n.d == 2 && !writable(c, root(c, n.c).key)
             if place_init && !alias_ro { return let_ref(inout c, n, declared) }
             let kind = if n.d == 0 { ir.L_LET } else { ir.L_VAR }
+            let held = c.frames.len()
             let mut fin = declared.copy()
             let mut l: u32 = 0
             if is_value_form(c, n.c) {
@@ -8203,6 +8219,7 @@ fn stmt(inout c: C, st: u32) -> Result[u32, diag.Diag] {
             }
             register(inout c, l, fin)
             declare(inout c, local_at(resolve.key(0, n.a), fin, n.d != 0, n.line, n.col, l))?
+            end_temps(inout c, held)
             Ok(types.UNIT)
         }
         ast.SLetPat => let_pat(inout c, n)
@@ -8213,7 +8230,12 @@ fn stmt(inout c: C, st: u32) -> Result[u32, diag.Diag] {
             if c.g.on { return Err(errh("E0834", n.line, n.col, s("`defer` can't be used in a generator"), "a generator may be dropped between two `yield`s, before the deferred code has run; release what it holds in a type with its own `Drop`")) }
             defer_stmt(inout c, n)
         }
-        ast.SAssign => assign(inout c, n)
+        ast.SAssign => {
+            let held = c.frames.len()
+            let t = assign(inout c, n)?
+            end_temps(inout c, held)
+            Ok(t)
+        }
         ast.SExpr => compile_value(inout c, n.a, Dest(D_DISCARD, 0), NONE)
         ast.SWhile => {
             let lm = ir.open(c.ir)

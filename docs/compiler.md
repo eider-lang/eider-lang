@@ -6297,6 +6297,10 @@ never dropped. Whoever holds the memory keeps holding it for as long as the lent
   The frame drops the temporary after the binding's scope. Not for a `mut` binding, not in a
   generator (`c.g.on`: locals are saved in the frame as values that own what they hold), not for
   the variable of a loop over an array.
+  A `let` with a name and an assignment drop the temporaries of their statement at its end (`end_temps`,
+  #355): no binding of such a statement outlives it, and a temporary that still shared the buffer made
+  the next write copy it. A `let` pattern (`let (a, b) = f()`) keeps its temporary, which its names read,
+  and one whose drop can be observed (`drop_seen`) stays to the end of the block.
 - **B: a matched `get`** (`lend_scrutinee`, `lend_get`, `get_result`). For `match X.get(k)` and
   `if let P = X.get(k)`: when `X` is a plain place with a root of its own (`own_root`,
   `plain_ty`: a Map, a List or a Box), `get` is the builtin, its arguments cannot write the root

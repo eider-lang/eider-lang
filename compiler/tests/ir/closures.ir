@@ -157,6 +157,7 @@ fn main -> () uses io
       store %30 = %38
     }
     %39 = %29
+    drop %18: List[i32]
     %40 = read %39
     %41 = len(%40)
     print %41
@@ -213,7 +214,6 @@ fn main -> () uses io
     drop %43: fn(i32) -> bool
     drop %39: List[i32]
     drop %28: fn(i32) -> bool
-    drop %18: List[i32]
     drop %17: fn(i32) -> i32
     drop %15: List[i32]
     drop %11: fn(i32) -> i32
