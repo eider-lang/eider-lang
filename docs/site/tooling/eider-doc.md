@@ -116,6 +116,7 @@ fn main() {
 
 Each test runs in an empty directory and is stopped after 30 seconds. The run ends with a summary, such as
 `doc tests: 41 passed, 0 failed, 3 ignored`. A failure names the file and the line of the example, and makes the exit code 1.
+To run the examples of one page only, name it: `eider doc test docs/site/guide/start.md`.
 
 ## Add your own pages
 

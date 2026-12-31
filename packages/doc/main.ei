@@ -4,7 +4,7 @@
 //!   compiler for each package's API (`eiderc doc --json <dir>`) and writes a static site:
 //!   the Markdown pages the site's SUMMARY.md lists and an API page per module.
 //! - `eider-doc test [--site dir] [package dirs...]` runs the code blocks of those pages and
-//!   of the packages' doc comments as tests.
+//!   of the packages' doc comments as tests; `eider-doc test page.md...` runs those of the named pages only.
 //!
 //! With no package directories it documents the toolchain (core, std and every package
 //! under packages/) when run from the toolchain's root, else the package in the current
@@ -37,6 +37,7 @@ fn usage() -> List[u8] {
         "      <url>/<path from the current directory> with --repo-url, else stay as written",
         "  eider-doc test [--site dir] [package dirs...]",
         "      run the code blocks of the site's pages and of the packages' doc comments as tests",
+        "  eider-doc test <page.md>...        run the code blocks of these pages only",
         "  eider-doc --version                print the toolchain's version",
         "  eider-doc help",
         "",
@@ -188,7 +189,10 @@ fn site_dir(a: Args) -> List[u8] uses fs {
     List.new()
 }
 
+fn is_page(p: List[u8]) -> bool { bytes.ends_with(p, ".md".bytes()) }
+
 fn build(a: Args) uses io, fs, net {
+    for d in a.dirs { if is_page(d) { die("`build` takes package directories; the pages of a site are listed in its SUMMARY.md".bytes()) } }
     let dirs = if a.dirs.len() > 0 { a.dirs.copy() } else { default_dirs() }
     let api = load_api(dirs)
     let mut title = a.title.copy()
@@ -215,11 +219,20 @@ fn build(a: Args) uses io, fs, net {
 }
 
 fn run_tests(a: Args) uses io, fs, net {
-    let dirs = if a.dirs.len() > 0 { a.dirs.copy() } else { default_dirs() }
+    let mut named: List[List[u8]] = List.new()
+    let mut dirs: List[List[u8]] = List.new()
+    for d in a.dirs { if is_page(d) { named.push(d) } else { dirs.push(d) } }
+    if a.dirs.len() == 0 { dirs = default_dirs() }
     let api = load_api(dirs)
     let mut cases: List[doctest.Case] = List.new()
+    for p in named {
+        match fs.read(p) {
+            Ok(t) => { for c in doctest.cases(p, t, 1) { cases.push(c) } }
+            Err(e) => die(e.message.bytes())
+        }
+    }
     let sd = site_dir(a)
-    if sd.len() > 0 {
+    if sd.len() > 0 && named.len() == 0 {
         let pages = match site.pages(sd.copy()) {
             Ok(p) => p
             Err(es) => {

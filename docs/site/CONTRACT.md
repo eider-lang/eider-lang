@@ -33,7 +33,7 @@ Callouts: a block quote whose first line is `**Note:**`, `**Warning:**` or `**Ti
 ## Code blocks are tests
 
 The info string of a fence decides what the doc test does (`eider-doc test`, run by
-`scripts/verify.sh`):
+`scripts/verify.sh`; `eider-doc test page.md` runs one page):
 
 | Info string | Test |
 |---|---|

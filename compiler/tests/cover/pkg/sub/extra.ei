@@ -1,3 +1,4 @@
+import covpkg
 import covpkg.shapes
 
 pub fn twice(n: i32) -> i32 {
@@ -7,4 +8,5 @@ pub fn twice(n: i32) -> i32 {
 test "describe and twice" {
     assert(shapes.describe(1).len() == 3)
     assert(twice(21) == 42)
+    assert(covpkg.half(twice(3)) == 3)
 }

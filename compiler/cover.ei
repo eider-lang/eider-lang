@@ -180,6 +180,13 @@ fn key_of(path: List[u8], line: u64) -> List[u8] {
     k
 }
 
+/// A module's path as a report names it: from the working directory when it is below that. `import <package>` finds the package's main
+/// module by its full path, and the same file must have one name in all runs that are merged.
+pub fn path_from(cwd: List[u8], path: List[u8]) -> List[u8] {
+    let dir = bytes.concat(cwd, sys.lit("/"))
+    if bytes.starts_with(path, dir) { bytes.slice(path, dir.len(), path.len()) } else { path }
+}
+
 /// The text `path<TAB>line<TAB>count` for every executable line of the plan's modules, given the
 /// program's `<id> <count>` output.
 pub fn data(plan: Plan, counts: List[u8]) -> List[u8] {

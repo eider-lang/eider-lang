@@ -1569,9 +1569,10 @@ fn main() uses io, fs, net, clock {
         if a.coverage {
             let mut covered: List[bool] = List.new()
             let mut cpaths: List[List[u8]] = List.new()
+            let here = fs.from_native(fs.cwd().unwrap_or(sys.lit(".")))
             for mi in 0..c.p.mods.len() {
                 covered.push((mi as u32) != c.p.prelude && c.p.mods[mi].pkg == c.p.mods[0].pkg)
-                cpaths.push(c.p.mods[mi].path.copy())
+                cpaths.push(cover.path_from(here, c.p.mods[mi].path))
             }
             plan = cover.instrument(inout lp.ir, covered, cpaths)
         }

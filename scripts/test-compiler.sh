@@ -729,7 +729,7 @@ outcome $new test compiler/tests/cover/fns.ei --coverage-functions --coverage-mi
 if [ -n "$BLESS" ]; then cp $tmp/covf compiler/tests/cover/fns.out; fi
 cmp -s $tmp/covf compiler/tests/cover/fns.out || { echo "FAIL coverage fns.ei"; diff compiler/tests/cover/fns.out $tmp/covf | head -10; cv_ok=0; fail=1; }
 : >$tmp/covq
-for opts in "--coverage-functions --coverage-min 60" "--coverage-min 60.1 --jobs 2" "--coverage-functions --filter twice"; do
+for opts in "--coverage-functions --coverage-min 60" "--coverage-min 63.7 --jobs 2" "--coverage-functions --filter twice"; do
   (cd compiler/tests/cover/pkg && "$anew" test $opts) >$tmp/o 2>$tmp/e
   cv_code=$?
   { echo "\$ eiderc test $opts"; cat $tmp/o; echo "--- stderr"; cat $tmp/e; echo "--- exit $cv_code"; } | norm >>$tmp/covq

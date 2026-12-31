@@ -1,20 +1,36 @@
+== covpkg.ei
+test half ... ok
+
+1 tests, 0 failed
 == shapes.ei
 test area ... ok
 
 1 tests, 0 failed
 == sub/extra.ei
+test half ... ok
 test area ... ok
 test describe and twice ... ok
 
-2 tests, 0 failed
+3 tests, 0 failed
 
-2 files, 3 tests, 0 failed
+3 files, 5 tests, 0 failed
 coverage (lines of the package's modules that the tests ran):
+  covpkg.ei     1/1      100.0%
   shapes.ei     5/9      55.5%  not run: 12, 14, 19-20
   sub/extra.ei  1/1      100.0%
-  total         6/10     60.0%
+  total         7/11     63.6%
 --- stderr
 --- exit 0
+TN:
+SF:<root>/compiler/tests/cover/pkg/covpkg.ei
+FN:2,half
+FNDA:3,half
+FNF:1
+FNH:1
+DA:3,3
+LF:1
+LH:1
+end_of_record
 TN:
 SF:<root>/compiler/tests/cover/pkg/shapes.ei
 FN:3,area
@@ -39,11 +55,11 @@ LH:5
 end_of_record
 TN:
 SF:<root>/compiler/tests/cover/pkg/sub/extra.ei
-FN:3,twice
-FNDA:1,twice
+FN:4,twice
+FNDA:2,twice
 FNF:1
 FNH:1
-DA:4,1
+DA:5,2
 LF:1
 LH:1
 end_of_record
