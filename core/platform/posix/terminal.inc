@@ -150,7 +150,8 @@ static void term_at_exit(void) {
   ec_term_restore();
 }
 
-/* Only signals that have their default action: one that is watched, ignored or a sanitizer's stays so. */
+/* Only signals that have their default action: one that is watched, ignored or a sanitizer's stays so. (Its flags say nothing: macOS
+   gives some for a default action too.) */
 static int64_t term_guard(void) {
   struct sigaction cur;
   if (atomic_load(&term_guarded)) return 0;
@@ -163,7 +164,7 @@ static int64_t term_guard(void) {
   }
   atexit(term_at_exit);
   for (size_t i = 0; i < sizeof term_signals / sizeof term_signals[0]; i++)
-    if (sigaction(term_signals[i], NULL, &cur) == 0 && !(cur.sa_flags & SA_SIGINFO) && cur.sa_handler == SIG_DFL)
+    if (sigaction(term_signals[i], NULL, &cur) == 0 && cur.sa_handler == SIG_DFL)
       term_handler(term_signals[i], term_on_signal);
   atomic_store(&term_guarded, 1);
   return 0;

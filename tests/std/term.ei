@@ -94,7 +94,7 @@ fn main() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
     t.close()?
 
     // Ctrl-C goes to the program, because the terminal is its own; the size counts from the start; the environment is as asked
-    let c = term.start(sh("echo $TERM; stty size; echo go; exec sleep 30"), child.options().with_env("TERM".bytes(), "dumb".bytes()), term.Size(5, 7))?
+    let c = term.start(sh("echo $TERM; stty size; echo go; while :; do sleep 0.05; done"), child.options().with_env("TERM".bytes(), "dumb".bytes()), term.Size(5, 7))?
     print(flat(until(c, "go")?))
     c.write(List[3])?
     rest(c)?   // (on macOS a program does not end before what it wrote was read)
@@ -112,7 +112,8 @@ fn main() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
     e.close()?
 
     // each key at once, a new size, and the terminal as it was after every way to end
-    let before = "a=$(stty -g); \"$0\" keys; echo \"code $?\"; [ \"$a\" = \"$(stty -g)\" ] && echo as before || echo CHANGED"
+    let g = r"g() { stty -g | sed 's/lflag=20*\(...\):/lflag=\1:/'; }; "   // (macOS notes there that typed input is to be read again)
+    let before = "{g}a=$(g); \"$0\" keys; echo \"code $?\"; [ \"$a\" = \"$(g)\" ] && echo as before || echo CHANGED"
     for keys in ["\x03lq", "t", "o", "x"] {
         let k = term.start(List["sh".bytes(), "-c".bytes(), before.bytes(), me], child.options().with_stderr(child.Null), term.Size(24, 80))?
         until(k, ".\r\n")?
@@ -129,7 +130,7 @@ fn main() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
         k.close()?
     }
     // ended by a signal; stopped, and continued: a shell with job control says how
-    let job = "set -m; trap : INT; a=$(stty -g); same() {{ [ \"$a\" = \"$(stty -g)\" ] && echo as before || echo CHANGED; }}; \"$0\" keys; c=$?; echo; echo \"code $c\"; same; if [ -n \"$(jobs)\" ]; then echo stopped; fg >/dev/null; same; fi"
+    let job = "{g}set -m; trap : INT; a=$(g); same() {{ [ \"$a\" = \"$(g)\" ] && echo as before || echo CHANGED; }}; \"$0\" keys; c=$?; echo; echo \"code $c\"; same; if [ -n \"$(jobs)\" ]; then echo stopped; fg >/dev/null; same; fi"
     for sig in [signal.TERM, signal.INT, signal.HUP, 6, signal.TSTP] {
         let k = term.start(List["sh".bytes(), "-c".bytes(), job.bytes(), me], child.options(), term.Size(24, 80))?
         let first = until(k, ".\r\n")?
