@@ -42,6 +42,22 @@ sibs=${EIDER_SIBLINGS:-$here/..}
 # programs are not in that hash.
 front='^compiler/(check|parse|lex|resolve|interp|consteval|pats|diag|unused|lint|lock|ide|doc|expsrc|fmt|fmtcmd|dump|watch)[.]ei$'
 by_ir() { case $1 in core|std|crypto|clang|platform-core|platform-core-again|platform-std) ;; *) return 1 ;; esac; }
+# The units that no release number matters to: they test the C core, programs and libraries, and nothing in them prints the number or compares
+# it. For them the last part of the number is no input (a change of MAJOR.MINOR is: packages ask for it), nor is the seed that a release
+# commits: it only builds the compiler, and the unit `seed` proves that it builds the same one (`seed-translator` reads all of seed/). The compiler's and the tools' own tests,
+# and a unit that is not named here, see both.
+any_patch() { case $1 in tool-lsp) return 1 ;; core|std|crypto|clang|clang-*|memsafe|seed-translator|safety|sanfuzz|platform-core|platform-core-again|platform-std|tool-*) ;; *) return 1 ;; esac; }
+seeds='^seed/(eiderc[.]wasm|eiderc[.]wasm[.]clang|previous[.]txt)$'
+numbered='^(VERSION|core/version[.]ei|(core|std|compiler|packages/pkg|packages/doc)/eider[.]toml)$'
+# unnumbered: the lines of `tree` in $T/tree, with the files that hold the number hashed without its last part
+unnumbered() {
+  v=$(tr -d ' \r\n' < VERSION 2>/dev/null) || v=
+  if ! echo "$v" | grep -qE '^[0-9]+[.][0-9]+[.][0-9]+$'; then cat "$T/tree"; return; fi
+  s=${v%.*}; e=$(echo "$v" | sed 's/[.]/[.]/g')
+  grep -vE "^[0-9a-f]+ ${numbered#^}" "$T/tree" ; grep -E "^[0-9a-f]+ ${numbered#^}" "$T/tree" | while read -r h f; do
+    echo "$(sed "s/^$e\$/$s/; s/^version = \"$e\"\$/version = \"$s\"/; s/^pub const VERSION: str = \"$e\"\$/pub const VERSION: str = \"$s\"/; s/^pub const PATCH: u64 = ${v##*.}\$/pub const PATCH: u64/" "$f" | git hash-object --stdin) $f"
+  done
+}
 # ignored <unit>: an extended regular expression of the paths the unit does not read
 ignored() {
   # prose and what only people read: read by the docs and misc legs
@@ -129,7 +145,9 @@ inputs() {
   ig=$(ignored "$1"); own=; case $ig in *" own "*) own=${ig##* own }; ig=${ig% own *} ;; esac
   # (when the hash can't be made, those files are inputs)
   if by_ir "$1" && p=$(sh scripts/ir-key.sh 2>/dev/null) && [ -n "$p" ]; then echo "programs $p"; ig="$ig|$front"; fi
-  tree . "$ig" "$own"
+  if any_patch "$1"; then
+    tree . "$ig|$seeds" "$own" > "$T/tree"; unnumbered
+  else tree . "$ig" "$own"; fi
   for r in $(uses "$1" | sort -u); do
     d=$(sib_dir "$r")
     if [ -d "$d" ]; then tree "$d" | sed "s|^\([0-9a-f]*\) |\1 $r/|"; else echo "$r absent"; fi

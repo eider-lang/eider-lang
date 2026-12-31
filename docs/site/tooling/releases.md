@@ -53,7 +53,7 @@ fn main() uses io {
 ```
 
 ```output
-0.12.4
+0.12.5
 0.12
 ```
 
@@ -262,6 +262,10 @@ through the programs it lets the compiler make. When a change is in the checker'
 in `tests/`, `examples/` and `packages/` are the same as before (`scripts/ir-key.sh`, a few seconds), their records still count. The
 checker's own tests, the memory-safety tests and the fuzzing run after every change of the compiler.
 
+The release number changes with every release, and matters to few tests. For the units that neither print nor compare it (`std`, `core`,
+`crypto`, `clang`, the memory-safety tests and proofs, the fuzzing and the libraries) its last part is no input, and neither is the seed that
+a release commits: the unit `seed` proves that it builds the same compiler. A new MAJOR.MINOR repeats everything.
+
 Inside a unit that does run, the compile cache is kept from run to run (`target/test-cache`, or `EIDER_TEST_CACHE`; `scripts/test-cache.sh`),
 and a program of the compiler's tests that passed as exactly the same compiled program is not run again
 ([compiler.md](../../compiler.md), "C8.139: the graph, and unchanged tests"). `VERIFY_ALL=1` begins with an empty cache and runs everything.
@@ -278,6 +282,7 @@ So:
 | a C or shell file of `tests/core` or `tests/cbmc` | the legs `core` or `memsafe`, `docs` and `misc` |
 | the compiler or std | everything but `memsafe` (proofs, CBMC) and the tests of the seed's translator (`seed/wasm2c.c`) |
 | the C core | everything |
+| the last part of the release number, or the seed file | the legs `compiler`, `driver`, `seed`, `docs` and `misc`, and the tests of `eider`, eider-pkg and eider-lsp |
 
 Nothing is recorded for a unit that failed, skipped something, or whose files changed while it ran. What a run with
 sanitizers passed also counts for a run without them, so the release tests don't repeat the

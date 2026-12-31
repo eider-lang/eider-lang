@@ -54,7 +54,7 @@ noncore=$(echo $noncore | sed "s/ seed-translator//")
 change std/a.ei "$noncore"
 change core/a.c all
 change compiler/main.ei "$noncore"
-change VERSION "$noncore memsafe"
+change VERSION "$noncore memsafe"   # (what is no version number any more counts for all)
 change scripts/verify.sh "$noncore memsafe"
 change seed/a.c "$noncore seed-translator"
 readers="compiler driver safety sanfuzz seed docs misc"
@@ -84,6 +84,22 @@ rm target/ir; change compiler/check.ei "$noncore"          # nobody knows
 echo one >target/ir; each "the same programs again" none
 rm compiler/check.ei compiler/llvm.ei scripts/ir-key.sh target/ir
 each "without them" none
+# another release number: only what prints or compares it runs again, but a new MAJOR.MINOR runs everything. So with the seed that a release commits
+number() {
+  echo "$1" >VERSION; mkdir -p packages/pkg packages/doc
+  for d in core std compiler packages/pkg packages/doc; do printf '[package]\nversion = "%s"\neider = "%s"\n' "$1" "${1%.*}" >$d/eider.toml; done
+  printf 'pub const VERSION: str = "%s"\npub const PATCH: u64 = %s\npub const SERIES: str = "%s"\n' "$1" "${1##*.}" "${1%.*}" >core/version.ei
+}
+number 0.12.9; for f in eiderc.wasm eiderc.wasm.clang previous.txt; do echo one >seed/$f; done
+for u in $all; do pass "$u"; done
+prints="compiler driver seed docs misc pkg eider"
+number 0.12.10; each "another PATCH" "$prints"
+for f in eiderc.wasm eiderc.wasm.clang previous.txt; do echo two >seed/$f; done; each "a release's seed too" "$prints seed-translator"
+for f in eiderc.wasm eiderc.wasm.clang previous.txt; do echo one >seed/$f; done; number 0.13.0; each "another MINOR" all
+number 0.12.9; each "the number as it was" none
+change core/version.ei all   # something else in such a file
+sed -i 's/^version = .*/version = "0.12.8"/' core/eider.toml; each "a number that is not VERSION's" all
+rm -r packages VERSION core/version.ei core/eider.toml std/eider.toml compiler/eider.toml seed/eiderc.wasm seed/eiderc.wasm.clang seed/previous.txt; echo one >VERSION
 # a file that goes
 mv std/a.ei "$T/a.ei"; runs std "a file removed"; mv "$T/a.ei" std/a.ei
 # settings and tools

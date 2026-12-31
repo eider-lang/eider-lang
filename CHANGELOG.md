@@ -5,6 +5,10 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.12.5
+
+- A new release number alone no longer repeats the tests that don't depend on it (for who works on Eider itself).
+
 ## 0.12.4
 
 - New for starting programs (#353, #336), on `child.options()` and `proc.spec()`: `with_user(uid, gid)` runs it as another user, without this

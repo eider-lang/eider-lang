@@ -15,7 +15,9 @@ T=$(mktemp -d) || exit 1; trap 'rm -rf "$T"' EXIT
 git ls-files -co --exclude-standard | grep -E '^(tests/(run|std|core|crypto|export)|examples|packages)/.*[.]ei$' > "$T/all"
 # (a file with no `main`, test or exported function is only imported by others)
 grep -E '^(tests/(run|std|core|crypto|export)|examples)/[^/]*[.]ei$|^packages/[^/]*/main[.]ei$' "$T/all" | sort | while IFS= read -r f; do
-  grep -q '^import eiderc' "$(dirname "$f")"/*.ei || ! grep -q 'fn main(\|^test \|^export fn ' "$f" || echo "$f"
+  # (nor for what says the toolchain's version: it is new with each release, and the compiler's and the tools' own tests run those)
+  case $f in packages/*) all=$(dirname "$f")/*.ei ;; *) all=$f ;; esac
+  grep -q '^import core[.]version' $all || grep -q '^import eiderc' "$(dirname "$f")"/*.ei || ! grep -q 'fn main(\|^test \|^export fn ' "$f" || echo "$f"
 done > "$T/programs"
 [ "$(wc -l < "$T/programs")" -gt 100 ] || exit 1
 is=$({ git hash-object $c; git ls-files -co --exclude-standard core std vendor.lock | sort | while IFS= read -r f; do [ ! -f "$f" ] || echo "$f"; done | git hash-object --stdin-paths; git hash-object --stdin-paths < "$T/all"; cat "$T/all"; } | git hash-object --stdin)
