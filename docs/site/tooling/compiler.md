@@ -188,6 +188,7 @@ warning[unused_result]: the `Result[bool, ioerror.Error]` of this expression is 
 | Lint | Group | Finds |
 |---|---|---|
 | `unused_result` | `correctness` | a `Result` that nobody looks at, so an error is lost |
+| `unjoined_task` | `correctness` | a task that nothing joins, as in `let _t = spawn(...)`: the end of the block waits for it. `join` it where you mean to wait, or use `task.background` |
 | `deprecated` | `correctness` | a use of something whose author marked it as deprecated, with the author's advice |
 | `ref_cycle` | `correctness` | a type whose values can refer to each other in a circle through `Ref`; such values are never freed |
 | `unused_item` | `unused` | a private function, type, trait or constant that nothing uses |

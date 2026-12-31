@@ -22,6 +22,8 @@
 //! - `spawn_thread(f)`: `spawn` on an OS thread of its own, for code that blocks in system
 //!   calls or C libraries, uses C thread-locals, or computes for long (#180).
 //!
+//! - `background(f)`: a thread that nobody waits for; it ends when the program ends.
+//!
 //! `spawn` makes a lightweight task where the platform has them (docs/runtime.md "Tasks"), so a
 //! group's children and a pool's workers are tasks; `spawn_thread` is the way to an OS thread.
 
@@ -279,6 +281,29 @@ pub fn spawn_thread[T](f: fn() -> T) -> Task[T] uses threads {
     // the mark is taken by the spawn below, on this thread: nothing waits in between
     os.spawn_dedicated()
     spawn(f)
+}
+
+/// Runs `f` on a thread of its own that nobody waits for: it ends when `f` returns, or when the
+/// program ends, wherever it is then. For work with no end of its own, such as a clock on the
+/// screen or a watcher of a file. `spawn` and `spawn_thread` can't do that: dropping their
+/// `Task` waits for the end.
+///
+/// `f` may capture what a closure for `spawn` may, and keeps it alive for as long as it runs.
+/// The program doesn't wait for a write that is under way, and the `drop` of what `f` owns
+/// doesn't run when the program ends first. So don't use it for work that must be finished: give
+/// that a `Token` and `join` it. A trap in `f` ends the program, as on any thread.
+@[allow(unjoined_task)]
+pub fn background(f: fn()) uses threads {
+    // taken out of the channel by the thread, which so frees what `f` captured when `f` has returned
+    let once: Chan[fn()] = Chan.new()
+    once.send(f)
+    os.spawn_background()
+    spawn(|| -> () {
+        match once.recv() {
+            Some(g) => g()
+            None => {}
+        }
+    })
 }
 
 /// What a child runs: `f` with the token (unless it is cancelled already), recording an

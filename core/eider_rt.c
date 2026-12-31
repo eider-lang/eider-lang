@@ -3627,10 +3627,61 @@ void ei_h_inc(void *h) {
 bool ei_h_dec(void *h) { return h && ei_rc_dec(&((ei_h_head *)h)->rc); }
 void ei_h_lock(void *h) { ei_mutex_lock(&((ei_h_head *)h)->mu); }
 void ei_h_unlock(void *h) { ei_mutex_unlock(&((ei_h_head *)h)->mu); }
+
+/* The threads that end with the process (std/task `background`). The handle counted here is never given back, so no drop
+   joins them, and what the thread uses stays. One that has ended gives back its stack when the next one starts. */
+typedef struct kept {
+  struct kept *next;
+  ei_h_head *h;
+  void *(*run)(void *);
+  atomic_int state; /* 0: runs, 1: has ended, 2: joined */
+} kept;
+static kept *kept_all;
+static pthread_mutex_t kept_mu = PTHREAD_MUTEX_INITIALIZER;
+static _Thread_local bool next_kept;
+__attribute__((noinline)) void ei_spawn_background(void) {
+  next_kept = true;
+  ei_spawn_dedicated();
+}
+__attribute__((noinline)) static bool kept_take(void) {
+  bool k = next_kept;
+  next_kept = false;
+  return k;
+}
+static void *kept_run(void *p) {
+  kept *k = p;
+  void *r = k->run(k->h);
+  atomic_store(&k->state, 1);
+  return r;
+}
+static void kept_start(ei_h_head *h, void *(*run)(void *)) {
+  kept *k = calloc(1, sizeof *k), *old;
+  if (!k) trap_errno("cannot create a thread", ENOMEM);
+  k->h = h;
+  k->run = run;
+  ei_rc_inc(&h->rc);
+  pthread_mutex_lock(&kept_mu);
+  old = kept_all;
+  k->next = old;
+  kept_all = k;
+  pthread_mutex_unlock(&kept_mu);
+  /* (without the lock: a join can wait, and entries are only added in front) */
+  for (; old; old = old->next) {
+    int ended = 1;
+    if (atomic_compare_exchange_strong(&old->state, &ended, 2)) ei_thread_join(&old->h->th);
+  }
+  ei_spawn_dedicated();
+  ei_thread_start(&h->th, kept_run, k);
+}
+
 void ei_h_start(void *h, void *(*run)(void *)) {
   ei_h_head *x = h;
   x->started = true;
-  ei_thread_start(&x->th, run, h);
+  if (kept_take()) {
+    kept_start(x, run);
+  } else {
+    ei_thread_start(&x->th, run, h);
+  }
 }
 void ei_h_join(void *h) {
   ei_h_head *x = h;

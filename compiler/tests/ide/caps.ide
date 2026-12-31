@@ -281,7 +281,7 @@ symbols
   273 local frac <root>/std/time.ei:312:21-312:25 full 312:13-312:43 in 270 :: String
   274 local end <root>/std/time.ei:314:21-314:24 full 314:13-314:35 in 270 :: usize
   275 local a <root>/std/time.ei:322:17-322:18 full 322:13-322:92 in 270 :: i64
-  276 module os <root>/core/os.ei:1:1-1:1 full 1:1-371:1 :: <root>/core/os.ei
+  276 module os <root>/core/os.ei:1:1-1:1 full 1:1-374:1 :: <root>/core/os.ei
   277 fn ec_err_kind <root>/core/os.ei:20:15-20:26 full 20:1-20:41 :: extern "c" fn ec_err_kind(e: i64) -> i32
   278 param e <root>/core/os.ei:20:27-20:28 full 20:27-20:33 in 277 :: e: i64
   279 fn ec_fd_open <root>/core/os.ei:21:15-21:25 full 21:1-21:55 :: extern "c" fn ec_fd_open(flags: i32, mode: i32) -> i64
@@ -901,6 +901,8 @@ symbols
   893 param order <root>/core/os.ei:365:56-365:61 full 365:56-365:66 in 889 :: order: i32
   894 fn ei_spawn_dedicated <root>/core/os.ei:369:15-369:33 full 369:1-369:35 :: extern "c" fn ei_spawn_dedicated()
   895 fn spawn_dedicated <root>/core/os.ei:370:8-370:23 full 370:1-370:70 :: pub fn spawn_dedicated() uses ffi
+  896 fn ei_spawn_background <root>/core/os.ei:372:15-372:34 full 372:1-372:36 :: extern "c" fn ei_spawn_background()
+  897 fn spawn_background <root>/core/os.ei:373:8-373:24 full 373:1-373:72 :: pub fn spawn_background() uses ffi
   (105 symbols in <prelude>)
 refs
   compiler/tests/ide/caps.ei:3:12-3:16 -> 18 module time
@@ -2012,6 +2014,7 @@ refs
   <root>/core/os.ei:365:122-365:129 -> 892 param desired
   <root>/core/os.ei:365:131-365:136 -> 893 param order
   <root>/core/os.ei:370:46-370:64 -> 894 fn ei_spawn_dedicated
+  <root>/core/os.ei:373:47-373:66 -> 896 fn ei_spawn_background
 caps
   compiler/tests/ide/caps.ei:28:18-28:25 uses clock
   compiler/tests/ide/caps.ei:30:13-30:18 uses io
@@ -3463,3 +3466,4 @@ types
   <root>/core/os.ei:365:122-365:129 : i64
   <root>/core/os.ei:365:131-365:136 : i32
   <root>/core/os.ei:370:46-370:64 : ()
+  <root>/core/os.ei:373:47-373:66 : ()

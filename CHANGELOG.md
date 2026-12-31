@@ -14,6 +14,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   or for a new size of the window. The terminal is put back however the program ends: also after an error, a stack overflow, `kill`, and Ctrl-Z
   until `fg`. `pause` and `resume` lend it to an editor. `term.is_terminal(1)`; `signal.CONT` and `signal.TSTP`. On Windows without Ctrl-Z.
 - New: `task.Token.wait_fds` waits for two descriptors and the token at once, as `wait_fd` does for one.
+- New: `task.background(f)`, a thread that nobody waits for: it ends when the program ends (#366).
+- New lint `unjoined_task`: a task that nothing joins, as in `let _t = spawn(...)`, makes the end of the block wait, which is easy to miss.
 - An error about an unknown variant suggests the full name, such as `term.Input`, when the type is another module's.
 - System calls: `posix_openpt` (it opens `/dev/ptmx`), and `ioctl` with `TIOCSCTTY`, `TIOCSWINSZ` and `TIOCGWINSZ`,
   `tcgetattr`, `tcsetattr` and `raise`, only for `std.term`.

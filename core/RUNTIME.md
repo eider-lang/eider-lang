@@ -369,6 +369,7 @@ failure of the underlying primitive.
 | `ei_mutex`, `ei_mutex_init/lock/unlock/destroy` | an error-checking `pthread_mutex_t`: locking it again on the thread that holds it (a `Mutex.update` closure using the same Mutex) traps `cannot lock a mutex` instead of being undefined (a plain mutex would deadlock) |
 | `ei_thread`, `ei_thread_start(t, run, arg)` | starts `run(arg)` on a guarded stack of its own ("Stack overflow"); `t` must stay where it is until `ei_thread_destroy` (it is the new thread's argument) |
 | `ei_spawn_dedicated()` | marks the calling thread (a thread-local, read out of line): its next `ei_thread_start` starts an OS thread of its own even where spawn makes tasks ("A thread of its own" below); std/task's `spawn_thread` calls it right before its `spawn`, and nothing waits in between |
+| `ei_spawn_background()` | the same, and the next `ei_h_start` counts one more handle, which the runtime keeps: no drop joins the thread, and it ends with the process (std/task `background`). A kept thread that has ended is joined, and its stack freed, when the next one starts; its object stays (a few hundred bytes) |
 | `ei_thread_join(t)` | waits once; safe from several threads at once and repeatedly (`Task.join` on shared handles); frees the thread's stack |
 | `ei_thread_destroy(t)` | joins if needed, then releases; last owner only |
 | `ei_chan`, `ei_chan_init(c, elem_size)` | unbounded FIFO of `elem_size`-byte values (0 is allowed) |

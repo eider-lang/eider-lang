@@ -78,6 +78,10 @@ A thread is joined when the last handle to its Task is dropped, so no thread out
 last handle to it, and `main` never returns with a spawned thread still running. Dropping
 the last handle on the task's own thread traps (`cannot join a thread`).
 
+The exception is `task.background(f)` (std/task): the runtime keeps the handle, so nothing waits for that thread, and it
+ends with the process. What it uses stays valid until then, because it holds its own share of what it captured, as every
+task does. The compiler warns (`unjoined_task`) about a `Task` that nothing joins.
+
 ## Tasks and threads
 
 Many tasks share a few operating-system threads, the *workers*. When a task has to wait, the runtime *parks* it: it

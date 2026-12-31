@@ -368,3 +368,6 @@ pub fn atomic_cas(h: i64, expected: i64, desired: i64, order: i32) -> i64 uses f
 // "A thread of its own"; std/task `spawn_thread`). Only the `ffi` capability, like guard_enter.
 extern "c" fn ei_spawn_dedicated()
 pub fn spawn_dedicated() uses ffi { unsafe { ei_spawn_dedicated() } }
+// The same, and nobody waits for that thread: it ends with the program (std/task `background`).
+extern "c" fn ei_spawn_background()
+pub fn spawn_background() uses ffi { unsafe { ei_spawn_background() } }

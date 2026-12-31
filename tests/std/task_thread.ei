@@ -114,6 +114,38 @@ fn tasks_go_on() -> bool uses io, threads, clock {
     sum == 19900 && woke == 16 && quick < 140 && all >= 150 && all < 2000
 }
 
+type Held = { back: Chan[i64] }
+impl Drop for Held { fn drop(inout self) { self.back.send(2) } }
+
+fn lend(back: Chan[i64]) uses threads {
+    let held = Held(back)
+    task.background(|| held.back.send(1))
+}
+
+// nobody waits for these (#366): one ends, and what it captured is dropped then; many end and give back their stacks; the others go
+// on, one of them busy and one asleep, when main returns
+fn in_the_background() uses io, threads, clock {
+    let back: Chan[i64] = Chan.new()
+    lend(back)
+    print("{back.recv()} {back.recv()}")
+    for i in 0..300 { task.background(|| back.send(3)) }
+    let mut sum: i64 = 0
+    for i in 0..300 { sum += back.recv().unwrap_or(0) }
+    print(sum)
+    task.background(|| {
+        let mut n: i64 = 0
+        while true { n = (n + 1) % 7 }
+    })
+    let word = String.from("a string of this thread")
+    task.background(|| {
+        while true {
+            back.send(word.len() as i64)
+            time.sleep_ms(1)
+        }
+    })
+    print(back.recv())
+}
+
 fn main() uses io, threads, clock {
     print(value())
     print(joined_by_a_task())
@@ -121,4 +153,5 @@ fn main() uses io, threads, clock {
     print(contained())
     print(through_a_channel(3, 500))
     print(tasks_go_on())
+    in_the_background()
 }

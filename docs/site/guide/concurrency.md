@@ -402,6 +402,30 @@ Tasks take turns when they wait. A task that calculates for a long time without 
 of the threads that all tasks share. Eider adds threads when all of them are busy, up to a limit. Still, for a few long jobs like
 these, it is better to give each its own thread with `task.spawn_thread(f)`. It returns a `Task`, as `spawn` does.
 
+Some work has no end of its own: a clock on the screen, or a watcher of a file. `task.background(f)` starts a thread that nobody waits for.
+It ends when `f` returns or when the program ends, whichever is first:
+
+```eider
+import std.task
+import std.time
+
+fn main() uses io, threads, clock {
+    task.background(|| {
+        while true {
+            time.sleep_ms(1000)
+            print("still working")
+        }
+    })
+    print("done")       // the program ends here, and the thread with it
+}
+```
+
+```output
+done
+```
+
+The thread stops wherever it is, also in the middle of a write to a file. For work that must be finished, use `spawn` and `join`.
+
 The [reference](../reference/concurrency.md#tasks-and-threads) has the numbers: how many threads and tasks there can be, how large a stack
 is, and the environment variables that change it.
 
@@ -414,7 +438,8 @@ is, and the environment variables that change it.
 | E0411 `a Ref can't be sent to another thread` | a `Ref` is for one task; use a `Mutex` |
 | E0601 for `.copy()` on a `Task` or a `Chan` | don't copy: `let c = channel` gives a second name for the same one |
 | E0806 in a WebAssembly build | there are no tasks in WebAssembly |
-| the program hangs | often a channel that nobody closes: see [Debugging](debugging.md#my-program-hangs) |
+| warning `unjoined_task`: `the end of this block waits until the task ends` | a `Task` that you drop is waited for. `join` it where you mean to wait, or use `task.background` |
+| the program hangs | often a channel that nobody closes, or a task that never ends and is waited for: see [Debugging](debugging.md#my-program-hangs) |
 
 ## Where to go next
 

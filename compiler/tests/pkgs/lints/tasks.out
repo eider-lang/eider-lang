@@ -1,0 +1,21 @@
+--- stderr
+warning[unjoined_task]: the end of this block waits until the task in `_w` ends: nothing joins it
+  --> compiler/tests/pkgs/lints/tasks.ei:13:5
+   |
+13 |     let _w = spawn(|| 1)
+   |     ^
+  help: keep the handle and `join` it where the program should wait, or use `task.background(f)` for a thread that ends with the program
+warning[unjoined_task]: the end of this block waits until this task ends: nothing joins it
+  --> compiler/tests/pkgs/lints/tasks.ei:14:5
+   |
+14 |     let _ = give()
+   |     ^
+  help: keep the handle and `join` it where the program should wait, or use `task.background(f)` for a thread that ends with the program
+warning[unjoined_task]: the program waits here until this task ends, because its handle is dropped
+  --> compiler/tests/pkgs/lints/tasks.ei:16:9
+   |
+16 |         spawn(|| 2)
+   |         ^
+  help: keep the handle and `join` it where the program should wait, or use `task.background(f)` for a thread that ends with the program
+0 denied, 3 warnings
+--- exit 0
