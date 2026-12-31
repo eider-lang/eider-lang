@@ -8,6 +8,7 @@ import core.os
 import std.ioerror
 import std.bytes
 import std.fd
+import std.task
 import std.time
 
 /// Address families.
@@ -517,6 +518,15 @@ fn resolved(host: List[u8], n: i64) -> Result[List[Addr], ioerror.Error] uses ne
 /// dropped) and the result is an error saying so. A deadline that has passed still returns an
 /// answer that is already there. Cancel-safe: it only waits.
 pub fn lookup_by(host: List[u8], service: List[u8], family: i32, kind: i32, dl: time.Deadline) -> Result[List[Addr], ioerror.Error] uses net, io, clock {
+    look_up(host, service, family, kind, None, dl)
+}
+
+/// `lookup_by` that also ends when `stop` is cancelled or its time is up, at once: an error then, as `Token.wait_fd` gives it.
+pub fn lookup_unless(host: List[u8], service: List[u8], family: i32, kind: i32, stop: task.Token, dl: time.Deadline) -> Result[List[Addr], ioerror.Error] uses net, io, clock {
+    look_up(host, service, family, kind, Some(stop), dl)
+}
+
+fn look_up(host: List[u8], service: List[u8], family: i32, kind: i32, stop: Option[task.Token], dl: time.Deadline) -> Result[List[Addr], ioerror.Error] uses net, io, clock {
     let mut p: List[List[u8]] = List.new()
     p.push(host)
     p.push(service)
@@ -524,7 +534,11 @@ pub fn lookup_by(host: List[u8], service: List[u8], family: i32, kind: i32, dl: 
     let job = os.dns_start(family, kind, 0)
     if job < 0 { return resolved(host, job) }
     let rfd = os.dns_job_fd(job) as i32
-    let ready = match fd.wait_ready(rfd, fd.READY_READ, dl) {
+    let waited = match stop {
+        None => fd.wait_ready(rfd, fd.READY_READ, dl)
+        Some(t) => t.wait_fd(rfd, fd.READY_READ, dl)
+    }
+    let ready = match waited {
         Ok(r) => r
         Err(e) => {
             os.dns_cancel(job)
