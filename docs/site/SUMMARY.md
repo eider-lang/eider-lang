@@ -8,6 +8,7 @@
 
 ## Learn the language
 
+- [Memory safety](guide/memory-safety.md)
 - [Memory](guide/memory.md)
 - [Errors](guide/errors.md)
 - [Numbers](guide/numbers.md)

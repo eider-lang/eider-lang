@@ -21,7 +21,7 @@ Eider (say *EYE-der*) is a general-purpose language for services, tools and syst
 and to WebAssembly.
 
 - **Memory-safe.** Safe code can't use freed memory, read out of bounds or have a data race. There is no garbage collector, and there
-  are no lifetimes to write.
+  are no lifetimes to write. [What Eider catches, and when](docs/site/guide/memory-safety.md).
 - **Mistakes stop the program.** Integer overflow, an index out of bounds and division by zero are caught in every build, release
   builds too. There is no null, and a `match` has to handle every case.
 - **Side effects are in the signature.** A function that opens a file says `uses fs`. A dependency can do only what your `eider.toml`
