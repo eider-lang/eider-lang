@@ -82,6 +82,9 @@ extern "c" fn ec_spawn(in_mode: i32, out_mode: i32, err_mode: i32) -> i64
 extern "c" fn ec_term_size(fd: i32) -> i64
 extern "c" fn ec_term_resize(fd: i32, rows: i32, cols: i32) -> i64
 extern "c" fn ec_pty_open(rows: i32, cols: i32) -> i64
+extern "c" fn ec_term_raw(fd: i32, id: i64) -> i64
+extern "c" fn ec_term_end(id: i64)
+extern "c" fn ec_term_suspend() -> i64
 extern "c" fn ec_spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64
 extern "c" fn ec_setsid() -> i64
 extern "c" fn ec_run_ex(out_mode: i32, err_mode: i32, timeout_ms: i64, max_out: i64, flags: i32, argc: i32, envc: i32) -> i64
@@ -277,6 +280,11 @@ pub fn spawn(in_mode: i32, out_mode: i32, err_mode: i32) -> i64 uses io, fs, net
 pub fn term_size(fd: i32) -> i64 uses io, ffi { unsafe { ec_term_size(fd) } }
 pub fn term_resize(fd: i32, rows: i32, cols: i32) -> i64 uses io, ffi { unsafe { ec_term_resize(fd, rows, cols) } }
 pub fn pty_open(rows: i32, cols: i32) -> i64 uses io, ffi { unsafe { ec_pty_open(rows, cols) } }
+/// Key by key: the bytes to write at the end are in the input buffer; the id; two descriptors, u32 each, in `out`.
+pub fn term_raw(fd: i32, id: i64) -> i64 uses io, ffi { unsafe { ec_term_raw(fd, id) } }
+/// Only `ffi`: for a `Drop`.
+pub fn term_end(id: i64) uses ffi { unsafe { ec_term_end(id) } }
+pub fn term_suspend() -> i64 uses io, ffi { unsafe { ec_term_suspend() } }
 /// ec_spawn_ex (core/ABI.md "Processes"): the argument, environment, directory and file strings are in
 /// the input buffer.
 pub fn spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_spawn_ex(in_spec, out_spec, err_spec, flags, argc, envc) } }

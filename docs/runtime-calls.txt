@@ -82,6 +82,7 @@ pthread_kill 0.10.11
 pthread_sigmask 0.8.0
 pwrite 0.8.0
 pwritev2 0.10.2
+raise 0.12.6
 read 0.8.0
 readdir 0.8.0
 readlink 0.12.1
@@ -116,6 +117,8 @@ statvfs 0.8.0
 statx 0.12.4
 symlink 0.8.0
 sysconf 0.8.0
+tcgetattr 0.12.6
+tcsetattr 0.12.6
 timer_create 0.8.0
 timer_delete 0.8.0
 timer_settime 0.8.0

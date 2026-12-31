@@ -10,7 +10,12 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - New: `std.term` (#365). `term.start(argv, options, term.Size(24, 80))` runs a program on a terminal of its own, so that it behaves as in a
   window: read what it shows, type, press Ctrl-C, and change the window's size. `term.size(1)` is the size of your own program's terminal.
   `child.options().with_terminal(fd)` starts a program on a terminal that you have. Linux and macOS; on Windows an error for now.
-- System calls: `posix_openpt` (it opens `/dev/ptmx`), and `ioctl` with `TIOCSCTTY`, `TIOCSWINSZ` and `TIOCGWINSZ`, only for `std.term`.
+- New: `term.raw(0, undo)` gives each key as it is pressed, for programs with a prompt or a screen of their own (#364). `next` waits for keys
+  or for a new size of the window. The terminal is put back however the program ends: also after an error, a stack overflow, `kill`, and Ctrl-Z
+  until `fg`. `pause` and `resume` lend it to an editor. `term.is_terminal(1)`; `signal.CONT` and `signal.TSTP`. Linux and macOS for now.
+- An error about an unknown variant suggests the full name, such as `term.Input`, when the type is another module's.
+- System calls: `posix_openpt` (it opens `/dev/ptmx`), and `ioctl` with `TIOCSCTTY`, `TIOCSWINSZ` and `TIOCGWINSZ`,
+  `tcgetattr`, `tcsetattr` and `raise`, only for `std.term`.
 - `child.options().with_stdin(child.Fd(n))` works: a program can read from an open file, pipe or socket of yours. It was refused with
   `Invalid argument`.
 - `eider build --lib` says what the archive (`.a`) must be linked with when it needs more than itself, for example because it uses

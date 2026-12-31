@@ -426,8 +426,11 @@ static const sb_call sb_calls[] = {
 #define SB_NCALLS (sizeof sb_calls / sizeof sb_calls[0])
 
 /* The ioctl requests of a program with none of fs, net and sysadmin: what stdio and the core ask
-   of a descriptor (is it a terminal, how wide, how much can be read, blocking or not, close-on-exec). */
+   of a descriptor (is it a terminal, how wide, how much can be read, blocking or not, close-on-exec),
+   and what std.term sets of a terminal that is open (its settings, its size). */
 static const uint32_t sb_ioctls[] = {
+  0x5402 /* TCSETS */, 0x5403 /* TCSETSW */, 0x5404 /* TCSETSF */, 0x402c542b /* TCSETS2 */, 0x402c542c /* TCSETSW2 */,
+  0x402c542d /* TCSETSF2 */, 0x5414 /* TIOCSWINSZ */,
   0x5401 /* TCGETS */, 0x802c542a /* TCGETS2 */, 0x5413 /* TIOCGWINSZ */, 0x541b /* FIONREAD */,
   0x5421 /* FIONBIO */, 0x5451 /* FIOCLEX */, 0x5450 /* FIONCLEX */
 };

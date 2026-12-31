@@ -13,7 +13,7 @@ EC_FN(int64_t, ec_signal_set, (int32_t sig, int32_t how)) {
     sa.sa_handler = on_signal;
     sa.sa_flags = SA_RESTART | (n == SIGCHLD ? SA_NOCLDSTOP : 0);
   } else {
-    sa.sa_handler = how == 0 ? SIG_DFL : SIG_IGN;
+    sa.sa_handler = how == 0 ? term_default(n) : SIG_IGN;
   }
 #if defined(EC_HOLDS)
   int again = 0;

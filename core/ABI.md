@@ -553,13 +553,22 @@ caller's event loop.
 
 ## Terminals
 
-`-ENOSYS` on Windows, all three.
+`-ENOSYS` on Windows (`ec_term_end` and `ec_term_restore` do nothing there).
 
 | Function | Result |
 |---|---|
 | `int64_t ec_term_size(int32_t fd)` | the size of the terminal `fd` in characters, `rows * 65536 + columns` (`TIOCGWINSZ`); `-ENOTTY` when it is none |
 | `int64_t ec_term_resize(int32_t fd, int32_t rows, int32_t cols)` | `0`; the terminal has that size (1 to 65535 each, else `-EINVAL`), and when it is another one its foreground group gets `SIGWINCH` (`TIOCSWINSZ`) |
 | `int64_t ec_pty_open(int32_t rows, int32_t cols)` | `0`; a new pseudo-terminal of that size, `out` = two u32: our end and the program's end, both close-on-exec, neither the controlling terminal of the caller. Start a program on the second with flag `256` of `ec_spawn_ex`, then close it. After the program has closed it a read of our end is `-EIO` on Linux and `0` elsewhere |
+| `int64_t ec_term_raw(int32_t fd, int64_t id)` | the id, 1 and up; the terminal `fd` gives each byte at once and shows none, and Ctrl-C and Ctrl-Z are bytes (output is as before). `in` = at most 256 bytes that are written to it before it is put back. `id` `0`, or an earlier one to begin again after `ec_term_end`. `out` = two u32: a descriptor to read from, and one that is readable when the window's size changed; both stay the core's, and the first keeps its number for the same terminal. `-EBUSY`: one terminal at a time; `-ENOTTY` |
+| `void ec_term_end(int64_t id)` | the terminal as it was, when `id` has it; else nothing |
+| `int64_t ec_term_suspend(void)` | `0`; `SIGTSTP` to this process, after which the terminal is as it was until the program goes on |
+| `void ec_term_restore(void)` | the terminal as it was; async-signal-safe. For the runtime: a stack overflow ends the process without `atexit` |
+
+While `ec_term_raw` holds, and whatever comes first puts the terminal back: `ec_term_end`, `exit` (so every trap), and a signal whose default action
+ends or stops the process (HUP, INT, QUIT, TERM, ABRT, ALRM, USR1, USR2, SEGV, BUS, FPE, ILL, TRAP, TSTP), which then does what it does by default. A
+handler is installed only over the default action, and `ec_signal_set(sig, 0)` puts it back. After a stop the mode is set again (CONT);
+in the background the system stops the process there until it has the terminal. A forked child leaves the terminal alone.
 
 ## Namespaces
 

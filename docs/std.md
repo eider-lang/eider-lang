@@ -11,7 +11,7 @@ channels, tasks, the event loop) has its own page, docs/runtime.md.
 | `bytes` | text as `List[u8]`: compare, find, split, trim, decimal conversion | none |
 | `fs`, `io`, `env`, `proc` | files and directories by path; stdout/stderr/stdin as raw bytes; the environment; running a program to completion | `fs`; `io`; `io`; `io, fs, net` |
 | `fd`, `net`, `poll`, `time`, `random`, `signal`, `child` | the thin OS layer over core/ABI.md (descriptors, sockets and DNS, readiness, clocks and `Duration`/`Deadline`, the CSPRNG, signals, child processes); `net.lookup_by(host, service, family, kind, dl)` resolves with a deadline (a thread of the runtime's own does the `getaddrinfo`; at the deadline the lookup is abandoned and the answer dropped) | as each call (`lookup_by`: `net, io, clock`) |
-| **`term`** | terminals (#365): `start` runs a program on a terminal of its own, a pseudo-terminal, which you read, type into and resize; `size` of a terminal. Linux and macOS |
+| **`term`** | terminals: `raw` gives each key as it is pressed and tells when the window changes its size, and puts the terminal back however the program ends (#364); `start` (#365) runs a program on a terminal of its own, a pseudo-terminal, which you read, type into and resize; `size` of a terminal. Linux and macOS |
 | **`namespace`**, **`tun`**, **`netlink`** | Linux system setup for rootless networking (#245), with no `unshare`, `nsenter` or `ip` to run: `namespace.start` runs a program in new user, network, mount, UTS, IPC or cgroup namespaces (as user 0 of a new user namespace if wanted), `socket_in`, `netlink.open_in` and `tun.open_in` make a descriptor inside another network namespace, `unshare` and `setns` are the raw calls (usable in `main` before the first `spawn`; a user namespace only through `start`); `tun.open` creates or attaches a TUN or TAP interface and gives its descriptor; `netlink` is an rtnetlink client: list links, create bridges and veth pairs, delete, up and down, master, move to a namespace, addresses and routes for IPv4 and IPv6, and a message builder and parser for other requests. Errors are `stream.Error`s. Elsewhere than Linux the calls fail with kind `Unsupported` | `sysadmin`; plus `io, fs, net` for `namespace.start`, `net` for `socket_in`, `fs` for `namespace.open` |
 | `atomic`, `sync`, `chan`, `task`, `event` | the runtime layer (docs/runtime.md) | as each call |
 | **`stream`** | `Reader`/`Writer`, typed `Error`s, `BufReader`/`BufWriter`, streams over descriptors (files, pipes, sockets, child streams, stdin/stdout/stderr) and memory; deadlines on everything | `io` (+ `clock` for deadlines); `fs` to open files, `net` to connect and accept |
@@ -403,6 +403,32 @@ A stream is `Inherit`, `Null`, `Pipe`, `File(path)` (stdin: read it; stdout, std
 them with `clear_env()`; the program is looked up on the child's `PATH`. `with_group()` makes a new process group;
 `kill_group`, `wait_group`, `setsid`, `set_group` and `group_of` are the group and session calls. `child.start` is unchanged
 (tests/std/child_spawn.ei).
+
+## Keys as they are pressed (`std/term`)
+
+A terminal gives a program whole lines, after Enter. For a program that reacts to each key, `term.raw(0, undo)`:
+
+```eider,ignore
+let t = term.raw(0, "\x1b[?25h".bytes())?                         // at the end, show the cursor again
+while true {
+    match t.next(time.never())? {
+        term.Input(b) => if b[0] == 3 { break } else { io.out(b) }  // 3 is Ctrl-C
+        term.Resized(s) => print("{s.rows} rows, {s.cols} columns")
+        _ => break
+    }
+}
+```
+
+- **Ctrl-C is a key like any other**: the byte 3. It doesn't end the program; leave when you read it. Ctrl-Z is 26: call `t.suspend()` for what it
+  does elsewhere. Ctrl-D is 4.
+- **One read can have several keys**, when they come fast or when text is pasted. An arrow or a function key is several bytes.
+- **The terminal is put back** when the last copy of `t` goes, and also after `env.exit`, an error that stops the program, a stack overflow, `kill`, and Ctrl-Z
+  until `fg`. Only `kill -9` leaves it as it is (the command `reset` helps then). `undo` is written before that: what turns off again what you turned on.
+- **To start an editor or a pager**: `t.pause()`, run it, `t.resume()?`, and draw the screen again.
+- `t.next` waits as a task does, so other tasks run meanwhile. `t.input` and `t.resized` are descriptors for a poller of your own.
+- `term.is_terminal(0)` says whether there is a terminal at all. In a pipe or in CI there is none, and `raw` is an error.
+
+Keys by name, line editing and prompts are not here: they belong in a library.
 
 ## Programs on a terminal (`std/term`)
 

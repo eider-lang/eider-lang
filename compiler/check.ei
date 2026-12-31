@@ -9281,9 +9281,26 @@ fn lower_pat(inout c: C, pat: u32, ty: u32, place: u32, inout lw: Lowered) -> Re
             if other != NONE {
                 return Err(err("E0401", n.line, n.col, q3("`", kt(c, k), "` is a variant of ", kt(c, c.t.defs[other as usize].key), ", but the value has type ", ts(c, ty), "")))
             }
-            Err(err("E0114", n.line, n.col, q2("type ", ts(c, ty), " has no variant or constructor `", kt(c, k), "`")))
+            Err(no_variant(c, n, ty, k))
         }
     }
+}
+
+/// Pattern `n` names `k`, which the value's type has not; when that type is another module's and has a variant of the name, how to write it.
+fn no_variant(c: C, n: ast.Node, ty: u32, k: u64) -> diag.Diag {
+    let msg = q2("type ", ts(c, ty), " has no variant or constructor `", kt(c, k), "`")
+    if types.get(c.t, ty).kind == types.T_ENUM {
+        let d = types.def_of(c.t, ty)
+        for i in 0..d.len {
+            let v = types.variant(c.t, d, i).key
+            if v % 4294967296 == k % 4294967296 {
+                let mut e = err("E0114", n.line, n.col, msg)
+                e.help = q("write `", kt(c, v), "`: the type is another module's")
+                return e
+            }
+        }
+    }
+    err("E0114", n.line, n.col, msg)
 }
 
 /// The names pattern `pat` binds, all to `place` of the error type ty.
@@ -16219,7 +16236,7 @@ fn record_pat(inout c: C, n: ast.Node, ty: u32, place: u32, inout lw: Lowered) -
     if other != NONE {
         return Err(err("E0401", n.line, n.col, q3("`", kt(c, k), "` is a variant of ", kt(c, c.t.defs[other as usize].key), ", but the value has type ", ts(c, ty), "")))
     }
-    Err(err("E0114", n.line, n.col, q2("type ", ts(c, ty), " has no variant or constructor `", kt(c, k), "`")))
+    Err(no_variant(c, n, ty, k))
 }
 
 /// The pattern for field `fkey` in record pattern n: the one written, `name` alone (a binding

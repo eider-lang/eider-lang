@@ -9,6 +9,10 @@ static void on_signal(int n) {
   }
 #endif
   put_signal(n);
+#if defined(SIGWINCH)
+  if (n == SIGWINCH) size_changed();
+#endif
+  if (n == SIGCONT) term_again();
 }
 
 /* SIGPIPE is ignored from the first socket, pipe or piped spawn on (ABI.md "SIGPIPE"). */
@@ -43,7 +47,7 @@ static void child_reset_signals(void) {
   for (size_t i = 0; i < SIG_COUNT; i++) {
     int n = sig_map[i][1];
     if (n == SIGKILL || n == SIGSTOP) continue;
-    if (sigaction(n, NULL, &cur) == 0 && (cur.sa_handler == on_signal || n == SIGPIPE))
+    if (sigaction(n, NULL, &cur) == 0 && (cur.sa_handler == on_signal || cur.sa_handler == term_on_signal || n == SIGPIPE))
       sigaction(n, &dfl, NULL);
   }
   sigset_t none;

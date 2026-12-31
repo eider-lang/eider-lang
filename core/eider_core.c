@@ -250,6 +250,10 @@ static void put_signal(int n) {
 #if defined(_WIN32)
 static void ignore_sigpipe_once(void) {} /* there is no SIGPIPE: a write answers EPIPE */
 #else
+/* platform/posix/terminal.inc */
+static void size_changed(void);
+static void term_again(void);
+static void term_on_signal(int n);
 #include "platform/posix/signal_handling.inc"
 #endif
 
@@ -2858,7 +2862,9 @@ EC_FN(int64_t, ec_signal_fd, (void)) {
 
 #if defined(_WIN32)
 #include "platform/windows/signals.inc"
+#include "platform/windows/terminal.inc"
 #else
+#include "platform/posix/terminal.inc"
 #include "platform/posix/signals.inc"
 #endif
 

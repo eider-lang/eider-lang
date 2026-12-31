@@ -1,0 +1,16 @@
+// raw mode needs only `io` (and `clock` for the wait): under the sandbox too (tests/sandbox/terminal_host.ei gives it a terminal)
+import std.ioerror
+import std.term
+import std.time
+
+fn main() -> Result[(), ioerror.Error] uses io, clock {
+    let t = term.raw(0, "undone".bytes())?
+    print("raw")
+    print(t.next(time.after_ms(20000))?)
+    t.pause()
+    t.resume()?
+    // (nothing to stop for: no shell waits for it)
+    t.suspend()?
+    print(t.next(time.now())?)
+    Ok(())
+}

@@ -166,7 +166,8 @@ What each capability means for the sandbox:
 `ioctl` is filtered by request, since it is a door to everything a driver offers. A program
 with none of `fs`, `net` and `sysadmin` and no unmanaged code gets the requests stdio and the
 core make of a descriptor (`TCGETS`, `TCGETS2`, `TIOCGWINSZ`, `FIONREAD`, `FIONBIO`,
-`FIOCLEX`, `FIONCLEX`); every other program gets all requests except `TIOCSTI` and
+`FIOCLEX`, `FIONCLEX`) and what `std.term` sets of an open terminal (`TCSETS` and its kin,
+`TIOCSWINSZ`); every other program gets all requests except `TIOCSTI` and
 `TIOCLINUX` (typing into the terminal the program was started from), which need `sysadmin`.
 
 ### `net` without `fs`

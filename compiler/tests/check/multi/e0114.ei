@@ -1,5 +1,7 @@
 // 3 ways to get E0114, one after the other: each comment names the case, and each case is reported on its own.
 
+import std.fd
+
 // e0114_record_name_mismatch
 type P = { x: i32 }
 type Q = { x: i32 }
@@ -21,6 +23,15 @@ fn f2(c: C2) -> i32 {
     match c {
         Q(x) => 1
         _ => 2
+    }
+}
+
+// e0114_variant_of_another_module
+fn f3(w: fd.Woke) -> i32 {
+    match w {
+        FdReady => 1
+        Unparked() => 2
+        _ => 3
     }
 }
 

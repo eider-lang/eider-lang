@@ -1,4 +1,18 @@
-//! std/term: terminals. `start` runs a program on a terminal of its own, a pseudo-terminal: it behaves as in a window, with
+//! std/term: terminals.
+//!
+//! `raw` gives you each key as it is pressed, and tells you when the window changes its size. However the program ends, the terminal
+//! is then as it was before:
+//!
+//!     let t = term.raw(0, "".bytes())?
+//!     while true {
+//!         match t.next(time.never())? {
+//!             term.Input(b) => if b[0] == 3 { break } else { io.out(b) }   // 3 is Ctrl-C: here it is a key like any other
+//!             term.Resized(s) => print("{s.rows} rows")
+//!             _ => break
+//!         }
+//!     }
+//!
+//! `start` runs a program on a terminal of its own, a pseudo-terminal: it behaves as in a window, with
 //! colours, prompts and line editing, and you are the one who types and reads the screen. For programs that only work on a
 //! terminal, and for tests of programs that use one.
 //!
@@ -13,6 +27,7 @@ import core.sys
 import std.child
 import std.fd
 import std.ioerror
+import std.time
 
 /// The size of a terminal's window, in characters.
 pub type Size = { rows: i32, cols: i32 }
@@ -69,4 +84,77 @@ impl Started {
     }
     /// Closes the window: a program that still runs gets SIGHUP, which ends most of them.
     fn close(self) -> Result[bool, ioerror.Error] uses io { fd.close(self.fd) }
+}
+
+/// Whether the descriptor `n` is a terminal, such as 0 for the program's input or 1 for its output.
+pub fn is_terminal(n: i32) -> bool uses io { os.term_size(n) >= 0 }
+
+/// What `Raw.next` came back with: bytes that were typed or pasted (a key like an arrow is several bytes, that begin with 27);
+/// the window's new size; the time was up; or the terminal is gone, so that nothing more will come.
+pub type Event = | Input(List[u8]) | Resized(Size) | TimedOut | Ended
+
+/// A terminal that gives each key at once: made by `raw`. `input` and `resized` are descriptors for a poller of your own: the
+/// first is readable when something was typed, the second when the size changed. Don't close them.
+pub type Raw = { input: i32, resized: i32, terminal: i32, id: i64, undo: List[u8], own: Mutex[Back] }
+
+/// What the copies of a `Raw` share, so that the last one puts the terminal back. Not something to make by hand.
+pub type Back = { id: i64 }
+
+impl Drop for Back {
+    fn drop(inout self) { os.term_end(self.id) }
+}
+
+/// Makes the terminal `n` (0: the program's input) give each key as it is pressed, without showing it. Ctrl-C, Ctrl-Z and Ctrl-D
+/// are the bytes 3, 26 and 4 then, and don't end or stop the program. What the program prints looks as always.
+///
+/// The terminal is put back when the last copy of the `Raw` goes, so keep it in a variable, and also when the program ends in
+/// another way: by `exit`, by an error that stops it, or by a signal such as Ctrl-C from elsewhere or `kill`. Only `kill -9` leaves
+/// it as it is. `undo` is written to the terminal before that, at most 256 bytes: what turns off again what you turned on, such as
+/// "\x1b[?25h" to show the cursor.
+///
+/// An error when `n` is no terminal, and when there is a `Raw` already: a program has one at a time.
+pub fn raw(n: i32, undo: List[u8]) -> Result[Raw, ioerror.Error] uses io {
+    let a = begin(n, undo, 0)?
+    Ok(Raw(a.input, a.resized, n, a.id, undo, Mutex.new(Back(a.id))))
+}
+
+type Begun = { id: i64, input: i32, resized: i32 }
+
+fn begin(n: i32, undo: List[u8], id: i64) -> Result[Begun, ioerror.Error] uses io {
+    sys.send(undo)
+    let r = os.term_raw(n, id)
+    if r < 0 { return Err(ioerror.from_status("raw mode", r)) }
+    let fds = sys.take()
+    Ok(Begun(r, os.le_fd(fds, 0), os.le_fd(fds, 4)))
+}
+
+impl Raw {
+    /// Waits for the next thing to happen, until `dl` at the latest. In a task, others run meanwhile.
+    fn next(self, dl: time.Deadline) -> Result[Event, ioerror.Error] uses io, clock {
+        let r = fd.wait_ready2(self.input, fd.READY_READ, self.resized, fd.READY_READ, dl)?
+        if r.second != 0 {
+            while sys.read_fd(self.resized, 256) == 256 {}
+            return Ok(Resized(size(self.input)?))
+        }
+        if r.first == 0 { return Ok(TimedOut) }
+        match fd.read(self.input, 4096) {
+            Ok(b) => Ok(if b.len() == 0 { Ended } else { Input(b) })
+            Err(e) => if e.code == 5 { Ok(Ended) } else { Err(e) }
+        }
+    }
+    /// The terminal as it was, to lend it to another program: an editor, a pager, a shell. Then `resume`.
+    fn pause(self) uses io { os.term_end(self.id) }
+    /// Each key at once again, after `pause`. Turn on again what `undo` turned off, and draw the screen again.
+    fn resume(self) -> Result[bool, ioerror.Error] uses io {
+        begin(self.terminal, self.undo, self.id)?
+        Ok(true)
+    }
+    /// What Ctrl-Z does in other programs, for when you read the byte 26: puts the terminal back and stops the program, so that the
+    /// shell is there. After `fg` it goes on here, and each key comes at once again. Then draw the screen again. A Ctrl-Z from
+    /// elsewhere does the same; `signal.watch(signal.CONT)` tells you that the program went on.
+    fn suspend(self) -> Result[bool, ioerror.Error] uses io {
+        let r = os.term_suspend()
+        if r < 0 { return Err(ioerror.from_status("suspend", r)) }
+        Ok(true)
+    }
 }

@@ -375,8 +375,11 @@ bool ei_bytes_eq(const void *a, const void *b, uint64_t n) { return n == 0 || me
    1: there is no core. */
 int64_t ec_random_fill(void *dst, uint64_t n);
 __attribute__((weak)) int64_t ec_random_fill(void *dst, uint64_t n) { (void)dst; (void)n; return 1; }
+void ec_term_restore(void);
+__attribute__((weak)) void ec_term_restore(void) {}
 #else
 extern int64_t ec_random_fill(void *dst, uint64_t n) __attribute__((weak));
+extern void ec_term_restore(void) __attribute__((weak)); /* a terminal in raw mode, as it was: before an end that runs no atexit */
 #endif
 
 static _Thread_local struct { uint64_t k0, k1, ctr; bool ready; } map_rng;

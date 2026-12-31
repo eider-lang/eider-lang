@@ -7,7 +7,7 @@
 #   - unmanaged_file.ei and unmanaged_socket.ei (io, ffi) reach for a file and a socket through
 #     the core's C functions: with the sandbox they are stopped (exit 101, the capability by
 #     name), without it they succeed;
-#   - net_only.ei (io, net) and children.ei (io, fs, net) run under the sandbox;
+#   - net_only.ei (io, net), children.ei (io, fs, net) and terminal.ei (io, clock) run under the sandbox;
 #   - unmanaged_net_read.ei (io, net, ffi): with `net` and no `fs`, Landlock keeps reading to the
 #     resolver's files (X.out); without Landlock reading is not confined (X.nolandlock.out);
 #   - pkg/ has `sandbox = true` in its eider.toml; --no-sandbox overrides it;
@@ -97,6 +97,10 @@ run "declared.ei --sandbox (EIDER_TASKS=threads)" $d/declared.out EIDER_TASKS=th
 run "declared.ei --sandbox (EIDER_IO_URING=off)" $d/declared.out EIDER_IO_URING=off -- --sandbox $d/declared.ei "$T/w" $base
 run "declared.ei --sandbox --release" $d/declared.out -- --sandbox --release $d/declared.ei "$T/w" $base
 run "net_only.ei --sandbox" $d/net_only.out -- --sandbox $d/net_only.ei
+# raw mode with only `io` and `clock`, on a terminal
+if "$ei" build --sandbox $d/terminal.ei -o "$T/terminal" >"$T/log" 2>&1 && got=$("$ei" run $d/terminal_host.ei "$T/terminal" 2>&1 | tr -d '\r') && [ "$got" = "$(cat $d/terminal.out)" ]; then
+  echo "ok   sandbox: terminal.ei --sandbox (raw mode)"
+else echo "FAIL sandbox: terminal.ei --sandbox (raw mode)"; cat "$T/log"; printf '%s\n' "$got"; fail=1; fi
 run "children.ei --sandbox" $d/children.out -- --sandbox $d/children.ei
 # (a) what main does not declare cannot be reached through C
 rm -f "$T/u/made-by-c"
