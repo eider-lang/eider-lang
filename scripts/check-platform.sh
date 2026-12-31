@@ -32,7 +32,7 @@ parts_of() {
   case $1 in
     safety) echo "compile-fail safety" ;;   # memory safety, with the sanitizers there are
     core) echo "core core-again" ;;        # the C code under it, the same way
-    programs) echo "build std export objc$([ $os = linux ] || echo " install")" ;;   # (Linux: scripts/ship.sh)
+    programs) echo "build std export objc$([ $os = linux ] || echo " install")" ;;   # (Linux: scripts/release-env/job.sh, `package`)
     compiler) echo "compiler pkg" ;;
     compiler-2) echo "compiler-2 pkg" ;;   # the shortest of the four
     compiler-[134]) echo "$1" ;;

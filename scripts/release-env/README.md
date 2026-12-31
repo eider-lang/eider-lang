@@ -22,5 +22,5 @@ docker run --rm --privileged --init -v "$PWD:/src" fedora:44 sh -c '
   sh /src/scripts/release-env/job.sh part /src /src/target/records safety sanfuzz'
 ```
 
-The units are the legs of `scripts/verify.sh`, `clang-<N>` and `tool-<library>`; `.github/workflows/linux.yml` lists them all. What
+The units are the legs of `scripts/verify.sh`, `clang-<N>` and `tool-<library>`, and `package` makes the Linux packages; `.github/workflows/linux.yml` lists them all. What
 passed is recorded in `target/records`, and is not run again while nothing that it reads has changed.

@@ -82,7 +82,7 @@ part() { # checkout unit...: which of the setup a unit needs is at the end
   cp $R/green/*.ok $EIDER_GREEN_DIR/ 2>/dev/null; touch $R/began
   # the crypto backends take minutes to build: only when a unit that links them must run
   export GREEN_BACKENDS="$BACKENDS" VERIFY_SCOPE=qualify EIDER_SANITIZERS=1; b=   # (as qualify.sh sets them)
-  case " $* " in *" tool-"*) run siblings siblings && cd $R/eider-lang || return 1 ;; esac
+  case " $* " in *" tool-"* | *" misc "*) run siblings siblings && cd $R/eider-lang || return 1 ;; esac
   case " $* " in *" misc "*) run vendor sh scripts/vendor.sh fetch || return 1 ;; esac
   p=; case " $* " in *" package "*) p=1; n=$#; while [ $n -gt 0 ]; do u=$1; shift; n=$((n - 1)); [ $u = package ] || set -- "$@" $u; done ;; esac
   for u in "$@"; do case $u in crypto | eider | pkg | tool-*) sh scripts/green.sh show "$(sh scripts/green.sh key $u)" > /dev/null || b=1 ;; esac; done
