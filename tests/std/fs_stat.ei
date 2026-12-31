@@ -171,17 +171,32 @@ fn details(dir: List[u8]) -> Result[bool, error.Failure] uses io, fs {
         print(bytes.starts_with(fs.read(c1)?, l("Name:")))
     } else { print(true) }
 
+    // a folder made private keeps what is in it usable, and one can be made in it; also one that is private from the start
+    let p = fs.join(d, l("private"))
+    let deep = fs.join(p, l("deep"))
+    fs.mkdir_all(deep)?
+    fs.write(fs.join(deep, l("x")), l("still here"))?
+    fs.chmod(p, 448)?
+    print(mode(p)? == 448 && fs.read(fs.join(deep, l("x")))? == l("still here"))
+    fs.chmod(deep, 448)?
+    fs.write(fs.join(deep, l("y")), l("new"))?
+    print(fs.read(fs.join(deep, l("x")))? == l("still here") && fs.read(fs.join(deep, l("y")))? == l("new"))
+    let q = fs.join(d, l("born-private"))
+    fs.mkdir(q, 448)?
+    fs.write(fs.join(q, l("z")), l("z"))?
+    print(mode(q)? == 448 && fs.read(fs.join(q, l("z")))? == l("z"))
+
     // temporary: another name each time, only for this user, and nothing where the parent is missing
     let start = fs.join(d, l("tmp-"))
     let x = fs.temp_dir(start)?
     let y = fs.temp_dir(start)?
     print(x != y && x.len() == start.len() + 16 && bytes.starts_with(x, start))
-    print(fs.is_dir(x) && (windows || mode(x)? == 448))
+    print(fs.is_dir(x) && mode(x)? == 448)
     let f = fs.temp_file(start)?
     fd.write_all(f.file.raw(), l("kept"))?
     fd.seek(f.file.raw(), 0, fd.FROM_START)?
     print(fd.read(f.file.raw(), 100)? == l("kept") && fs.read(f.path)? == l("kept"))
-    print(windows || mode(f.path)? == 384)
+    print(mode(f.path)? == 384)
     print(fs.temp_dir(fs.join(d, l("missing/x"))).is_err() && fs.temp_file(fs.join(d, l("missing/x"))).is_err())
     Ok(true)
 }

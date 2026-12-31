@@ -16,6 +16,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   with a name that nobody can guess. `std.fd` has `info`, `set_times` and `chown` for an open file.
 - `fs.copy`, `fs.copy_new` and `fs.copy_all` share the blocks of a file where the file system can (btrfs, XFS and others on Linux, APFS on
   macOS): the copy is there at once and takes no space until one of the two is changed. Elsewhere on Linux the kernel copies.
+- Windows: `fs.chmod(folder, 0o700)` no longer locks its owner out of what is in the folder. Do it again on a folder that an earlier version
+  locked, and its contents are back. `fs.mkdir(folder, 0o700)` makes a private folder there too; it ignored the mode.
 - `fs.stat` of a file dated before 1970 works. It stopped the program with `integer conversion out of range`.
 - System calls: `setgroups`, `setgid` and `setuid`, only for `with_user`; `sendmsg` and `recvmsg`, only for `send_fds` and `recv_fds`; `statx`,
   only for `info`; `linkat`, only for `hard_link`; `fchown` and `fchownat`, only for `chown`;

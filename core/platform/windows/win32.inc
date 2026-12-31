@@ -448,7 +448,7 @@ static int w32_close(int fd) {
 
 /* A file nobody else is to read (a mode without group and other bits) gets an access list of its
    own that names its owner, the administrators and the system, and inherits nothing. */
-static PSECURITY_DESCRIPTOR w32_private_sd(void) {
+static PSECURITY_DESCRIPTOR w32_private_sd(int dir) {
   PSECURITY_DESCRIPTOR sd = NULL;
   HANDLE tok;
   if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return NULL;
@@ -457,7 +457,9 @@ static PSECURITY_DESCRIPTOR w32_private_sd(void) {
   LPWSTR sid = NULL;
   if (GetTokenInformation(tok, TokenUser, &u, sizeof u, &n) && ConvertSidToStringSidW(u.u.User.Sid, &sid)) {
     wchar_t t[400];
-    swprintf(t, 400, L"D:P(A;;FA;;;%ls)(A;;FA;;;SY)(A;;FA;;;BA)", sid);
+    /* a directory's entries are inherited (OICI): without that, what is in it would be nobody's */
+    const wchar_t *in = dir ? L"OICI" : L"";
+    swprintf(t, 400, L"D:P(A;%ls;FA;;;%ls)(A;%ls;FA;;;SY)(A;%ls;FA;;;BA)", in, sid, in, in);
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(t, SDDL_REVISION_1, &sd, NULL)) sd = NULL;
     LocalFree(sid);
   }
@@ -482,6 +484,20 @@ static int w32_is_private(HANDLE h) {
   }
   LocalFree(sd);
   return priv;
+}
+
+/* Whether what is in directory h inherits its access list (before 0.12.4 a private one had none to inherit). */
+static int w32_inherited(HANDLE h) {
+  PSECURITY_DESCRIPTOR sd = NULL;
+  PACL acl = NULL;
+  if (GetSecurityInfo(h, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &acl, NULL, &sd) != ERROR_SUCCESS) return 0;
+  int yes = 0;
+  for (DWORD i = 0; !yes && acl && i < acl->AceCount; i++) {
+    ACE_HEADER *a = NULL;
+    yes = GetAce(acl, i, (void **)&a) && (a->AceFlags & (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE)) == (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE);
+  }
+  LocalFree(sd);
+  return yes;
 }
 
 /* CreateFileW, tried again for a moment while a scanner holds the file. */
@@ -624,7 +640,7 @@ static int w32_open(const char *path, int fl, ...) {
   if ((fl & O_NOFOLLOW) || (fl & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL)) flags |= FILE_FLAG_OPEN_REPARSE_POINT;
   if (fl & (O_SYNC | O_DSYNC)) flags |= FILE_FLAG_WRITE_THROUGH;
   SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, FALSE};
-  if ((fl & O_CREAT) && (mode & 077) == 0) sa.lpSecurityDescriptor = w32_private_sd();
+  if ((fl & O_CREAT) && (mode & 077) == 0) sa.lpSecurityDescriptor = w32_private_sd(0);
   HANDLE h = w32_create(w, access, disp, flags, sa.lpSecurityDescriptor ? &sa : NULL);
   DWORD ge = GetLastError();
   int made = h != INVALID_HANDLE_VALUE && (fl & O_CREAT) && ge != ERROR_ALREADY_EXISTS;
@@ -1013,7 +1029,8 @@ static int w32_lstat(const char *p, struct w32_stat *st) { return w32_stat_path(
 static int w32_chmod_h(HANDLE h, int mode) {
   FILE_BASIC_INFO b;
   if (!GetFileInformationByHandleEx(h, FileBasicInfo, &b, sizeof b)) return w32_err();
-  if (!(b.FileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+  int dir = (b.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+  if (!dir) {
     DWORD a = (mode & 0200) ? b.FileAttributes & ~(DWORD)FILE_ATTRIBUTE_READONLY : b.FileAttributes | FILE_ATTRIBUTE_READONLY;
     if (a != b.FileAttributes) {
       memset(&b, 0, sizeof b);
@@ -1023,8 +1040,8 @@ static int w32_chmod_h(HANDLE h, int mode) {
   }
   int priv = w32_is_private(h);
   DWORD e = ERROR_SUCCESS;
-  if ((mode & 077) == 0 && !priv) {
-    PSECURITY_DESCRIPTOR sd = w32_private_sd();
+  if ((mode & 077) == 0 && (!priv || (dir && !w32_inherited(h)))) {
+    PSECURITY_DESCRIPTOR sd = w32_private_sd(dir);
     PACL acl = NULL;
     BOOL has = FALSE, dfl = FALSE;
     if (!sd || !GetSecurityDescriptorDacl(sd, &has, &acl, &dfl)) e = ERROR_ACCESS_DENIED;
@@ -1076,15 +1093,26 @@ static int w32_fchmod(int fd, int mode) {
 }
 
 static int w32_mkdir(const char *path, int mode) {
-  (void)mode;
   if (w32_dev(path)) {
     errno = EEXIST;
     return -1;
   }
   wchar_t *w = w32_path(path);
   if (!w) return -1;
-  int r = CreateDirectoryW(w, NULL) ? 0 : w32_err();
+  int priv = (mode & 077) == 0; /* only its owner's from the start, or not made at all */
+  SECURITY_ATTRIBUTES sa = {sizeof sa, priv ? w32_private_sd(1) : NULL, FALSE};
+  if (priv && !sa.lpSecurityDescriptor) {
+    free(w);
+    errno = EACCES;
+    return -1;
+  }
+  int r = CreateDirectoryW(w, priv ? &sa : NULL) ? 0 : w32_err();
   if (r) w32_notdir(w);
+  if (priv) {
+    int e = errno;
+    LocalFree(sa.lpSecurityDescriptor);
+    errno = e;
+  }
   free(w);
   return r;
 }
@@ -2536,7 +2564,7 @@ static void w32_sig_start(void) {
   SetConsoleCtrlHandler(w32_console, TRUE);
   wchar_t name[64];
   w32_sig_name(name, 64, GetCurrentProcessId());
-  SECURITY_ATTRIBUTES sa = {sizeof sa, w32_private_sd(), FALSE};
+  SECURITY_ATTRIBUTES sa = {sizeof sa, w32_private_sd(0), FALSE};
   HANDLE h = CreateNamedPipeW(name, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 64, 64, 0,
                               sa.lpSecurityDescriptor ? &sa : NULL);
   if (sa.lpSecurityDescriptor) LocalFree(sa.lpSecurityDescriptor);
