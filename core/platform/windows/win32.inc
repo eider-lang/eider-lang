@@ -2923,7 +2923,7 @@ static int w32_real_pipe(int fds[2]) {
 /* Starts argv with `fd` as its three streams (-1: none). group: it leads a process group (a job),
    detached: also without our console (a new session). The pid, or -1 with errno; *step is 20 when the
    directory was the trouble, else 23 (ABI.md ec_spawn_ex). */
-static int64_t w32_spawn(int argc, char **argv, const char *cwd, wchar_t *env, const int fd[3], int group, int detached, int *step) {
+static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cwd, wchar_t *env, const int fd[3], int group, int detached, int *step) {
   static SRWLOCK one = SRWLOCK_INIT;
   int64_t pid = -1;
   wchar_t *wcwd = NULL, *file = NULL, *path = NULL;
@@ -2953,7 +2953,7 @@ static int64_t w32_spawn(int argc, char **argv, const char *cwd, wchar_t *env, c
     path = n ? malloc((size_t)n * sizeof *path) : NULL;
     if (path) GetEnvironmentVariableW(L"PATH", path, n);
   }
-  wchar_t *name = w32_wide(argv[0]);
+  wchar_t *name = w32_wide(prog);
   if (!name) goto out;
   if (!*name) errno = ENOENT;
   else file = w32_find(name, wcwd, path);

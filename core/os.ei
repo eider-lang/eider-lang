@@ -74,7 +74,7 @@ extern "c" fn ec_random(n: i64, nonblock: i32) -> i64
 extern "c" fn ec_spawn(in_mode: i32, out_mode: i32, err_mode: i32) -> i64
 extern "c" fn ec_spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64
 extern "c" fn ec_setsid() -> i64
-extern "c" fn ec_run_ex(out_mode: i32, err_mode: i32, timeout_ms: i64, flags: i32, argc: i32, envc: i32) -> i64
+extern "c" fn ec_run_ex(out_mode: i32, err_mode: i32, timeout_ms: i64, max_out: i64, flags: i32, argc: i32, envc: i32) -> i64
 extern "c" fn ec_setpgid(pid: i32, pgid: i32) -> i64
 extern "c" fn ec_getpgid(pid: i32) -> i64
 extern "c" fn ec_wait(pid: i32, nohang: i32) -> i64
@@ -241,7 +241,7 @@ pub fn spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i3
 pub fn setsid() -> i64 uses io, fs, net, ffi { unsafe { ec_setsid() } }
 /// ec_run with environment, directory, session and stdin (core/ABI.md "Running a program"): the
 /// NUL-terminated strings and the stdin bytes are in the input buffer.
-pub fn run_ex(out_mode: i32, err_mode: i32, timeout_ms: i64, flags: i32, argc: i32, envc: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_run_ex(out_mode, err_mode, timeout_ms, flags, argc, envc) } }
+pub fn run_ex(out_mode: i32, err_mode: i32, timeout_ms: i64, max_out: i64, flags: i32, argc: i32, envc: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_run_ex(out_mode, err_mode, timeout_ms, max_out, flags, argc, envc) } }
 pub fn setpgid(pid: i32, pgid: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_setpgid(pid, pgid) } }
 pub fn getpgid(pid: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_getpgid(pid) } }
 pub fn wait(pid: i32, nohang: bool) -> i64 uses io, fs, net, ffi {

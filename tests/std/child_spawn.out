@@ -35,5 +35,16 @@ true
 true
 true
 legacy
+got hello
+0
+file one
+file two
+file two
+true
+true
+cannot run true: cannot give it a further descriptor: Bad file descriptor
+-other
+true
+false
 done
 exit 0

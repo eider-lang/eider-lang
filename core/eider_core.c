@@ -715,14 +715,15 @@ static int64_t now_ms(void) {
 }
 
 #if !defined(_WIN32)
-/* In the child: a close-on-exec copy of `fd` above 0..2, so the dup2s onto 1 and 2 can't
-   overwrite it (our pipes only land on 0..2 if the parent had closed its stdio). */
-static int above_stdio(int fd) {
-  return fd >= 0 && fd <= 2 ? fcntl(fd, F_DUPFD_CLOEXEC, 3) : fd;
+/* In the child: a close-on-exec copy of `fd` at `low` or above, so the dup2s onto the numbers
+   below can't overwrite it (3 for the streams 0..2, more when the child gets further descriptors). */
+static int lifted(int fd, int low) {
+  return fd >= 0 && fd < low ? fcntl(fd, F_DUPFD_CLOEXEC, low) : fd;
 }
 #endif
 
 #define EC_RUN_TIMEOUT 256
+#define EC_RUN_TOO_MUCH 257
 #define EC_RUN_GRACE_MS 200
 
 // ---- files: the path is in[0]
@@ -2690,9 +2691,27 @@ extern char **environ;
 #define SPAWN_NEW_GROUP 2
 #define SPAWN_CLEAR_ENV 4
 #define SPAWN_CWD 8
+#define SPAWN_PROGRAM 32
+#define SPAWN_USER 64
+#define SPAWN_FDS 128
+#define SPAWN_MAX_FDS 64    /* further descriptors of a child */
+#define SPAWN_TOP_FD 1023   /* the highest number one of them can have */
 #define SPAWN_MODES 0xff
 #define SPAWN_MAX_STRINGS 100000000 /* arguments or environment entries: far above any ARG_MAX */
-enum { SP_FORK = 0, SP_OPEN = 10 /* + stream 0..2 */, SP_CHDIR = 20, SP_SESSION = 21, SP_STDIO = 22, SP_EXEC = 23, SP_UNSHARE = 24, SP_IDMAP = 25 };
+enum { SP_FORK = 0, SP_OPEN = 10 /* + stream 0..2 */, SP_CHDIR = 20, SP_SESSION = 21, SP_STDIO = 22, SP_EXEC = 23, SP_UNSHARE = 24, SP_IDMAP = 25, SP_USER = 26, SP_FDS = 27 };
+
+/* The decimal numbers of `s`, separated by one space, into v: how many, or -1 (none, more than max, something else). */
+static int spawn_numbers(const char *s, uint32_t *v, int max) {
+  int n = 0;
+  for (;; s++) {
+    uint64_t x = 0;
+    if (n == max || *s < '0' || *s > '9') return -1;
+    for (; *s >= '0' && *s <= '9'; s++)
+      if ((x = x * 10 + (uint64_t)(*s - '0')) > UINT32_MAX) return -1;
+    v[n++] = (uint32_t)x;
+    if (*s != ' ') return *s ? -1 : n;
+  }
+}
 
 /* The child's environment: ours without the names `ent` sets, then `ent` (NAME=value); or only
    `ent` when `clear`. Built before the fork (it allocates). NULL: out of memory. */
@@ -2723,12 +2742,18 @@ static char **spawn_env(int clear, int n, const char **ent) {
 }
 #endif
 
+static int spawn_extra_strings(int flags) {
+  return ((flags & SPAWN_CWD) != 0) + ((flags & SPAWN_PROGRAM) != 0) + ((flags & SPAWN_USER) != 0) + ((flags & SPAWN_FDS) != 0);
+}
+
 /* The one process start. `*_spec`: stream mode in the low byte (0 inherit, 1 /dev/null, 2 pipe,
    3 file: read for stdin, created and truncated for stdout and stderr, 4 file appended (not stdin),
    5 a descriptor of ours in bits 8.. (a duplicate), 6 stderr only: the same as stdout), `flags`:
    1 new session, 2 new process group, 4 the environment is only the given entries, 8 a working
-   directory. `in` = argc argument strings, envc `NAME=value` strings, the directory when flag 8,
-   then the path of each stream of mode 3 or 4, in stream order, all NUL-terminated. On failure
+   directory, 32 the program to run is not argv[0], 64 another user, 128 further descriptors. `in` = argc
+   argument strings, envc `NAME=value` strings, the directory when flag 8, the program when 32, `uid gid`
+   when 64, `to from to from ...` when 128 (the child's number, then ours; decimal), then the path of each
+   stream of mode 3 or 4, in stream order, all NUL-terminated. On failure
    -errno and out = u32 stage (SP_*: which step, 10 + n a stream's file or descriptor), the child
    already reaped; else the pid and out = our ends of the three pipes, as ec_spawn.
    `ns` (ec_spawn_ns; 0 for ec_spawn_ex): the namespace kinds the child leaves ours for before
@@ -2738,7 +2763,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
   int32_t spec[3] = {in_spec, out_spec, err_spec};
   int mode[3], sfd[3];
   out_len = 0;
-  if (argc < 1 || envc < 0 || flags < 0 || flags > 15) return -EINVAL;
+  if (argc < 1 || envc < 0 || flags < 0 || (flags & ~(15 | SPAWN_PROGRAM | SPAWN_USER | SPAWN_FDS))) return -EINVAL;
   if (ns < 0 || ns > (EC_NS_ALL | 256) || ((ns & 256) && !(ns & 1))) return -EINVAL;
 #if defined(EC_LINUX_SETUP)
   char umap[48] = "", gmap[48] = "";
@@ -2751,7 +2776,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
   if (ns) return -ENOSYS;
 #endif
   if (argc > SPAWN_MAX_STRINGS || envc > SPAWN_MAX_STRINGS) return -EINVAL; /* nstr below cannot overflow */
-  int nstr = argc + envc + ((flags & SPAWN_CWD) ? 1 : 0);
+  int nstr = argc + envc + spawn_extra_strings(flags);
   for (int k = 0; k < 3; k++) {
     if (spec[k] < 0) return -EINVAL;
     mode[k] = spec[k] & SPAWN_MODES;
@@ -2779,6 +2804,23 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
   }
   int next = argc + envc;
   const char *cwd = (flags & SPAWN_CWD) ? arg(next++) : NULL;
+  const char *prog = (flags & SPAWN_PROGRAM) ? arg(next++) : argv[0];
+  uint32_t ids[2] = {0, 0}, fds[2 * SPAWN_MAX_FDS];
+  int nfds = 0, low = 3; /* what the child still needs is moved to `low` or above */
+  int bad = (flags & SPAWN_USER) && (spawn_numbers(arg(next++), ids, 2) != 2 || ids[0] == UINT32_MAX || ids[1] == UINT32_MAX);
+  if (flags & SPAWN_FDS) {
+    nfds = spawn_numbers(arg(next++), fds, 2 * SPAWN_MAX_FDS);
+    if (nfds < 0 || nfds % 2) bad = 1;
+    for (int k = 0; k < nfds && !bad; k += 2) {
+      if (fds[k] < 3 || fds[k] > SPAWN_TOP_FD || fds[k + 1] > INT32_MAX) bad = 1;
+      else if ((int)fds[k] >= low) low = (int)fds[k] + 1;
+    }
+  }
+  if (bad) {
+    free(argv);
+    free(ent);
+    return -EINVAL;
+  }
   const char *path[3] = {NULL, NULL, NULL};
   for (int k = 0; k < 3; k++)
     if (mode[k] == 3 || mode[k] == 4) path[k] = arg(next++);
@@ -2815,13 +2857,23 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
       stage = SP_OPEN + k;
     }
   }
+  for (int k = 1; k < nfds && !err; k += 2)
+    if (fcntl((int)fds[k], F_GETFD) < 0) {
+      err = fail();
+      stage = SP_FDS;
+    }
 #if defined(_WIN32)
+  if (!err && (flags & (SPAWN_USER | SPAWN_FDS))) {
+    err = -ENOSYS;
+    stage = (flags & SPAWN_USER) ? SP_USER : SP_FDS;
+  }
+  (void)low;
   int64_t pid = -1;
   if (!err) {
     int src[3];
     for (int k = 0; k < 3; k++)
       src[k] = mode[k] == 0 ? k : mode[k] == 1 ? nul : mode[k] == 2 ? p[k][k == 0 ? 0 : 1] : mode[k] == 5 ? sfd[k] : mode[k] == 6 ? src[1] : fsrc[k];
-    pid = w32_spawn(argc, argv, cwd, envp, src, (flags & SPAWN_NEW_GROUP) != 0, (flags & SPAWN_NEW_SESSION) != 0, &stage);
+    pid = w32_spawn(prog, argc, argv, cwd, envp, src, (flags & SPAWN_NEW_GROUP) != 0, (flags & SPAWN_NEW_SESSION) != 0, &stage);
     if (pid < 0) err = fail();
   }
 #else
@@ -2838,13 +2890,13 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
     if (pid < 0) err = fail();
   }
   if (pid == 0) {
-    /* only async-signal-safe calls until exec; every source lifted above 0..2 first, so no
+    /* only async-signal-safe calls until exec; every source lifted above what the child gets first, so no
        dup2 overwrites one still needed */
     child_reset_signals();
-    int x = above_stdio(xp[1]);
+    int x = lifted(xp[1], low);
     int src[3];
     for (int k = 0; k < 3; k++)
-      src[k] = above_stdio(mode[k] == 2 ? p[k][k == 0 ? 0 : 1] : mode[k] == 1 ? nul : (mode[k] == 3 || mode[k] == 4) ? fsrc[k] : mode[k] == 5 ? sfd[k] : -1);
+      src[k] = lifted(mode[k] == 2 ? p[k][k == 0 ? 0 : 1] : mode[k] == 1 ? nul : (mode[k] == 3 || mode[k] == 4) ? fsrc[k] : mode[k] == 5 ? sfd[k] : -1, low);
     if (x < 0) { /* no descriptor to spare: report on the pipe itself, so the parent sees a failed start, not a child that exited 127 */
       int e[2] = {SP_STDIO, errno};
       (void)!write(xp[1], e, sizeof e);
@@ -2865,14 +2917,21 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
     }
 #endif
     if ((flags & SPAWN_NEW_SESSION) ? setsid() < 0 : (flags & SPAWN_NEW_GROUP) && setpgid(0, 0) < 0) SPAWN_FAIL(SP_SESSION);
+    /* the groups while there is the right to change them, the user last; the directory with the new user's rights */
+    if ((flags & SPAWN_USER) && (setgroups(0, NULL) < 0 || setgid((gid_t)ids[1]) < 0 || setuid((uid_t)ids[0]) < 0)) SPAWN_FAIL(SP_USER);
     if (cwd && chdir(cwd) < 0) SPAWN_FAIL(SP_CHDIR);
+    int from[SPAWN_MAX_FDS];
+    for (int k = 0; k < nfds; k += 2)
+      if ((from[k / 2] = lifted((int)fds[k + 1], low)) < 0) SPAWN_FAIL(SP_FDS);
     for (int k = 0; k < 3; k++) {
       if (mode[k] == 0 || mode[k] == 6) continue;
       if (src[k] < 0 || dup2(src[k], k) < 0) SPAWN_FAIL(SP_STDIO);
     }
     if (mode[2] == 6 && dup2(1, 2) < 0) SPAWN_FAIL(SP_STDIO);
+    for (int k = 0; k < nfds; k += 2)
+      if (dup2(from[k / 2], (int)fds[k]) < 0) SPAWN_FAIL(SP_FDS);
     if (envp) EC_ENVIRON = envp;
-    execvp(argv[0], argv);
+    execvp(prog, argv);
     SPAWN_FAIL(SP_EXEC);
 #undef SPAWN_FAIL
   }
@@ -3035,13 +3094,13 @@ static uint32_t le32_at(const unsigned char *b) {
    directory, session), its stdout/stderr are collected, `sdata` is fed to its stdin when `has_in`
    (then closed), and it is reaped; contract in ABI.md "Running a program". `in` holds the strings
    ec_spawn_ex takes (NUL-separated). */
-static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int flags, int argc, int envc, int has_in, const unsigned char *sdata, size_t slen) {
-  int limited = timeout_ms > 0;
+static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int64_t max_out, int flags, int argc, int envc, int has_in, const unsigned char *sdata, size_t slen) {
+  int limited = timeout_ms > 0, grouped = limited || max_out > 0, over = 0;
   if (timeout_ms > 1000000000000) timeout_ms = 1000000000000; /* ~31 years: no overflow */
   int64_t deadline = limited ? now_ms() + timeout_ms : 0;
-  /* a deadline puts the child in its own group, so it reaches `sh -c` pipelines and other
+  /* a limit puts the child in its own group, so it reaches `sh -c` pipelines and other
      grandchildren; without one the child stays in ours (terminal job control works as usual) */
-  int64_t sp = ec_spawn_ex(has_in ? 2 : 0, out_mode ? 2 : 0, err_mode ? 2 : 0, (flags & (SPAWN_NEW_SESSION | SPAWN_CLEAR_ENV | SPAWN_CWD)) | (limited ? SPAWN_NEW_GROUP : 0), argc, envc);
+  int64_t sp = ec_spawn_ex(has_in ? 2 : 0, out_mode ? 2 : 0, err_mode ? 2 : 0, (flags & ~16) | (grouped ? SPAWN_NEW_GROUP : 0), argc, envc);
   if (sp < 0) return sp; /* out = the failed step (ec_spawn_ex) */
   pid_t pid = (pid_t)sp;
   int ip = -1, op = -1, ep = -1;
@@ -3051,7 +3110,7 @@ static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int flag
     ep = (int)le32_at(out_p + 8);
   }
 #if !defined(_WIN32)
-  if (limited) setpgid(pid, pid); /* also here, so the group exists whichever runs first */
+  if (grouped) setpgid(pid, pid); /* also here, so the group exists whichever runs first */
 #endif
   size_t soff = 0;
   if (ip >= 0) {
@@ -3116,6 +3175,17 @@ static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int flag
       if (r < 0 && (errno == EINTR || errno == EAGAIN)) continue;
       int *fd = pf[i].fd == op ? &op : &ep;
       if (r <= 0) { close_fd(fd); continue; }
+      if (max_out > 0) {
+        int64_t room = max_out - (int64_t)(out_len - 8 + elen);
+        if (r > room) {
+          if (stage == 0) { /* stop it as at a deadline; what it still writes is dropped */
+            over = limited = 1;
+            deadline = now_ms();
+          }
+          r = (ssize_t)room;
+          if (r == 0) continue;
+        }
+      }
       if (fd == &op) {
         out_put(buf, (size_t)r);
       } else {
@@ -3129,7 +3199,7 @@ static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int flag
   close_fd(&op);
   close_fd(&ep);
   if (!reaped) {
-    if (err && (!limited || kill(-pid, SIGKILL) != 0)) kill(pid, SIGKILL);
+    if (err && (!grouped || kill(-pid, SIGKILL) != 0)) kill(pid, SIGKILL);
     pid_t w;
     while ((w = waitpid(pid, &status, 0)) < 0 && errno == EINTR) {}
     if (w < 0 && !err) err = fail();
@@ -3142,6 +3212,7 @@ static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int flag
   for (int i = 0; i < 8; i++) out_p[i] = (unsigned char)(olen >> (8 * i));
   out_put(eb, elen);
   free(eb);
+  if (over) return EC_RUN_TOO_MUCH;
   if (stage > 0) return EC_RUN_TIMEOUT;
   return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
 }
@@ -3154,23 +3225,24 @@ EC_FN(int64_t, ec_run, (int32_t out_mode, int32_t err_mode, int64_t timeout_ms))
   if (in_len == 0 || out_mode < 0 || out_mode > 1 || err_mode < 0 || err_mode > 1) return -EINVAL;
   int argc = 0;
   while (arg(argc)) argc++;
-  int64_t r = run_impl(out_mode, err_mode, timeout_ms, 0, argc, 0, 0, NULL, 0);
+  int64_t r = run_impl(out_mode, err_mode, timeout_ms, 0, 0, argc, 0, 0, NULL, 0);
   if (r < 0) out_len = 0;
   return r;
 }
 
-/* ec_run with the options of ec_spawn_ex: flags 1 new session, 4 the environment is only the given
-   entries, 8 a working directory, 16 the child's stdin is the data at the end of `in` (else it is ours).
-   `in` = argc argument strings, envc `NAME=value` strings, the directory when flag 8, each followed by
+/* ec_run with the options of ec_spawn_ex: its flags but 2, and 16 the child's stdin is the data at the end
+   of `in` (else it is ours). max_out > 0: at more captured bytes than that (both streams together) the child
+   is stopped as at a deadline, the result is EC_RUN_TOO_MUCH and out has the first max_out.
+   `in` = the strings of ec_spawn_ex without files, each followed by
    NUL, then (flag 16) the stdin bytes to the end. On a failure to start: `-errno` and out = the step
    (ec_spawn_ex); otherwise as ec_run. A child that does not read all its input, or exits first, is not
    an error: its exit status is the result. */
-EC_FN(int64_t, ec_run_ex, (int32_t out_mode, int32_t err_mode, int64_t timeout_ms, int32_t flags, int32_t argc, int32_t envc)) {
+EC_FN(int64_t, ec_run_ex, (int32_t out_mode, int32_t err_mode, int64_t timeout_ms, int64_t max_out, int32_t flags, int32_t argc, int32_t envc)) {
   out_len = 0;
   if (out_mode < 0 || out_mode > 1 || err_mode < 0 || err_mode > 1 || argc < 1 || envc < 0) return -EINVAL;
   if (argc > SPAWN_MAX_STRINGS || envc > SPAWN_MAX_STRINGS) return -EINVAL;
-  if (flags < 0 || (flags & ~(SPAWN_NEW_SESSION | SPAWN_CLEAR_ENV | SPAWN_CWD | 16))) return -EINVAL;
-  int nstr = argc + envc + ((flags & SPAWN_CWD) ? 1 : 0);
+  if (max_out < 0 || flags < 0 || (flags & ~(SPAWN_NEW_SESSION | SPAWN_CLEAR_ENV | SPAWN_CWD | 16 | SPAWN_PROGRAM | SPAWN_USER | SPAWN_FDS))) return -EINVAL;
+  int nstr = argc + envc + spawn_extra_strings(flags);
   size_t pos = 0;
   for (int k = 0; k < nstr; k++) { /* past the NUL that ends each string */
     while (pos < in_len && in_p[pos]) pos++;
@@ -3187,7 +3259,7 @@ EC_FN(int64_t, ec_run_ex, (int32_t out_mode, int32_t err_mode, int64_t timeout_m
   }
   in_len = pos - 1; /* the strings as ec_spawn_ex takes them: separated, none after the last */
   in_p[in_len] = 0;
-  int64_t r = run_impl(out_mode, err_mode, timeout_ms, flags, argc, envc, (flags & 16) != 0, data, slen);
+  int64_t r = run_impl(out_mode, err_mode, timeout_ms, max_out, flags, argc, envc, (flags & 16) != 0, data, slen);
   free(data);
   return r;
 }

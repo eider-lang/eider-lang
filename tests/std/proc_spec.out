@@ -19,6 +19,11 @@ true
 true
 -1
 true
+true false -2 100000
+true 5 3
+false 4 5
+false true
+other
 2
 unchanged
 err

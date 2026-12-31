@@ -9,8 +9,16 @@ import std.child
 
 /// What a finished program produced. `out`/`err` are empty for streams that weren't
 /// captured. `timed_out`: the deadline passed and the child was killed; `code` is then -1.
-/// Otherwise `code` is the exit code, or 128+signal if a signal killed it.
+/// Otherwise `code` is the exit code, or 128+signal if a signal killed it (or see `over_limit`).
 pub type Output = { code: i32, out: List[u8], err: List[u8], timed_out: bool }
+
+/// `Output.code` of a program that was stopped because it wrote more than `with_max_output` allows.
+const TOO_MUCH: i32 = -2
+
+impl Output {
+    /// Whether the program was stopped at the limit of `with_max_output`. `out` and `err` have what it wrote up to there.
+    fn over_limit(self) -> bool { self.code == TOO_MUCH }
+}
 
 /// How `run_with` runs a program: which of stdout/stderr to capture (the others are
 /// inherited from this process) and a wall-clock limit in milliseconds (0: none). At the
@@ -47,25 +55,32 @@ pub fn run_with(argv: List[List[u8]], opts: Options) -> Result[Output, ioerror.E
 }
 
 /// What `run_spec` adds to `run_with`: input for the program's stdin, environment variables, a working
-/// directory and a new session. Start from `spec()`; each `with_*` returns a changed copy. With no
+/// directory, a new session, another user or name, further descriptors, and a limit on what it writes. Start from `spec()`; each `with_*` returns a changed copy. With no
 /// stdin given the program's stdin is ours, as in `run_with`.
-pub type Spec = { spawn: child.Spawn, stdin: List[u8], has_stdin: bool }
+pub type Spec = { spawn: child.Spawn, stdin: List[u8], has_stdin: bool, max_output: i64 }
 
 /// Nothing set: `run_spec` then does what `run_with` does.
-pub fn spec() -> Spec { Spec(child.options(), List.new(), false) }
+pub fn spec() -> Spec { Spec(child.options(), List.new(), false, 0) }
 
 impl Spec {
     /// The program's standard input: these bytes (any, NUL included), then end of input. They are
     /// fed while its output is collected, so input and output larger than a pipe do not deadlock.
-    fn with_stdin(self, data: List[u8]) -> Spec { Spec(self.spawn, data, true) }
+    fn with_stdin(self, data: List[u8]) -> Spec { Spec(self.spawn, data, true, self.max_output) }
     /// One more environment variable (added to ours, replacing the variable of the same name).
-    fn with_env(self, name: List[u8], value: List[u8]) -> Spec { Spec(self.spawn.with_env(name, value), self.stdin, self.has_stdin) }
+    fn with_env(self, name: List[u8], value: List[u8]) -> Spec { Spec(self.spawn.with_env(name, value), self.stdin, self.has_stdin, self.max_output) }
     /// The environment is only the `with_env` variables.
-    fn clear_env(self) -> Spec { Spec(self.spawn.clear_env(), self.stdin, self.has_stdin) }
+    fn clear_env(self) -> Spec { Spec(self.spawn.clear_env(), self.stdin, self.has_stdin, self.max_output) }
     /// Run in this directory.
-    fn with_cwd(self, path: List[u8]) -> Spec { Spec(self.spawn.with_cwd(path), self.stdin, self.has_stdin) }
+    fn with_cwd(self, path: List[u8]) -> Spec { Spec(self.spawn.with_cwd(path), self.stdin, self.has_stdin, self.max_output) }
     /// In a new session (no controlling terminal; a terminal's interrupt does not reach it).
-    fn detached(self) -> Spec { Spec(self.spawn.detached(), self.stdin, self.has_stdin) }
+    fn detached(self) -> Spec { Spec(self.spawn.detached(), self.stdin, self.has_stdin, self.max_output) }
+    /// Under another name than its file, as another user, or with a further descriptor: as in `child.Spawn`.
+    fn with_name(self, name: List[u8]) -> Spec { Spec(self.spawn.with_name(name), self.stdin, self.has_stdin, self.max_output) }
+    fn with_user(self, uid: u32, gid: u32) -> Spec { Spec(self.spawn.with_user(uid, gid), self.stdin, self.has_stdin, self.max_output) }
+    fn with_fd(self, child: i32, ours: i32) -> Spec { Spec(self.spawn.with_fd(child, ours), self.stdin, self.has_stdin, self.max_output) }
+    /// Keep at most `n` bytes of what is captured, stdout and stderr together. A program that writes more is
+    /// stopped as at a time limit, and `Output.over_limit()` is true. 0: no limit.
+    fn with_max_output(self, n: i64) -> Spec { Spec(self.spawn, self.stdin, self.has_stdin, n) }
 }
 
 /// `run_with`, with the stdin, environment, directory and session of `sp`. `Err` says which step
@@ -74,6 +89,7 @@ impl Spec {
 ///
 ///     let o = proc.run_spec(argv, proc.captured(), proc.spec().with_stdin(text).with_cwd(dir))?
 pub fn run_spec(argv: List[List[u8]], opts: Options, sp: Spec) -> Result[Output, ioerror.Error] uses io, fs, net {
+    if sp.max_output < 0 { return Err(ioerror.new(ioerror.InvalidInput, "proc: the output limit is negative")) }
     let p = child.plan(argv, sp.spawn)?
     let mut buf: List[u8] = List.new()
     for s in p.strings {
@@ -88,14 +104,14 @@ pub fn run_spec(argv: List[List[u8]], opts: Options, sp: Spec) -> Result[Output,
     sys.send(buf)
     let o = if opts.capture_out { 1 } else { 0 }
     let e = if opts.capture_err { 1 } else { 0 }
-    let n = os.run_ex(o, e, opts.timeout_ms, flags, argv.len() as i32, p.envc)
+    let n = os.run_ex(o, e, opts.timeout_ms, sp.max_output, flags, argv.len() as i32, p.envc)
     if n < 0 {
         let r = sys.take()
         let stage = if r.len() >= 4 { os.le_u32(r, 0) } else { 0 }
         return Err(ioerror.of(n, child.describe_failure(argv[0], sp.spawn, stage, n)))
     }
     let timed_out = n == 256
-    let code: i32 = if timed_out { -1 } else { n as i32 }
+    let code: i32 = if timed_out { -1 } else if n == 257 { TOO_MUCH } else { n as i32 }
     Ok(split(sys.take(), code, timed_out))
 }
 

@@ -5,6 +5,16 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.12.4
+
+- New for starting programs (#353, #336), on `child.options()` and `proc.spec()`: `with_user(uid, gid)` runs it as another user, without this
+  process's additional groups; `with_name(name)` gives it another name than its file (`argv[0]`); `with_fd(3, n)` hands it one more open file,
+  pipe or socket. `proc.spec().with_max_output(bytes)` stops a program that writes too much, and `Output.over_limit()` says so.
+- System calls: `setgroups`, `setgid` and `setuid`, only for `with_user`.
+- `eider test --coverage` lists a package's main module once. When a test said `import <package>`, it was in the report twice, and so in the
+  total.
+- `eider doc test page.md` runs the examples of that page only. It ignored the name and ran everything.
+
 ## 0.12.3
 
 - `fs.write` and `fs.append` to a named pipe or a terminal work inside a task again. On Linux with io_uring they failed with `Illegal seek`.

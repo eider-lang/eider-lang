@@ -102,6 +102,18 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
     }
     print(nums[1] == nums[2])   // its process group is its session: it leads both
 
+    // a limit on the output: a program that writes without end is stopped, both streams count, and what fits is no trouble
+    let yes = proc.run_spec(cmd1("yes"), proc.captured(), proc.spec().with_max_output(100000))?
+    print("{yes.over_limit()} {yes.timed_out} {yes.code} {yes.out.len()}")
+    let both = proc.run_spec(sh("printf 12345; sleep 0.2; printf 67890 >&2; sleep 30"), proc.captured(), proc.spec().with_max_output(8))?
+    print("{both.over_limit()} {both.out.len()} {both.err.len()}")
+    let fits = proc.run_spec(sh("printf 12345; exit 4"), proc.captured(), proc.spec().with_max_output(5))?
+    print("{fits.over_limit()} {fits.code} {fits.out.len()}")
+    let slow = proc.run_spec(cmd2("sleep", "30"), proc.limited(200), proc.spec().with_max_output(5))?
+    print("{slow.over_limit()} {slow.timed_out}")
+    let named = proc.run_spec(sh("echo $0"), proc.captured(), proc.spec().with_name(l("other")).with_stdin(l("x")))?
+    io.out(named.out)
+
     // run_with is as before
     let w = proc.run_with(sh("echo unchanged; echo err >&2; exit 2"), proc.captured())?
     print(w.code)

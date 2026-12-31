@@ -90,11 +90,14 @@ sched_yield 0.8.0
 seccomp 0.10.2
 send 0.8.0
 sendto 0.8.0
+setgid 0.12.4
+setgroups 0.12.4
 setitimer 0.8.0
 setns 0.10.2
 setpgid 0.8.0
 setsid 0.8.0
 setsockopt 0.8.0
+setuid 0.12.4
 shutdown 0.8.0
 sigaction 0.8.0
 sigaltstack 0.8.0

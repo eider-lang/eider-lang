@@ -181,7 +181,78 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
     let old = child.start(sh("echo legacy"), child.INHERIT, child.PIPE, child.NULL)?
     io.out(drain(old.stdout)?)
     run_to_end(old)?
+    more()?
     fs.remove_all(dir)?
+    Ok(true)
+}
+
+fn sh_text(script: String) -> List[List[u8]] {
+    let mut v = argv2("sh", "-c")
+    v.push(script.bytes())
+    v
+}
+
+/// The output of `argv` started with `o` (stdout a pipe), once it has ended.
+fn said(argv: List[List[u8]], o: child.Spawn) -> Result[List[u8], error.Failure] uses io, fs, net {
+    let c = child.start_with(argv, o.with_stdout(child.Pipe))?
+    let text = drain(c.stdout)?
+    run_to_end(c)?
+    Ok(text)
+}
+
+/// #336 and #353: further descriptors, another name, another user.
+fn more() -> Result[bool, error.Failure] uses io, fs, net {
+    // a pipe each way beside the three streams: the child reads 3 and answers on 4
+    let down = fd.pipe()?
+    let up = fd.pipe()?
+    let c = child.start_with(sh("read x <&3; echo got $x >&4"), child.options().with_fd(3, down.r).with_fd(4, up.w))?
+    fd.close(down.r)?
+    fd.close(up.w)?
+    fd.write_all(down.w, l("hello\n"))?
+    fd.close(down.w)?
+    io.out(drain(up.r)?)
+    print(run_to_end(c)?)
+
+    // numbers that overlap: each of ours is the other's number in the child
+    let dir = l("target/tmp/std_child_spawn")
+    let one = fs.join(dir, l("one"))
+    let two = fs.join(dir, l("two"))
+    fs.write(one, l("file one\n"))?
+    fs.write(two, l("file two\n"))?
+    let a = fd.open(one, fd.READ, 0)?
+    let b = fd.open(two, fd.READ, 0)?
+    let mut script = "cat <&{b}; cat <&{a}"
+    io.out(said(sh_text(script), child.options().with_fd(b, a).with_fd(a, b))?)
+    // the same number on both sides, and nothing else of ours: the shell sees 0, 1, 2 and that one
+    script = "for n in 3 4 5 6 7 8 9; do [ -e /proc/self/fd/$n ] && [ $n != {b} ] && echo leaked $n; done; cat <&{b}"
+    fd.seek(b, 0, 0)?
+    io.out(said(sh_text(script), child.options().with_fd(b, b))?)
+    fd.close(a)?
+    fd.close(b)?
+    print(child.start_with(argv1("true"), child.options().with_fd(2, 1)).is_err())
+    print(child.start_with(argv1("true"), child.options().with_fd(3, 1).with_fd(3, 1)).is_err())
+    match child.start_with(argv1("true"), child.options().with_fd(3, 999)) {
+        Ok(_) => print("started?")
+        Err(m) => print(m)
+    }
+
+    // another name than the file's
+    io.out(said(sh("echo $0"), child.options().with_name(l("-other")))?)
+
+    // another user: as root the child has it, and none of our groups; without that right nothing runs
+    let mark = fs.join(dir, l("ran"))
+    let root = bytes.eq(said(argv2("id", "-u"), child.options())?, l("0\n"))
+    if root {
+        print(bytes.eq(said(sh("id -u; id -g; id -G"), child.options().with_user(65534, 65533))?, l("65534\n65533\n65533\n")))
+    } else {
+        let mut touch = argv1("touch")
+        touch.push(mark)
+        match child.start_with(touch, child.options().with_user(65534, 65533)) {
+            Ok(_) => print("started?")
+            Err(m) => print(bytes.starts_with(m.message.bytes(), l("cannot run touch: cannot change to user 65534 and group 65533: ")))
+        }
+    }
+    print(fs.exists(mark))
     Ok(true)
 }
 

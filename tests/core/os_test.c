@@ -63,7 +63,7 @@ int64_t ec_copy_new(void);
 int64_t ec_symlink(void);
 int64_t ec_realpath(void);
 #endif
-int64_t ec_run_ex(int32_t out_mode, int32_t err_mode, int64_t timeout_ms, int32_t flags, int32_t argc, int32_t envc);
+int64_t ec_run_ex(int32_t out_mode, int32_t err_mode, int64_t timeout_ms, int64_t max_out, int32_t flags, int32_t argc, int32_t envc);
 int64_t ec_spawn_ex(int32_t in_spec, int32_t out_spec, int32_t err_spec, int32_t flags, int32_t argc, int32_t envc);
 int64_t ec_setsid(void);
 int64_t ec_setpgid(int32_t pid, int32_t pgid);
@@ -782,7 +782,7 @@ static void test_spawn_ex(void) {
   strs("true", NULL);
   EQI(ec_spawn_ex(0, 0, 0, 0, 2147483647, 2147483647), -EINVAL);
   EQI(ec_spawn_ex(0, 0, 0, 0, 1, 2147483647), -EINVAL);
-  EQI(ec_run_ex(0, 0, 0, 0, 2147483647, 2147483647), -EINVAL);
+  EQI(ec_run_ex(0, 0, 0, 0, 0, 2147483647, 2147483647), -EINVAL);
   /* stdout and stderr to one file (2>&1), in order; the child has no shell wrapper around it */
   strs("sh", "-c", "echo out1; echo err1 >&2; echo out2", log, NULL);
   int64_t pid = ec_spawn_ex(0, SPEC(3, 0), 6, 0, 3, 0);
@@ -1013,7 +1013,7 @@ static void test_run_ex(void) {
   /* stdin to cat, captured */
   const char *cat[] = {"cat"};
   run_in(cat, 1, "hello\nthere\0nul", 15);
-  EQI(ec_run_ex(1, 0, 0, 16, 1, 0), 0);
+  EQI(ec_run_ex(1, 0, 0, 0, 16, 1, 0), 0);
   CHECK(run_stdout_is("hello\nthere\0nul", 15));
   /* more than a pipe holds in both directions at once: the feed and the drain must interleave */
   size_t big = 3 * 1024 * 1024;
@@ -1021,12 +1021,12 @@ static void test_run_ex(void) {
   CHECK(src != NULL);
   for (size_t i = 0; i < big; i++) src[i] = (char)(i * 31 + 7);
   run_in(cat, 1, src, big);
-  EQI(ec_run_ex(1, 0, 20000, 16, 1, 0), 0);
+  EQI(ec_run_ex(1, 0, 20000, 0, 16, 1, 0), 0);
   CHECK(run_stdout_is(src, big));
   free(src);
   /* empty input: end of input at once, so cat ends */
   run_in(cat, 1, "", 0);
-  EQI(ec_run_ex(1, 0, 5000, 16, 1, 0), 0);
+  EQI(ec_run_ex(1, 0, 5000, 0, 16, 1, 0), 0);
   CHECK(run_stdout_is("", 0));
   /* a child that never reads its input is not an error: its status is the result */
   const char *tr[] = {"true"};
@@ -1034,17 +1034,17 @@ static void test_run_ex(void) {
   CHECK(src != NULL);
   memset(src, 'x', big);
   run_in(tr, 1, src, big);
-  EQI(ec_run_ex(1, 0, 20000, 16, 1, 0), 0);
+  EQI(ec_run_ex(1, 0, 20000, 0, 16, 1, 0), 0);
   free(src);
   /* no stdin flag: the data part must be empty; with it, the child's stdin is the data */
   run_in(cat, 1, "x", 1);
-  EQI(ec_run_ex(1, 0, 0, 0, 1, 0), -EINVAL);
+  EQI(ec_run_ex(1, 0, 0, 0, 0, 1, 0), -EINVAL);
   /* environment and directory together */
   char *real = real_path(tmpdir);
   CHECK(real != NULL);
   const char *envdir[] = {"sh", "-c", HAVE("echo $EIDER_RUN_X; pwd", "echo $EIDER_RUN_X; pwd -W"), "EIDER_RUN_X=seen", tmpdir};
   run_in(envdir, 5, "", 0);
-  EQI(ec_run_ex(1, 0, 0, 8, 3, 1), 0);
+  EQI(ec_run_ex(1, 0, 0, 0, 8, 3, 1), 0);
   {
     char want[4400];
     snprintf(want, sizeof want, "seen\n%s\n", real);
@@ -1053,22 +1053,22 @@ static void test_run_ex(void) {
   free(real);
   /* the directory counted in the strings but the flag missing: more strings than promised */
   run_in(envdir, 5, "", 0);
-  EQI(ec_run_ex(1, 0, 0, 0, 3, 1), -EINVAL);
+  EQI(ec_run_ex(1, 0, 0, 0, 0, 3, 1), -EINVAL);
   /* a deadline still applies while input is being fed */
   const char *slp[] = {"sleep", "30"};
   run_in(slp, 2, "ignored", 7);
-  EQI(ec_run_ex(1, 1, 200, 16, 2, 0), 256);
+  EQI(ec_run_ex(1, 1, 200, 0, 16, 2, 0), 256);
   /* a failing start: the step in out; bad flags */
   const char *bad[] = {"pwd", "/nonexistent/eider"};
   run_in(bad, 2, "", 0);
-  EQI(ec_run_ex(1, 0, 0, 8, 1, 0), -ENOENT);
+  EQI(ec_run_ex(1, 0, 0, 0, 8, 1, 0), -ENOENT);
   EQI(out_i32(0), 20);
   const char *no[] = {"no-such-program-eider"};
   run_in(no, 1, "", 0);
-  EQI(ec_run_ex(1, 0, 0, 0, 1, 0), -ENOENT);
-  EQI(ec_run_ex(1, 0, 0, 2, 1, 0), -EINVAL);
-  EQI(ec_run_ex(2, 0, 0, 0, 1, 0), -EINVAL);
-  EQI(ec_run_ex(1, 0, 0, 0, 0, 0), -EINVAL);
+  EQI(ec_run_ex(1, 0, 0, 0, 0, 1, 0), -ENOENT);
+  EQI(ec_run_ex(1, 0, 0, 0, 2, 1, 0), -EINVAL);
+  EQI(ec_run_ex(2, 0, 0, 0, 0, 1, 0), -EINVAL);
+  EQI(ec_run_ex(1, 0, 0, 0, 0, 0, 0), -EINVAL);
   CHECK(NO_CHILD_LEFT()); /* every child was reaped */
 }
 

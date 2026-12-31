@@ -50,44 +50,89 @@ pub type Var = { name: List[u8], value: List[u8] }
 /// `env` adds to our environment (an entry replaces our variable of the same name), or is the
 /// whole environment with `clear_env`. `cwd` is changed to in the child when `has_cwd`.
 /// `new_session` is `setsid` (a new session and process group, no controlling terminal);
-/// `new_group` is `setpgid(0, 0)` (a new group in our session).
-pub type Spawn = { stdin: Stdio, stdout: Stdio, stderr: Stdio, env: List[Var], clear_env: bool, cwd: List[u8], has_cwd: bool, new_session: bool, new_group: bool }
+/// `new_group` is `setpgid(0, 0)` (a new group in our session). `name`, `user` and `fds`: see the methods.
+pub type Spawn = { stdin: Stdio, stdout: Stdio, stderr: Stdio, env: List[Var], clear_env: bool, cwd: List[u8], has_cwd: bool, new_session: bool, new_group: bool, name: Option[List[u8]], user: Option[User], fds: List[ExtraFd] }
+
+/// A user and group by number, for `with_user`.
+pub type User = { uid: u32, gid: u32 }
+
+/// A descriptor of the child beside its three streams, for `with_fd`: its number there, and ours.
+pub type ExtraFd = { child: i32, ours: i32 }
 
 /// Everything inherited: what `start(argv, INHERIT, INHERIT, INHERIT)` does.
 pub fn options() -> Spawn {
-    Spawn(Inherit, Inherit, Inherit, List.new(), false, List.new(), false, false, false)
+    Spawn(Inherit, Inherit, Inherit, List.new(), false, List.new(), false, false, false, None, None, List.new())
 }
 
 impl Spawn {
     fn with_stdin(self, s: Stdio) -> Spawn {
-        Spawn(s, self.stdout, self.stderr, self.env, self.clear_env, self.cwd, self.has_cwd, self.new_session, self.new_group)
+        let mut o = self.copy()
+        o.stdin = s
+        o
     }
     fn with_stdout(self, s: Stdio) -> Spawn {
-        Spawn(self.stdin, s, self.stderr, self.env, self.clear_env, self.cwd, self.has_cwd, self.new_session, self.new_group)
+        let mut o = self.copy()
+        o.stdout = s
+        o
     }
     fn with_stderr(self, s: Stdio) -> Spawn {
-        Spawn(self.stdin, self.stdout, s, self.env, self.clear_env, self.cwd, self.has_cwd, self.new_session, self.new_group)
+        let mut o = self.copy()
+        o.stderr = s
+        o
     }
     /// One more variable (a later one with the same name wins).
     fn with_env(self, name: List[u8], value: List[u8]) -> Spawn {
-        let mut e = self.env.copy()
-        e.push(Var(name, value))
-        Spawn(self.stdin, self.stdout, self.stderr, e, self.clear_env, self.cwd, self.has_cwd, self.new_session, self.new_group)
+        let mut o = self.copy()
+        o.env.push(Var(name, value))
+        o
     }
     /// The environment is only the `with_env` variables.
     fn clear_env(self) -> Spawn {
-        Spawn(self.stdin, self.stdout, self.stderr, self.env, true, self.cwd, self.has_cwd, self.new_session, self.new_group)
+        let mut o = self.copy()
+        o.clear_env = true
+        o
     }
     fn with_cwd(self, path: List[u8]) -> Spawn {
-        Spawn(self.stdin, self.stdout, self.stderr, self.env, self.clear_env, path, true, self.new_session, self.new_group)
+        let mut o = self.copy()
+        o.cwd = path
+        o.has_cwd = true
+        o
     }
     /// A new session (`setsid`): the child outlives our terminal and is not in our process group.
     fn detached(self) -> Spawn {
-        Spawn(self.stdin, self.stdout, self.stderr, self.env, self.clear_env, self.cwd, self.has_cwd, true, self.new_group)
+        let mut o = self.copy()
+        o.new_session = true
+        o
     }
     /// A new process group in our session, so `kill_group` reaches the child and what it starts.
     fn with_group(self) -> Spawn {
-        Spawn(self.stdin, self.stdout, self.stderr, self.env, self.clear_env, self.cwd, self.has_cwd, self.new_session, true)
+        let mut o = self.copy()
+        o.new_group = true
+        o
+    }
+    /// The name the program sees as its own (`argv[0]`), when it is not the one it is found by:
+    /// `argv[0]` of the start still says which program runs.
+    fn with_name(self, name: List[u8]) -> Spawn {
+        let mut o = self.copy()
+        o.name = Some(name)
+        o
+    }
+    /// Run as user `uid` and group `gid`, with none of our additional groups. That takes the right to
+    /// change them (root). Without it, or if any of it fails, the program does not start. The
+    /// directory is changed to with the new user's rights; files for the streams are opened with ours.
+    /// Not on Windows.
+    fn with_user(self, uid: u32, gid: u32) -> Spawn {
+        let mut o = self.copy()
+        o.user = Some(User(uid, gid))
+        o
+    }
+    /// Our open descriptor `ours` as number `child` (3 to 1023) in the child, beside its three streams:
+    /// a file, a socket, or one end of an `fd.pipe()`. It stays open here too; close it when the child
+    /// has started. Every other descriptor of ours is closed in the child. Not on Windows.
+    fn with_fd(self, child: i32, ours: i32) -> Spawn {
+        let mut o = self.copy()
+        o.fds.push(ExtraFd(child, ours))
+        o
     }
 }
 
@@ -186,14 +231,21 @@ pub fn describe_failure(argv0: List[u8], o: Spawn, stage: u32, status: i64) -> S
         m.push_str("cannot create the namespaces: ")
     } else if stage == 25 {
         m.push_str("cannot write the id maps of the new user namespace: ")
+    } else if stage == 26 {
+        match o.user {
+            Some(u) => m.append("cannot change to user {u.uid} and group {u.gid}: ")
+            None => {}
+        }
+    } else if stage == 27 {
+        m.push_str("cannot give it a further descriptor: ")
     }
     m.append(sys.error_text(status))
     m
 }
 
 /// What a start needs besides its streams: the argument, environment and directory strings the core
-/// takes (in that order), its flags (1 new session, 4 clear environment, 8 directory) and how many of the
-/// strings are environment entries. Used by `start_with` and by `proc.run_spec`; checks them all.
+/// takes (in that order), its flags (1 new session, 4 clear environment, 8 directory, 32 another program
+/// than `argv[0]`, 64 another user, 128 further descriptors) and how many of the strings are environment entries. Used by `start_with` and by `proc.run_spec`; checks them all.
 pub type Plan = { strings: List[List[u8]], flags: i32, envc: i32 }
 
 pub fn plan(argv: List[List[u8]], o: Spawn) -> Result[Plan, ioerror.Error] {
@@ -202,6 +254,13 @@ pub fn plan(argv: List[List[u8]], o: Spawn) -> Result[Plan, ioerror.Error] {
     for a in argv {
         if has_nul(a) { return Err(bad("an argument", "has a NUL byte")) }
         all.push(a)
+    }
+    match o.name {
+        Some(n) => {
+            if has_nul(n) { return Err(bad("the name", "has a NUL byte")) }
+            all[0] = n
+        }
+        None => {}
     }
     for v in o.env {
         if v.name.len() == 0 || has_nul(v.name) || has_nul(v.value) { return Err(bad("an environment variable", "needs a name, and no NUL bytes")) }
@@ -221,13 +280,39 @@ pub fn plan(argv: List[List[u8]], o: Spawn) -> Result[Plan, ioerror.Error] {
         flags += 8
         all.push(o.cwd)
     }
+    if o.name.is_some() {
+        flags += 32
+        all.push(argv[0])
+    }
+    match o.user {
+        Some(u) => {
+            if u.uid == 4294967295 || u.gid == 4294967295 { return Err(bad("the user", "4294967295 is no user or group")) }
+            flags += 64
+            all.push("{u.uid} {u.gid}".bytes())
+        }
+        None => {}
+    }
+    if o.fds.len() > 0 {
+        if o.fds.len() > 64 { return Err(bad("the descriptors", "more than 64")) }
+        let mut s = String.from("")
+        for i in 0..o.fds.len() {
+            let f = o.fds[i]
+            if f.child < 3 || f.child > 1023 { return Err(bad("a descriptor", "its number in the child is not from 3 to 1023")) }
+            if f.ours < 0 { return Err(bad("a descriptor", "not a valid descriptor number")) }
+            for k in 0..i { if o.fds[k].child == f.child { return Err(bad("a descriptor", "two with the same number in the child")) } }
+            if i > 0 { s.push_str(" ") }
+            s.append("{f.child} {f.ours}")
+        }
+        flags += 128
+        all.push(s.bytes())
+    }
     Ok(Plan(all, flags, o.env.len() as i32))
 }
 
 /// Start `argv` (searched on the PATH of the child's environment) as `options()` and the `with_*`
 /// methods say, without a shell in between. The files, the directory and the program are all
 /// checked before this returns: an `Err` says which step failed, and no child is left running.
-/// Every file this opens is closed in the child, which has only its streams 0, 1 and 2.
+/// Every file this opens is closed in the child, which has only its streams 0, 1 and 2 and what `with_fd` adds.
 ///
 ///     let o = child.options().with_stdout(child.Append(log)).with_stderr(child.Stdout).detached()
 ///     let c = child.start_with(argv, o)?
