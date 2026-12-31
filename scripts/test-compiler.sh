@@ -1139,10 +1139,10 @@ bless compiler/main.ei help $tmp/help
 want_of compiler/main.ei help | cmp -s - $tmp/help || { echo "FAIL usage: --help differs from the oracle"; want_of compiler/main.ei help | diff - $tmp/help | head -10; uok=0; }
 # `run <file> [--] args...`: the program gets every argument after the file; after `--` also
 # the ones that look like options (driver.run); with another command they are an error
-printf '1: [a]\n2: [-b]\n3: [c d]\n4: [--release]\n5: [--]\n5\n' >$tmp/args_want
+printf '1: [a]\n2: [-b]\n3: [c d]\n4: [--release]\n5: [--]\nargs: 5\n' >$tmp/args_want
 EIDER_CACHE=off $new run compiler/tests/driver/args.ei a -- -b "c d" --release -- >$tmp/args_got 2>&1
 cmp -s $tmp/args_want $tmp/args_got || { echo "FAIL usage: run args.ei a -- ... gives:"; head -5 $tmp/args_got; uok=0; }
-printf '1: [x]\n2: [y]\n2\n' >$tmp/args_want
+printf '1: [x]\n2: [y]\nargs: 2\n' >$tmp/args_want
 EIDER_CACHE=off $new run compiler/tests/driver/args.ei --release x y >$tmp/args_got 2>&1
 cmp -s $tmp/args_want $tmp/args_got || { echo "FAIL usage: run --release args.ei x y gives:"; head -5 $tmp/args_got; uok=0; }
 $new check compiler/tests/driver/args.ei -- x >/dev/null 2>&1
@@ -1157,7 +1157,7 @@ ln -s "$(pwd)/core" $tc/core
 ln -s "$(pwd)/std" $tc/std
 targs=$(pwd)/compiler/tests/driver/args.ei
 (unset EIDER_ROOT; cd $tc && EIDER_CACHE=off ./bin/x/eiderc run "$targs" deep) >$tmp/tc_got 2>&1
-printf '1: [deep]\n1\n' | cmp -s - $tmp/tc_got || { echo "FAIL usage: an eiderc at <root>/bin/x/eiderc gives:"; head -5 $tmp/tc_got; uok=0; }
+printf '1: [deep]\nargs: 1\n' | cmp -s - $tmp/tc_got || { echo "FAIL usage: an eiderc at <root>/bin/x/eiderc gives:"; head -5 $tmp/tc_got; uok=0; }
 rm -rf $tc
 # a module with no `main` (#140): `check` and `test` take it; `build` and `run` still want a main;
 # `test` with no file runs every module's tests of the package in the current directory
@@ -1181,8 +1181,9 @@ printf 'test "skipped: target/ is not run" {\n    assert 1 == 2\n}\n' >$pk/targe
 [ $? = 2 ] && grep -q "eider.toml names no program for .run.: add .main = " $tmp/pk_got || { echo "FAIL usage: run in a package with no main gives:"; head -3 $tmp/pk_got; uok=0; }
 printf 'main = "app.ei"\n' >>$pk/eider.toml
 sed 's/^fn main/import pk.lib\n\nfn main/' $targs >$pk/app.ei
-(cd $pk && EIDER_CACHE=off $newabs run -- -b c && EIDER_CACHE=off $newabs build && ./app x) >$tmp/pk_got 2>&1
-printf '1: [-b]\n2: [c]\n2\n1: [x]\n1\n' | cmp -s - $tmp/pk_got || { echo "FAIL usage: run and build in a package give:"; head -5 $tmp/pk_got; uok=0; }
+# (the program has the package's name, built now or from the cache, #348)
+(cd $pk && EIDER_CACHE=target/c $newabs run -- -b c && EIDER_CACHE=target/c $newabs run && EIDER_CACHE=off $newabs build && ./app x) >$tmp/pk_got 2>&1
+printf '1: [-b]\n2: [c]\npk: 2\npk: 0\n1: [x]\napp: 1\n' | cmp -s - $tmp/pk_got || { echo "FAIL usage: run and build in a package give:"; head -5 $tmp/pk_got; uok=0; }
 # `check` and `lint` with no file take the module named like the package, or without one the program
 (cd $pk && EIDER_CACHE=off $newabs check && EIDER_CACHE=off $newabs lint && cp lib.ei pk.ei && echo 'fn bad() -> i32 { "" }' >>pk.ei && EIDER_CACHE=off $newabs check) >$tmp/pk_got 2>&1
 [ $? = 1 ] && grep -q '^ok$' $tmp/pk_got && grep -q -- '--> pk.ei' $tmp/pk_got || { echo "FAIL usage: check and lint with no file give:"; head -5 $tmp/pk_got; uok=0; }

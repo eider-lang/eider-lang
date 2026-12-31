@@ -14,6 +14,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - A mistake in the database that an `import name = comptime ...` reads is reported as such, not as `unknown function` where the module is used (#344).
 - Building for WebAssembly names the module that isn't available there, such as `std.fs`, at its import (#345). It used to blame threads that
   the program doesn't use.
+- A program started with `eider run` knows its own name: its help says `Usage: topwords ...` as after `eider build` (#348). It used to show a
+  long number.
 - **Listing a large folder is fast** (#351): 20,000 files take 0.02 seconds in place of 4. `fs.copy_all`, `fs.remove_all` and `fs.walk` gain too.
 - Releases are built, tested and published on GitHub's machines from start to end, and the tests of the database libraries always run
   against a real PostgreSQL.

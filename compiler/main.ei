@@ -1320,7 +1320,7 @@ fn serve_cached(a: Args, key: List[u8], cross: driver.Cross, inout said: driver.
     }
     if (libs.len() > 0) != st.any_libs { return false }
     if is(a.cmd, "build") { return driver.build_cached(st, a.file, a.out, libs, a.debug, a.profile > 0, a.jobs, !a.no_opt, a.target, cross, said) }
-    match driver.run_cached(st, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, only_changed(a), a.prog, said) {
+    match driver.run_cached(st, a.file, a.release, libs, a.debug, a.profile > 0, a.pargs, test_env(a), a.jobs, only_changed(a), a.prog, said) {
         Some(r) => ran(a, r)
         None => {}
     }

@@ -1733,7 +1733,7 @@ pub fn run_llvm_ran(b: Ready, lnames: List[List[u8]], lls: List[List[u8]], hashe
         }
         None => {}
     }
-    run_exe(exe, dir, args, envs, cov, prog)
+    run_exe(called(exe, dir, file), dir, args, envs, cov, prog)
 }
 
 /// Runs the test program `exe`, but for the tests that passed as they are (`ts`; EIDER_TEST_SAME, the runtime's ei_test), and
@@ -1758,7 +1758,7 @@ fn run_tests(exe: List[u8], dir: List[u8], envs: List[List[u8]], run0: List[u8],
 
 /// `run_llvm` for a program whose front end the manifest `st` stands for: when its program is
 /// in the cache it is run (`unchanged`: but for the tests that passed as they are); otherwise None, nothing done.
-pub fn run_cached(st: manifest.Stored, release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, unchanged: bool, prog: Option[Program], said: Said) -> Option[Ran] uses io, fs, net, clock {
+pub fn run_cached(st: manifest.Stored, file: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, unchanged: bool, prog: Option[Program], said: Said) -> Option[Ran] uses io, fs, net, clock {
     let dir = work_dir()
     let pl = plan_llvm(dir, release, libs, debug, prof, jobs, List.new(), no_cross(), said)
     let exe = cached_llvm(st, pl)
@@ -1766,8 +1766,30 @@ pub fn run_cached(st: manifest.Stored, release: bool, libs: List[List[u8]], debu
         build.remove(dir)
         return None
     }
-    if !unchanged { return Some(run_exe(exe, dir, args, envs, false, prog)) }
+    if !unchanged { return Some(run_exe(called(exe, dir, file), dir, args, envs, false, prog)) }
     Some(run_tests(exe, dir, envs, run_key(pl), passes.load(cache_dir(), exe), prog))
+}
+
+/// The program `exe` (a file of the cache, named by a hash) under the name the user knows it by, which it sees as its first
+/// argument: a link in the work directory `dir`, or a copy where links aren't allowed (Windows). The name is the package's when
+/// `file` is the package's program, else the file's.
+fn called(exe: List[u8], dir: List[u8], file: List[u8]) -> List[u8] uses io, fs {
+    let mut name = stem(file)
+    match fs.read(fs.join(fs.dirname(file), s("eider.toml"))) {
+        Ok(t) => {
+            match lock.manifest(t) {
+                Ok(m) => { if m.main.len() > 0 && bytes.eq(fs.normalize(fs.join(fs.dirname(file), m.main)), fs.normalize(file)) { name = m.name } }
+                Err(_) => {}
+            }
+        }
+        Err(_) => {}
+    }
+    let at = fs.join(dir, sys.lit("run"))
+    let path = fs.join(at, if sys.OS == "windows" { bytes.concat(name, s(".exe")) } else { name })
+    if fs.mkdir_all(at).is_err() { return exe }
+    if fs.symlink(fs.canonical(exe).unwrap_or(exe), path).is_ok() { return path }
+    if sys.OS == "windows" && fs.copy_all(exe, path, List.new()).is_ok() { return path }
+    exe
 }
 
 /// `sp` with the `NAME=value` setting `x`.

@@ -159,7 +159,6 @@ topwords: cannot read missing.txt: No such file or directory
 ```
 
 While you work on it, `eider run main.ei -- notes.txt -n 2` builds and runs it in one step. Everything after `--` goes to your program.
-Its name in the help and in messages is then a long number, the name of a temporary file.
 
 ## Test it
 
