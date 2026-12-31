@@ -2,7 +2,8 @@
 
 In Eider you don't free memory, and there is no garbage collector that pauses your program. A value is freed as soon as nothing holds
 it any more, and the compiler refuses code that could use freed memory. You don't write lifetimes or pointers for that. You do need to
-know when a name refers to an existing value and when it has a value of its own.
+know when a name refers to an existing value and when it has a value of its own. What Eider protects you from, and what it doesn't, is in
+[Memory safety](memory-safety.md).
 
 This page starts with what you write every day. Then come the errors you will meet, each with its fix. The general rules are at the
 end, for when you want to know why.

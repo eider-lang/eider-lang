@@ -9,7 +9,7 @@ program and adds a first library. It takes about five minutes.
 ## Why Eider
 
 - **Memory-safe, without a garbage collector.** Safe code can't use freed memory, read out of bounds or have a data race, and there are
-  no lifetimes to write ([Memory](memory.md)).
+  no lifetimes to write ([Memory safety](memory-safety.md)).
 - **Mistakes stop the program.** Integer overflow, an index out of bounds and division by zero are caught in every build, release builds
   too. There is no null, and a `match` has to handle every case ([Errors](errors.md)).
 - **Side effects are in the signature.** A function that opens a file says `uses fs`, and a library can do only what you grant it
