@@ -561,8 +561,9 @@ fn target_flags(inout argv: List[List[u8]], tgt: List[u8], x: Cross) uses io {
 }
 
 fn cc_argv(core: List[u8], release: bool, tgt: List[u8], x: Cross) -> List[List[u8]] uses io {
-    // a cross build needs a clang (--target): $CC, else clang rather than the host's cc
-    let mut cc = if tgt.len() > 0 { s("clang") } else { s("cc") }
+    // $CC, else for a cross build clang, which has --target, and on Windows the clang that builds the IR: `cc` may
+    // be any compiler there, and only LLVM-MinGW's links a program (#343)
+    let mut cc = if tgt.len() > 0 { s("clang") } else if sys.OS == "windows" { llvm_name() } else { s("cc") }
     match env.get(s("CC")) {
         Some(x) => { if x.len() > 0 { cc = x } }
         None => {}
@@ -1126,14 +1127,17 @@ pub type Said = { asked: bool, ran: bool, out: List[u8] }
 
 pub fn not_asked() -> Said { Said(false, false, List.new()) }
 
-fn clang_said() -> Said uses io, fs, net {
-    let mut cc = s("clang")
+/// The clang that builds the LLVM IR: $EIDER_LLVM_CC, else `clang`.
+fn llvm_name() -> List[u8] uses io {
     match env.get(s("EIDER_LLVM_CC")) {
-        Some(x) => { if x.len() > 0 { cc = x } }
-        None => {}
+        Some(x) => if x.len() > 0 { x } else { s("clang") }
+        None => s("clang")
     }
+}
+
+fn clang_said() -> Said uses io, fs, net {
     let mut v: List[List[u8]] = List.new()
-    v.push(cc)
+    v.push(llvm_name())
     v.push(s("--version"))
     match proc.run_with(v, proc.captured()) {
         Ok(o) => Said(true, true, o.out)
@@ -1159,21 +1163,17 @@ pub fn llvm_f0x_of(said: Said) -> bool uses io {
 }
 
 /// clang for the IR; exits 3 when it can't run or is older than LLVM `min`.
-fn llvm_cc(min: u64) -> List[u8] uses io, fs, net { llvm_cc_of(clang_said(), min) }
+fn llvm_cc(min: u64) -> List[u8] uses io, fs, net { llvm_cc_of(clang_said(), min, List.new()) }
 
-/// `llvm_cc` from what clang said.
-fn llvm_cc_of(said: Said, min: u64) -> List[u8] uses io {
-    let mut cc = s("clang")
-    match env.get(s("EIDER_LLVM_CC")) {
-        Some(x) => { if x.len() > 0 { cc = x } }
-        None => {}
-    }
+/// `llvm_cc` from what clang said, for a build with `--target tgt`.
+fn llvm_cc_of(said: Said, min: u64, tgt: List[u8]) -> List[u8] uses io {
+    let cc = llvm_name()
     if !said.ran {
         let mut m = s("building a program needs clang (LLVM ")
         bytes.append(inout m, bytes.from_u64(min))
         bytes.append(inout m, s(" or newer); cannot run `"))
         bytes.append(inout m, cc)
-        bytes.append(inout m, s("` (set EIDER_LLVM_CC)"))
+        bytes.append(inout m, s(if sys.OS == "windows" { "`. Install LLVM-MinGW with `winget install MartinStorsjo.LLVM-MinGW.UCRT`, or name its clang in EIDER_LLVM_CC" } else { "` (set EIDER_LLVM_CC)" }))
         fail(m, 3)
     }
     let out = said.out
@@ -1185,6 +1185,12 @@ fn llvm_cc_of(said: Said, min: u64) -> List[u8] uses io {
         bytes.append(inout m, cc)
         bytes.append(inout m, s("` is LLVM "))
         bytes.append(inout m, bytes.from_u64(major))
+        fail(m, 3)
+    }
+    if tgt.len() == 0 && bytes.find(out, s("windows-msvc"), 0).is_some() {
+        let mut m = s("building a program on Windows needs the clang of LLVM-MinGW, but `")
+        bytes.append(inout m, cc)
+        bytes.append(inout m, s("` is one for Visual Studio. Install it with `winget install MartinStorsjo.LLVM-MinGW.UCRT` and put it first on the PATH, or name its clang in EIDER_LLVM_CC"))
         fail(m, 3)
     }
     cc
@@ -1213,13 +1219,8 @@ fn machine_of(said: Said) -> List[u8] uses io, fs, net {
 
 /// The triple clang builds for (`<clang> -dumpmachine`), or empty without clang.
 fn clang_machine() -> List[u8] uses io, fs, net {
-    let mut cc = s("clang")
-    match env.get(s("EIDER_LLVM_CC")) {
-        Some(x) => { if x.len() > 0 { cc = x } }
-        None => {}
-    }
     let mut v: List[List[u8]] = List.new()
-    v.push(cc)
+    v.push(llvm_name())
     v.push(s("-dumpmachine"))
     match proc.run_with(v, proc.captured()) {
         Ok(o) => o.out
@@ -1545,7 +1546,7 @@ fn plan_llvm(dir: List[u8], release: bool, libs: List[List[u8]], debug: bool, pr
     if debug { cc.push(s("-g")) }
     if prof { cc.push(s("-DEI_RT_PROFILE")) }
     let cache = cache_dir()
-    let lcc = if said.asked { llvm_cc_of(said, 17) } else { llvm_cc(17) }
+    let lcc = llvm_cc_of(if said.asked { said } else { clang_said() }, 17, tgt)
     // a cross build links without LTO (a plain clang link, no lld needed)
     let lto = tgt.len() == 0 && release && !unoptimized() && thin_lto(lcc, dir)
     let mut ltool: List[u8] = List.new()

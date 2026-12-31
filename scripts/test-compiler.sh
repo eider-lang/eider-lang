@@ -931,6 +931,16 @@ if EIDER_LLVM_CC=$tmp/armcc $new emit-llvm $tmp/arch.ei 2>$tmp/e | grep -q 'buil
 else
   echo "FAIL sys.ARCH: EIDER_LLVM_CC=<an aarch64 compiler> or --target aarch64-linux-musl did not decide sys.ARCH (#264)"; cat $tmp/e; fail=1
 fi
+# a clang for Visual Studio can't link a program: said in one message, not in hundreds of linker errors; and without CC a
+# program builds on every system, on Windows also with another compiler's `cc` first on the PATH (#343)
+printf '#!/bin/sh\necho "clang version 22.1.0"\necho "Target: x86_64-pc-windows-msvc"\n' > $tmp/vscc
+chmod +x $tmp/vscc
+EIDER_LLVM_CC=$tmp/vscc $new build $tmp/arch.ei -o $tmp/arch.out 2>$tmp/e; c=$?
+if [ $c = 3 ] && [ "$(wc -l < $tmp/e)" -eq 1 ] && grep -q 'is one for Visual Studio. Install it with `winget install MartinStorsjo.LLVM-MinGW.UCRT`' $tmp/e && env -u CC $new run $tmp/arch.ei 2>$tmp/e | grep -q '^built for'; then
+  echo "ok   the C compiler: a clang for Visual Studio is named with what to install, and a build without CC works"
+else
+  echo "FAIL the C compiler: a clang for Visual Studio (exit $c), or a build without CC (#343)"; cat $tmp/e; fail=1
+fi
 
 fi
 if part cache; then
