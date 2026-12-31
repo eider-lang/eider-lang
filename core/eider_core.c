@@ -49,6 +49,7 @@
 #if defined(__linux__)
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
+#include <sys/ioctl.h>
 #include <sys/random.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
@@ -1707,11 +1708,11 @@ EC_FN(int64_t, ec_sock_send_fds, (int32_t fd, int32_t nfds)) {
   m.msg_iov = &v;
   m.msg_iovlen = 1;
   m.msg_control = ctl.b;
-  m.msg_controllen = CMSG_SPACE((size_t)nfds * sizeof(int));
+  m.msg_controllen = (socklen_t)CMSG_SPACE((size_t)nfds * sizeof(int)); /* (a socklen_t in musl and on macOS, a size_t in glibc) */
   struct cmsghdr *c = CMSG_FIRSTHDR(&m);
   c->cmsg_level = SOL_SOCKET;
   c->cmsg_type = SCM_RIGHTS;
-  c->cmsg_len = CMSG_LEN((size_t)nfds * sizeof(int));
+  c->cmsg_len = (socklen_t)CMSG_LEN((size_t)nfds * sizeof(int));
   for (int k = 0; k < nfds; k++) {
     int one = (int)le32_at(b + 4 * k);
     memcpy(CMSG_DATA(c) + (size_t)k * sizeof one, &one, sizeof one);
@@ -1759,7 +1760,14 @@ EC_FN(int64_t, ec_sock_recv_fds, (int32_t fd, int64_t max)) {
     return e;
   }
   int got[EC_RECV_FDS_MAX], count = 0;
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wsign-compare" /* inside musl's CMSG_NXTHDR */
+#endif
   for (struct cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
     if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
     size_t k = ((size_t)c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
     for (size_t i = 0; i < k && count < EC_RECV_FDS_MAX; i++) memcpy(&got[count++], CMSG_DATA(c) + i * sizeof(int), sizeof(int));
