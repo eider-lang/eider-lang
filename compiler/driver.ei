@@ -44,6 +44,7 @@ import std.fs
 import std.io
 import std.env
 import std.child
+import std.path as filepath
 import std.proc
 import std.time
 import eiderc.build
@@ -1785,10 +1786,13 @@ fn called(exe: List[u8], dir: List[u8], file: List[u8]) -> List[u8] uses fs {
         Err(_) => {}
     }
     let at = fs.join(dir, sys.lit("run"))
-    let path = fs.join(at, if sys.OS == "windows" { bytes.concat(name, s(".exe")) } else { name })
+    let link = fs.join(at, if sys.OS == "windows" { bytes.concat(name, s(".exe")) } else { name })
     if fs.mkdir_all(at).is_err() { return exe }
-    if fs.symlink(fs.canonical(exe).unwrap_or(exe), path).is_ok() { return path }
-    if sys.OS == "windows" && fs.copy_all(exe, path, List.new()).is_ok() { return path }
+    // the folder's full path, not the program's: another process may put the same program in place at this moment, and Windows
+    // then gives the path of the deleted one
+    let whole = fs.join(fs.canonical(fs.dirname(exe)).unwrap_or(fs.dirname(exe)), filepath.file_name(exe).unwrap_or(exe))
+    if fs.symlink(whole, link).is_ok() { return link }
+    if sys.OS == "windows" && fs.copy_all(exe, link, List.new()).is_ok() { return link }
     exe
 }
 
@@ -1889,9 +1893,9 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
     }
     let mut code = match ended {
         Ok(c) => c
-        Err(_) => {
+        Err(e) => {
             build.remove(dir)
-            fail(s("cannot run the compiled program"), 3)
+            fail(bytes.concat(s("cannot run the compiled program: "), e.to_string().bytes()), 3)
             3
         }
     }

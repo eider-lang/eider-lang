@@ -9,6 +9,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 - Releases are tested in less time: a mistake that can be found in seconds stops the run at its start, and no release waits for a machine
   with macOS 27, which is tested in a run of its own.
+- Windows: several `eider run` of the same new program at the same time all start it. About one start in 160 failed under such a load, with
+  `cannot run the compiled program`. That message now also says why.
 
 ## 0.12.1
 

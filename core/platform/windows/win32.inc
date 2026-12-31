@@ -3041,10 +3041,17 @@ static int64_t w32_spawn(int argc, char **argv, const char *cwd, wchar_t *env, c
     goto out;
   }
   fflush(stdout);
-  AcquireSRWLockExclusive(&one);
-  BOOL ok = CreateProcessW(file, cl.p, NULL, NULL, nu > 0, fl, env, wcwd, &si.StartupInfo, &pi);
-  DWORD ce = GetLastError();
-  ReleaseSRWLockExclusive(&one);
+  BOOL ok;
+  DWORD ce;
+  /* a program that another process replaces or a scanner reads at this moment can't be opened for an instant (as in w32_rename) */
+  for (int i = 0;; i++) {
+    AcquireSRWLockExclusive(&one);
+    ok = CreateProcessW(file, cl.p, NULL, NULL, nu > 0, fl, env, wcwd, &si.StartupInfo, &pi);
+    ce = GetLastError();
+    ReleaseSRWLockExclusive(&one);
+    if (ok || i == 7 || (ce != ERROR_SHARING_VIOLATION && ce != ERROR_ACCESS_DENIED && ce != ERROR_USER_MAPPED_FILE)) break;
+    Sleep(1u << i);
+  }
   if (!ok) {
     free(c);
     SetLastError(ce);
