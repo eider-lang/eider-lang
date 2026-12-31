@@ -118,6 +118,8 @@ files() { # checkout: everything of a release but the signatures, from what the 
   run fetch sh -c 'sh scripts/previous.sh fetch && sh scripts/fetch-awslc.sh && sh scripts/vendor.sh fetch' || return 1
   mkdir -p target/green; cp $R/green/*.ok target/green/ || return 1
   export GREEN_BACKENDS="$BACKENDS"   # as in the jobs, or their records are for other inputs
+  # the tests ran in the other jobs: this only collects their records, and stops at one that is missing (scripts/verify.sh)
+  run recorded env VERIFY_RECORDED=1 sh scripts/qualify.sh || return 1
   run ship sh scripts/ship.sh "$(cat VERSION)" --native=$R/native
 }
 case $1 in
@@ -138,7 +140,7 @@ seed | part | files)
   setpriv --reuid=dev --regid=dev --init-groups sh $R/job.sh as_dev $step "$from" "$@"; rc=$?
   sleep 1; kill $shown; [ ! -f $L/units.log ] || cat $L/units.log
   cp $R/eider-lang/target/green/*.ok "$to/" 2>/dev/null   # of what passed, whatever else failed
-  for f in package install ship; do [ ! -f $L/$f.log ] || cat $L/$f.log; done
+  for f in package install recorded ship; do [ ! -f $L/$f.log ] || cat $L/$f.log; done
   [ $rc = 0 ] || exit $rc
   if [ $step = files ]; then v=$(cat $R/eider-lang/VERSION); t=$R/eider-lang/target/release; mkdir "$to.release" && cp -r $t/assets/v$v "$to.release/assets" && cp $t/notes-$v.md "$to.release/notes.md" || exit 1; fi
   n=$R/eider-lang/target/release/native; [ $step != part ] || [ ! -d $n ] || cp -r $n "$to.package" || exit 1

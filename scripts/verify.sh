@@ -320,6 +320,8 @@ a=$(date +%s)
 # passed before with the same inputs? (the parts of tools and llvms are looked up one by one, by their scripts)
 case $l in tools|llvms) k= ;; *) k=$(sh scripts/green.sh key "$l") ;; esac
 if [ -n "$k" ] && sh scripts/green.sh show "$k" > "$r/$l.out"; then echo 0 > "$r/$l.rc"; echo $(($(date +%s) - a)) > "$r/$l.secs"; exit 0; fi
+# VERIFY_RECORDED=1: everything has run on other machines; what has no record is a mistake in the records, found here at once
+if [ -n "$k" ] && [ "${VERIFY_RECORDED:-0}" = 1 ]; then echo "FAIL $l: no record that it passed with these inputs ($k)" > "$r/$l.out"; echo 1 > "$r/$l.rc"; echo 0 > "$r/$l.secs"; exit 0; fi
 [ -n "$k" ] && [ "${VERIFY_ALL:-0}" != 1 ] && sh scripts/green.sh why "$l" > "$r/$l.why"
 # a session of its own: some tests signal a whole process group, which must be the leg's
 if command -v setsid >/dev/null 2>&1; then setsid sh scripts/verify.sh --leg "$l" > "$r/$l.out" 2>&1; else sh scripts/verify.sh --leg "$l" > "$r/$l.out" 2>&1; fi

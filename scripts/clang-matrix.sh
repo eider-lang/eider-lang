@@ -150,6 +150,7 @@ for n in $versions; do
   unit=clang-$n; [ $quick = 0 ] || unit=$unit-quick
   key=$(sh scripts/green.sh key $unit "$c")
   if sh scripts/green.sh show "$key"; then ran=$((ran + 1)); continue; fi
+  [ "${VERIFY_RECORDED:-0}" != 1 ] || { echo "FAIL clang $n: no record that it passed with these inputs ($key)"; fail=1; continue; }
   EIDER_LLVM_CC=$usual sh scripts/ei --help >/dev/null || { echo "FAIL clang-matrix: build target/eiderc from seed/eiderc.wasm"; exit 1; }
   # 1. the compiler, built by this clang
   if ! $BUILDER build compiler/main.ei -o "$d/eiderc" > "$d/build.log" 2>&1; then
