@@ -53,7 +53,7 @@ fn main() uses io {
 ```
 
 ```output
-0.12.2
+0.12.3
 0.12
 ```
 
@@ -383,6 +383,10 @@ source, not a system), the other clang version, and the siblings' own tests.
 A change to a rule, to the C core's buffer code or to the model still updates its proof, harness or corpus in the same
 commit. A release's `CHANGELOG.md` section has a **Soundness** line when it fixes a violation of the claim
 (`docs/design/soundness-policy.md`); an S0 or S1 fix is its first item.
+
+A release whose runtime can make a Linux system call that the one before could not has a line `- System calls: ...` that names each. People
+who run Eider programs under a filter of their own read it before they update. All of them, with their versions, are in
+`docs/runtime-calls.txt`. `scripts/runtime-calls.sh` fails when the C core makes a call that is not in both, so nobody has to remember it.
 
 ### What scripts/release.sh builds
 

@@ -171,6 +171,8 @@ if [ "$1" = "--leg" ]; then
     grep -q FAIL $S/packages && { echo "FAIL packages"; grep -A6 '^FAIL' $S/packages | head -20; } || echo "ok   packages (the pinned toml, json, markdown)"
     # imports: no quoted imports are left but the tests of the quoted form (docs/compiler.md "C8.26")
     sh scripts/check-imports.sh > $S/imports 2>&1 && cat $S/imports || { echo "FAIL imports"; head -20 $S/imports; }
+    # runtime-calls: a system call that is new in the runtime is in docs/runtime-calls.txt and in the changelog (C1024)
+    sh scripts/runtime-calls.sh > $S/calls 2>&1 && cat $S/calls || { echo "FAIL runtime calls: sh scripts/runtime-calls.sh"; head -20 $S/calls; }
     # vendor-layout: vendored copies are in .vendor/ only; nothing mentions the layout before it (#130, C400)
     sh scripts/check-vendor-layout.sh > $S/vlayout 2>&1 && cat $S/vlayout || { echo "FAIL vendor-layout"; head -24 $S/vlayout; }
     sh scripts/version.sh check > $S/version 2>&1 && cat $S/version || { echo "FAIL version: sh scripts/version.sh check"; sed 's/^/  /' $S/version; }

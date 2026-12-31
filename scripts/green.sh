@@ -47,7 +47,7 @@ ignored() {
   # prose and what only people read: read by the docs and misc legs
   prose='^[A-Z]+[.]md$|^LICENSE$|^docs/|^[.]claude/|^[.]github/'
   # these scripts release or measure; no test runs them
-  prose="$prose|^scripts/(ship|publish|before-push|publish-siblings|app-token|qualify|release|release-native|test-install|sign-release|release-key|bench|build-bench|frontend-bench|idle-bench|llvm-bench|task-bench|profile-compiler)[.]sh\$"
+  prose="$prose|^scripts/(ship|publish|before-push|runtime-calls|publish-siblings|app-token|qualify|release|release-native|test-install|sign-release|release-key|bench|build-bench|frontend-bench|idle-bench|llvm-bench|task-bench|profile-compiler)[.]sh\$"
   # what only macOS and Windows run, and what only prepares the Linux machines
   case $1 in platform-*) prose="$prose|^scripts/release-env/" ;; *) prose="$prose|^scripts/check-platform[.]sh\$|^scripts/platform-known[.]txt\$" ;; esac
   # the C core's, CBMC's and this script's tests: C and shell files that only the legs core, memsafe and misc read

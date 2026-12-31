@@ -5,6 +5,11 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.12.3
+
+- For programs that run under a system call filter of your own: `docs/runtime-calls.txt` lists every Linux system call that Eider's runtime can
+  make, with the version that brought it. From now on a release that adds one names it here, in a line that begins with "System calls".
+
 ## 0.12.2
 
 - Releases are tested in less time: a mistake that can be found in seconds stops the run at its start, and no release waits for a machine

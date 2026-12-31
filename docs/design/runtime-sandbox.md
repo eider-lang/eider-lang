@@ -207,7 +207,8 @@ tests/sandbox/unmanaged_net_read.ei shows both.
 
 The base group, whatever `main` declares. It was derived by reading the system calls and C
 library calls of core/eider_rt.c and core/eider_core.c, and then checked by running the
-suites under the sandbox ("Tests").
+suites under the sandbox ("Tests"). Every call that the runtime's own code can make, with the
+version that brought it, is in docs/runtime-calls.txt.
 
 | Need | System calls |
 |---|---|
