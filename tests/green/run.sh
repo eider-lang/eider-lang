@@ -9,7 +9,7 @@ for v in $(env | sed -n 's/^\(EIDER_[A-Z0-9_]*\|VERIFY_[A-Z0-9_]*\|SAN\|SEED\|CC
 r=$T/eider-lang
 mkdir -p "$r/scripts" "$r/std" "$r/core" "$r/compiler" "$r/docs" "$r/seed" "$r/tests/std" "$r/tests/core" "$r/tests/cbmc" "$r/tests/run" "$r/tests/pkg" "$T/eider-http/scripts" "$T/eider-logging" "$T/eider-toml"
 cp "$root/scripts/green.sh" "$root/scripts/check-tools.sh" "$r/scripts/"
-for f in VERSION README.md seed/a.c docs/a.md install.sh std/a.ei core/a.c compiler/main.ei tests/std/a.ei tests/core/a.c tests/core/a.ei tests/cbmc/a.c scripts/side-by-side.sh tests/run/a.ei tests/pkg/a.sh scripts/verify.sh scripts/ship.sh; do echo one >"$r/$f"; done
+for f in VERSION README.md seed/a.c docs/a.md install.sh std/a.ei core/a.c compiler/main.ei tests/std/a.ei tests/core/a.c tests/core/a.ei tests/cbmc/a.c scripts/side-by-side.sh scripts/check-platform.sh tests/run/a.ei tests/pkg/a.sh scripts/verify.sh scripts/ship.sh; do echo one >"$r/$f"; done
 echo target/ >"$r/.gitignore"
 for d in eider-http eider-logging eider-toml; do echo one >"$T/$d/a.ei"; (cd "$T/$d" && git init -q); done
 mkdir -p "$T/eider-toml/scripts"
@@ -48,6 +48,7 @@ change() {
 change docs/a.md "docs misc"
 change README.md "docs misc"
 change scripts/ship.sh "docs misc"
+change scripts/check-platform.sh "docs misc"
 noncore=$(echo $all | sed "s/ memsafe / /")
 noncore=$(echo $noncore | sed "s/ seed-translator//")
 change std/a.ei "$noncore"
