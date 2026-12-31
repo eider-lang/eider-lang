@@ -796,9 +796,10 @@ EC_NOINLINE static int64_t write_file_task(unsigned char *b, size_t n, int32_t a
     heap_done(b, n);
     return fd;
   }
-  int64_t r = 0, off = 0;
+  /* an append has no offset: what pwrite does with one on such a descriptor depends on the C library (#376) */
+  int64_t r = 0, off = append ? -1 : 0;
   while (at < n) {
-    r = f_write((int)fd, b + at, n - at, off); /* an append ignores the offset */
+    r = f_write((int)fd, b + at, n - at, off);
     if (r == -ESPIPE && off >= 0) {
       off = -1; /* a pipe or a terminal: it has no positions, so write as a thread does */
       continue;

@@ -22,6 +22,8 @@
 #include <unistd.h>
 
 int64_t ec_sleep_ns(int64_t ns);
+void ec_in_set(const uint8_t *p, uint64_t n);
+int64_t ec_write_file(int32_t append);
 int64_t ec_fd_wait(int32_t fd, int32_t interest, int64_t timeout_ms);
 int64_t ec_fd_wait2(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ms);
 
@@ -1407,6 +1409,32 @@ static void test_few_descriptors(void) {
 #endif
 }
 
+// ---- appending to a file from a task: at its end with every C library (#376: musl's pwrite takes the offset seriously)
+
+static void *appender(void *arg) {
+  (void)arg;
+  for (int i = 0; i < 50; i++) {
+    static const uint8_t in[] = "task_append.tmp\0line\n";
+    ec_in_set(in, sizeof in - 1);
+    EQI(ec_write_file(1), 0);
+  }
+  return NULL;
+}
+
+static void test_append(void) {
+  unlink("task_append.tmp");
+  ei_thread th[4];
+  for (int i = 0; i < 4; i++) ei_thread_start(&th[i], appender, NULL);
+  for (int i = 0; i < 4; i++) {
+    ei_thread_join(&th[i]);
+    ei_thread_destroy(&th[i]);
+  }
+  struct stat st;
+  EQI(stat("task_append.tmp", &st), 0);
+  EQI(st.st_size, 4 * 50 * 5);
+  unlink("task_append.tmp");
+}
+
 int main(int argc, char **argv) {
   if (argc > 1 && strncmp(argv[1], "lowfd", 5) == 0) child_lowfd(atoi(argv[1] + 5));
   if (argc > 1 && strcmp(argv[1], "noroom") == 0) child_noroom();
@@ -1452,6 +1480,7 @@ int main(int argc, char **argv) {
   RUN(test_fd_wait_ev_race);
   RUN(test_parker_ping_pong);
   RUN(test_poll_wait_parks);
+  RUN(test_append);
   RUN(test_fine_waits);
   RUN(test_parker_fork);
   RUN(test_overflow);
