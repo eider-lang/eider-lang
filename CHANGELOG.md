@@ -7,6 +7,7 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 ## 0.12.3
 
+- `fs.write` and `fs.append` to a named pipe or a terminal work inside a task again. On Linux with io_uring they failed with `Illegal seek`.
 - For programs that run under a system call filter of your own: `docs/runtime-calls.txt` lists every Linux system call that Eider's runtime can
   make, with the version that brought it. From now on a release that adds one names it here, in a line that begins with "System calls".
 

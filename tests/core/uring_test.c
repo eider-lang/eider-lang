@@ -223,6 +223,19 @@ static void *fifo_reader(void *arg) {
   return NULL;
 }
 
+/* whole-file writes to it: it has no positions, so a write at one is refused (ESPIPE). The second is more than it holds. */
+enum { FIFO_BIG = 300000 };
+static void *fifo_writer(void *arg) {
+  static const uint8_t block[1000];
+  ec_in_set((const uint8_t *)fifo, strlen(fifo) + 1);
+  ec_in_append((const uint8_t *)"typed\n", 6);
+  ((int64_t *)arg)[0] = ec_write_file(1);
+  ec_in_set((const uint8_t *)fifo, strlen(fifo) + 1);
+  for (int i = 0; i < FIFO_BIG / 1000; i++) ec_in_append(block, sizeof block);
+  ((int64_t *)arg)[1] = ec_write_file(0);
+  return NULL;
+}
+
 static int scenario(const char *name) {
   int forced = strcmp(name, "cold") == 0 || strcmp(name, "wring") == 0;
   int ring_expected = strcmp(name, "ring") == 0 || forced;
@@ -290,6 +303,26 @@ static int scenario(const char *name) {
   CHECK(rfd >= 0);
   close(wfd);
   close((int)rfd);
+
+  int both = open(fifo, O_RDWR | O_NONBLOCK); /* (the writer's opens do not wait, and a failed write does not hang this) */
+  CHECK(both >= 0);
+  int64_t wrote[2] = {-1, -1};
+  ei_thread fw;
+  ei_thread_start(&fw, fifo_writer, wrote);
+  static char got[FIFO_BIG + 6];
+  size_t have = 0;
+  for (int idle = 0; have < sizeof got && idle < 2000;) {
+    ssize_t k = read(both, got + have, sizeof got - have);
+    if (k > 0) { have += (size_t)k; idle = 0; }
+    else { ec_sleep_ns(1000 * 1000); idle++; }
+  }
+  ei_thread_join(&fw);
+  ei_thread_destroy(&fw);
+  EQI(wrote[0], 0);
+  EQI(wrote[1], 0);
+  EQI((int64_t)have, (int64_t)sizeof got);
+  CHECK(memcmp(got, "typed\n", 6) == 0);
+  close(both);
 
   /* a fork: the child has no tasks and no ring, and its file operations work */
   fflush(stdout);

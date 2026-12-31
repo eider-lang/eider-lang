@@ -791,13 +791,17 @@ EC_NOINLINE static int64_t write_file_task(unsigned char *b, size_t n, int32_t a
   int64_t r = 0, off = 0;
   while (at < n) {
     r = f_write((int)fd, b + at, n - at, off); /* an append ignores the offset */
+    if (r == -ESPIPE && off >= 0) {
+      off = -1; /* a pipe or a terminal: it has no positions, so write as a thread does */
+      continue;
+    }
     if (r < 0) break;
     if (r == 0) {
       r = -EIO;
       break;
     }
     at += (size_t)r;
-    off += r;
+    if (off >= 0) off += r;
   }
   heap_done(b, n);
   int64_t c = sys_close((int)fd);
