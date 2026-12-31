@@ -326,6 +326,9 @@ extern "c" fn ec_parker_park_ns(h: i64, timeout_ns: i64) -> i64
 pub fn parker_park_ns(h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_parker_park_ns(h, timeout_ns) } }
 extern "c" fn ec_fd_wait_ev_ns(fd: i32, interest: i32, h: i64, timeout_ns: i64) -> i64
 pub fn fd_wait_ev_ns(fd: i32, interest: i32, h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait_ev_ns(fd, interest, h, timeout_ns) } }
+/// `fd_wait2_ns` that also ends when the parker `h` is unparked: 256 more then.
+extern "c" fn ec_fd_wait2_ev_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, h: i64, timeout_ns: i64) -> i64
+pub fn fd_wait2_ev_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait2_ev_ns(fd, interest, fd2, interest2, h, timeout_ns) } }
 pub fn parker_unpark(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_unpark(h) } }
 pub fn parker_clear(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_clear(h) } }
 pub fn parker_close(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_close(h) } }

@@ -137,6 +137,18 @@ impl Token {
     /// wait is woken by `cancel` at once, not at its own deadline (decision C841). Cancel-safe:
     /// it only waits.
     fn wait_fd(self, f: i32, interest: i32, dl: time.Deadline) -> Result[bool, ioerror.Error] uses io, clock {
+        Ok(self.wait_on(f, interest, -1, 0, dl)? != 0)
+    }
+
+    /// `wait_fd` for two descriptors at once, which must differ: what each is ready for, as `fd.wait_ready2` says it. Both zero:
+    /// `dl` passed.
+    fn wait_fds(self, a: i32, for_a: i32, b: i32, for_b: i32, dl: time.Deadline) -> Result[fd.Ready2, ioerror.Error] uses io, clock {
+        let n = self.wait_on(a, for_a, b, for_b, dl)?
+        Ok(fd.Ready2((n & 15) as i32, ((n >> 4) & 15) as i32))
+    }
+
+    // (g < 0: only f) the flags, 0 when dl passed
+    fn wait_on(self, f: i32, for_f: i32, g: i32, for_g: i32, dl: time.Deadline) -> Result[i64, ioerror.Error] uses io, clock {
         match self.reason() {
             Some(r) => { return Err(self.stopped(r)) }
             None => {}
@@ -148,25 +160,26 @@ impl Token {
             t.cancelled
         })
         let until = dl.earlier(self.deadline())
-        let mut out: Result[bool, ioerror.Error] = Ok(false)
+        let mut out: Result[i64, ioerror.Error] = Ok(0)
         if c {
             out = Err(ioerror.new(ioerror.Interrupted, "cancelled"))
         } else {
             while true {
-                let n = os.fd_wait_ev_ns(f, interest, me.h, until.timeout_ns())
+                let left = until.timeout_ns()
+                let n = if g < 0 { os.fd_wait_ev_ns(f, for_f, me.h, left) } else { os.fd_wait2_ev_ns(f, for_f, g, for_g, me.h, left) }
                 if n < 0 {
                     out = Err(fd.error("wait", n))
                     break
                 }
                 if (n & 255) != 0 {
-                    out = Ok(true)
+                    out = Ok(n & 255)
                     break
                 }
                 if n != 0 || until.expired() {
                     // the unpark (a cancel) or the deadline of the token or of `dl`
                     match self.reason() {
                         Some(r) => { out = Err(self.stopped(r)) }
-                        None => { out = Ok(false) }
+                        None => { out = Ok(0) }
                     }
                     if n != 0 && out.is_ok() { continue }
                     break

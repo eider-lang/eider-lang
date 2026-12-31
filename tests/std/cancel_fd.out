@@ -3,6 +3,8 @@ ok false
 err cancelled
 err deadline exceeded
 true
+["0 0", "0 1", "1 0", "err cancelled"]
+["0 0", "0 1", "1 0", "err cancelled"]
 err cancelled
 true
 true

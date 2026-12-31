@@ -17,6 +17,34 @@ fn show(r: Result[bool, ioerror.Error]) -> String {
     }
 }
 
+// two descriptors and the token: on a thread, and in a task
+fn two() -> List[String] uses io, threads, clock {
+    let a = fd.pipe().unwrap()
+    let b = fd.pipe().unwrap()
+    let tok = task.root()
+    let mut seen: List[String] = List.new()
+    let wait = |ms: i64| -> String match tok.wait_fds(a.r, fd.READY_READ, b.r, fd.READY_READ, time.after_ms(ms)) {
+        Ok(r) => "{r.first & 1} {r.second & 1}"
+        Err(e) => "err {e}"
+    }
+    seen.push(wait(20))
+    fd.write(b.w, sys.lit("B")).unwrap()
+    seen.push(wait(5000))
+    fd.read(b.r, 8).unwrap()
+    fd.write(a.w, sys.lit("A")).unwrap()
+    seen.push(wait(5000))
+    fd.read(a.r, 8).unwrap()
+    let ender = spawn(|| -> i32 {
+        time.sleep_ms(30)
+        tok.cancel()
+        0
+    })
+    seen.push(wait(20000))
+    ender.join()
+    for x in [a.r, a.w, b.r, b.w] { fd.close(x).unwrap() }
+    seen
+}
+
 fn basics() uses io, clock {
     let p = fd.pipe().unwrap()
     // ready
@@ -152,6 +180,8 @@ fn race(rounds: i64) -> i64 uses io, threads, clock {
 
 fn main() uses io, threads, clock {
     basics()
+    print(two())
+    print(spawn(|| two()).join())
     print(cancel_wakes())
     print(many_waiters(400))
     streams()

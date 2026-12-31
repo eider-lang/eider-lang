@@ -28,6 +28,7 @@ import core.sys
 import std.child
 import std.fd
 import std.ioerror
+import std.task
 import std.time
 
 /// The size of a terminal's window, in characters.
@@ -133,7 +134,13 @@ fn begin(n: i32, undo: List[u8], id: i64) -> Result[Begun, ioerror.Error] uses i
 impl Raw {
     /// Waits for the next thing to happen, until `dl` at the latest. In a task, others run meanwhile.
     fn next(self, dl: time.Deadline) -> Result[Event, ioerror.Error] uses io, clock {
-        let r = fd.wait_ready2(self.input, fd.READY_READ, self.resized, fd.READY_READ, dl)?
+        self.event(fd.wait_ready2(self.input, fd.READY_READ, self.resized, fd.READY_READ, dl)?)
+    }
+    /// `next` that also ends when `stop` is cancelled or its time is up, at once: an error then, as `Token.wait_fd` gives it.
+    fn next_unless(self, stop: task.Token, dl: time.Deadline) -> Result[Event, ioerror.Error] uses io, clock {
+        self.event(stop.wait_fds(self.input, fd.READY_READ, self.resized, fd.READY_READ, dl)?)
+    }
+    fn event(self, r: fd.Ready2) -> Result[Event, ioerror.Error] uses io {
         if r.second != 0 {
             while sys.read_fd(self.resized, 256) == 256 {}
             return Ok(Resized(size(self.terminal)?))

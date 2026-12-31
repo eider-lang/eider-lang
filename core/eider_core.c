@@ -2164,7 +2164,7 @@ typedef struct {
   int64_t (*fd_wait)(int32_t fd, int32_t interest, int64_t timeout_ns);
   int64_t (*sleep_ns)(int64_t ns);
   int64_t (*fd_wait2)(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ns);
-  int64_t (*wait_ev)(int32_t fd, int32_t interest, int64_t parker, int64_t timeout_ns);
+  int64_t (*wait_ev)(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t parker, int64_t timeout_ns);
   void (*dump)(void);
   int (*in_task)(void); /* whether the caller is a task (its file operations then go through io_uring) */
 } ec_block_ops;
@@ -2594,9 +2594,9 @@ static int64_t poll_flags(short revents);
 #include "platform/posix/parker.inc"
 #endif
 
-/* Waits for the parker's permit, and for fd if it is >= 0: the fd's flags, plus PK_FLAG if the
-   permit was taken; 0 when timeout_ns ran out; -errno. */
-static int64_t pk_wait(int32_t fd, int32_t interest, int64_t h, int64_t timeout_ns) {
+/* Waits for the parker's permit, for fd if it is >= 0, and then for fd2 if it is: their flags as in ec_fd_wait2, plus
+   PK_FLAG if the permit was taken; 0 when timeout_ns ran out; -errno. */
+static int64_t pk_wait(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t h, int64_t timeout_ns) {
   pthread_mutex_t *m;
   pk_ent *e = pk_lock(h, &m);
   if (!e) return -EBADF;
@@ -2608,7 +2608,7 @@ static int64_t pk_wait(int32_t fd, int32_t interest, int64_t h, int64_t timeout_
   pthread_mutex_unlock(m);
   const ec_block_ops *blk = atomic_load(&ec_block_hook);
   if (blk && blk->wait_ev) {
-    int64_t r = blk->wait_ev(fd, interest, h, timeout_ns);
+    int64_t r = blk->wait_ev(fd, interest, fd2, interest2, h, timeout_ns);
     if (r != EC_NOT_A_TASK) return r;
   }
   if (timeout_ns == 0 && fd < 0) return 0;
@@ -2620,12 +2620,12 @@ static int64_t pk_wait(int32_t fd, int32_t interest, int64_t h, int64_t timeout_
   int64_t got = ec_pk_attach(h, (void *)(intptr_t)k->w, pk_wake_fd);
   if (got < 0) return got;
   if (got == 1) return PK_FLAG;
-  struct pollfd p[2];
-  int np = 0;
-  if (fd >= 0) {
-    p[np].fd = fd;
-    p[np].events = (short)(((interest & 1) ? POLLIN : 0) | ((interest & 2) ? POLLOUT : 0));
-    np++;
+  struct pollfd p[3];
+  int nf = fd < 0 ? 0 : fd2 < 0 ? 1 : 2, np = nf;
+  const int32_t fds[2] = {fd, fd2}, ints[2] = {interest, interest2};
+  for (int j = 0; j < nf; j++) {
+    p[j].fd = fds[j];
+    p[j].events = (short)(((ints[j] & 1) ? POLLIN : 0) | ((ints[j] & 2) ? POLLOUT : 0));
   }
   p[np].fd = k->r;
   p[np].events = POLLIN;
@@ -2633,7 +2633,7 @@ static int64_t pk_wait(int32_t fd, int32_t interest, int64_t h, int64_t timeout_
   int64_t end = wait_end(timeout_ns);
   int64_t res = 0;
   for (;;) {
-    p[0].revents = p[np - 1].revents = 0;
+    for (int j = 0; j < np; j++) p[j].revents = 0;
     int n = poll_ns(p, (nfds_t)np, wait_left(timeout_ns, end));
     if (n < 0 && errno == EINTR) continue;
     if (n < 0) {
@@ -2644,11 +2644,11 @@ static int64_t pk_wait(int32_t fd, int32_t interest, int64_t h, int64_t timeout_
       if (timeout_ns > 0 && mono_ns() < end) continue; /* a wait longer than one call's */
       break;
     }
-    if (np == 2 && (p[0].revents & POLLNVAL)) {
-      res = -EBADF;
-      break;
+    /* (the parker's side is read from the permit below) */
+    for (int j = 0; j < nf && res >= 0; j++) {
+      if (p[j].revents & POLLNVAL) res = -EBADF;
+      else res |= poll_flags(p[j].revents) << (4 * j);
     }
-    if (np == 2) res = poll_flags(p[0].revents); /* the parker's side is read from the permit below */
     break;
   }
   int64_t pend = ec_pk_detach(h, 1);
@@ -2674,7 +2674,7 @@ EC_FN(int64_t, ec_task_dump, (void)) {
 /* Waits until unparked or timeout_ns passes (< 0 forever, 0 not at all): 1 when unparked (the
    permit is taken), 0 when the time ran out, -errno (-EBADF: not a parker). */
 EC_FN(int64_t, ec_parker_park_ns, (int64_t h, int64_t timeout_ns)) {
-  int64_t r = pk_wait(-1, 0, h, timeout_ns);
+  int64_t r = pk_wait(-1, 0, -1, 0, h, timeout_ns);
   if (r < 0) return r;
   return (r & PK_FLAG) ? 1 : 0;
 }
@@ -2685,7 +2685,13 @@ EC_FN(int64_t, ec_parker_park, (int64_t h, int64_t timeout_ms)) { return ec_park
    the permit was taken. How a wait on a descriptor is cancelled (std/task Token.wait_fd). */
 EC_FN(int64_t, ec_fd_wait_ev_ns, (int32_t fd, int32_t interest, int64_t h, int64_t timeout_ns)) {
   if ((interest & 3) == 0 || (interest & ~3) != 0 || fd < 0) return -EINVAL;
-  return pk_wait(fd, interest, h, timeout_ns);
+  return pk_wait(fd, interest, -1, 0, h, timeout_ns);
+}
+
+/* ec_fd_wait2 that also ends when the parker is unparked (std/task Token.wait_fds). */
+EC_FN(int64_t, ec_fd_wait2_ev_ns, (int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t h, int64_t timeout_ns)) {
+  if ((interest & 3) == 0 || (interest & ~3) != 0 || (interest2 & 3) == 0 || (interest2 & ~3) != 0 || fd < 0 || fd2 < 0 || fd == fd2) return -EINVAL;
+  return pk_wait(fd, interest, fd2, interest2, h, timeout_ns);
 }
 
 EC_FN(int64_t, ec_fd_wait_ev, (int32_t fd, int32_t interest, int64_t h, int64_t timeout_ms)) {

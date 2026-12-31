@@ -425,7 +425,7 @@ while true {
 - **The terminal is put back** when the last copy of `t` goes, and also after `env.exit`, an error that stops the program, a stack overflow, `kill`, and Ctrl-Z
   until `fg`. Only `kill -9` leaves it as it is (the command `reset` helps then). `undo` is written before that: what turns off again what you turned on.
 - **To start an editor or a pager**: `t.pause()`, run it, `t.resume()?`, and draw the screen again.
-- `t.next` waits as a task does, so other tasks run meanwhile. `t.input` and `t.resized` are descriptors for a poller of your own.
+- `t.next` waits as a task does, so other tasks run meanwhile. `t.next_unless(token, dl)` also ends, with an error, when the token is cancelled. `t.input` and `t.resized` are descriptors for a poller of your own.
 - `term.is_terminal(0)` says whether there is a terminal at all. In a pipe or in CI there is none, and `raw` is an error.
 
 Keys by name, line editing and prompts are not here: they belong in a library.

@@ -2709,7 +2709,7 @@ typedef struct {
   int64_t (*fd_wait)(int32_t fd, int32_t interest, int64_t timeout_ns);
   int64_t (*sleep_ns)(int64_t ns);
   int64_t (*fd_wait2)(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ns);
-  int64_t (*wait_ev)(int32_t fd, int32_t interest, int64_t parker, int64_t timeout_ns);
+  int64_t (*wait_ev)(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t parker, int64_t timeout_ns);
   void (*dump)(void);
   int (*in_task)(void);
 } ec_block_ops;
@@ -2734,10 +2734,10 @@ static int64_t hook_fd_wait2(int32_t fd, int32_t interest, int32_t fd2, int32_t 
   return task_wait(t, fd, interest, fd2, interest2, deadline_of(timeout_ns), 0);
 }
 
-static int64_t hook_wait_ev(int32_t fd, int32_t interest, int64_t pk, int64_t timeout_ns) {
+static int64_t hook_wait_ev(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t pk, int64_t timeout_ns) {
   ei_task *t = task_self();
   if (!t) return EC_NOT_A_TASK;
-  return task_wait(t, fd, interest, -1, 0, deadline_of(timeout_ns), pk);
+  return task_wait(t, fd, interest, fd2, interest2, deadline_of(timeout_ns), pk);
 }
 
 static int64_t hook_sleep_ns(int64_t ns) {

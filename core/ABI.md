@@ -427,6 +427,8 @@ descriptors; each registration carries a 64-bit token that comes back with its e
 | `int64_t ec_fd_wait2(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ms)` | | two descriptors' readiness at once (`poll(2)` on both), each with its own `interest` as in `ec_fd_wait`; the flags of `fd` in bits 0-3 and of `fd2` in bits 4-7, `0` when the time ran out, `-EBADF` if either is not open. How a connection waits for its socket and a server's stop signal without a poller of its own (std/fd `wait_ready2`). In a task it parks the task like `ec_fd_wait` (the descriptors must differ for that; equal ones block the thread) |
 | `int64_t ec_fd_wait_ev(int32_t fd, int32_t interest, int64_t parker, int64_t timeout_ms)` | | `ec_fd_wait` that also ends when the parker (below) is unparked: the descriptor's flags, plus `256` if the parker's permit was taken (the permit is then gone); both can be set; `0` at the deadline; `-EBADF` for a handle that is not a parker. A thread's first such wait makes its waker (an eventfd), and is `-EMFILE` or `-ENFILE` when no descriptor is left. How a wait on a descriptor is cancelled (std/task `Token.wait_fd`) |
 
+`ec_fd_wait2_ev_ns(fd, interest, fd2, interest2, parker, timeout_ns)` waits for all three: the flags of `ec_fd_wait2`, plus `256`.
+
 **Timeouts in nanoseconds.** `ec_poll_wait_ns`, `ec_fd_wait_ns`, `ec_fd_wait2_ns`, `ec_fd_wait_ev_ns`
 and `ec_parker_park_ns` (Parkers) are the five waits above with their last argument a timeout in
 nanoseconds (`< 0` forever, `0` not at all); everything else is the same, and the millisecond
