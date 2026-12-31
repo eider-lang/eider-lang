@@ -502,15 +502,18 @@ fn copy_file(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses f
     Ok(true)
 }
 
-/// Every file under `root` as a path relative to it, sorted, skipping `skip` names.
+/// Every file under `root` as a path relative to it, sorted, skipping `skip` names. A link to a folder is
+/// followed, except one that leads back to a folder the walk is already in: that link is left out.
 pub fn walk(root: List[u8], skip: List[List[u8]]) -> Result[List[List[u8]], ioerror.Error] uses fs {
     let mut out: List[List[u8]] = List.new()
     let top: List[u8] = List.new()
-    walk_into(root, top, skip, inout out)?
+    let mut inside: List[List[u8]] = List.new()
+    walk_into(root, top, skip, inout inside, inout out)?
     Ok(out)
 }
 
-fn walk_into(root: List[u8], rel: List[u8], skip: List[List[u8]], inout out: List[List[u8]]) -> Result[bool, ioerror.Error] uses fs {
+/// `inside`: for each link followed to get here, the real path of the folder that has it.
+fn walk_into(root: List[u8], rel: List[u8], skip: List[List[u8]], inout inside: List[List[u8]], inout out: List[List[u8]]) -> Result[bool, ioerror.Error] uses fs {
     let here = if rel.len() == 0 { root } else { join(root, rel) }
     let names = list(here)?
     for n in names {
@@ -520,10 +523,18 @@ fn walk_into(root: List[u8], rel: List[u8], skip: List[List[u8]], inout out: Lis
         }
         if !skipped {
             let r = if rel.len() == 0 { n } else { join(rel, n) }
-            if is_dir(join(root, r)) {
-                walk_into(root, r, skip, inout out)?
-            } else {
-                out.push(r)
+            let path = join(root, r)
+            match kind(path) {
+                Dir => { walk_into(root, r, skip, inout inside, inout out)? }
+                Link if is_dir(path) => {
+                    let to = join(canonical(path)?, List.new())
+                    inside.push(join(canonical(here)?, List.new()))
+                    if !inside.any(|p: List[u8]| -> bool bytes.starts_with(p, to)) {
+                        walk_into(root, r, skip, inout inside, inout out)?
+                    }
+                    inside.pop()
+                }
+                _ => { out.push(r) }
             }
         }
     }

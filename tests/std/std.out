@@ -20,6 +20,10 @@ false
 true
 true
 true
+a/b/x.txt
+link/a/b/x.txt
+moved/a/b/x.txt
+top.txt
 false
 cannot read target/tmp/definitely-missing: No such file or directory
 cannot resolve target/tmp/definitely-missing: No such file or directory

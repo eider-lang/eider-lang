@@ -11,6 +11,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   with macOS 27, which is tested in a run of its own.
 - Windows: several `eider run` of the same new program at the same time all start it. About one start in 160 failed under such a load, with
   `cannot run the compiled program`. That message now also says why.
+- `fs.walk` no longer goes round in circles when a link leads back to a parent folder (#359). It listed each file 41 times, or never finished
+  with two such links, and `eider fmt`, `doc` and `test` with it. Such a link is now left out; other links are followed as before.
 - `eiderc emit-llvm` of a program that uses `core.crypto` no longer needs, or builds, the crypto library: it links nothing.
 
 ## 0.12.1

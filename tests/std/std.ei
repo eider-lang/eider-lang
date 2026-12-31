@@ -32,6 +32,11 @@ fn files() -> Result[bool, error.Failure] uses io, fs {
     let via_link = fs.canonical(fs.join(root, sys.lit("link/a/../a")))?
     print(bytes.eq(via_link, fs.canonical(fs.join(root, sys.lit("moved/a")))?))
     print(bytes.ends_with(via_link, sys.lit("/moved/a")))
+    // links back to a folder the walk is in are left out, others are followed
+    fs.symlink(sys.lit(".."), fs.join(root, sys.lit("a/up")))?
+    fs.symlink(sys.lit("../.."), fs.join(root, sys.lit("moved/a/up")))?
+    let none: List[List[u8]] = List.new()
+    for f in fs.walk(root, none)? { show(f) }
     fs.remove_all(root)?
     print(fs.exists(root))
     match fs.read(sys.lit("target/tmp/definitely-missing")) {
