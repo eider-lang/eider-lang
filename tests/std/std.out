@@ -24,6 +24,15 @@ a/b/x.txt
 link/a/b/x.txt
 moved/a/b/x.txt
 top.txt
+true
+cannot copy to target/tmp/std_test/one/first: File exists
+first: file
+second: file
+sub: directory
+to_first: link
+true
+true
+true
 false
 cannot read target/tmp/definitely-missing: No such file or directory
 cannot resolve target/tmp/definitely-missing: No such file or directory

@@ -9,6 +9,11 @@ import std.proc
 
 fn show(b: List[u8]) uses io { io.outln(b) }
 
+/// The kind of the error, if it is one.
+fn failed(r: Result[bool, ioerror.Error]) -> Option[ioerror.Kind] {
+    match r { Ok(_) => None, Err(e) => Some(e.kind) }
+}
+
 fn files() -> Result[bool, error.Failure] uses io, fs {
     let root = sys.lit("target/tmp/std_test")
     fs.remove_all(root)?
@@ -37,6 +42,29 @@ fn files() -> Result[bool, error.Failure] uses io, fs {
     fs.symlink(sys.lit("../.."), fs.join(root, sys.lit("moved/a/up")))?
     let none: List[List[u8]] = List.new()
     for f in fs.walk(root, none)? { show(f) }
+    // one directory, file or copy at a time, and what each entry is (#352)
+    let one = fs.join(root, sys.lit("one"))
+    fs.mkdir(one, 448)?
+    if sys.OS != "windows" { assert(fs.stat(one)?.mode == 448) }
+    print(failed(fs.mkdir(one, 448)) == Some(ioerror.AlreadyExists))
+    let first = fs.join(one, sys.lit("first"))
+    fs.copy(fs.join(root, sys.lit("a/b/x.txt")), first)?
+    match fs.copy_new(first, first) {
+        Ok(_) => print("unexpected")
+        Err(e) => print(e)
+    }
+    fs.copy_new(first, fs.join(one, sys.lit("second")))?
+    fs.symlink(sys.lit("first"), fs.join(one, sys.lit("to_first")))?
+    fs.mkdir(fs.join(one, sys.lit("sub")), 511)?
+    for e in fs.list_kinds(one)? {
+        let k = match e.kind { fs.File => "file", fs.Dir => "directory", fs.Link => "link", _ => "?" }
+        print("{String.from_bytes(e.name).unwrap()}: {k}")
+    }
+    print(failed(fs.remove(one)) == Some(ioerror.DirectoryNotEmpty))
+    for e in fs.list_kinds(one)? { fs.remove(fs.join(one, e.name))? }
+    fs.remove(one)?
+    print(failed(fs.remove(one)) == Some(ioerror.NotFound))
+    print(fs.exists(fs.join(root, sys.lit("a/b/x.txt"))))
     fs.remove_all(root)?
     print(fs.exists(root))
     match fs.read(sys.lit("target/tmp/definitely-missing")) {

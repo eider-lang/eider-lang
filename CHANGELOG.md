@@ -13,6 +13,9 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   `cannot run the compiled program`. That message now also says why.
 - The first change to a List, Map or text taken out of a result, as in `let mut b = match load() { Ok(d) => d, ... }` or
   `load().unwrap_or(...)`, no longer copies all of it (#355). With 4 million numbers that write took 11 ms, now a few microseconds.
+- New in `std.fs` (#352): `mkdir` creates one directory, private from the start if you ask for that, and fails if it is there; `remove`
+  removes one file or empty directory and never a whole tree; `copy` copies one file, and `copy_new` only if nothing is in the way;
+  `list_kinds` lists a directory with what each entry is.
 - `fs.walk` no longer goes round in circles when a link leads back to a parent folder (#359). It listed each file 41 times, or never finished
   with two such links, and `eider fmt`, `doc` and `test` with it. Such a link is now left out; other links are followed as before.
 - Windows: a program is compiled and linked by one compiler, the `clang` that Eider uses anyway, and no longer by whatever is called `cc`.

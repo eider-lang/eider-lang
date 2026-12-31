@@ -20,6 +20,7 @@ extern "c" fn ec_read_file() -> i64
 extern "c" fn ec_write_file(append: i32) -> i64
 extern "c" fn ec_list_dir() -> i64
 extern "c" fn ec_kind(follow: i32) -> i32
+extern "c" fn ec_list_kinds() -> i64
 extern "c" fn ec_mkdir() -> i64
 extern "c" fn ec_remove() -> i64
 extern "c" fn ec_rename() -> i64
@@ -27,6 +28,7 @@ extern "c" fn ec_symlink() -> i64
 extern "c" fn ec_readlink() -> i64
 extern "c" fn ec_mkdir_mode(mode: i32) -> i64
 extern "c" fn ec_copy_file() -> i64
+extern "c" fn ec_copy_new() -> i64
 extern "c" fn ec_cwd() -> i64
 extern "c" fn ec_realpath() -> i64
 extern "c" fn ec_getenv() -> i32
@@ -123,6 +125,7 @@ pub fn write_file(append: bool) -> i64 uses fs, ffi {
     unsafe { ec_write_file(a) }
 }
 pub fn list_dir() -> i64 uses fs, ffi { unsafe { ec_list_dir() } }
+pub fn list_kinds() -> i64 uses fs, ffi { unsafe { ec_list_kinds() } }
 pub fn kind(follow: bool) -> i32 uses fs, ffi {
     let f = if follow { 1 } else { 0 }
     unsafe { ec_kind(f) }
@@ -134,6 +137,7 @@ pub fn symlink() -> i64 uses fs, ffi { unsafe { ec_symlink() } }
 pub fn readlink() -> i64 uses fs, ffi { unsafe { ec_readlink() } }
 pub fn mkdir_mode(mode: i32) -> i64 uses fs, ffi { unsafe { ec_mkdir_mode(mode) } }
 pub fn copy_file() -> i64 uses fs, ffi { unsafe { ec_copy_file() } }
+pub fn copy_new() -> i64 uses fs, ffi { unsafe { ec_copy_new() } }
 pub fn cwd() -> i64 uses fs, ffi { unsafe { ec_cwd() } }
 pub fn realpath() -> i64 uses fs, ffi { unsafe { ec_realpath() } }
 pub fn getenv() -> bool uses io, ffi {

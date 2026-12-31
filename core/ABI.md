@@ -70,6 +70,7 @@ WebAssembly core module defines the three functions itself, over `ec_in_push` an
 | `int64_t ec_write_file(int32_t append)` | `in` = path NUL data | `0` |
 | `int64_t ec_write_file_mode(int32_t append, int32_t mode)` | `in` = path NUL data | `0`; as `ec_write_file`, a created file has permission bits `mode` (0 to `07777`, else `-EINVAL`) before the umask, set by the `open` that creates it; an existing file keeps its mode |
 | `int64_t ec_list_dir(void)` | `in[0]` path | names in `out`, each NUL-terminated, unordered, no `.`/`..` |
+| `int64_t ec_list_kinds(void)` | `in[0]` path | as `ec_list_dir`, with one digit before each name: what the entry is, as `ec_kind(0)` says it |
 | `int32_t ec_kind(int32_t follow)` | `in[0]` path | `0` missing, `1` file, `2` dir, `3` other, `4` symlink (only if `follow == 0`) |
 | `int64_t ec_mkdir(void)` | `in[0]` path | `0` (mode 0777 before umask) |
 | `int64_t ec_remove(void)` | `in[0]` path | `0`; removes a file, a symlink (never its target) or an empty dir |
@@ -78,6 +79,7 @@ WebAssembly core module defines the three functions itself, over `ec_in_push` an
 | `int64_t ec_readlink(void)` | `in[0]` a symlink | `0`; `out` = what the link says, not resolved. `-EINVAL` when it is no link |
 | `int64_t ec_mkdir_mode(int32_t mode)` | `in[0]` path | `0`; a new directory with the permission bits `mode` (0 to `07777`, before the umask) |
 | `int64_t ec_copy_file(void)` | `in[0]` a file (a symlink is followed), `in[1]` the copy | `0`; the same bytes and rwx bits. A file or symlink at `in[1]` is replaced (never written through), and only the owner can read the new one until it has its bits. `-EINVAL` when `in[0]` is no regular file; nothing to do when both are one file |
+| `int64_t ec_copy_new(void)` | as `ec_copy_file` | as `ec_copy_file`, but `-EEXIST` when anything is at `in[1]` |
 | `int64_t ec_cwd(void)` | | current directory in `out` |
 | `int64_t ec_realpath(void)` | `in[0]` path | canonical absolute path (symlinks resolved) in `out`; the path must exist |
 | `int64_t ec_args(void)` | | argv in `out`, each NUL-terminated |

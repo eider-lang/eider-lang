@@ -280,7 +280,11 @@ pub fn lock_until(path: List[u8], exclusive: bool, dl: time.Deadline) -> Result[
 
 pub fn kind(path: List[u8]) -> Kind uses fs {
     one(path)
-    match sys.kind(false) {
+    kind_of(sys.kind(false))
+}
+
+fn kind_of(k: i32) -> Kind {
+    match k {
         0 => Missing
         1 => File
         2 => Dir
@@ -311,6 +315,20 @@ pub fn list(path: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
 }
 
 /// Names in the order of their bytes, as `list` gives them.
+/// An entry of a directory: its name, not its full path, and what it is. A link is a `Link`, wherever it leads.
+pub type Entry = { name: List[u8], kind: Kind }
+
+/// As `list`, with what each entry is. Faster than `list` and `kind` of each name: the system says both at once.
+pub fn list_kinds(path: List[u8]) -> Result[List[Entry], ioerror.Error] uses fs {
+    one(path)
+    let n = sys.list_kinds()
+    if n < 0 { return Err(fail("cannot list", path, n)) }
+    let mut out: List[Entry] = List.new()
+    for e in sys.take_all() { out.push(Entry(e.slice(1, e.len()), kind_of(e[0] as i32 - 48))) }
+    Ok(sort.sort_by(out, |a: Entry, b: Entry| -> Ordering bytes.compare(a.name, b.name).compare(0)))
+}
+
+/// Paths in the order of their bytes.
 pub fn sort(xs: List[List[u8]]) -> List[List[u8]] {
     sort.sort_by(xs, |a: List[u8], b: List[u8]| -> Ordering bytes.compare(a, b).compare(0))
 }
@@ -334,18 +352,34 @@ pub fn mkdir_all(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
 /// Symlinks are removed, never followed.
 pub fn remove_all(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     match kind(path) {
-        Missing => { return Ok(true) }
-        Dir => {
-            let names = list(path)?
-            for n in names {
-                remove_all(join(path, n))?
-            }
-        }
-        _ => {}
+        Missing => Ok(true)
+        k => remove_tree(path, k)
     }
+}
+
+fn remove_tree(path: List[u8], kind: Kind) -> Result[bool, ioerror.Error] uses fs {
+    if kind == Dir {
+        for e in list_kinds(path)? { remove_tree(join(path, e.name), e.kind)? }
+    }
+    remove(path)
+}
+
+/// Remove one file, link or empty directory. A directory with something in it stays as it is: the error's kind is
+/// `DirectoryNotEmpty`; `remove_all` removes it with what it holds.
+pub fn remove(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     one(path)
     let n = sys.remove()
     if n < 0 { return Err(fail("cannot remove", path, n)) }
+    Ok(true)
+}
+
+/// Create one directory, open to those that `mode` says (0o700 is 448: only its owner) from the start, less what the
+/// umask takes away. If something is there already the error's kind is `AlreadyExists`, so of several programs that
+/// create the same directory exactly one succeeds. `mkdir_all` creates the parents too, and accepts one that is there.
+pub fn mkdir(path: List[u8], mode: u32) -> Result[bool, ioerror.Error] uses fs {
+    one(path)
+    let n = sys.mkdir_mode(mode as i32)
+    if n < 0 { return Err(fail("cannot create directory", path, n)) }
     Ok(true)
 }
 
@@ -430,6 +464,25 @@ pub fn rename(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses 
     Ok(true)
 }
 
+/// Copy one file with its permission bits (rwx). What is at `to`, a file or a link, is replaced; `from` may be a link to the file.
+pub fn copy(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs { copied(from, to, false) }
+
+/// As `copy`, but if anything is at `to` it stays, and the error's kind is `AlreadyExists`.
+pub fn copy_new(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs { copied(from, to, true) }
+
+fn copied(from: List[u8], to: List[u8], fresh: bool) -> Result[bool, ioerror.Error] uses fs {
+    let mut p: List[List[u8]] = List.new()
+    p.push(from)
+    p.push(to)
+    sys.send_all(p)
+    let n = if fresh { sys.copy_new() } else { sys.copy_file() }
+    if n < 0 {
+        let e = fail("cannot copy", from, n)
+        return Err(if e.kind == ioerror.AlreadyExists { fail("cannot copy to", to, n) } else { e })
+    }
+    Ok(true)
+}
+
 /// Copy a file or directory tree. `skip` names (e.g. `.git`) are left out at every level.
 ///
 /// Files and new directories get the permission bits (rwx) of the original, and nobody who can't read the original can read the
@@ -437,14 +490,14 @@ pub fn rename(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses 
 /// is at a file's place in `to` is replaced; a directory that is there keeps its own permissions and what else is in it. When `to` is
 /// inside `from`, the copy leaves itself out.
 pub fn copy_all(from: List[u8], to: List[u8], skip: List[List[u8]]) -> Result[bool, ioerror.Error] uses fs {
-    if !is_dir(from) { return copy_file(from, to) }
+    if !is_dir(from) { return copy(from, to) }
     let made = make_like(from, to)?
     let top = canonical(from)?
-    let copy = canonical(to)?
-    if copy != top {
+    let dest = canonical(to)?
+    if dest != top {
         let mut links: List[(List[u8], List[u8])] = List.new()
-        let inside = bytes.starts_with(copy, join(top, List.new()))
-        copy_dir(from, to, skip, if inside { copy } else { List.new() }, inout links)?
+        let inside = bytes.starts_with(dest, join(top, List.new()))
+        copy_dir(from, to, skip, if inside { dest } else { List.new() }, inout links)?
         // last, because on Windows a link has to know whether it leads to a directory
         for l in links { symlink(l.0, l.1)? }
     }
@@ -468,11 +521,11 @@ fn finish_dir(from: List[u8], to: List[u8], made: bool) -> Result[bool, ioerror.
 
 /// What is in `from` to `to`, which is there; its links go to `links` as (target, link). `never` is a directory to leave out.
 fn copy_dir(from: List[u8], to: List[u8], skip: List[List[u8]], never: List[u8], inout links: List[(List[u8], List[u8])]) -> Result[bool, ioerror.Error] uses fs {
-    for n in list(from)? {
-        if skip.contains(n) { continue }
-        let a = join(from, n)
-        let b = join(to, n)
-        match kind(a) {
+    for e in list_kinds(from)? {
+        if skip.contains(e.name) { continue }
+        let a = join(from, e.name)
+        let b = join(to, e.name)
+        match e.kind {
             Dir => {
                 if never.len() > 0 && canonical(a)? == never { continue }
                 let made = make_like(a, b)?
@@ -486,19 +539,9 @@ fn copy_dir(from: List[u8], to: List[u8], skip: List[List[u8]], never: List[u8],
                 }
                 links.push((read_link(a)?, b))
             }
-            _ => { copy_file(a, b)? }
+            _ => { copy(a, b)? }
         }
     }
-    Ok(true)
-}
-
-fn copy_file(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs {
-    let mut p: List[List[u8]] = List.new()
-    p.push(from)
-    p.push(to)
-    sys.send_all(p)
-    let n = sys.copy_file()
-    if n < 0 { return Err(fail("cannot copy", from, n)) }
     Ok(true)
 }
 
@@ -515,8 +558,8 @@ pub fn walk(root: List[u8], skip: List[List[u8]]) -> Result[List[List[u8]], ioer
 /// `inside`: for each link followed to get here, the real path of the folder that has it.
 fn walk_into(root: List[u8], rel: List[u8], skip: List[List[u8]], inout inside: List[List[u8]], inout out: List[List[u8]]) -> Result[bool, ioerror.Error] uses fs {
     let here = if rel.len() == 0 { root } else { join(root, rel) }
-    let names = list(here)?
-    for n in names {
+    for e in list_kinds(here)? {
+        let n = e.name
         let mut skipped = false
         for s in skip {
             if bytes.eq(s, n) { skipped = true }
@@ -524,7 +567,7 @@ fn walk_into(root: List[u8], rel: List[u8], skip: List[List[u8]], inout inside: 
         if !skipped {
             let r = if rel.len() == 0 { n } else { join(rel, n) }
             let path = join(root, r)
-            match kind(path) {
+            match e.kind {
                 Dir => { walk_into(root, r, skip, inout inside, inout out)? }
                 Link if is_dir(path) => {
                     let to = join(canonical(path)?, List.new())

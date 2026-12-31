@@ -58,6 +58,7 @@ int64_t ec_statvfs(void);
 int64_t ec_readlink(void);
 int64_t ec_mkdir_mode(int32_t mode);
 int64_t ec_copy_file(void);
+int64_t ec_copy_new(void);
 #if defined(_WIN32)
 int64_t ec_symlink(void);
 int64_t ec_realpath(void);
@@ -418,6 +419,10 @@ static void test_fd(void) {
   EQI(ec_stat(0), 0);
   EQI(out_u64(0), 5);
   EQI(out_u64(8), 1);
+  set_str(copy);
+  ec_in_push(0);
+  push_str(link);
+  EQI(ec_copy_new(), -EEXIST);
   unlink(copy);
   unlink(link);
   }

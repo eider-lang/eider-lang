@@ -867,12 +867,55 @@ EC_FN(int64_t, ec_list_dir, (void)) {
   return 0;
 }
 
-/* 0 missing, 1 file, 2 directory, 3 other, 4 symlink (only when follow == 0). */
-EC_FN(int32_t, ec_kind, (int32_t follow)) {
+static int kind_at(const char *path, int follow) {
   struct stat st;
-  if ((follow ? stat(arg(0), &st) : lstat(arg(0), &st)) != 0) return 0;
+  if ((follow ? stat(path, &st) : lstat(path, &st)) != 0) return 0;
   if (S_ISLNK(st.st_mode)) return 4;
   return S_ISREG(st.st_mode) ? 1 : S_ISDIR(st.st_mode) ? 2 : 3;
+}
+
+/* 0 missing, 1 file, 2 directory, 3 other, 4 symlink (only when follow == 0). */
+EC_FN(int32_t, ec_kind, (int32_t follow)) { return kind_at(arg(0), follow); }
+
+/* As ec_list_dir, with what each entry is before its name: one digit, ec_kind's for follow == 0. The system says it
+   with the name; where it doesn't, it is asked, and an entry that is gone by then is left out. */
+EC_FN(int64_t, ec_list_kinds, (void)) {
+  out_len = 0;
+  const char *dir = arg(0);
+  size_t dn = strlen(dir), cap = 0;
+  char *path = NULL;
+  int64_t r = 0;
+  DIR *d = opendir(dir);
+  if (!d) return fail();
+  struct dirent *e;
+  while ((e = readdir(d))) {
+    if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+    size_t n = strlen(e->d_name) + 1;
+    int k = 0;
+#if defined(DT_UNKNOWN)
+    if (e->d_type != DT_UNKNOWN) k = e->d_type == DT_REG ? 1 : e->d_type == DT_DIR ? 2 : e->d_type == DT_LNK ? 4 : 3;
+#endif
+    if (!k) {
+      if (dn + 1 + n > cap) {
+        char *p = realloc(path, cap = dn + 1 + n + 256);
+        if (!p) {
+          r = -ENOMEM;
+          break;
+        }
+        path = p;
+      }
+      memcpy(path, dir, dn);
+      path[dn] = '/';
+      memcpy(path + dn + 1, e->d_name, n);
+      if (!(k = kind_at(path, 0))) continue;
+    }
+    char c = (char)('0' + k);
+    out_put(&c, 1);
+    out_put(e->d_name, n);
+  }
+  free(path);
+  closedir(d);
+  return r;
 }
 
 EC_FN(int64_t, ec_mkdir, (void)) { return mkdir(arg(0), 0777) == 0 ? 0 : fail(); }
@@ -931,9 +974,7 @@ static int64_t copy_bytes(int from, int to) {
   return r;
 }
 
-/* in[0] a file (a symlink is followed), in[1] where its copy goes: the same bytes and rwx bits. A file or symlink there is
-   replaced, and the new one is only its owner's until it has its bits, which it gets before any data. */
-EC_FN(int64_t, ec_copy_file, (void)) {
+static int64_t copy_file(int fresh) {
   const char *from = arg(0), *to = arg(1);
   struct stat a, b;
   int in, out;
@@ -942,7 +983,8 @@ EC_FN(int64_t, ec_copy_file, (void)) {
   if (in < 0) return fail();
   int64_t r = fstat(in, &a) != 0 ? fail() : S_ISDIR(a.st_mode) ? -EISDIR : S_ISREG(a.st_mode) ? 0 : -EINVAL;
   int there = r == 0 && lstat(to, &b) == 0;
-  if (there && (S_ISREG(b.st_mode) || S_ISLNK(b.st_mode))) {
+  if (there && fresh) r = -EEXIST;
+  else if (there && (S_ISREG(b.st_mode) || S_ISLNK(b.st_mode))) {
     struct stat c;
     if (stat(to, &c) == 0 && c.st_dev == a.st_dev && c.st_ino == a.st_ino) { /* the file itself */
       close(in);
@@ -964,6 +1006,12 @@ EC_FN(int64_t, ec_copy_file, (void)) {
   close(in);
   return r;
 }
+
+/* in[0] a file (a symlink is followed), in[1] where its copy goes: the same bytes and rwx bits. A file or symlink there is
+   replaced, and the new one is only its owner's until it has its bits, which it gets before any data. */
+EC_FN(int64_t, ec_copy_file, (void)) { return copy_file(0); }
+/* As ec_copy_file, but -EEXIST when anything is at in[1]. */
+EC_FN(int64_t, ec_copy_new, (void)) { return copy_file(1); }
 
 // ---- file descriptors (ABI.md "File descriptors")
 
