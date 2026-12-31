@@ -1040,12 +1040,26 @@ fn show_findings(found: List[lint.Finding], a: Args) -> u64 uses io {
     denied
 }
 
+/// The eider.toml of the entry file's package, from the current directory when it is in or below that.
+fn manifest_name(p: resolve.Program) -> List[u8] uses fs {
+    if p.mods[0].pkg == resolve.NOPKG { return List.new() }
+    let f = fs.join(p.pkgs[p.mods[0].pkg as usize].dir, sys.lit("eider.toml"))
+    match fs.cwd() {
+        Ok(d) => if bytes.starts_with(f, bytes.concat(d, sys.lit("/"))) { bytes.slice(f, d.len() + 1, f.len()) } else { f }
+        Err(_) => f
+    }
+}
+
 /// The warnings of `check`, `build`, `run` and `test`: uses of deprecated names in the entry file's package (`test`:
-/// in the entry file, as a package's files are tested one by one). Ends the process if eider.toml denies them; true if there are any.
-fn warn_deprecated(c: check.C, a: Args) -> bool uses io {
+/// in the entry file, as a package's files are tested one by one), and settings of its eider.toml that nothing reads. Ends the process if eider.toml denies them; true if there are any.
+fn warn_deprecated(c: check.C, a: Args) -> bool uses io, fs {
     if !(is(a.cmd, "check") || is(a.cmd, "build") || is(a.cmd, "run") || is(a.cmd, "test")) { return false }
     let mut found = lint.deprecations(c.p, c.lint, c.p.mods[0].pkg)
     if is(a.cmd, "test") { found = found.filter(|f: lint.Finding| -> bool { bytes.eq(f.file, c.p.mods[0].path) }) }
+    // (not `test`, which compiles each file of the package on its own and would repeat it)
+    if !is(a.cmd, "test") {
+        for f in lint.unread_settings(c.p, c.p.mods[0].pkg, manifest_name(c.p), List.new()) { found.push(f) }
+    }
     let denied = show_findings(found, a)
     if denied > 0 {
         if !a.json { io.errln(diag.summary(denied)) }
@@ -1056,10 +1070,11 @@ fn warn_deprecated(c: check.C, a: Args) -> bool uses io {
 
 /// `eiderc lint` (lint.ei): the findings for the modules of the entry file's package, in
 /// module order, human form on stderr or JSON lines on stdout; exit 1 if a denied lint hit.
-fn run_lint(c: check.C, a: Args) uses io {
+fn run_lint(c: check.C, a: Args) uses io, fs {
     let mut errs: List[List[u8]] = List.new()
     let pkg = c.p.mods[0].pkg
     let mut fs2 = lint.findings(c.p, c.lint, pkg, a.lints, false, inout errs)
+    for f in lint.unread_settings(c.p, pkg, manifest_name(c.p), a.lints) { fs2.push(f) }
     if a.lint_deps {
         // the other packages of the program, in the order they were loaded (not core and std: the toolchain's)
         for k in 0..c.p.pkgs.len() {

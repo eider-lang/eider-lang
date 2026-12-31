@@ -195,6 +195,7 @@ warning[unused_result]: the `Result[bool, ioerror.Error]` of this expression is 
 | `unused_import` | `unused` | a module that the file imports and never names |
 | `unused_uses` | `caps` | a capability in `uses` that the function doesn't need |
 | `undeclared_ffi` | `caps` | a package that calls C without an `[ffi]` table in its `eider.toml` |
+| `unknown_setting` | `correctness` | a table or key of `eider.toml` that nothing reads, such as a misspelled one |
 | `needless_copy` | `perf` | `.copy()` of a value that is new anyway |
 | `escape_copy` | `perf` | a write that copies a whole list or string, because the value was stored somewhere before and is still shared. Move it with `.take()` where you store it, or write first |
 
@@ -219,6 +220,8 @@ your own library, see [Retire a part of your library](eider-pkg.md#retire-a-part
 
 `eider lint --deps` also looks at your dependencies. A `deny` in a dependency's own `eider.toml` is shown as a warning there.
 `eider lint --list` prints all lints, and `--json` is for tools.
+
+`unknown_setting` is shown by `eider check`, `build` and `run` as well, so that a misspelled setting doesn't go unnoticed.
 
 ## Debugging
 

@@ -14,6 +14,7 @@ import std.bytes
 import eiderc.ast
 import eiderc.diag
 import eiderc.intern
+import eiderc.lock
 import eiderc.resolve
 import eiderc.types
 import eiderc.unused
@@ -34,6 +35,7 @@ pub fn defs() -> List[Def] {
     out.push(Def("unused_variable", "unused", WARN, "a variable that is never read"))
     out.push(Def("unused_import", "unused", WARN, "an imported module the file never names"))
     out.push(Def("deprecated", "correctness", WARN, "a use of a name marked `@[deprecated(...)]`"))
+    out.push(Def("unknown_setting", "correctness", WARN, "a table or key of eider.toml that nothing reads"))
     out.push(Def("needless_copy", "perf", WARN, "`.copy()` of a value that is already a fresh copy"))
     out.push(Def("escape_copy", "perf", WARN, "a write that copies a whole buffer because the variable's value was stored or passed on earlier and still shares it"))
     out.push(Def("ref_cycle", "correctness", WARN, "a type that can hold a `Ref` leading back to a value of the same type: a cycle of them is never freed"))
@@ -401,6 +403,28 @@ pub fn deprecations(p: resolve.Program, col: Collected, pkg: u32) -> List[Findin
     let mut all: List[Hit] = List.new()
     for f in unused.deprecations(p, col.names, pkg) { all.push(Hit(f.lint, f.m, f.item, f.d)) }
     graded(p, all, pkg, settings, List.new(), false)
+}
+
+/// The keys of package `pkg`'s eider.toml that nothing reads, such as a misspelled one: the lint `unknown_setting`, with the
+/// level that file gives it. `file`: the name to show for it.
+pub fn unread_settings(p: resolve.Program, pkg: u32, file: List[u8], cli: List[Setting]) -> List[Finding] {
+    let mut out: List[Finding] = List.new()
+    if pkg == resolve.NOPKG { return out }
+    let pk = p.pkgs[pkg as usize]
+    let mut errs: List[List[u8]] = List.new()
+    let mut settings = package_settings(pk, inout errs)
+    for s in cli { settings.push(s) }
+    let level = level_of(find_def(sys.lit("unknown_setting")).unwrap(), settings)
+    if level == ALLOW { return out }
+    for u in pk.unknown {
+        let what = if u.table { "eider.toml has a table that nothing reads: `[" } else { "eider.toml has a key that nothing reads: `" }
+        let mut d = diag.new("unknown_setting", u.line, 1, bytes.concat(bytes.concat(sys.lit(what), u.key), sys.lit(if u.table { "]`" } else { "`" })))
+        let best = diag.closest(bytes.split(u.key, 46)[bytes.split(u.key, 46).len() - 1], lock.names_beside(u))
+        if u.table && bytes.starts_with(u.key, sys.lit("dep")) { d.help = sys.lit("each dependency has a table of its own: `[deps.<name>]`") }
+        else if best.len() > 0 { d.help = bytes.concat(bytes.concat(sys.lit("did you mean `"), best), sys.lit("`?")) }
+        out.push(Finding("unknown_setting", level, d, file, pk.toml))
+    }
+    out
 }
 
 /// `all` in order, each with its level, without what is allowed (`findings` has the parameters).

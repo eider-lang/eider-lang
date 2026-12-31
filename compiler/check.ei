@@ -791,7 +791,7 @@ fn method_help(c: C, inout d: diag.Diag, n: ast.Node, ty: u32) {
                 names.push(nm(c, m.name))
             }
         }
-        best = closest(w, names)
+        best = diag.closest(w, names)
         if best.len() == 0 {
             if is_option(c, ty) || is_result_ty(c, ty) { d.help = s(r"take the value out first: `match`, `unwrap_or(default)` or `?`") }
             return
@@ -14280,44 +14280,6 @@ fn attr_def_ix(c: C, di: u32) -> u32 {
     NONE
 }
 
-/// Levenshtein distance (small names only).
-fn edit_dist(a: List[u8], b: List[u8]) -> u32 {
-    let mut prev: List[u32] = List.new()
-    for j in 0..(b.len() + 1) { prev.push(j as u32) }
-    for i in 0..a.len() {
-        let mut cur: List[u32] = List.new()
-        cur.push((i + 1) as u32)
-        for j in 0..b.len() {
-            let same_b: u32 = if a[i] == b[j] { 0 } else { 1 }
-            let sub = prev[j] + same_b
-            let del = prev[j + 1] + 1
-            let ins = cur[j] + 1
-            let mut best = sub.copy()
-            if del < best { best = del }
-            if ins < best { best = ins }
-            cur.push(best)
-        }
-        prev = cur
-    }
-    prev[b.len()]
-}
-
-/// The closest of `cands` to `w` within a third of its length (rounded up), or empty.
-fn closest(w: List[u8], cands: List[List[u8]]) -> List[u8] {
-    let mut lim = ((w.len() + 2) / 3) as u32
-    if lim < 1 { lim = 1 }
-    let mut best: List[u8] = List.new()
-    let mut bd = lim + 1
-    for x in cands {
-        let d = edit_dist(w, x)
-        if d < bd {
-            bd = d
-            best = x.copy()
-        }
-    }
-    best
-}
-
 /// The constant value of expression e (module m) for a key of type ty, or an error.
 fn attr_value(inout c: C, m: u32, e: u32, ty: u32) -> Result[ALit, diag.Diag] {
     c.am = m
@@ -14635,7 +14597,7 @@ fn check_attr_use(inout c: C, m: u32, owner: u32, an: ast.Node, inout seen: List
     if di == NONE {
         let mut d = err("E0820", an.line, an.col, q("unknown attribute `", name, "`"))
         let mut best: List[u8] = List.new()
-        if an.b == 0 { best = closest(name, attr_names(c, m)) }
+        if an.b == 0 { best = diag.closest(name, attr_names(c, m)) }
         if best.len() > 0 {
             d.help = q("did you mean `", best, "`?")
             d.fix = Some(diag.Fix(an.line, an.col, name.len() as u64, best))
@@ -14667,7 +14629,7 @@ fn check_attr_use(inout c: C, m: u32, owner: u32, an: ast.Node, inout seen: List
             Some(i) => i
             None => {
                 let mut e = err("E0821", x.line, x.col, q2("attribute `", name, "` has no key `", kn, "`"))
-                let best = closest(kn, keys)
+                let best = diag.closest(kn, keys)
                 if best.len() > 0 {
                     e.help = q("did you mean `", best, "`?")
                     e.fix = Some(diag.Fix(x.line, x.col, kn.len() as u64, best))
@@ -14699,7 +14661,7 @@ fn check_attr_use(inout c: C, m: u32, owner: u32, an: ast.Node, inout seen: List
             if okv.len() > 0 && !okv.contains(got) {
                 let vn = ndm(c, m, x.b - 1)
                 let mut e = err("E0822", vn.line, vn.col, q2("unknown ", kn, " `", got, "`"))
-                let best = closest(got, okv)
+                let best = diag.closest(got, okv)
                 if best.len() > 0 && vn.kind == ast.EStr && vn.line == vn.end_line && (vn.end_col - vn.col) as usize == got.len() + 2 {
                     e.help = q("did you mean `", best, "`?")
                     e.fix = Some(diag.Fix(vn.line, vn.col + 1, got.len() as u64, best))

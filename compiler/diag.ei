@@ -332,3 +332,41 @@ pub fn json(d: Diag, file: List[u8]) -> List[u8] {
     s.push(125)
     s
 }
+
+/// Levenshtein distance (small names only).
+fn edit_dist(a: List[u8], b: List[u8]) -> u32 {
+    let mut prev: List[u32] = List.new()
+    for j in 0..(b.len() + 1) { prev.push(j as u32) }
+    for i in 0..a.len() {
+        let mut cur: List[u32] = List.new()
+        cur.push((i + 1) as u32)
+        for j in 0..b.len() {
+            let same_b: u32 = if a[i] == b[j] { 0 } else { 1 }
+            let sub = prev[j] + same_b
+            let del = prev[j + 1] + 1
+            let ins = cur[j] + 1
+            let mut best = sub.copy()
+            if del < best { best = del }
+            if ins < best { best = ins }
+            cur.push(best)
+        }
+        prev = cur
+    }
+    prev[b.len()]
+}
+
+/// The closest of `cands` to `w` within a third of its length (rounded up), or empty.
+pub fn closest(w: List[u8], cands: List[List[u8]]) -> List[u8] {
+    let mut lim = ((w.len() + 2) / 3) as u32
+    if lim < 1 { lim = 1 }
+    let mut best: List[u8] = List.new()
+    let mut bd = lim + 1
+    for x in cands {
+        let d = edit_dist(w, x)
+        if d < bd {
+            bd = d
+            best = x.copy()
+        }
+    }
+    best
+}

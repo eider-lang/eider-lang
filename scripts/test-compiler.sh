@@ -1184,6 +1184,12 @@ sed 's/^fn main/import pk.lib\n\nfn main/' $targs >$pk/app.ei
 # (the program has the package's name, built now or from the cache, #348)
 (cd $pk && EIDER_CACHE=target/c $newabs run -- -b c && EIDER_CACHE=target/c $newabs run && EIDER_CACHE=off $newabs build && ./app x) >$tmp/pk_got 2>&1
 printf '1: [-b]\n2: [c]\npk: 2\npk: 0\n1: [x]\napp: 1\n' | cmp -s - $tmp/pk_got || { echo "FAIL usage: run and build in a package give:"; head -5 $tmp/pk_got; uok=0; }
+# a setting that nothing reads is named, with its line, and is no error (#347)
+cp $pk/eider.toml $tmp/pk.toml
+printf 'verison = "1"\nmain = "app.ei"\n[dependancies]\nx = "1"\ny = 2\n[deps.geom]\nuse = ["io"]\n[lints]\nunused_item = "warn"\n' >>$pk/eider.toml
+(cd $pk && EIDER_CACHE=off $newabs check lib.ei) >$tmp/pk_got 2>&1
+[ $? = 0 ] && [ "$(grep -A1 'nothing reads' $tmp/pk_got | grep -c 'eider.toml:[0-9]*:1$')" = 3 ] && grep -q 'did you mean .version.?' $tmp/pk_got && grep -q '^ok$' $tmp/pk_got || { echo "FAIL usage: check with unknown settings gives:"; cat $tmp/pk_got; uok=0; }
+cp $tmp/pk.toml $pk/eider.toml
 # `check` and `lint` with no file take the module named like the package, or without one the program
 (cd $pk && EIDER_CACHE=off $newabs check && EIDER_CACHE=off $newabs lint && cp lib.ei pk.ei && echo 'fn bad() -> i32 { "" }' >>pk.ei && EIDER_CACHE=off $newabs check) >$tmp/pk_got 2>&1
 [ $? = 1 ] && grep -q '^ok$' $tmp/pk_got && grep -q -- '--> pk.ei' $tmp/pk_got || { echo "FAIL usage: check and lint with no file give:"; head -5 $tmp/pk_got; uok=0; }

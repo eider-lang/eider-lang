@@ -5,7 +5,7 @@
 // and dotted keys, basic strings, integers, booleans, string arrays that may span lines,
 // inline tables), flattened to dotted keys as packages/toml does (the n-th `[[a]]` table is
 // the prefix `a.<n>`). eider-pkg validates both files when it writes or fetches; here a
-// file that doesn't parse is reported, and unknown keys are ignored.
+// file that doesn't parse is reported, and a key nothing reads is noted (the lint `unknown_setting`).
 
 import core.sys
 import std.bytes
@@ -21,7 +21,10 @@ import std.bytes
 ///
 /// `sandbox`: `sandbox = true` under [package], which builds the package's programs as `--sandbox` does
 /// (docs/design/runtime-sandbox.md).
-type Manifest = { name: List[u8], entry: List[u8], main: List[u8], deps: List[List[u8]], grants: List[List[List[u8]]], eider: List[u8], lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool }
+type Manifest = { name: List[u8], entry: List[u8], main: List[u8], deps: List[List[u8]], grants: List[List[List[u8]]], eider: List[u8], lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool, unknown: List[Unknown] }
+
+/// A key of eider.toml that nothing reads, with its line; `table`: a whole table.
+pub type Unknown = { key: List[u8], line: u32, table: bool }
 
 /// One `[[package]]` of eider.lock: `path` is the directory of a `path+<dir>` source
 /// (relative to the lock's directory unless absolute) or of a `toolchain+<dir>` one (`tool`:
@@ -60,8 +63,47 @@ pub fn manifest(src: List[u8]) -> Result[Manifest, List[u8]] {
     let mut levels: List[List[u8]] = List.new()
     for l in lints { levels.push(text_at(doc, bytes.concat(sys.lit("lints."), l))) }
     let has_ffi = children(doc, sys.lit("ffi")).len() > 0
-    Ok(Manifest(name, entry, text_at(doc, sys.lit("package.main")), deps, grants, text_at(doc, sys.lit("package.eider")), lints, levels, has_ffi, items_at(doc, sys.lit("ffi.symbols")), items_at(doc, sys.lit("ffi.libs")), bytes.eq(text_at(doc, sys.lit("package.sandbox")), sys.lit("true"))))
+    Ok(Manifest(name, entry, text_at(doc, sys.lit("package.main")), deps, grants, text_at(doc, sys.lit("package.eider")), lints, levels, has_ffi, items_at(doc, sys.lit("ffi.symbols")), items_at(doc, sys.lit("ffi.libs")), bytes.eq(text_at(doc, sys.lit("package.sandbox")), sys.lit("true")), unknown(doc)))
 }
+
+/// The keys of eider.toml, by table (packages/pkg/manifest.ei, `known`, has the same: `eider fetch` refuses others).
+fn keys_of(table: List[u8]) -> List[str] {
+    let mut out: List[str] = List.new()
+    for (t, k) in [("package", "name"), ("package", "version"), ("package", "entry"), ("package", "main"), ("package", "description"), ("package", "eider"), ("package", "sandbox"), ("crypto", "provider"), ("ffi", "symbols"), ("ffi", "libs"), ("build", "target"), ("policy", "deny"), ("policy", "allow"), ("deps", "path"), ("deps", "git"), ("deps", "version"), ("deps", "rev"), ("deps", "uses"), ("deps", "toolchain")] {
+        if bytes.eq(table, sys.lit(t)) { out.push(k) }
+    }
+    out
+}
+
+/// The names of the tables.
+pub fn tables() -> List[str] { List["package", "deps", "policy", "lints", "build", "crypto", "ffi"] }
+
+/// What `k` may have been meant as: the names at its place.
+pub fn names_beside(k: Unknown) -> List[List[u8]] {
+    let names = if k.table { tables() } else { keys_of(bytes.split(k.key, 46)[0]) }
+    names.map(|n: str| -> List[u8] sys.lit(n))
+}
+
+fn unknown(doc: List[Entry]) -> List[Unknown] {
+    let mut out: List[Unknown] = List.new()
+    for e in doc {
+        let ks = bytes.split(e.key, 46)
+        let table = ks[0]
+        let mut known = false
+        for t in tables() { if bytes.eq(table, sys.lit(t)) { known = true } }
+        if !known {
+            // the table once, not each of its keys
+            if !out.any(|u: Unknown| -> bool u.table && bytes.eq(u.key, table)) { out.push(Unknown(table, e.line, true)) }
+            continue
+        }
+        // [lints] is judged by lint.ei; a table's own header, and `[deps.<name>]`
+        let at: usize = if bytes.eq(table, sys.lit("deps")) { 2 } else { 1 }
+        if bytes.eq(table, sys.lit("lints")) || ks.len() <= at { continue }
+        if !keys_of(table).any(|n: str| -> bool bytes.eq(ks[at], sys.lit(n))) { out.push(Unknown(e.key, e.line, false)) }
+    }
+    out
+}
+
 
 /// eider.lock text: its packages in file order.
 pub fn lockfile(src: List[u8]) -> Result[List[Locked], List[u8]] {
@@ -105,7 +147,8 @@ pub fn store_leaf(name: List[u8], hash: List[u8]) -> List[u8] {
 
 // ---- the TOML subset (packages/toml, flattened)
 
-pub type Entry = { key: List[u8], val: List[u8], items: List[List[u8]] }
+/// `line`: where the key is.
+pub type Entry = { key: List[u8], val: List[u8], items: List[List[u8]], line: u32 }
 
 type P = { src: List[u8], i: usize, line: u32 }
 
@@ -225,24 +268,25 @@ fn join_key(prefix: List[u8], k: List[u8]) -> List[u8] {
     out
 }
 
-/// A value for key `k`: strings and string arrays are kept, integers and booleans skipped
+/// A value for key `k`: strings and string arrays are kept, integers and booleans have the value ""
 /// (but for `package.sandbox`, kept as its text), inline tables flattened.
 fn value(inout p: P, k: List[u8], inout out: List[Entry]) -> Result[bool, List[u8]] {
     let none: List[List[u8]] = List.new()
     let c = peek(p)
     if c == 34 {
         let s = string(inout p)?
-        out.push(Entry(k, s, none))
+        out.push(Entry(k, s, none, p.line))
         return Ok(true)
     }
     if c == 91 {
+        let line = p.line
         bump(inout p)
         let mut items: List[List[u8]] = List.new()
         while true {
             space(inout p)
             if peek(p) == 93 {
                 bump(inout p)
-                out.push(Entry(k, List.new(), items))
+                out.push(Entry(k, List.new(), items, line))
                 return Ok(true)
             }
             if peek(p) != 34 { return Err(fail(p, "arrays may only hold strings")) }
@@ -283,7 +327,8 @@ fn value(inout p: P, k: List[u8], inout out: List[Entry]) -> Result[bool, List[u
     }
     if !any { return Err(fail(p, "expected a value")) }
     // the one boolean the compiler reads: `sandbox` under [package]
-    if bytes.eq(k, sys.lit("package.sandbox")) { out.push(Entry(k, word, none)) }
+    if !bytes.eq(k, sys.lit("package.sandbox")) { word = List.new() }
+    out.push(Entry(k, word, none, p.line))
     Ok(true)
 }
 
@@ -324,7 +369,7 @@ pub fn parse(src: List[u8]) -> Result[List[Entry], List[u8]] {
             } else {
                 prefix = name
                 // `[deps.json]` with no keys still declares `json`
-                out.push(Entry(name, List.new(), List.new()))
+                out.push(Entry(name, List.new(), List.new(), p.line))
             }
             end_line(inout p)?
         } else {

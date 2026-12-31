@@ -367,7 +367,7 @@ symbols = ["deflate"]         # the C functions it may call
 libs = ["z"]                  # the C libraries it links
 ```
 
-An unknown key in one of these tables is an error with its line, so a typing mistake is found:
+An unknown table or key is an error with its line, so a typing mistake is found. (`eider check`, `build` and `run` warn about it.)
 
 ```text
 eider-pkg: /home/me/shop/eider.toml:3:1: unknown key `package.verison`

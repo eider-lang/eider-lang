@@ -83,7 +83,8 @@ pub type Module = {
 /// doesn't say; `parse_need`), `vchecked` whether that was checked yet (E0811, `check_series`). `ffi` is whether
 /// eider.toml has an `[ffi]` table: the C symbols (`ffi_syms`) its externs may bind and the C libraries
 /// (`ffi_libs`) it links (E0814, `ffi_diags`). `sandbox`: its eider.toml says `sandbox = true` under [package].
-pub type Pkg = { dir: List[u8], name: List[u8], entry: List[u8], deps: List[List[u8]], err: List[u8], grants: List[List[List[u8]]], eider: List[u8], vchecked: bool, lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool }
+/// `unknown`: the keys of its eider.toml, whose text is `toml`, that nothing reads.
+pub type Pkg = { dir: List[u8], name: List[u8], entry: List[u8], deps: List[List[u8]], err: List[u8], grants: List[List[List[u8]]], eider: List[u8], vchecked: bool, lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool, unknown: List[lock.Unknown], toml: List[u8] }
 
 /// eider.lock in `dir` (`missing`: there is none; `err`: it doesn't parse).
 type Lock = { dir: List[u8], missing: bool, err: List[u8], pkgs: List[lock.Locked] }
@@ -1216,7 +1217,7 @@ fn dir_lookup(p: Program, dir: List[u8]) -> u32 {
 /// Read the eider.toml `mf` of the package in `dir`.
 fn add_pkg(inout p: Program, dir: List[u8], mf: List[u8]) -> u32 uses fs {
     let none: List[u8] = List.new()
-    let mut pk = Pkg(dir, none, none, List.new(), none, List.new(), none, false, List.new(), List.new(), false, List.new(), List.new(), false)
+    let mut pk = Pkg(dir, none, none, List.new(), none, List.new(), none, false, List.new(), List.new(), false, List.new(), List.new(), false, List.new(), none)
     match track.read(inout p.rec, mf) {
         Ok(t) => {
             match lock.manifest(t) {
@@ -1232,6 +1233,8 @@ fn add_pkg(inout p: Program, dir: List[u8], mf: List[u8]) -> u32 uses fs {
                     pk.ffi_syms = x.ffi_syms
                     pk.ffi_libs = x.ffi_libs
                     pk.sandbox = x.sandbox
+                    pk.unknown = x.unknown
+                    pk.toml = t
                 }
                 Err(e) => { pk.err = cannot(mf, e) }
             }
