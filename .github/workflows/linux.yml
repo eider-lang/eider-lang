@@ -20,7 +20,7 @@ jobs:
           - { name: proofs, units: memsafe }
           - { name: core, units: core std crypto }
           - { name: seed, units: seed }
-          - { name: tools, units: driver clang docs misc }
+          - { name: tools, units: driver clang docs misc package }   # package: the release's Linux packages
           - { name: commands, units: eider pkg }
           # the libraries and tools that are released with the toolchain (scripts/check-tools.sh)
           - { name: libraries 1, units: tool-http tool-toml tool-json tool-markdown tool-logging tool-command tool-proto }
@@ -71,5 +71,11 @@ jobs:
           name: records-linux-${{ steps.name.outputs.name }}
           path: records/*.ok
           if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: contains(matrix.units, 'package')
+        with:
+          name: native-linux
+          path: records.package/
+          if-no-files-found: error
       - if: ${{ failure() }}
         run: cd /home/dev/run/eider-lang/target 2>/dev/null || exit 0; for f in /home/dev/run/log/*.log verify/*; do [ ! -f "$f" ] || { echo "=== $f"; tail -n 60 "$f" | cut -c1-400; }; done

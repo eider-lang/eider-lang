@@ -3,9 +3,10 @@
 #   seed <checkout> <directory>             the compiler from the seed and from the previous release: both must give the same one. Only
 #                                           when the seed can't build these sources any more, a new one, as a commit in seed.bundle
 #   part <checkout> <directory> <unit>...   some units of the qualification (scripts/qualify.sh part). The records of what passed go to
-#                                           the directory, and those that are there already count
+#                                           the directory, and those that are there already count. The unit `package` makes the
+#                                           Linux packages and installs them as a user does: to <directory>.package
 #   files <checkout> <directory>            the release's files (scripts/ship.sh), from what the run's other jobs left in the directory:
-#                                           the packages of macOS and Windows and every record. They go to <directory>.release
+#                                           the packages and every record. They go to <directory>.release
 # It installs what the job needs (packages.txt, the C libraries for cross builds, Lean), clones the checkout to /home/dev/run and works
 # there as the user `dev`. Every step has a log in /home/dev/run/log, and a line in STATUS there.
 R=/home/dev/run; L=$R/log
@@ -83,13 +84,20 @@ part() { # checkout unit...: which of the setup a unit needs is at the end
   export GREEN_BACKENDS="$BACKENDS" VERIFY_SCOPE=qualify EIDER_SANITIZERS=1; b=   # (as qualify.sh sets them)
   case " $* " in *" tool-"*) run siblings siblings && cd $R/eider-lang || return 1 ;; esac
   case " $* " in *" misc "*) run vendor sh scripts/vendor.sh fetch || return 1 ;; esac
+  p=; case " $* " in *" package "*) p=1; n=$#; while [ $n -gt 0 ]; do u=$1; shift; n=$((n - 1)); [ $u = package ] || set -- "$@" $u; done ;; esac
   for u in "$@"; do case $u in crypto | eider | pkg | tool-*) sh scripts/green.sh show "$(sh scripts/green.sh key $u)" > /dev/null || b=1 ;; esac; done
   run previous sh scripts/previous.sh fetch || return 1
   [ -z "$b" ] || { run awslc sh scripts/fetch-awslc.sh && backends; } || return 1
   run units sh scripts/qualify.sh part "$@"; rc=$?
   mkdir -p target/green; find $EIDER_GREEN_DIR -name '*.ok' -newer $R/began -exec cp {} target/green/ \;   # those this run made or used
   find $EIDER_GREEN_DIR -type f -mtime +30 -exec rm {} \;
+  [ -z "$p" ] || package || rc=1
   return $rc
+}
+package() { # never taken from a record: the release needs the files (scripts/ship.sh)
+  run package sh -c 'sh scripts/fetch-awslc.sh && sh scripts/vendor.sh fetch && sh scripts/release-native.sh' || return 1
+  run install env CI=1 sh scripts/test-install.sh target/release/native || return 1
+  { echo "installed: $(git rev-parse HEAD)"; echo "installed on $(uname -srm)"; grep '^ok\|^skip' $L/install.log; } > target/release/native/linux.install.txt
 }
 files() { # checkout: everything of a release but the signatures, from what the other jobs of the run built and passed
   clone "$1" && run siblings siblings && cd $R/eider-lang || return 1
@@ -103,7 +111,7 @@ seed | part | files)
   step=$1 from=$2 to=$3 here=$(cd "$(dirname "$0")" && pwd); shift 3; mkdir -p $L "$to"
   ( base "$here/packages.txt"
     # (`files` runs none of their tests, but which programs there are, and their versions, are part of what a record is for)
-    case "$step $* " in "files "* | *" driver "* | *" core "*) sysroots "$here/sysroots.sh" ;; esac
+    case "$step $* " in "files "* | *" driver "* | *" core "* | *" package "*) sysroots "$here/sysroots.sh" ;; esac
     case "$step $* " in "files "* | *" memsafe "*) lean ;; esac
     case "$step $* " in "files "* | "part "*" tool-"*) sh "$here/libtools.sh" /opt/libtools ;; esac ) > $L/base.log 2>&1 || { tail -n 40 $L/base.log; exit 1; }
   git config --system --add safe.directory '*'   # the checkout is another user's
@@ -113,9 +121,10 @@ seed | part | files)
   setpriv --reuid=dev --regid=dev --init-groups sh $R/job.sh as_dev $step "$from" "$@"; rc=$?
   cat $L/STATUS; [ ! -f $L/units.log ] || cat $L/units.log
   cp $R/eider-lang/target/green/*.ok "$to/" 2>/dev/null   # of what passed, whatever else failed
-  [ ! -f $L/ship.log ] || cat $L/ship.log
+  for f in package install ship; do [ ! -f $L/$f.log ] || cat $L/$f.log; done
   [ $rc = 0 ] || exit $rc
   if [ $step = files ]; then v=$(cat $R/eider-lang/VERSION); t=$R/eider-lang/target/release; mkdir "$to.release" && cp -r $t/assets/v$v "$to.release/assets" && cp $t/notes-$v.md "$to.release/notes.md" || exit 1; fi
+  n=$R/eider-lang/target/release/native; [ $step != part ] || [ ! -d $n ] || cp -r $n "$to.package" || exit 1
   if [ $step = seed ]; then
     [ "$(cat $R/made)" = no ] || cp $R/seed.bundle "$to/"
     echo "made=$(cat $R/made)" | tee -a "${GITHUB_OUTPUT:-/dev/null}"

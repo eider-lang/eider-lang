@@ -43,8 +43,7 @@ jobs:
     if: contains(fromJSON('["", "windows"]'), inputs.only || '')
     uses: ./.github/workflows/system.yml
     with: { os: windows-2025, target: windows-x86_64, sha: "${{ needs.seed.outputs.sha }}", groups: '["safety", "core", "programs", "compiler-1", "compiler-2", "compiler-3", "compiler-4"]' }
-  # the release's files, with the record of all that passed above: the Linux packages, which are built here, and those of the other
-  # systems (scripts/ship.sh)
+  # the release's files: the packages that the jobs above made, with the record of all that passed there (scripts/ship.sh)
   files:
     name: Release files
     needs: [seed, linux, macos, windows]

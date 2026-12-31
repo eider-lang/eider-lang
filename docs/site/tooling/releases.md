@@ -213,9 +213,9 @@ Everything is built, tested, signed and published on GitHub's machines. No other
    | Job | What it does |
    |---|---|
    | Bootstrap | builds the compiler from the seed and from the previous release (`seed/previous.txt`), and requires the same one from both. Only when the seed can't build these sources, it makes a new one and puts it on the branch, as a commit of its own; `git pull` then |
-   | Linux | the qualification and the libraries' own tests, side by side in Fedora 44 containers (`linux.yml`) |
+   | Linux | the qualification and the libraries' own tests, side by side in Fedora 44 containers (`linux.yml`). The job `tools` also makes the Linux packages and installs them as a user does |
    | macOS 15 and 27, Windows | the qualification there, which also makes the package and installs it as a user does (`system.yml`) |
-   | Release files | the Linux packages, and all files of the release with the record of everything that passed (`scripts/ship.sh`): the artifact `release-assets` |
+   | Release files | collects the packages and adds the other files of the release and the record of everything that passed (`scripts/ship.sh`): the artifact `release-assets` |
 
    A run repeats only what changed since the last one ([below](#what-a-test-run-repeats)). A failure stops the release: fix it, and push
    again. A skipped check is a failure too. When it was the machine's fault, `gh run rerun <run> --failed`; GitHub also gives up on a job
@@ -379,7 +379,7 @@ commit. A release's `CHANGELOG.md` section has a **Soundness** line when it fixe
 ### What scripts/release.sh builds
 
 ```sh
-scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--native=<directory>] [--no-binaries]
+scripts/release.sh [--skip-verify] [--native=<directory>] [--no-binaries]
 ```
 
 1. **Checks.** eider-lang and the three siblings are present and clean (no uncommitted or
@@ -425,7 +425,9 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    the tests), `eider-lsp/`, `tree-sitter-eider/` and `eider-profiler/`. The README
    says how to build all of it with only a C compiler, plus node for regenerating the
    grammar.
-4. **The toolchains.** For each target, static executables built with `eiderc build --target
+4. **The toolchains.** `scripts/release-native.sh` makes the packages of the system it runs on, all with the same layout, and
+   `--native=<directory>` (also of `ship.sh`) takes them into the release, if each is of this very commit and has the SHA-256 noted
+   when it was built. Without the option, `release.sh` makes the Linux ones. Those are, for each target, static executables built with `eiderc build --target
    <arch>-linux-musl`, which uses clang, lld and musl: `eiderc`, `eider-pkg`, `eider-doc`, and `eider` (with
    the AWS-LC backend's portable build, for its signature checks). The C library for each
    target is musl, built from its source with its published security patches, with the kernel's headers and LLVM's compiler
@@ -440,9 +442,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    is fetched, built and run with the unpacked toolchain alone (no `scripts/`, no AWS-LC
    sources); `readelf` checks the machine of the shipped `libeider_crypto.a` too. **linux-aarch64 is cross-built and untested**
    beyond `file` and `readelf` until an arm64 machine or CI exists (`tested = false`).
-   **macOS and Windows** packages need their own system's headers and linker. `scripts/release-native.sh` builds and tests
-   one where it runs, with the same layout; `--native=<directory>` (also of `ship.sh`) takes a directory of
-   them into the release, if each is of this very commit and has the SHA-256 noted when it was built. The workflow "Release
+   **macOS and Windows** packages need their own system's headers and linker, so each is built there. The workflow "Release
    build" (`.github/workflows/release.yml`) first checks the bootstrap (a new seed is made if the old one can't build the sources) (`seed.yml`),
    then builds each system's compiler and makes the packages (`system.yml`), installs each as a user does
    (`scripts/test-install.sh`), qualifies each system (above), and only reads the repository; `gh run download <run>` fetches the
@@ -452,7 +452,7 @@ scripts/release.sh [--skip-verify] [--targets "linux-x86_64 linux-aarch64"] [--n
    `SHA256SUMS` (the SHA-256 of each). It is also a release directory `eider` can install
    from: `EIDER_RELEASES=file://$PWD/target/release/assets eider toolchain install`.
 
-Every archive is reproducible: entries sorted, owner and group 0, modes normalized, every
+The source bundle and the Linux archives are reproducible: entries sorted, owner and group 0, modes normalized, every
 mtime the eider-lang commit's time, `gzip -n`; the same commits give the same bytes.
 `--skip-verify` leaves out the verify run to try the script (RELEASE.toml
 then says `verified = false`, which `ship.sh` refuses), and
