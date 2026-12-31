@@ -82,6 +82,7 @@ part() { # checkout unit...: which of the setup a unit needs is at the end
   # the crypto backends take minutes to build: only when a unit that links them must run
   export GREEN_BACKENDS="$BACKENDS" VERIFY_SCOPE=qualify EIDER_SANITIZERS=1; b=   # (as qualify.sh sets them)
   case " $* " in *" tool-"*) run siblings siblings && cd $R/eider-lang || return 1 ;; esac
+  case " $* " in *" misc "*) run vendor sh scripts/vendor.sh fetch || return 1 ;; esac
   for u in "$@"; do case $u in crypto | eider | pkg | tool-*) sh scripts/green.sh show "$(sh scripts/green.sh key $u)" > /dev/null || b=1 ;; esac; done
   run previous sh scripts/previous.sh fetch || return 1
   [ -z "$b" ] || { run awslc sh scripts/fetch-awslc.sh && backends; } || return 1
@@ -101,10 +102,10 @@ case $1 in
 seed | part | files)
   step=$1 from=$2 to=$3 here=$(cd "$(dirname "$0")" && pwd); shift 3; mkdir -p $L "$to"
   ( base "$here/packages.txt"
-    # (files runs none of their tests, but their versions are part of what a record is for)
+    # (`files` runs none of their tests, but which programs there are, and their versions, are part of what a record is for)
     case "$step $* " in "files "* | *" driver "* | *" core "*) sysroots "$here/sysroots.sh" ;; esac
     case "$step $* " in "files "* | *" memsafe "*) lean ;; esac
-    case "$step $* " in "part "*" tool-"*) sh "$here/libtools.sh" /opt/libtools ;; esac ) > $L/base.log 2>&1 || { tail -n 40 $L/base.log; exit 1; }
+    case "$step $* " in "files "* | "part "*" tool-"*) sh "$here/libtools.sh" /opt/libtools ;; esac ) > $L/base.log 2>&1 || { tail -n 40 $L/base.log; exit 1; }
   git config --system --add safe.directory '*'   # the checkout is another user's
   mkdir -p $R/green; find "$to" -name '*.ok' -exec cp {} $R/green/ \;
   [ $step != files ] || cp -r "$to" $R/native

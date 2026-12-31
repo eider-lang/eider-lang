@@ -20,7 +20,7 @@ jobs:
           - { name: proofs, units: memsafe }
           - { name: core, units: core std crypto }
           - { name: seed, units: seed }
-          - { name: tools, units: driver clang docs }
+          - { name: tools, units: driver clang docs misc }
           - { name: commands, units: eider pkg }
           # the libraries and tools that are released with the toolchain (scripts/check-tools.sh)
           - { name: libraries 1, units: tool-http tool-toml tool-json tool-markdown tool-logging tool-command tool-proto }

@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.." || exit 1
 root=$(pwd -P)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-for v in $(env | sed -n 's/^\(EIDER_[A-Z0-9_]*\|VERIFY_[A-Z0-9_]*\|SAN\|SEED\|CC\|CXX\|WASM_CC\)=.*/\1/p'); do unset "$v"; done
+for v in $(env | sed -n 's/^\(EIDER_[A-Z0-9_]*\|VERIFY_[A-Z0-9_]*\|SAN\|SEED\|CC\|CXX\|WASM_CC\|GREEN_[A-Z]*\)=.*/\1/p'); do unset "$v"; done
 r=$T/eider-lang
 mkdir -p "$r/scripts" "$r/std" "$r/core" "$r/compiler" "$r/docs" "$r/seed" "$r/tests/std" "$r/tests/core" "$r/tests/cbmc" "$r/tests/run" "$r/tests/pkg" "$T/eider-http/scripts" "$T/eider-logging" "$T/eider-toml"
 cp "$root/scripts/green.sh" "$root/scripts/check-tools.sh" "$r/scripts/"
