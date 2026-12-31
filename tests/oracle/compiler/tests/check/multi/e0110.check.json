@@ -1,16 +1,17 @@
 {"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":10,"col":25},"message":"unknown name `B`","help":"it is a comptime constant whose value depends on this one (a cycle of comptime constants)"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":94,"col":5},"message":"unknown name `missing`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":89,"col":28},"message":"unknown name `nope`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":84,"col":13},"message":"unknown name `P`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":76,"col":12},"message":"unknown constant `D2.M`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":68,"col":13},"message":"unknown constant `D.M`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":58,"col":11},"message":"unknown constant `T.MAX`","help":"a constant can't be read through a type parameter; name the type itself"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":52,"col":11},"message":"unknown name `inner`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":45,"col":17},"message":"unknown name `second`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":44,"col":17},"message":"unknown name `first`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":40,"col":15},"message":"unknown constant `u32.max`","help":"`u32` has `MIN`, `MAX` and `BITS`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":33,"col":13},"message":"unknown constant `u32.MAXX`","help":"`u32` has `MIN`, `MAX` and `BITS`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":27,"col":28},"message":"`neg` is a function; call it with `neg(...)`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":22,"col":13},"message":"`g` is a function; call it with `g(...)`"}
-{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":16,"col":13},"message":"unknown name `foo.bar`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":101,"col":5},"message":"unknown name `missing`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":96,"col":28},"message":"unknown name `nope`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":91,"col":13},"message":"unknown name `P`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":83,"col":12},"message":"unknown constant `D2.M`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":75,"col":13},"message":"unknown constant `D.M`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":65,"col":11},"message":"unknown constant `T.MAX`","help":"a constant can't be read through a type parameter; name the type itself"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":59,"col":11},"message":"unknown name `inner`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":52,"col":17},"message":"unknown name `second`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":51,"col":17},"message":"unknown name `first`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":47,"col":15},"message":"unknown constant `u32.max`","help":"`u32` has `MIN`, `MAX` and `BITS`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":40,"col":13},"message":"unknown constant `u32.MAXX`","help":"`u32` has `MIN`, `MAX` and `BITS`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":34,"col":28},"message":"`neg` is a function; call it with `neg(...)`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":29,"col":13},"message":"`g` is a function; call it with `g(...)`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":23,"col":13},"message":"unknown name `foo.bar`"}
+{"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":18,"col":13},"message":"unknown name `_`","help":"`_` is not a name, it only drops a value: give the value a name to use it"}
 {"error":"E0110","span":{"file":"compiler/tests/check/multi/e0110.ei","line":6,"col":5},"message":"unknown name `R`"}

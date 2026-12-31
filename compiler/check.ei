@@ -561,6 +561,7 @@ fn fn_habit(w: List[u8]) -> str {
 fn name_habit(w: List[u8]) -> str {
     if among(w, List["this"]) { return "a method takes `self`" }
     if among(w, List["nil", "undefined", "NULL", "nullptr"]) { return "absence is modelled with Option[T]: `None`" }
+    if among(w, List["_"]) { return "`_` is not a name, it only drops a value: give the value a name to use it" }
     if among(w, List["True"]) { return "write `true`" }
     if among(w, List["False"]) { return "write `false`" }
     if among(w, List["console", "System"]) { return "`print` writes a line: `print(\"{{x}}\")`" }
@@ -2664,15 +2665,21 @@ fn lookup(c: C, k: u64) -> u32 {
     let mut i = c.scopes.len()
     while i > 0 {
         i -= 1
-        if c.scopes[i].key == k { return i as u32 }
+        if c.scopes[i].key == k { return if discards(c, k) { NONE } else { i as u32 } }
     }
     NONE
+}
+
+/// Whether the key is that of `_`, which declares nothing: it can be written again, and not be read.
+fn discards(c: C, k: u64) -> bool {
+    let n = nm(c, resolve.key_sym(k))
+    n.len() == 1 && n[0] == 95
 }
 
 fn declare(inout c: C, l: Local) -> Result[bool, diag.Diag] {
     let m = c.marks[c.marks.len() - 1] as usize
     for i in m..c.scopes.len() {
-        if c.scopes[i].key == l.key {
+        if c.scopes[i].key == l.key && !discards(c, l.key) {
             return Err(errh("E0305", l.line, l.col, q("`", kt(c, l.key), "` is already declared in this scope"), "assign to it (declare it with `let mut`), or pick a different name"))
         }
     }

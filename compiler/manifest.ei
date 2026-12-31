@@ -237,10 +237,10 @@ pub fn store(cache: List[u8], key: List[u8], text: List[u8]) uses io, fs {
 pub fn used(st: Stored, cache: List[u8], more: List[List[u8]]) uses fs {
     if !st.old { return }
     for k in st.keys {
-        let _a = fd.touch(build.entry(cache, "obj", k, ".o"))
+        let _ = fd.touch(build.entry(cache, "obj", k, ".o"))
     }
     for k in more {
-        let _b = fd.touch(build.entry(cache, "obj", k, ".o"))
+        let _ = fd.touch(build.entry(cache, "obj", k, ".o"))
     }
-    let _c = fd.touch(st.path)
+    let _ = fd.touch(st.path)
 }

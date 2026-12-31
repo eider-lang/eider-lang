@@ -17,4 +17,10 @@ fn main() uses io {
     let (e, f) = if n > 9 { (1, 2) } else if n > 2 { (3, 4) } else { (5, 6) }
     print("{e} {f}")
     print("{pick(3)} {pick(1)} {pick(4)}")
+    // `_` drops what it is given, as often as it is written
+    let _ = mk(1)
+    let _ = mk(2)
+    let two = |_: i64, _: String| -> i64 { let _ = 1; let _ = "x"; 2 }
+    for _ in 0..2 { let _ = mk(3); let _ = pick(4) }
+    print(two(1, "a".to_string()))
 }

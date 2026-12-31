@@ -1,4 +1,4 @@
-// 15 ways to get E0110, one after the other: each comment names the case, and each case is reported on its own.
+// 16 ways to get E0110, one after the other: each comment names the case, and each case is reported on its own.
 
 // e0110_assign_to_variant
 type C = | R | G
@@ -10,6 +10,13 @@ fn assign_to_variant() {
 const A: i32 = comptime B + 1
 const B: i32 = comptime A * 2
 fn comptime_cycle() uses io { print(A) }
+
+// e0110_discarded: `_` can be written again and again, and never read
+fn discarded() {
+    let _ = 1
+    let _ = "two"
+    let x = _
+}
 
 // e0110_double_underscore_demangled
 fn double_underscore_demangled() {

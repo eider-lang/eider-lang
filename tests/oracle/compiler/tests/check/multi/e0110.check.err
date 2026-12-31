@@ -5,81 +5,87 @@ error[E0110]: unknown name `B`
    |                         ^
   help: it is a comptime constant whose value depends on this one (a cycle of comptime constants)
 error[E0110]: unknown name `missing`
-  --> compiler/tests/check/multi/e0110.ei:94:5
-   |
-94 |     missing = 1
-   |     ^
+  --> compiler/tests/check/multi/e0110.ei:101:5
+    |
+101 |     missing = 1
+    |     ^
 error[E0110]: unknown name `nope`
-  --> compiler/tests/check/multi/e0110.ei:89:28
+  --> compiler/tests/check/multi/e0110.ei:96:28
    |
-89 |     let s = "üé€"; let y = nope
+96 |     let s = "üé€"; let y = nope
    |                            ^
 error[E0110]: unknown name `P`
-  --> compiler/tests/check/multi/e0110.ei:84:13
+  --> compiler/tests/check/multi/e0110.ei:91:13
    |
-84 |     let p = P
+91 |     let p = P
    |             ^
 error[E0110]: unknown constant `D2.M`
-  --> compiler/tests/check/multi/e0110.ei:76:12
+  --> compiler/tests/check/multi/e0110.ei:83:12
    |
-76 |         D2.M => print(1)
+83 |         D2.M => print(1)
    |            ^
 error[E0110]: unknown constant `D.M`
-  --> compiler/tests/check/multi/e0110.ei:68:13
+  --> compiler/tests/check/multi/e0110.ei:75:13
    |
-68 |     print(D.M)
+75 |     print(D.M)
    |             ^
 error[E0110]: unknown constant `T.MAX`
-  --> compiler/tests/check/multi/e0110.ei:58:11
+  --> compiler/tests/check/multi/e0110.ei:65:11
    |
-58 |         T.MAX => 1
+65 |         T.MAX => 1
    |           ^
   help: a constant can't be read through a type parameter; name the type itself
 error[E0110]: unknown name `inner`
-  --> compiler/tests/check/multi/e0110.ei:52:11
+  --> compiler/tests/check/multi/e0110.ei:59:11
    |
-52 |     print(inner)
+59 |     print(inner)
    |           ^
 error[E0110]: unknown name `second`
-  --> compiler/tests/check/multi/e0110.ei:45:17
+  --> compiler/tests/check/multi/e0110.ei:52:17
    |
-45 | fn b() -> i32 { second }
+52 | fn b() -> i32 { second }
    |                 ^
 error[E0110]: unknown name `first`
-  --> compiler/tests/check/multi/e0110.ei:44:17
+  --> compiler/tests/check/multi/e0110.ei:51:17
    |
-44 | fn a() -> i32 { first }
+51 | fn a() -> i32 { first }
    |                 ^
 error[E0110]: unknown constant `u32.max`
-  --> compiler/tests/check/multi/e0110.ei:40:15
+  --> compiler/tests/check/multi/e0110.ei:47:15
    |
-40 |     print(u32.max)
+47 |     print(u32.max)
    |               ^
   help: `u32` has `MIN`, `MAX` and `BITS`
 error[E0110]: unknown constant `u32.MAXX`
-  --> compiler/tests/check/multi/e0110.ei:33:13
+  --> compiler/tests/check/multi/e0110.ei:40:13
    |
-33 |         u32.MAXX => print("m")
+40 |         u32.MAXX => print("m")
    |             ^
   help: `u32` has `MIN`, `MAX` and `BITS`
 error[E0110]: `neg` is a function; call it with `neg(...)`
-  --> compiler/tests/check/multi/e0110.ei:27:28
+  --> compiler/tests/check/multi/e0110.ei:34:28
    |
-27 | fn fnval_noexp() { let f = neg }
+34 | fn fnval_noexp() { let f = neg }
    |                            ^
 error[E0110]: `g` is a function; call it with `g(...)`
-  --> compiler/tests/check/multi/e0110.ei:22:13
+  --> compiler/tests/check/multi/e0110.ei:29:13
    |
-22 |     let f = g
+29 |     let f = g
    |             ^
 error[E0110]: unknown name `foo.bar`
-  --> compiler/tests/check/multi/e0110.ei:16:13
+  --> compiler/tests/check/multi/e0110.ei:23:13
    |
-16 |     let x = foo__bar
+23 |     let x = foo__bar
    |             ^
+error[E0110]: unknown name `_`
+  --> compiler/tests/check/multi/e0110.ei:18:13
+   |
+18 |     let x = _
+   |             ^
+  help: `_` is not a name, it only drops a value: give the value a name to use it
 error[E0110]: unknown name `R`
   --> compiler/tests/check/multi/e0110.ei:6:5
   |
 6 |     R = G
   |     ^
-error: 16 errors
+error: 17 errors
