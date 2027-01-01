@@ -1,5 +1,6 @@
 #!/bin/sh
-# Runs every tests/run/*.ei and compares stdout with the .out file next to it.
+# Runs every tests/run/*.ei and compares stdout, stderr and the exit code with the recorded ones
+# (tests/expected/tests/run/*.run, as scripts/test-compiler.sh does).
 # Extra flags (e.g. sanitizers, for clang on the IR and $CC on the core) come from $EIDER_CFLAGS.
 # They run at the same time, at most $RUN_JOBS at once (default: half the CPUs, at least 2); the lines
 # are in the order of the files.
@@ -7,8 +8,9 @@
 cd "$(dirname "$0")/.." || exit 1
 E=${EIDER:-scripts/ei}
 if [ "$1" = --one ]; then
-  got=$($E run "$3" 2>&1)
-  if [ "$got" = "$(cat "${3%.ei}.out")" ]; then echo "ok   $3"; else echo "FAIL $3"; fi >"$2/$(basename "$3")"
+  o=$2/$(basename "$3")
+  { $E run "$3" 2>"$o.err"; code=$?; echo "--- stderr"; cat "$o.err"; echo "--- exit $code"; } >"$o.got"
+  if cmp -s "$o.got" "tests/expected/${3%.ei}.run"; then echo "ok   $3"; else echo "FAIL $3"; fi >"$o"
   exit 0
 fi
 J=${RUN_JOBS:-$(n=$(($(nproc 2>/dev/null || echo 4) / 2)); [ "$n" -lt 2 ] && n=2; echo "$n")}

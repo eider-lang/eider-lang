@@ -169,6 +169,8 @@ esac
 # want_of <source> <kind>: the expected text (a placeholder that never matches if there is
 # no recorded file; BLESS=1 records one)
 want_of() { p=$(recorded "$1" "$2"); if [ -f "$p" ]; then cat "$p"; else echo "(no recorded file $p)"; fi; }
+# ran <name>: what tests/run/<name>.ei prints, of a program that prints nothing on stderr
+ran() { sed '/^--- stderr$/,$d' "$(recorded "tests/run/$1.ei" run)"; }
 # bless <source> <kind> <file>: under BLESS=1, make <file> the expected output
 bless() {
   [ -n "$BLESS" ] || return 0
@@ -965,14 +967,14 @@ EIDER_CACHE=$cdir $new build tests/run/adt.ei -o $tmp/adt1 || cfail "build"
 EIDER_CACHE=$cdir $new build tests/run/adt.ei -o $tmp/adt2 || cfail "second build"
 [ "$(n obj)" = $A2 ] && [ "$(n bin)" = 1 ] || cfail "a second build of the same program compiled or linked again"
 $tmp/adt2 >$tmp/o 2>&1
-cmp -s $tmp/o tests/run/adt.out || cfail "the binary copied out of the cache is wrong"
+ran adt | cmp -s - $tmp/o || cfail "the binary copied out of the cache is wrong"
 # another program: its own units are misses, the ones it shares (the core, std's) are hits
 EIDER_CACHE=$cdir $new build tests/run/closures.ei -o $tmp/clo || cfail "build of a second program"
 d=$(($(n obj) - A2))
 [ $d -gt 0 ] && [ $d -lt $C2 ] && [ "$(n bin)" = 2 ] || cfail "a second program should add fewer than its $C2 objects (some are shared) and 1 program, not $d and $(($(n bin) - 1))"
 n1=$(n obj)
 EIDER_CACHE=$cdir $new run tests/run/adt.ei >$tmp/o 2>&1
-cmp -s $tmp/o tests/run/adt.out || cfail "run"
+ran adt | cmp -s - $tmp/o || cfail "run"
 # -O0 for run: the -O level is in every unit's key, so all of adt's units again, and one program
 [ "$(n obj)" = $((n1 + A2)) ] && [ "$(n bin)" = 3 ] || cfail "run should add $A2 objects and 1 program, not $(($(n obj) - n1)) and $(($(n bin) - 2))"
 n1=$(n obj)
@@ -1005,7 +1007,7 @@ cmp -s $tmp/adt_j1 $tmp/adt_j8 || cfail "-j 1 and -j 8 built different programs"
 [ "$(cd $cdir.j1 && find obj bin -type f | sort)" = "$(cd $cdir.j8 && find obj bin -type f | sort)" ] || cfail "-j 1 and -j 8 made different cache entries"
 EIDER_CACHE=off EIDER_JOBS=1 $new build tests/run/adt.ei -o $tmp/adt_off || cfail "build with the cache off"
 $tmp/adt_off >$tmp/o 2>&1
-cmp -s $tmp/o tests/run/adt.out || cfail "the program built with the cache off is wrong"
+ran adt | cmp -s - $tmp/o || cfail "the program built with the cache off is wrong"
 rm -rf $cdir.j1 $cdir.j8
 # twelve concurrent runs of a new program on that cache: the same entries as one run makes
 cp -R $cdir $cdir.seq
@@ -1014,7 +1016,7 @@ for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
   (EIDER_CACHE=$cdir $new run tests/run/heap.ei >$tmp/conc$i 2>&1; echo "exit $?" >>$tmp/conc$i) &
 done
 wait
-{ cat tests/run/heap.out; echo "exit 0"; } >$tmp/conc_want
+{ ran heap; echo "exit 0"; } >$tmp/conc_want
 for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
   cmp -s $tmp/conc_want $tmp/conc$i || cfail "concurrent run $i: $(head -3 $tmp/conc$i)"
 done
@@ -1032,7 +1034,7 @@ wait
 rm -f $tmp/par_fail
 for t in adt closures heap order; do
   EIDER_CACHE=$pdir $new run tests/run/$t.ei >$tmp/o 2>&1
-  cmp -s $tmp/o tests/run/$t.out || cfail "after parallel builds, $t gives the wrong output"
+  ran $t | cmp -s - $tmp/o || cfail "after parallel builds, $t gives the wrong output"
 done
 [ "$(cd $pdir && find obj bin -type f | sort)" = "$(cd $cdir.one && find obj bin -type f | sort)" ] || cfail "4 programs built in parallel made other entries than built one after the other"
 [ -z "$(ls $pdir/tmp)" ] || cfail "parallel builds left work directories in $pdir/tmp"
@@ -1044,7 +1046,7 @@ EIDER_CACHE=off $new run tests/run/adt.ei >/dev/null 2>&1
 # comptime evaluators go through the cache too (twice: built, then cache hits)
 for i in 1 2; do
   EIDER_CACHE=$cdir $new run tests/run/comptime.ei >$tmp/o 2>&1
-  cmp -s $tmp/o tests/run/comptime.out || cfail "comptime with the cache (pass $i)"
+  ran comptime | cmp -s - $tmp/o || cfail "comptime with the cache (pass $i)"
 done
 # eviction. `cache size` counts every kind
 EIDER_CACHE=$cdir $new cache size >$tmp/o 2>&1 || cfail "cache size"
@@ -1424,7 +1426,7 @@ if EIDER_CACHE=off $newabs build --object tests/run/adt.ei -o $ob/adt.o >$ob/log
   && ${CC:-cc} -std=c11 -O2 -pthread -I core -c -o $ob/rt.o core/eider_rt.c 2>>$ob/log \
   && ${CC:-cc} -std=c11 -O2 -pthread -I core -c -o $ob/core.o core/eider_core.c 2>>$ob/log \
   && ${CC:-cc} -pthread -o $ob/adt $ob/adt.o $ob/rt.o $ob/core.o -lm 2>>$ob/log; then
-  $ob/adt 2>&1 | cmp -s - tests/run/adt.out || { echo "FAIL usage: a program linked by hand from build --object gives the wrong output"; uok=0; }
+  $ob/adt >$tmp/o 2>&1; ran adt | cmp -s - $tmp/o || { echo "FAIL usage: a program linked by hand from build --object gives the wrong output"; uok=0; }
 else
   echo "FAIL usage: build --object, then a link with the C core:"; head -5 $ob/log; uok=0
 fi

@@ -107,7 +107,7 @@ The language is what the test suites specify, with the expected results recorded
 `tests/expected/`:
 
 - `tests/checks/fail` and `tests/checks/pass`: every diagnostic code with its exact position.
-- `tests/run/*.ei` + `.out`: runtime behaviour, including evaluation order and traps.
+- `tests/run/*.ei` (recorded in `tests/expected/tests/run/*.run`): runtime behaviour, including evaluation order and traps.
 - `tests/std`, `packages/*/tests`: library behaviour on top of the core.
 - `LEARNINGS.md`: semantics that the tests don't pin down well (value semantics, drops on
   every exit path, left-to-right evaluation, snapshot captures).

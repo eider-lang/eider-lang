@@ -82,7 +82,7 @@ ignored() {
     crypto) own='tests/crypto/' ;;
     eider) own='(tests/eider/|install[.]sh)' ;;
     pkg) own='tests/pkg/' ;;
-    clang) own='tests/run' ;;
+    clang) own='tests/(run|expected/tests/run)' ;;
     clang-*-quick) own='tests/(run|checks|expected)' ;;
     tool-*) own='tests/crypto/' ;;
     *) echo "$prose|$ctests|^proofs/"; return ;;
