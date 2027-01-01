@@ -80,6 +80,7 @@ fn eval_all(p: resolve.Program) -> Evaluated uses fs {
             }
         }
     }
+    if pend.len() == 0 { return Evaluated(prog, List.new()) }
     // `import name = comptime expr` ("C8.106") is a comptime constant of type String without a written type: give it one
     let s_str = sym(inout prog, "String")
     for x in pend {
