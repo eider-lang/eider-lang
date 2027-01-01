@@ -183,20 +183,30 @@ A send that gives up hands the value back to you (`Full(v)`, `Rejected(v)`), so 
 Without a limit, one slow server can hold up your program forever. `task.within` gives a piece of code a time limit:
 
 ```eider
+import std.io
+import std.ioerror
+import std.stream
 import std.task
 import std.time
 
+// Waits for an answer. It knows nothing about a time limit.
+fn ask(server: stream.Fd) -> Result[List[u8], ioerror.Error] uses io {
+    let mut s = server.copy()
+    s.read(1024)
+}
+
 fn main() uses io, clock {
-    let start = time.mono_ns()
-    task.within(time.millis(50), || -> () {
-        time.sleep(time.seconds(60))
-    })
-    print((time.mono_ns() - start) / 1000000000)
+    // a "server" that never answers
+    let line = stream.pipe().unwrap()
+    match task.within(time.millis(50), || ask(line.r)) {
+        Ok(answer) => io.out(answer)
+        Err(e) => print("no answer: {e}")
+    }
 }
 ```
 
 ```output
-0
+no answer: read: timed out
 ```
 
 When the time is up, whatever the code waits for ends. A read, a write or a connection fails with an error of kind `TimedOut`, a sleep ends early,
