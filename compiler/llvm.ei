@@ -112,7 +112,6 @@ private type E = {
     file: u32,
     loops: List[u32],
     brks: List[u32],
-    sret: bool,
     rsig: abi.Arg,
     fail: List[u8],
     /// debug info
@@ -139,7 +138,6 @@ private type E = {
     isok: List[bool],
     csigs: List[abi.Sig],
     csok: List[bool],
-    iused: List[bool],
     /// the glue the module needs (lower.GK_* * 2^32 + id; `nseen` dedupes; glue_all emits it)
     /// and the modules whose trap lines it encodes (files_table)
     needs: List[u64],
@@ -2350,7 +2348,6 @@ private fn place_root(p: lower.P, id: u32) -> u32 {
 /// (copy-on-write) before the call.
 private fn call_internal(inout e: E, p: lower.P, f: u32, s: ir.Stmt, dst: List[u8], dstl: u32) -> List[u8] {
     let sg = isig(inout e, p, f)
-    e.iused[f as usize] = true
     let mut args: List[List[u8]] = List.new()
     for i in 0..s.c {
         let a = p.ir.extra[(s.b + i) as usize]
@@ -7913,14 +7910,13 @@ private fn binds(p: lower.P, name: List[u8]) -> bool {
 /// and the glue reports copy-on-write, growth, rehash, Drop, `.copy()` and Ref events.
 fn program(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32, what: u32, version: List[u8], fx: bool, sandbox: u32, san: u32) -> Result[Out, List[u8]] {
     let wasm = arch == abi.WASM32
-    let mut e = E(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), abi.new_lay(p, arch), List.new(), names.tys, names.fns, List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Map.new(), 0, 0, 0, false, NONE, 0, 0, 0, List.new(), List.new(), false, abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new(), debug, false, List.new(), List.new(), List.new(), List.new(), 4, 0, 0, Map.new(), Map.new(), paths, dir, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Asks(List.new(), false, false), List.new(), Map.new(), List.new(), Map.new(), what, version, false, List.new(), 0, fx, List.new(), sandbox, Map.new(),List.new(), san)
+    let mut e = E(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), abi.new_lay(p, arch), List.new(), names.tys, names.fns, List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Map.new(), 0, 0, 0, false, NONE, 0, 0, 0, List.new(), List.new(), abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new(), debug, false, List.new(), List.new(), List.new(), List.new(), 4, 0, 0, Map.new(), Map.new(), paths, dir, List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Asks(List.new(), false, false), List.new(), Map.new(), List.new(), Map.new(), what, version, false, List.new(), 0, fx, List.new(), sandbox, Map.new(),List.new(), san)
     let nosig = abi.Sig(abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new())
     for f in 0..p.ir.fns.len() {
         e.isigs.push(nosig.copy())
         e.isok.push(false)
         e.csigs.push(nosig.copy())
         e.csok.push(false)
-        e.iused.push(false)
     }
     for i in 0..p.t.tys.len() {
         e.tname.push(List.new())

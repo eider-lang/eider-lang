@@ -124,50 +124,15 @@ const TR_SHOW: u32 = 4
 const TR_DROP: u32 = 6
 const TR_DEFAULT: u32 = 7
 
-/// Output and lowering state. `o` is the text being written; `pr` collects glue prototypes
-/// and `envs` closure environment structs while glue is generated. Per type: its C name
-/// (`tn`, empty for types that are not C structs or not concrete) and whether it owns heap
-/// data (`own`: 0 unknown, 1 no, 2 yes). Per function: its C name, whether it is a closure
-/// body and how many captures it has. The function being lowered: its first local and the
-/// loops around the current statement (the label number of each, NONE when `continue` can be
-/// a plain C `continue` because the loop's step block is empty).
+/// The C names while they are given out: per type (`tn`, empty for one that is not a C struct or not
+/// concrete) and function (`fnn`), and the names taken with what each one stands for (`register`).
 private type G = {
-    o: List[u8],
-    lbase: u32,
-    loops: List[u32],
-    nlabels: u32,
     tn: List[List[u8]],
-    own: List[u8],
     fnn: List[List[u8]],
-    clo: List[bool],
-    ncap: List[u32],
-    need: List[u64],
-    seen: Map[u64, bool],
-    pr: List[u8],
-    envs: List[u8],
     reg: Map[u64, u32],
     reg_name: List[List[u8]],
     reg_from: List[List[u8]],
     err: List[u8],
-    /// the file index of the function being emitted (ir.Fn.file) and the indices whose
-    /// names the trap table needs (put_line)
-    file: u32,
-    files: List[u32],
-    /// per loop in `loops`: the label after it that a labeled `break` from a nested loop
-    /// jumps to (NONE: none needed; docs/compiler.md, "C8.22")
-    brks: List[u32],
-    /// `--profile`: what to profile (PROF_CPU | PROF_MEM | PROF_CONC; 0: not profiling, and
-    /// then nothing below is emitted), and the line the shadow frame was last set to in the
-    /// straight-line code being emitted (NONE at block boundaries)
-    prof: u32,
-    pline: u32,
-    /// whether the function being emitted has a shadow frame (framed), and the toolchain
-    /// version the profile records
-    pframe: bool,
-    pver: List[u8],
-    /// the functions another backend emits (docs/compiler.md, "Backends"; empty: none): their
-    /// bodies are lowered only for the glue they need, and only their prototypes are kept
-    native: List[bool],
 }
 
 // ---- profiling (`eiderc build|run --profile`; docs/runtime.md "Profiler"). The C starts with
@@ -447,13 +412,6 @@ private fn test_cname(text: List[u8]) -> List[u8] {
     out
 }
 
-private fn ncaptures(p: P, f: u32) -> u32 {
-    let fd = p.ir.fns[f as usize]
-    let mut n: u32 = 0
-    while n < fd.lcount && ir.is_capture(p.ir.locals[(fd.lstart + n) as usize].kind) { n += 1 }
-    n
-}
-
 /// Names for every type and function, with the clash check.
 private fn name_all(inout g: G, p: P) {
     for ty in 0..p.t.tys.len() {
@@ -465,13 +423,11 @@ private fn name_all(inout g: G, p: P) {
             if !register(inout g, n, from) { clash(inout g, n, from) }
         }
         g.tn.push(n)
-        g.own.push(0)
     }
     let texts = renumber(p)
     for f in 0..p.ir.fns.len() {
         let fd = p.ir.fns[f]
         let mut n: List[u8] = List.new()
-        let mut is_clo = false
         if fd.body > 0 && fd.is_test {
             let base = test_cname(fd.name)
             n = base
@@ -485,12 +441,8 @@ private fn name_all(inout g: G, p: P) {
         } else if fd.body > 0 {
             n = fn_cname(texts[f])
             if !register(inout g, n, texts[f]) { clash(inout g, n, texts[f]) }
-            let at = closure_at(fd.name)
-            is_clo = at.is_some()
         }
         g.fnn.push(n)
-        g.clo.push(is_clo)
-        g.ncap.push(ncaptures(p, f as u32))
     }
     // `extern "c"` functions (no body): `xc_<name>`, bound to their symbol by extern_protos
     for x in p.ir.externs {
@@ -649,7 +601,7 @@ fn kmax(k: u32) -> u64 {
 type Names = { tys: List[List[u8]], fns: List[List[u8]] }
 
 fn c_names(p: P) -> Result[Names, List[u8]] {
-    let mut g = G(List.new(), 0, List.new(), 0, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), List.new(), Map.new(), List.new(), List.new(), List.new(), 0, List.new(), List.new(), 0, NONE, false, List.new(), List.new())
+    let mut g = G(List.new(), List.new(), Map.new(), List.new(), List.new(), List.new())
     name_all(inout g, p)
     if g.err.len() > 0 { return Err(g.err) }
     Ok(Names(g.tn, g.fnn))

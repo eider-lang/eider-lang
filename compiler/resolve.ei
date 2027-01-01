@@ -640,7 +640,7 @@ private fn load_imports(inout p: Program, m: u32, fp: Files, inout diags: List[d
     let a = p.mods[m as usize].ast.copy()
     let dir = dir_of(p.mods[m as usize].path)
     let file = p.mods[m as usize].path.copy()
-    let mut binds = Binds(List.new(), List.new(), List.new(), List.new())
+    let mut binds = Binds(List.new(), List.new(), List.new())
     for k in 0..a.items_len {
         let n = a.nodes[ast.at(a, a.items_start, k) as usize].copy()
         if n.kind != ast.IImport { continue }
@@ -784,7 +784,7 @@ private fn load_imports(inout p: Program, m: u32, fp: Files, inout diags: List[d
 
 /// The aliases bound so far in one module: the alias, what it names (a canonical path, or
 /// `namespace <package>`) and the line of its import.
-private type Binds = { syms: List[u32], keys: List[List[u8]], lines: List[u32], cols: List[u32] }
+private type Binds = { syms: List[u32], keys: List[List[u8]], lines: List[u32] }
 
 /// E0813 if `alias` already names something other than `key` in this module; else bind it.
 private fn bind_alias(inout p: Program, inout b: Binds, alias: u32, key: List[u8], n: ast.Node, written: List[u8], file: List[u8], inout diags: List[diag.Diag]) {
@@ -806,7 +806,6 @@ private fn bind_alias(inout p: Program, inout b: Binds, alias: u32, key: List[u8
     b.syms.push(alias)
     b.keys.push(key)
     b.lines.push(n.line)
-    b.cols.push(n.col)
 }
 
 /// A module path as written: `std/bytes` -> `std.bytes`.

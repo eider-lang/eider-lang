@@ -16617,7 +16617,7 @@ private fn yield_stmt(inout c: C, n: ast.Node) -> Result[u32, diag.Diag] {
 private type GenX = {
     live: List[bool], after: List[List[bool]], rng: Map[u32, u64], brng: Map[u32, u64], ny: u32,
     gty: u32, opt: u32, fld: List[u32], fty: List[u32], own: List[bool], some: u32, none: u32,
-    lst: u32, lgo: u32, lnone: u32, sets: List[List[u32]], owned: List[List[u32]],
+    lst: u32, lgo: u32, lnone: u32, sets: List[List[u32]],
 }
 
 private const GEN_DONE: u64 = 4294967295
@@ -17015,7 +17015,7 @@ private fn gen_next(inout c: C, g: GenNext) -> Option[GenInfo] {
     c.ir.cur_file = fd.file
     ir.begin_fn(inout c.ir, g.f, fd.ret, fd.caps)
     for l in olds { c.ir.building.push(l) }
-    let mut x = GenX(List.new(), List.new(), Map.new(), Map.new(), 0, g.ty, g.opt, List.new(), List.new(), List.new(), 0, 0, 0, 0, 0, List.new(), List.new())
+    let mut x = GenX(List.new(), List.new(), Map.new(), Map.new(), 0, g.ty, g.opt, List.new(), List.new(), List.new(), 0, 0, 0, 0, 0, List.new())
     x.lst = g_var(inout c, types.U32)
     x.lgo = g_var(inout c, types.BOOL)
     x.lnone = ir.local(inout c.ir, 0, g.opt, ir.L_VAR, 0)
@@ -17038,16 +17038,13 @@ private fn gen_next(inout c: C, g: GenNext) -> Option[GenInfo] {
         if st.kind == ir.S_YIELD && x.rng.contains(sid as u32) { ysts[(st.dst - 1) as usize] = st }
     }
     let mut set0: List[u32] = List.new()
-    let mut own0: List[u32] = List.new()
     for i in 0..g.np {
         let ty = olds[(1 + i) as usize].ty
         if ty == types.UNIT { continue }
         set0.push(1 + i)
         is_field[(1 + i) as usize] = true
-        if owns(c, ty) { own0.push(1 + i) }
     }
     x.sets.push(set0)
-    x.owned.push(own0)
     let mut bad = false
     for k in 0..x.ny {
         let st = ysts[k as usize]
@@ -17072,7 +17069,6 @@ private fn gen_next(inout c: C, g: GenNext) -> Option[GenInfo] {
             is_field[l] = true
         }
         x.sets.push(set)
-        x.owned.push(ow)
     }
     // the state record: `st`, then a field per kept local (an Option of one that owns its value)
     let di = c.t.tys[g.ty as usize].a
