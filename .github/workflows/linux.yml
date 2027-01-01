@@ -26,6 +26,7 @@ jobs:
           - { name: libraries 1, units: tool-http tool-toml tool-json tool-markdown tool-logging tool-command tool-proto }
           - { name: libraries 2, units: tool-kv tool-rpc tool-openapi tool-auth tool-template tool-compression }
           - { name: libraries 3, units: tool-lsp tool-tree-sitter tool-postgres tool-sql tool-tls tool-tracing }
+          - { name: libraries 4, units: tool-aws tool-smithy tool-example-shopping-service }
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     container:

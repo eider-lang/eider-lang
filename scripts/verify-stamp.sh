@@ -20,29 +20,8 @@ key() {
   if [ -n "$(git status --porcelain)" ]; then echo dirty; return 1; fi
   echo "scope ${VERIFY_SCOPE:-all}"
   echo "eider-lang $(git rev-parse HEAD)"
-  for r in eider-lsp tree-sitter-eider eider-profiler eider-toml eider-json eider-markdown eider-logging eider-command eider-proto eider-http eider-rpc eider-openapi eider-compression eider-tls eider-postgres eider-sql eider-tracing eider-kv eider-auth eider-template; do
-    case $r in
-      eider-lsp) d=${EIDER_LSP:-$sibs/$r} ;;
-      tree-sitter-eider) d=${TREE_SITTER_EIDER:-$sibs/$r} ;;
-      eider-profiler) d=${EIDER_PROFILER:-$sibs/$r} ;;
-      eider-toml) d=${EIDER_TOML:-$sibs/$r} ;;
-      eider-json) d=${EIDER_JSON:-$sibs/$r} ;;
-      eider-markdown) d=${EIDER_MARKDOWN:-$sibs/$r} ;;
-      eider-logging) d=${EIDER_LOGGING:-$sibs/$r} ;;
-      eider-command) d=${EIDER_COMMAND:-$sibs/$r} ;;
-      eider-proto) d=${EIDER_PROTO:-$sibs/$r} ;;
-      eider-http) d=${EIDER_HTTP:-$sibs/$r} ;;
-      eider-rpc) d=${EIDER_RPC:-$sibs/$r} ;;
-      eider-openapi) d=${EIDER_OPENAPI:-$sibs/$r} ;;
-      eider-compression) d=${EIDER_COMPRESSION:-$sibs/$r} ;;
-      eider-tls) d=${EIDER_TLS:-$sibs/$r} ;;
-      eider-postgres) d=${EIDER_POSTGRES:-$sibs/$r} ;;
-      eider-sql) d=${EIDER_SQL:-$sibs/$r} ;;
-      eider-tracing) d=${EIDER_TRACING:-$sibs/$r} ;;
-      eider-kv) d=${EIDER_KV:-$sibs/$r} ;;
-      eider-auth) d=${EIDER_AUTH:-$sibs/$r} ;;
-      eider-template) d=${EIDER_TEMPLATE:-$sibs/$r} ;;
-    esac
+  for r in eider-lsp tree-sitter-eider eider-profiler eider-toml eider-json eider-markdown eider-logging eider-command eider-proto eider-http eider-rpc eider-openapi eider-compression eider-tls eider-postgres eider-sql eider-tracing eider-kv eider-auth eider-template eider-smithy eider-aws eider-example-shopping-service; do
+    v=$(echo "$r" | tr 'a-z-' 'A-Z_'); eval "d=\${$v:-$sibs/$r}"
     if [ ! -d "$d" ]; then echo "$r absent"; continue; fi
     if [ -n "$(git -C "$d" status --porcelain 2>/dev/null)" ]; then echo "$r dirty"; continue; fi
     echo "$r $(git -C "$d" rev-parse HEAD 2>/dev/null || echo none)"

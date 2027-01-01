@@ -40,14 +40,14 @@ one() { # name commit: a line to say, and `add` to $W/out/<name>.add when the re
         git -C "$d" push -q "$to/$1.git" "v$v" || { echo "FAIL $1: could not push the tag v$v"; return 1; }
     fi
   fi
-  case $1 in eider-lsp | eider-profiler | tree-sitter-eider) ;; # programs, not packages
+  case $1 in eider-lsp | eider-profiler | tree-sitter-eider | eider-example-shopping-service) ;; # programs, not packages
   *) if ! grep -q "\"version\":\"$v\"" "$W/registry/packages/github.com/eider-lang/$1.jsonl" 2>/dev/null; then
       said="$said, added to the registry"; echo "$v" > "$W/out/$1.add"
     fi ;;
   esac
   echo "ok   $1: $said$moved"
 }
-grep -E '^(eider-[a-z]+|tree-sitter-eider) [0-9a-f]{40}$' "$record" | grep -v '^eider-lang ' > "$W/list"
+grep -E '^(eider-[a-z-]+|tree-sitter-eider) [0-9a-f]{40}$' "$record" | grep -v '^eider-lang ' > "$W/list"
 [ -s "$W/list" ] || { echo "publish-siblings: $record names no commits" >&2; exit 1; }
 while read -r name commit; do (one "$name" "$commit" > "$W/out/$name" 2>&1 || touch "$W/bad") & done < "$W/list"
 wait
