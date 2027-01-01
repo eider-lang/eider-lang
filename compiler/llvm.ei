@@ -3051,13 +3051,12 @@ private fn builtin(inout e: E, p: lower.P, s: ir.Stmt) {
             return
         }
         let i = argval(inout e, p, barg(p, s, 1))
-        let ln = line_of(inout e, s.line)
         if b == ir.B_STR_BYTE {
-            let mut ps = tys3(types.STR, types.U64, types.U64)
-            ps.push(types.I32)
-            let mut xs = args3(sp, n, i)
-            xs.push(ln)
-            let r = rt_call(inout e, p, "ei_str_byte", ps, xs, types.U8)
+            // (in line: a loop over a text is often nothing but this)
+            let c = icmp64(inout e, "uge", i, n)
+            trap_if(inout e, c, "index out of bounds", s.line)
+            let a8 = val(inout e, catb(lit("getelementptr inbounds i8, ptr "), catb(sp, catb(lit(", i64 "), i))))
+            let r = val(inout e, catb(lit("load i8, ptr "), a8))
             bset(inout e, p, s, r)
             return
         }
@@ -3067,7 +3066,7 @@ private fn builtin(inout e: E, p: lower.P, s: ir.Stmt) {
         ps.push(types.I32)
         let mut xs = args3(sp, n, i)
         xs.push(j)
-        xs.push(ln)
+        xs.push(line_of(inout e, s.line))
         let bd_ = bdst(inout e, p, s)
         call(inout e, p, lit("ei_str_slice"), ps, xs, types.STRING, bd_)
         return

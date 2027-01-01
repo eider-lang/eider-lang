@@ -228,7 +228,7 @@ compiler emits each one where it is used (compiler/llvm.ei), with a branch to `e
 | `ei_str_from(const char *)`, `ei_str_from_i64(int64_t)` | new String (decimal, `-` for negatives) |
 | `ei_drop_String(ei_String *)` | free (sets `p = NULL`, `len = 0`; a second drop is harmless) |
 | `ei_str_cat(s, t, tl)`, `ei_str_push(s, cstr)`, `ei_str_append(s, const ei_String *)` | append; `t` may point into `s` (self-append works); traps if the length overflows |
-| `uint8_t ei_str_byte(s, n, i, line)` | byte `i` of text `s` of length `n` (a String's `p, len` or a str and its `strlen`); traps `index out of bounds` |
+| `uint8_t ei_str_byte(s, n, i, line)` | byte `i` of text `s` of length `n` (a String's `p, len` or a str and its `strlen`); traps `index out of bounds`. Only programs built by 0.14.0 and before call it: `byte` is in line since |
 | `ei_str_from(const char *)`, `ei_str_from_i64(int64_t)` | new String (decimal, `-` for negatives), `cap == len` |
 | `uint64_t ei_hash_u64(uint64_t)`, `uint64_t ei_hash_str(const char *)` | Map key hashes: murmur3 finalizer; FNV-1a up to the NUL, then the finalizer. Bit-identical to the recorded expectations. |
 

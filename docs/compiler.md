@@ -1744,8 +1744,8 @@ E0401/E0115/E0303/E0405 cases in `compiler/tests/check/fail`, `c8_*_ok.ei` in
   and when references land (8.6) `String.slice` can become a view. On a `str`, `len`, `byte`
   and `slice` find its end first (O(n), `strlen`); convert to a `String` (or take `bytes()`)
   once before a loop over a long `str`. Lowering: builtins B_STR_BYTE, B_STR_SLICE,
-  B_STR_BYTES, B_STR_FROM_BYTES, B_STR_PUSH_BYTE (ir.ei, "Bytes of text"), calling
-  `ei_str_byte`, `ei_str_slice`, `ei_utf8_check` + `ei_str_from_n` and `ei_str_push_byte`
+  B_STR_BYTES, B_STR_FROM_BYTES, B_STR_PUSH_BYTE (ir.ei, "Bytes of text"): `byte` is a bounds
+  check and a load in line, the others call `ei_str_slice`, `ei_utf8_check` + `ei_str_from_n` and `ei_str_push_byte`
   (core/RUNTIME.md) and glue `bytes_<List[u8]>` and `utf8_<Result>`.
 - **Unit values.** `()` is an expression (the unit value) and a pattern (matching it; it is
   irrefutable), so `Ok(())`, `Some(())`, `Result[(), E]` with `?`, `match r { Ok(()) => ... }`
