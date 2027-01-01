@@ -50,6 +50,28 @@ With mise: `mise upgrade github:eider-lang/eider-lang`. Projects that say `eider
 
 If the upgrade has to wait, go back to the `eider.toml`, the `eider.lock` and the code you had: the old version is still installed.
 
+### From 0.13 to 0.14
+
+In 0.14 everything is public unless it says otherwise, so the word `pub` is gone. In every file that other files import:
+
+| Before | Now |
+|---|---|
+| `pub fn load()` | `fn load()` |
+| `pub(pkg) fn load()` | `internal fn load()` |
+| `fn load()` | `private fn load()` |
+
+It is the same for types, traits, constants and attributes. `eider check` points at every `pub`, with a quick fix. It can't point at the last
+row: a function that had no word is public now. Your code works either way, but look through your files so that nothing is public by accident.
+A program's main file needs no `private`, because nothing can import it.
+
+| If your program | Then |
+|---|---|
+| reads the number in a `stream.Fd`, `fd.Owned` or `netlink.Socket` with `s.fd` | write `s.raw()` |
+| makes a stream with `stream.Fd(n)` | write `stream.fd(n)` |
+
+A package can't work with both 0.13 and 0.14, except when it has no `pub` and nothing to hide.
+[Visibility](../reference/modules.md#visibility) has all the rules, also for fields and methods.
+
 ### From 0.12 to 0.13
 
 Most programs need no change. Look at these if you use them:

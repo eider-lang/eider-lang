@@ -251,7 +251,7 @@ fn settings(names: str) -> String {
     }
     let mut out = String.from("type Settings = {{ ")
     out.append(fields)
-    out.push_str(" }}\npub fn empty() -> Settings {{ Settings(")
+    out.push_str(" }}\nfn empty() -> Settings {{ Settings(")
     out.append(zeros)
     out.push_str(") }}\n")
     out
