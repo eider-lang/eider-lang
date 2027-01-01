@@ -11930,7 +11930,7 @@ fn call_decl(inout c: C, n: ast.Node, label: List[u8], lk: u64, fi: u32, sb0: Su
                 let xf = mget(c.fns, xk)
                 if lookup(c, xk) == NONE && xf != NONE && !c.fdefs[xf as usize].generic {
                     let xi = instantiate(inout c, xf, no_subst())?
-                    hint2 = inst_fn_type(inout c, xi)
+                    hint2 = inst_fn_type(inout c, xf, xi)
                 }
             }
             let mut v = expr(inout c, a.a, hint2)?
@@ -13739,11 +13739,17 @@ fn callv(inout c: C, f: u32, args: List[u32], r: u32, line: u32) -> u32 {
     emit_val(inout c, ir.S_CALLV, f, st, na, r, r, line)
 }
 
-/// The fn type of instance ii.
-fn inst_fn_type(inout c: C, ii: u32) -> u32 {
+/// The fn type of instance ii of function fi. An `inout` parameter is one of the type too: `fn(inout T) -> R` (#3).
+fn inst_fn_type(inout c: C, fi: u32, ii: u32) -> u32 {
+    let md = c.fdefs[fi as usize].md
+    let fnode = ndm(c, md, c.fdefs[fi as usize].node)
     let inst = c.insts[ii as usize].copy()
     let mut ps: List[u32] = List.new()
-    for i in 0..inst.plen { ps.push(c.ptys[(inst.pstart + i) as usize]) }
+    for i in 0..inst.plen {
+        let pt = c.ptys[(inst.pstart + i) as usize]
+        let by_ref = i < fnode.f && ndm(c, md, atm(c, md, fnode.e, i)).c == 1
+        ps.push(if by_ref { types.inout_of(inout c.t, pt) } else { pt })
+    }
     let mut cs: List[u32] = List.new()
     for i in 0..inst.clen { cs.push(c.capl[(inst.cstart + i) as usize]) }
     let cm = syms_mask(c, cs)
@@ -13759,27 +13765,7 @@ fn fn_as_value(inout c: C, n: ast.Node, k: u64, exp: u32) -> Result[V, diag.Diag
         return Err(err("E0409", n.line, n.col, q("generic function `", label, "` can't be used as a value; wrap it in a closure")))
     }
     let ii = instantiate(inout c, fi, no_subst())?
-    // an `inout` parameter is one of the value's type too: `fn(inout T) -> R` (#3)
-    let fnode = ndm(c, f.md, f.node)
-    let inst0 = c.insts[ii as usize].copy()
-    let mut ps: List[u32] = List.new()
-    let mut any_inout = false
-    for i in 0..inst0.plen {
-        let pt = c.ptys[(inst0.pstart + i) as usize]
-        if i < fnode.f && ndm(c, f.md, atm(c, f.md, fnode.e, i)).c == 1 {
-            any_inout = true
-            ps.push(types.inout_of(inout c.t, pt))
-        } else {
-            ps.push(pt)
-        }
-    }
-    let mut actual = inst_fn_type(inout c, ii)
-    if any_inout {
-        let mut cs: List[u32] = List.new()
-        for i in 0..inst0.clen { cs.push(c.capl[(inst0.cstart + i) as usize]) }
-        let cm = syms_mask(c, cs)
-        actual = types.fn_caps_of(inout c.t, ps, inst0.ret, cm)
-    }
+    let mut actual = inst_fn_type(inout c, fi, ii)
     if !same(c, actual, exp) { return Err(mismatch(c, n.line, n.col, exp, actual)) }
     // (the value has the expected type when it fits, so plain fn types stay plain)
     if fn_sub(c, actual, exp) { actual = exp }

@@ -24,6 +24,16 @@ fn main() uses io {
     push(inout xs, 4)
     push(inout xs, 5)
     print(xs)
+    // passed on where a capability and a type are still to be found (#388)
+    print(changed(1 as i64, up))
 }
+
+fn changed[T, uses E](v: T, f: fn(inout T) uses E) -> T uses E {
+    let mut x = v
+    f(inout x)
+    x
+}
+
+fn up(inout n: i64) { n += 1 }
 
 fn add_item(inout xs: List[i64], x: i64) { xs.push(x) }

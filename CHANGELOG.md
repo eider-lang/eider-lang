@@ -32,6 +32,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   the program's functions in place of its own.
 - `net.set_option(s, net.MULTICAST_INTERFACE, 0)`, the system's choice, works on macOS too for IPv4; it gave "Invalid argument". And on Windows an
   index of 16777216 or more is an error there; it was taken for an address.
+- A named function with an `inout` parameter can be passed to a function that has a capability parameter, such as
+  `fn go[uses E](f: fn(inout i64) uses E)` (#388). It gave "expected fn(i64), found fn(inout i64)".
 
 ## 0.12.9
 
