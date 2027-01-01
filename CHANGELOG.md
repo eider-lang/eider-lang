@@ -24,7 +24,10 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   look at the token. A read, a write, a connection or the wait for a program fails with `Interrupted`, a sleep ends early, and a receive gives what
   it gives when nothing came. That goes for the functions they call and the tasks they start, too. Locks and joined tasks are still waited for.
   A group's deadline (`task.group_until`) ends these waits as well, with `TimedOut`.
-  **What to check:** a task that still wants to send or wait for something after its group was stopped can't any more.
+  **What to check:** a task that still wants to send or wait for something after its group was stopped can't any more, unless it does so in
+  `task.cleanup`.
+- New: `task.cleanup(time.seconds(1), || conn.close())` lets code that was stopped, or whose time is up, still wait for what has to be done
+  (#322). It has a limit of its own, and the group waits for it.
 - New: `child.options().unquoted()` gives a program on Windows its arguments exactly as you write them, for `cmd.exe /s /c` and others that have
   their own rules for quotes (#380). `child.Spawn` has a new field for it; code that uses `child.options()` needs no change.
 - A shared library made with `eider build --lib` shows only its `export fn`s and what its header declares (#385). It showed every function that is

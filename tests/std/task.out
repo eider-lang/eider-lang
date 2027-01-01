@@ -58,5 +58,7 @@ true
 7
 read: timed out (true)
 true
+read: Interrupted system call (false); 7; read: timed out (true); read: Interrupted system call (false)
+true
 true
 exit 0

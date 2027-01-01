@@ -6,6 +6,7 @@
 //!   ends what its tasks wait for (C1035). Other code checks `is_cancelled`/`check`, or waits with the
 //!   token's deadline, a `cancel_case` in a select, or `wait_fd`; no computation is interrupted.
 //! - `within(d, f)`: `f` and the tasks it starts have to be done within `d`; what they wait for ends then (C1034).
+//! - `cleanup(d, f)`: `f` can still wait, for at most `d`, in code that was stopped or whose time is up (C1036).
 //! - `Group[T]`: a parent that starts children (each gets the group's token) and waits for
 //!   all of them. The first child that fails cancels the others; `wait` always waits for
 //!   every child (no child outlives its group), then gives every result in start order or
@@ -303,6 +304,18 @@ pub fn catch[T](f: fn() -> T) -> Result[T, String] { Task.catch(f) }
 /// pool does.
 pub fn within[T](d: time.Duration, f: fn() -> T) -> T uses clock {
     let _back = Until(os.until_set(time.after(d).earlier(deadline()).mono_ns()))
+    f()
+}
+
+/// Runs `f`, which may still wait for things when the code around it was stopped or its time is up, and gives its result. For
+/// what has to be done all the same: a goodbye to the server, a file that must be complete. `f` has its own limit, `d`, and
+/// only that: a stop of the group or the end of a `within` outside doesn't reach it, nor the tasks it starts. When `d` is up,
+/// its waits end as in `within`.
+///
+/// The group waits for `f` too, so keep `d` short. Afterwards the code is stopped as before.
+pub fn cleanup[T](d: time.Duration, f: fn() -> T) -> T uses clock {
+    let _out = Inside(os.scope_enter(0))
+    let _back = Until(os.until_set(time.after(d).mono_ns()))
     f()
 }
 

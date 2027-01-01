@@ -184,6 +184,37 @@ fn stops() uses io, clock, threads {
         Ok(1)
     })
     print(short.wait().is_ok())
+    // what has to be done all the same: a stopped task can wait again, for as long as `cleanup` gives it, and is stopped as before after it
+    let mut last: task.Group[String] = task.group(task.root())
+    last.spawn(|t| -> Result[String, error.Failure] {
+        began.send(true)
+        let before = silent(n.r)
+        let echo: Chan[i64] = Chan.new()
+        let got = task.cleanup(time.seconds(60), || -> i64 {
+            let back = spawn(|| -> () {
+                time.sleep(time.millis(5))
+                echo.send(7)
+            })
+            let x = echo.recv().unwrap()
+            back.join()
+            x
+        })
+        let limit = task.cleanup(time.millis(5), || -> String silent(n.r))
+        Ok("{before}; {got}; {limit}; {silent(n.r)}")
+    })
+    began.recv()
+    last.cancel()
+    print(last.wait().unwrap()[0])
+    // the same when the time is up, and after a trap
+    print(task.within(time.millis(1), || -> bool {
+        time.sleep(time.seconds(60))
+        let open = task.cleanup(time.seconds(60), || -> bool {
+            time.sleep(time.millis(1))
+            !task.deadline().expired()
+        })
+        let trapped = task.catch(|| -> i64 task.cleanup(time.seconds(60), || -> i64 { panic("no") })).is_err()
+        open && trapped && task.deadline().expired()
+    }))
     print(soon(t0))
 }
 
