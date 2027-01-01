@@ -3937,13 +3937,20 @@ EC_FN(int64_t, ec_prof, (int32_t op, int64_t arg)) {
    std/math (the seed's cc-only bootstrap, a C consumer of an Eider library's .a) links without
    -lm, and `eiderc build` adds it for every Eider program. */
 /* A static link takes no archive member for a weak reference, so there every function would be
-   missing and every result a NaN (#284): with EC_STATIC_LIBM (`eiderc build` defines it for a
+   missing (#284): with EC_STATIC_LIBM (`eiderc build` defines it for a
    static link: --target, or -static in EIDER_CFLAGS) the references are ordinary ones, and the
    link needs -lm. */
 #if defined(EC_STATIC_LIBM) || defined(_WIN32) /* (the UCRT, which every program has, holds libm) */
 #define EC_LIBM(f) 1
+#define no_libm() 0.0 /* (never called) */
 #else
 #define EC_LIBM(f) f
+/* Without libm there is no right answer, and a wrong one must not pass for a result. */
+__attribute__((noreturn, cold, noinline)) static double no_libm(void) {
+  fflush(stdout);
+  fputs("eider_core: a math function was called, but the program was linked without the C math library: link it with -Wl,--no-as-needed -lm\n", stderr);
+  exit(101);
+}
 #pragma weak sqrt
 #pragma weak cbrt
 #pragma weak exp
@@ -3976,37 +3983,37 @@ EC_FN(int64_t, ec_prof, (int32_t op, int64_t arg)) {
 #pragma weak fmod
 #pragma weak fma
 #endif
-EC_FN(double, ec_m_sqrt, (double x)) { return EC_LIBM(sqrt) ? sqrt(x) : (double)NAN; }
-EC_FN(double, ec_m_cbrt, (double x)) { return EC_LIBM(cbrt) ? cbrt(x) : (double)NAN; }
-EC_FN(double, ec_m_exp, (double x)) { return EC_LIBM(exp) ? exp(x) : (double)NAN; }
-EC_FN(double, ec_m_exp2, (double x)) { return EC_LIBM(exp2) ? exp2(x) : (double)NAN; }
-EC_FN(double, ec_m_expm1, (double x)) { return EC_LIBM(expm1) ? expm1(x) : (double)NAN; }
-EC_FN(double, ec_m_log, (double x)) { return EC_LIBM(log) ? log(x) : (double)NAN; }
-EC_FN(double, ec_m_log2, (double x)) { return EC_LIBM(log2) ? log2(x) : (double)NAN; }
-EC_FN(double, ec_m_log10, (double x)) { return EC_LIBM(log10) ? log10(x) : (double)NAN; }
-EC_FN(double, ec_m_log1p, (double x)) { return EC_LIBM(log1p) ? log1p(x) : (double)NAN; }
-EC_FN(double, ec_m_sin, (double x)) { return EC_LIBM(sin) ? sin(x) : (double)NAN; }
-EC_FN(double, ec_m_cos, (double x)) { return EC_LIBM(cos) ? cos(x) : (double)NAN; }
-EC_FN(double, ec_m_tan, (double x)) { return EC_LIBM(tan) ? tan(x) : (double)NAN; }
-EC_FN(double, ec_m_asin, (double x)) { return EC_LIBM(asin) ? asin(x) : (double)NAN; }
-EC_FN(double, ec_m_acos, (double x)) { return EC_LIBM(acos) ? acos(x) : (double)NAN; }
-EC_FN(double, ec_m_atan, (double x)) { return EC_LIBM(atan) ? atan(x) : (double)NAN; }
-EC_FN(double, ec_m_sinh, (double x)) { return EC_LIBM(sinh) ? sinh(x) : (double)NAN; }
-EC_FN(double, ec_m_cosh, (double x)) { return EC_LIBM(cosh) ? cosh(x) : (double)NAN; }
-EC_FN(double, ec_m_tanh, (double x)) { return EC_LIBM(tanh) ? tanh(x) : (double)NAN; }
-EC_FN(double, ec_m_asinh, (double x)) { return EC_LIBM(asinh) ? asinh(x) : (double)NAN; }
-EC_FN(double, ec_m_acosh, (double x)) { return EC_LIBM(acosh) ? acosh(x) : (double)NAN; }
-EC_FN(double, ec_m_atanh, (double x)) { return EC_LIBM(atanh) ? atanh(x) : (double)NAN; }
-EC_FN(double, ec_m_floor, (double x)) { return EC_LIBM(floor) ? floor(x) : (double)NAN; }
-EC_FN(double, ec_m_ceil, (double x)) { return EC_LIBM(ceil) ? ceil(x) : (double)NAN; }
-EC_FN(double, ec_m_trunc, (double x)) { return EC_LIBM(trunc) ? trunc(x) : (double)NAN; }
-EC_FN(double, ec_m_round, (double x)) { return EC_LIBM(round) ? round(x) : (double)NAN; }
-EC_FN(double, ec_m_rint, (double x)) { return EC_LIBM(rint) ? rint(x) : (double)NAN; }
-EC_FN(double, ec_m_pow, (double x, double y)) { return EC_LIBM(pow) ? pow(x, y) : (double)NAN; }
-EC_FN(double, ec_m_atan2, (double x, double y)) { return EC_LIBM(atan2) ? atan2(x, y) : (double)NAN; }
-EC_FN(double, ec_m_hypot, (double x, double y)) { return EC_LIBM(hypot) ? hypot(x, y) : (double)NAN; }
-EC_FN(double, ec_m_fmod, (double x, double y)) { return EC_LIBM(fmod) ? fmod(x, y) : (double)NAN; }
-EC_FN(double, ec_m_fma, (double x, double y, double z)) { return EC_LIBM(fma) ? fma(x, y, z) : (double)NAN; }
+EC_FN(double, ec_m_sqrt, (double x)) { return EC_LIBM(sqrt) ? sqrt(x) : no_libm(); }
+EC_FN(double, ec_m_cbrt, (double x)) { return EC_LIBM(cbrt) ? cbrt(x) : no_libm(); }
+EC_FN(double, ec_m_exp, (double x)) { return EC_LIBM(exp) ? exp(x) : no_libm(); }
+EC_FN(double, ec_m_exp2, (double x)) { return EC_LIBM(exp2) ? exp2(x) : no_libm(); }
+EC_FN(double, ec_m_expm1, (double x)) { return EC_LIBM(expm1) ? expm1(x) : no_libm(); }
+EC_FN(double, ec_m_log, (double x)) { return EC_LIBM(log) ? log(x) : no_libm(); }
+EC_FN(double, ec_m_log2, (double x)) { return EC_LIBM(log2) ? log2(x) : no_libm(); }
+EC_FN(double, ec_m_log10, (double x)) { return EC_LIBM(log10) ? log10(x) : no_libm(); }
+EC_FN(double, ec_m_log1p, (double x)) { return EC_LIBM(log1p) ? log1p(x) : no_libm(); }
+EC_FN(double, ec_m_sin, (double x)) { return EC_LIBM(sin) ? sin(x) : no_libm(); }
+EC_FN(double, ec_m_cos, (double x)) { return EC_LIBM(cos) ? cos(x) : no_libm(); }
+EC_FN(double, ec_m_tan, (double x)) { return EC_LIBM(tan) ? tan(x) : no_libm(); }
+EC_FN(double, ec_m_asin, (double x)) { return EC_LIBM(asin) ? asin(x) : no_libm(); }
+EC_FN(double, ec_m_acos, (double x)) { return EC_LIBM(acos) ? acos(x) : no_libm(); }
+EC_FN(double, ec_m_atan, (double x)) { return EC_LIBM(atan) ? atan(x) : no_libm(); }
+EC_FN(double, ec_m_sinh, (double x)) { return EC_LIBM(sinh) ? sinh(x) : no_libm(); }
+EC_FN(double, ec_m_cosh, (double x)) { return EC_LIBM(cosh) ? cosh(x) : no_libm(); }
+EC_FN(double, ec_m_tanh, (double x)) { return EC_LIBM(tanh) ? tanh(x) : no_libm(); }
+EC_FN(double, ec_m_asinh, (double x)) { return EC_LIBM(asinh) ? asinh(x) : no_libm(); }
+EC_FN(double, ec_m_acosh, (double x)) { return EC_LIBM(acosh) ? acosh(x) : no_libm(); }
+EC_FN(double, ec_m_atanh, (double x)) { return EC_LIBM(atanh) ? atanh(x) : no_libm(); }
+EC_FN(double, ec_m_floor, (double x)) { return EC_LIBM(floor) ? floor(x) : no_libm(); }
+EC_FN(double, ec_m_ceil, (double x)) { return EC_LIBM(ceil) ? ceil(x) : no_libm(); }
+EC_FN(double, ec_m_trunc, (double x)) { return EC_LIBM(trunc) ? trunc(x) : no_libm(); }
+EC_FN(double, ec_m_round, (double x)) { return EC_LIBM(round) ? round(x) : no_libm(); }
+EC_FN(double, ec_m_rint, (double x)) { return EC_LIBM(rint) ? rint(x) : no_libm(); }
+EC_FN(double, ec_m_pow, (double x, double y)) { return EC_LIBM(pow) ? pow(x, y) : no_libm(); }
+EC_FN(double, ec_m_atan2, (double x, double y)) { return EC_LIBM(atan2) ? atan2(x, y) : no_libm(); }
+EC_FN(double, ec_m_hypot, (double x, double y)) { return EC_LIBM(hypot) ? hypot(x, y) : no_libm(); }
+EC_FN(double, ec_m_fmod, (double x, double y)) { return EC_LIBM(fmod) ? fmod(x, y) : no_libm(); }
+EC_FN(double, ec_m_fma, (double x, double y, double z)) { return EC_LIBM(fma) ? fma(x, y, z) : no_libm(); }
 EC_FN(uint64_t, ec_f64_bits, (double x)) {
   uint64_t b;
   memcpy(&b, &x, 8);

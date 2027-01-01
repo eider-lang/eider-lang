@@ -596,8 +596,12 @@ fn cc_argv(core: List[u8], release: bool, tgt: List[u8], x: Cross) -> List[List[
 }
 
 fn add_libs(inout argv: List[List[u8]], libs: List[List[u8]]) uses io, fs, net {
-    // libm: std/math's functions and `%` on floats (docs/decisions.md C660)
+    // libm: std/math's functions and `%` on floats (docs/decisions.md C660). The C core refers to it weakly, and a
+    // linker that leaves out what nothing needs, as Ubuntu's gcc asks for, doesn't count that
+    let keep = sys.OS != "macos" && !for_windows()
+    if keep { argv.push(s("-Wl,--push-state,--no-as-needed")) }
     argv.push(s("-lm"))
+    if keep { argv.push(s("-Wl,--pop-state")) }
     if for_windows() {
         // the thread library by its archive, so that a program needs no DLL beside it
         argv.push(s("-Wl,-Bstatic"))

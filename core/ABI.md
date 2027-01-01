@@ -673,7 +673,7 @@ buffers, no state, no errors (a domain error is a NaN, an overflow an infinity, 
 They are pure: the wrappers declare only `ffi`, which doesn't leave `core`, so a caller declares
 no capability. libm is referenced weakly (`#pragma weak`) so a program that never calls them
 (the seed's cc-only bootstrap, a C consumer of an Eider library's .a) links without `-lm`;
-`eiderc build` links `-lm`. A static link resolves a weak reference to nothing, so for one the
+`eiderc build` links `-lm`, with `--no-as-needed`, as a linker may leave a library out that only weak references need. A call without libm ends the program with a message. A static link resolves a weak reference to nothing, so for one the
 core is compiled with `-DEC_STATIC_LIBM`, which makes the references ordinary ones (`eiderc build`
 does it for `--target`, and for `-static` in `EIDER_CFLAGS`; #284). In a `--wasm` module `ec_m_sqrt`, `ec_m_floor`, `ec_m_ceil`,
 `ec_m_trunc` and the bit casts are defined in core/wasm/libc.c, and the others are imports of

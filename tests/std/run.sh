@@ -34,6 +34,11 @@ for e in EIDER_IO_URING=off EIDER_TASKS=threads; do
   got=$(env $e EIDER_STD_TEST=set scripts/ei run "$f" </dev/null 2>&1; echo "exit $?")
   if [ "$got" = "$(cat "${f%.ei}.out")" ]; then echo "ok   $f ($e)"; else echo "FAIL $f ($e)"; printf '%s\n' "$got" | diff "${f%.ei}.out" -; keep "fs_tasks.$e" "${f%.ei}.out" "$got"; fail=1; fi
 done
+# a linker that leaves out libraries nothing needs, which is what Ubuntu's gcc asks for: libm stays (every result was NaN, #383).
+# In an optimized program without `%` on floats: `%`, also in code that is never called, needs libm by itself
+printf 'import std.math\nfn main() uses io {\n    let mut x = 0.0\n    for i in 0..1 { x = (i + 7) as f64 / 2.0 }\n    print(x.floor())\n}\n' > target/tmp/floor.ei
+got=$(EIDER_CFLAGS="$EIDER_CFLAGS -Wl,--as-needed" scripts/ei build target/tmp/floor.ei -o target/tmp/floor 2>&1 | grep -v "^built"; target/tmp/floor 2>&1)
+if [ "$got" = 3.0 ]; then echo "ok   libm (--as-needed)"; else echo "FAIL libm (--as-needed): $got"; fail=1; fi
 
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
