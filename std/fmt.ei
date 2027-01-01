@@ -55,6 +55,7 @@ private fn digit(d: u32, up: bool) -> u8 {
 
 /// The digits of `n` in `radix` (2 to 36), no sign or prefix.
 fn digits(n: u64, radix: u32, up: bool) -> String {
+    if radix == 10 { return n.to_string() }
     let r: u64 = if radix >= 2 && radix <= 36 { radix as u64 } else { 10 }
     let mut rev: List[u8] = List.new()
     let mut v = n.copy()
@@ -118,14 +119,10 @@ private fn number(inout out: String, neg: bool, mag: u64, sp: Spec) {
         head.push_str(p)
     }
     let ds = digits(mag, sp.base, sp.up)
-    if sp.zpad {
+    let used = head.len() + ds.len()
+    if sp.zpad || used >= sp.wid {
         out.append(head)
-        let used = out_len(head) + ds.len()
-        let mut k = used.copy()
-        while k < sp.wid {
-            out.push_str("0")
-            k += 1
-        }
+        for i in used..sp.wid { out.push_byte(48) }
         out.append(ds)
         return
     }
@@ -133,8 +130,6 @@ private fn number(inout out: String, neg: bool, mag: u64, sp: Spec) {
     body.append(ds)
     put_pad(inout out, body, sp)
 }
-
-private fn out_len(s: String) -> usize { s.len() }
 
 // characters (scalar values) of a String
 private fn chars(s: String) -> usize {
