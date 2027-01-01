@@ -998,9 +998,7 @@ fn update_fn(p: P, el: u32) -> u32 {
 //
 // A Ref[T] is `{ struct <name>_c *p; }`, p a shared buffer (core/RUNTIME.md, "Shared
 // buffers": the count of holders before the data, not atomic) holding `{ int64_t st; T v; }`.
-// A copy is ei_buf_inc, the last drop drops v and frees. Each access is inline C around the
-// value: ei_ref_read_begin/end around a read or get (st counts reads), ei_ref_update_begin/
-// end around an update or set (st = -1), which trap when they overlap an update (or, for an
-// update, any access).
+// A copy is ei_buf_inc, the last drop drops v and frees. st counts the reads in progress, and is
+// -1 during an update or set; an access that overlaps an update (or, for an update, any access) traps.
 
 // ---- Default (docs/compiler.md, "C8.23")

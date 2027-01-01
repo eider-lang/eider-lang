@@ -509,11 +509,6 @@ ei_String ei_share_String(const ei_String *s) {
   return r;
 }
 
-ei_String ei_clone_String(const ei_String *s) {
-  inv_string(s);
-  return str_new(s->p, s->len, s->len);
-}
-
 void ei_str_unique(ei_String *s) {
   inv_string(s);
   if (!ei_buf_shared(s->p)) return;

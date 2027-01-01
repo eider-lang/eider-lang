@@ -1,7 +1,7 @@
 # Core runtime
 
 `core/eider_rt.h` + `core/eider_rt.c` are the language runtime: the C that generated code
-calls for traps, checked arithmetic, allocation, `String`, `print`, the clock, and the
+calls for traps, allocation, `String`, `print`, the clock, and the
 type-independent half of threads. The self-hosted compiler emits `#include "eider_rt.h"`
 and links `eider_rt.c`. This file is its contract. Its observable behaviour (trap messages,
 exit code 101, print formats) is fixed by the recorded expectations (`tests/expected/`),
@@ -23,8 +23,8 @@ pinning (`EC_SYM`) that the OS ABI uses for `extern "c"`.
 
 ## Rules
 
-1. **Only what the semantics need.** Each function is one language operation (a checked add,
-   a bounds check, a String append, a channel send). No policy, no formatting beyond the
+1. **Only what the semantics need.** Each function is one language operation (a trap, a String
+   append, a channel send). No policy, no formatting beyond the
    fixed `print` formats, no OS interop beyond stdio, `malloc`, `clock`, POSIX threads, and
    the thread stacks (anonymous `mmap`/`mprotect`/`munmap`, `sigaltstack`, `sigaction`;
    "Stack overflow" below), each of those in a function of its own.
@@ -36,12 +36,8 @@ pinning (`EC_SYM`) that the OS ABI uses for `extern "c"`.
    `bool`, `const char *`. Sizes are `uint64_t` (Eider `usize` is `uint64_t` on every
    target). Source lines are `int32_t`.
 4. **No undefined or implementation-defined integer behaviour.** No signed overflow; no
-   out-of-range conversion to a signed type (wrapping results go through `ei_bits_i32` /
-   `ei_bits_i64`); float-to-integer conversion is generated code, not the runtime's: it traps on NaN or out of range (docs/decisions.md C660).
-5. **Builtins only behind feature checks.** `__builtin_*_overflow` is used when
-   `__has_builtin` reports it, `__builtin_unreachable` under `__GNUC__`; `-DEI_RT_PORTABLE`
-   forces the portable code. Both paths are tested.
-6. **Errors trap.** Runtime functions do not return error codes: a failed check or a failed
+   out-of-range conversion to a signed type; float-to-integer conversion is generated code, not the runtime's: it traps on NaN or out of range (docs/decisions.md C660).
+5. **Errors trap.** Runtime functions do not return error codes: a failed check or a failed
    allocation calls `ei_trap`.
 
 ## Traps
@@ -68,11 +64,11 @@ Messages generated code relies on, all byte-identical to the recorded expectatio
 | Message | Raised by |
 |---|---|
 | `integer overflow in +` / `-` / `*` / `/` / `%` | checked arithmetic |
-| `integer overflow in negation` | `ei_neg_*` |
-| `division by zero`, `remainder by zero` | `ei_div_*`, `ei_rem_*` |
-| `integer conversion out of range` | `ei_s2s`, `ei_s2u`, `ei_u2s`, `ei_u2u` |
-| `index out of bounds` | `ei_idx`, `ei_str_byte` |
-| `shift count out of range` | `ei_shl_*`, `ei_shr_*` |
+| `integer overflow in negation` | checked arithmetic |
+| `division by zero`, `remainder by zero` | checked arithmetic |
+| `integer conversion out of range` | `as` |
+| `index out of bounds` | bounds checks, `ei_str_byte` |
+| `shift count out of range` | `<<`, `>>` |
 | `slice out of bounds`, `slice not on a character boundary` | `ei_str_slice` |
 | `push_byte needs an ASCII byte (1 to 127)` | `ei_str_push_byte` |
 | `exit code out of range` | generated `main` when the Eider `main` returns an i32 outside 0..255 |
@@ -82,7 +78,7 @@ Messages generated code relies on, all byte-identical to the recorded expectatio
 | any `panic` / `assert` text | generated code calls `ei_trap` directly |
 
 | `stack overflow` (no line) | the fault handler of a runtime thread ("Stack overflow") |
-| `Ref read while it is being updated`, `Ref updated while it is being read`, `Ref updated while it is already being updated` | `ei_ref_read_begin`, `ei_ref_update_begin` ("Ref") |
+| `Ref read while it is being updated`, `Ref updated while it is being read`, `Ref updated while it is already being updated` | a `Ref`'s access ("Ref") |
 | `a Ref can't be sent to another thread` (no line) | generated `own_` glue meeting a Ref (a closure capturing one sent to a thread) |
 
 Also reported (failures the recorded expectations never exercise): `cannot create a mutex`,
@@ -215,41 +211,10 @@ The WebAssembly runtime has no OS randomness: every Map there takes the fixed ke
 
 | In `eider_rt.h`, `static inline` | In `eider_rt.c` |
 |---|---|
-| `ei_idx`, all checked/wrapping arithmetic, `ei_bits_*`, conversions, `ei_hash_u64`, the buffer counts (`ei_buf_h/inc/dec/shared/count`), the atomics (`ei_atomic_*`, `ei_mo_*`), `ei_unreachable()` (macro) | `ei_trap`, `ei_set_file`, `ei_set_trap_jmp`, allocation (`ei_alloc`, `ei_alloc_n`, `ei_free`, `ei_check_leaks`, `ei_buf_alloc/grow/free`, `ei_grow_cap`), `String`, `ei_hash_str`, print, clock, threads |
+| `ei_hash_u64`, the buffer counts (`ei_buf_h/inc/dec/shared/count`), the atomics (`ei_atomic_*`, `ei_mo_*`) | `ei_trap`, `ei_set_file`, `ei_set_trap_jmp`, allocation (`ei_alloc`, `ei_alloc_n`, `ei_free`, `ei_check_leaks`, `ei_buf_alloc/grow/free`, `ei_grow_cap`), `String`, `ei_hash_str`, print, clock, threads |
 
-The inline set is what sits on every arithmetic expression and index. Each takes the
-fast path in a compare and a branch to the out-of-line `ei_trap`.
-
-## Integer arithmetic
-
-For `N` in `i32 i64 u8 u32 u64` (Eider `usize` uses the `u64` functions), with `T` the C type:
-
-| Function | Result |
-|---|---|
-| `T ei_add_N(T a, T b, int32_t line)`, `ei_sub_N`, `ei_mul_N` | exact result, or trap `integer overflow in +/-/*` |
-| `T ei_div_N(T a, T b, int32_t line)` | `a / b` truncated toward zero; traps on `b == 0`, and on `MIN / -1` for signed |
-| `T ei_rem_N(T a, T b, int32_t line)` | `a % b` (sign of `a`); traps on `b == 0`, and on `MIN % -1` for signed |
-| `T ei_neg_N(T a, int32_t line)` (signed only) | `-a`, traps on `MIN` |
-| `T ei_wadd_N(T a, T b)`, `ei_wsub_N`, `ei_wmul_N` | result modulo 2^bits, two's complement for signed |
-| `T ei_band_N(T a, T b)`, `ei_bor_N`, `ei_bxor_N`, `T ei_bnot_N(T a)` | `& \| ^ ~` on the two's-complement bits |
-| `T ei_shl_N(T a, T n, int32_t line)`, `ei_shr_N` | `a << n` (bits shifted out are dropped), `a >> n` (arithmetic for signed `N`); trap `shift count out of range` unless `0 <= n < bits` |
-| `int32_t ei_bits_i32(uint32_t)`, `int64_t ei_bits_i64(uint64_t)` | two's-complement reinterpretation, defined for every input |
-
-i32, u8 and u32 compute exactly in 64 bits and range-check. i64 and u64 use the overflow
-builtins when present, else pre-checks that cannot overflow themselves.
-
-## Conversions and bounds
-
-| Function | Result |
-|---|---|
-| `int64_t ei_s2s(int64_t v, int64_t lo, int64_t hi, int32_t line)` | `v` if `lo <= v <= hi`, else trap |
-| `uint64_t ei_s2u(int64_t v, uint64_t hi, int32_t line)` | `v` if `0 <= v <= hi`, else trap |
-| `int64_t ei_u2s(uint64_t v, int64_t hi, int32_t line)` | `v` if `v <= hi`, else trap (`hi >= 0`) |
-| `uint64_t ei_u2u(uint64_t v, uint64_t hi, int32_t line)` | `v` if `v <= hi`, else trap |
-| `uint64_t ei_idx(uint64_t i, uint64_t n, int32_t line)` | `i` if `i < n`, else trap `index out of bounds` |
-
-Generated code widens the source to 64 bits, passes the target type's limits, and casts the
-in-range result: `(uint8_t)ei_s2u((int64_t)x, UINT8_MAX, 12)`.
+Arithmetic, conversions, index checks and the access checks of a `Ref` are not in the runtime: the
+compiler emits each one where it is used (compiler/llvm.ei), with a branch to `ei_trap`.
 
 ## Allocation and String
 
@@ -261,7 +226,7 @@ in-range result: `(uint8_t)ei_s2u((int64_t)x, UINT8_MAX, 12)`.
 | `void ei_check_leaks(void)` | built with `-DEI_RT_COUNT_ALLOCS`, the runtime counts live allocations (atomically) and this prints `eider: outstanding allocations: <n>` to stderr; otherwise it does nothing. Generated `main` calls it when the program ends normally (test mode: only if no test failed). A leak check for test suites where ASan is not available. |
 | `ei_String` | `{ char *p; uint64_t len; }`, NUL-terminated, `len` excludes the NUL |
 | `ei_str_from(const char *)`, `ei_str_from_i64(int64_t)` | new String (decimal, `-` for negatives) |
-| `ei_clone_String(const ei_String *)`, `ei_drop_String(ei_String *)` | deep copy; free (sets `p = NULL`, `len = 0`; a second drop is harmless) |
+| `ei_drop_String(ei_String *)` | free (sets `p = NULL`, `len = 0`; a second drop is harmless) |
 | `ei_str_cat(s, t, tl)`, `ei_str_push(s, cstr)`, `ei_str_append(s, const ei_String *)` | append; `t` may point into `s` (self-append works); traps if the length overflows |
 | `uint8_t ei_str_byte(s, n, i, line)` | byte `i` of text `s` of length `n` (a String's `p, len` or a str and its `strlen`); traps `index out of bounds` |
 | `ei_str_from(const char *)`, `ei_str_from_i64(int64_t)` | new String (decimal, `-` for negatives), `cap == len` |
@@ -325,12 +290,10 @@ A `Ref[T]` (docs/compiler.md, "C8.7") is a shared buffer of one `{ int64_t st; T
 (generated struct): the buffer's count is the number of holders (not atomic: a Ref never
 crosses threads; the checker rejects it, E0411, and `own_` glue traps if one is reached),
 and `st` is the access state, `> 0` reads in progress, `-1` an update. Generated code
-brackets each access with the inline functions below (no call when inlined):
-
-| Function | Contract |
-|---|---|
-| `ei_ref_read_begin(int64_t *st, int32_t line)`, `ei_ref_read_end(int64_t *st)` | around `read`, `get` and `.copy()`; traps `Ref read while it is being updated` (line) when `*st < 0`, else counts one more read |
-| `ei_ref_update_begin(int64_t *st, int32_t line)`, `ei_ref_update_end(int64_t *st)` | around `update` and `set`; traps `Ref updated while it is already being updated` when `*st < 0`, `Ref updated while it is being read` when `*st > 0`, else sets `-1`; the end sets `0` |
+sets it around each access: a `read`, `get` or `.copy()` traps `Ref read while it is being updated`
+when `st < 0` and counts one more read until it ends; an `update` or `set` traps `Ref updated while it
+is already being updated` when `st < 0` and `Ref updated while it is being read` when `st > 0`, and
+makes it `-1` until it ends.
 
 ## Print and clock
 
@@ -477,24 +440,18 @@ descriptor to stay open; the reactor is Linux's epoll (kqueue is follow-up work)
 
 ## Atomics
 
-`ei_atomic_i64` (`_Atomic(int64_t)`) and inline operations on it, for generated code (the
-built-in atomic type that is the compiler's next step, and the runtime's own pieces of the
-task scheduler). `order` is a number: `0` relaxed, `1` acquire, `2` release, `3`
+`ei_atomic_i64` (`_Atomic(int64_t)`) and inline operations on it, for the runtime itself (the
+owners of a value on several threads). `order` is a number: `0` relaxed, `1` acquire, `2` release, `3`
 acquire-release, `4` sequentially consistent.
 
 | Function | Result |
 |---|---|
 | `ei_atomic_init(a, v)` | initializes (not atomic: before the value is shared) |
 | `int64_t ei_atomic_load(a, order)` | the value |
-| `ei_atomic_store(a, v, order)` | stores `v` |
-| `int64_t ei_atomic_swap(a, v, order)` | the previous value; stores `v` |
 | `int64_t ei_atomic_add(a, n, order)` | the previous value; adds `n`, wrapping (C11 defines atomic signed arithmetic as two's complement; checked addition is a compare-and-swap loop in the caller) |
-| `int64_t ei_atomic_cas(a, expected, desired, order)` | the previous value; stores `desired` if it was `expected` (strong) |
 
 No combination of operation and number is undefined: an ordering that doesn't apply (release
-on a load, acquire on a store) or an unknown number is strengthened to sequentially consistent
-(`ei_mo_load`, `ei_mo_store`, `ei_mo_rmw`), and a failed compare-and-swap uses the success
-ordering without its release half (`ei_mo_fail`). A checker that knows the orderings
+on a load) or an unknown number is strengthened to sequentially consistent (`ei_mo_load`, `ei_mo_rmw`). A checker that knows the orderings
 statically rejects the inapplicable ones instead (std/atomic does at run time).
 
 Eider code reaches atomics today through **atomic cells** in eider_core.c (core/ABI.md
@@ -665,16 +622,12 @@ walks or is parameterised by a concrete type stays compiler output.
 | Piece | Core |
 |---|---|
 | traps, the test hook, the source file names | `ei_trap`, `ei_set_trap_jmp`, `ei_set_file`, `ei_set_files` |
-| unreachable code | the `ei_unreachable` macro |
-| index checks, integer conversions | `ei_idx`, `ei_s2s/s2u/u2s/u2u` |
 | allocation | `ei_alloc`, plus `ei_alloc_n` for the `n * sizeof(T)` call sites |
 | shared buffers (copy-on-write) | `ei_buf_hdr`, `ei_buf_alloc/grow/free`, `ei_buf_inc/dec/shared/count`, `ei_grow_cap` |
-| `Ref` access checks | `ei_ref_read_begin/end`, `ei_ref_update_begin/end` |
-| `String` | `ei_String`, `ei_str_from`, `ei_str_from_i64`, `ei_drop_String`, `ei_share_String`, `ei_clone_String`, `ei_str_unique`, `ei_str_cat/push/append` |
+| `String` | `ei_String`, `ei_str_from`, `ei_str_from_i64`, `ei_drop_String`, `ei_share_String`, `ei_str_unique`, `ei_str_cat/push/append` |
 | Map key hashes | `ei_hash_u64`, `ei_hash_str` |
 | `print` | `ei_print_i/u/b/s` (`int64_t`/`uint64_t`) |
 | the clock | `ei_now_ms` |
-| checked arithmetic | written out per integer type; usize uses the u64 functions |
 | reference counts (Mutex, Task, Chan handles) | `ei_rc` |
 | locks in Mutex/Task/Chan | `ei_mutex` |
 | Task thread start/join-once/destroy, guarded stacks | `ei_thread` |
@@ -692,7 +645,7 @@ Also in the core, for the LLVM backend's IR (#128), which can't name C types or 
 | `eiderc test --coverage` | `ei_cov_hit(id)`: a relaxed atomic increment of probe `id`'s counter (up to `EI_COV_MAX`); at exit the nonzero counters are written to the file `$EIDER_COVERAGE` names, as `<id> <count>` lines |
 | handle objects (Task, Mutex, Chan) | `ei_h_new(size, chan_elem)` (a thread-safe count, a lock, a thread, a channel of `chan_elem`-byte elements when it is above 0, and `size` bytes of the program's data, 16-byte aligned), `ei_h_data`, `ei_h_inc`, `ei_h_dec` (true when that was the last holder), `ei_h_lock`/`unlock`, `ei_h_start(h, run)` (runs `run(h)` on a runtime thread), `ei_h_join`, `ei_h_chan`, `ei_h_free` (joins a started thread, destroys the lock and the channel, frees; the program drops its data first) |
 
-The buffer counts and the Ref checks are inline in the IR as they are in the header.
+The buffer counts are inline in the IR as they are in the header.
 
 ### Generated (stays compiler output)
 
@@ -719,12 +672,10 @@ handles keep their data in `ei_h_*` objects.
 
 - C11 with `<stdatomic.h>` (refused at compile time under `__STDC_NO_ATOMICS__`) and
   `_Thread_local`, plus POSIX threads (`-pthread`). Generated programs already link pthreads.
-- Exact-width integer types are two's complement by definition in C11, so `ei_bits_*` is
-  only there to avoid the implementation-defined *conversion*; it compiles to nothing.
 - `ei_alloc` checks `n` against `SIZE_MAX`, so 32-bit targets trap instead of truncating.
 - `ei_rc` is 64-bit atomic. On 32-bit targets that may not be lock-free, which is correct but
   slower.
-- Exercised: Linux (glibc), x86-64, gcc, with and without builtins, and under
+- Exercised: Linux (glibc), x86-64, gcc, and under
   UBSan in trap mode (`-fsanitize=undefined -fsanitize-trap=undefined`, needs no runtime
   library). ASan and TSan run when the toolchain has their runtimes (`tests/core/run.sh`
   probes and skips otherwise).

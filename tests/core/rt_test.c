@@ -78,229 +78,10 @@ static const char *cap_end(void) {
     if (hit_ && strcmp(out_, want_) != 0) fprintf(stderr, "  got: %s", out_);                \
   } while (0)
 
-#define L 7 /* the source line passed to every checked operation */
-#define OVF_ADD "integer overflow in +"
-#define OVF_SUB "integer overflow in -"
-#define OVF_MUL "integer overflow in *"
-#define DIV0 "division by zero"
-#define REM0 "remainder by zero"
-#define CONV "integer conversion out of range"
-
-// ---- arithmetic
-
-static void test_bits(void) {
-  EQI(ei_bits_i32(0), 0);
-  EQI(ei_bits_i32(0x7fffffffu), INT32_MAX);
-  EQI(ei_bits_i32(0x80000000u), INT32_MIN);
-  EQI(ei_bits_i32(0xffffffffu), -1);
-  EQI(ei_bits_i64(UINT64_C(0x7fffffffffffffff)), INT64_MAX);
-  EQI(ei_bits_i64(UINT64_C(0x8000000000000000)), INT64_MIN);
-  EQI(ei_bits_i64(UINT64_MAX), -1);
-}
-
-static void test_i32(void) {
-  EQI(ei_add_i32(INT32_MAX - 1, 1, L), INT32_MAX);
-  EQI(ei_add_i32(INT32_MIN, INT32_MAX, L), -1);
-  EQI(ei_add_i32(INT32_MIN + 1, -1, L), INT32_MIN);
-  TRAPS((void)ei_add_i32(INT32_MAX, 1, L), OVF_ADD, L);
-  TRAPS((void)ei_add_i32(INT32_MIN, -1, L), OVF_ADD, L);
-  EQI(ei_sub_i32(-1, INT32_MIN, L), INT32_MAX);
-  EQI(ei_sub_i32(INT32_MIN + 1, 1, L), INT32_MIN);
-  TRAPS((void)ei_sub_i32(INT32_MIN, 1, L), OVF_SUB, L);
-  TRAPS((void)ei_sub_i32(INT32_MAX, -1, L), OVF_SUB, L);
-  TRAPS((void)ei_sub_i32(0, INT32_MIN, L), OVF_SUB, L);
-  EQI(ei_mul_i32(46340, 46340, L), 2147395600);
-  EQI(ei_mul_i32(-65536, 32768, L), INT32_MIN);
-  EQI(ei_mul_i32(INT32_MIN, 1, L), INT32_MIN);
-  EQI(ei_mul_i32(INT32_MIN, 0, L), 0);
-  TRAPS((void)ei_mul_i32(46341, 46341, L), OVF_MUL, L);
-  TRAPS((void)ei_mul_i32(65536, 32768, L), OVF_MUL, L);
-  TRAPS((void)ei_mul_i32(INT32_MIN, -1, L), OVF_MUL, L);
-  TRAPS((void)ei_mul_i32(-1, INT32_MIN, L), OVF_MUL, L);
-  EQI(ei_div_i32(-7, 2, L), -3);
-  EQI(ei_div_i32(INT32_MIN, 1, L), INT32_MIN);
-  EQI(ei_div_i32(INT32_MAX, -1, L), -INT32_MAX);
-  TRAPS((void)ei_div_i32(1, 0, L), DIV0, L);
-  TRAPS((void)ei_div_i32(INT32_MIN, -1, L), "integer overflow in /", L);
-  EQI(ei_rem_i32(-7, 2, L), -1);
-  EQI(ei_rem_i32(7, -2, L), 1);
-  EQI(ei_rem_i32(INT32_MIN, 2, L), 0);
-  TRAPS((void)ei_rem_i32(1, 0, L), REM0, L);
-  TRAPS((void)ei_rem_i32(INT32_MIN, -1, L), "integer overflow in %", L);
-  EQI(ei_neg_i32(INT32_MAX, L), -INT32_MAX);
-  EQI(ei_neg_i32(0, L), 0);
-  TRAPS((void)ei_neg_i32(INT32_MIN, L), "integer overflow in negation", L);
-  EQI(ei_wadd_i32(INT32_MAX, 1), INT32_MIN);
-  EQI(ei_wadd_i32(INT32_MIN, -1), INT32_MAX);
-  EQI(ei_wadd_i32(-1, -1), -2);
-  EQI(ei_wsub_i32(INT32_MIN, 1), INT32_MAX);
-  EQI(ei_wsub_i32(INT32_MAX, -1), INT32_MIN);
-  EQI(ei_wmul_i32(INT32_MIN, -1), INT32_MIN);
-  EQI(ei_wmul_i32(65536, 65536), 0);
-  EQI(ei_wmul_i32(INT32_MAX, 2), -2);
-  EQI(ei_wmul_i32(-1, -1), 1);
-  EQI(ei_wmul_i32(INT32_MIN, INT32_MIN), 0);
-}
-
-static void test_i64(void) {
-  EQI(ei_add_i64(INT64_MAX - 1, 1, L), INT64_MAX);
-  EQI(ei_add_i64(INT64_MIN, INT64_MAX, L), -1);
-  EQI(ei_add_i64(INT64_MIN + 1, -1, L), INT64_MIN);
-  TRAPS((void)ei_add_i64(INT64_MAX, 1, L), OVF_ADD, L);
-  TRAPS((void)ei_add_i64(INT64_MIN, -1, L), OVF_ADD, L);
-  TRAPS((void)ei_add_i64(INT64_MAX, INT64_MAX, L), OVF_ADD, L);
-  EQI(ei_sub_i64(-1, INT64_MIN, L), INT64_MAX);
-  EQI(ei_sub_i64(INT64_MIN + 1, 1, L), INT64_MIN);
-  TRAPS((void)ei_sub_i64(INT64_MIN, 1, L), OVF_SUB, L);
-  TRAPS((void)ei_sub_i64(INT64_MAX, -1, L), OVF_SUB, L);
-  TRAPS((void)ei_sub_i64(0, INT64_MIN, L), OVF_SUB, L);
-  EQI(ei_mul_i64(INT64_C(3037000499), INT64_C(3037000499), L), INT64_C(9223372030926249001));
-  EQI(ei_mul_i64(INT64_C(4294967296), -INT64_C(2147483648), L), INT64_MIN);
-  EQI(ei_mul_i64(INT64_MIN, 1, L), INT64_MIN);
-  EQI(ei_mul_i64(1, INT64_MIN, L), INT64_MIN);
-  EQI(ei_mul_i64(0, INT64_MIN, L), 0);
-  EQI(ei_mul_i64(INT64_MIN, 0, L), 0);
-  EQI(ei_mul_i64(-1, -INT64_MAX, L), INT64_MAX);
-  EQI(ei_mul_i64(-3, -5, L), 15);
-  TRAPS((void)ei_mul_i64(INT64_C(3037000500), INT64_C(3037000500), L), OVF_MUL, L);
-  TRAPS((void)ei_mul_i64(-INT64_C(3037000500), INT64_C(3037000500), L), OVF_MUL, L);
-  TRAPS((void)ei_mul_i64(INT64_C(3037000500), -INT64_C(3037000500), L), OVF_MUL, L);
-  TRAPS((void)ei_mul_i64(-INT64_C(4294967296), -INT64_C(2147483648), L), OVF_MUL, L);
-  TRAPS((void)ei_mul_i64(INT64_MIN, -1, L), OVF_MUL, L);
-  TRAPS((void)ei_mul_i64(-1, INT64_MIN, L), OVF_MUL, L);
-  TRAPS((void)ei_mul_i64(-2, -INT64_C(4611686018427387904), L), OVF_MUL, L);
-  EQI(ei_div_i64(-7, 2, L), -3);
-  EQI(ei_div_i64(INT64_MIN, 1, L), INT64_MIN);
-  TRAPS((void)ei_div_i64(1, 0, L), DIV0, L);
-  TRAPS((void)ei_div_i64(INT64_MIN, -1, L), "integer overflow in /", L);
-  EQI(ei_rem_i64(-7, 2, L), -1);
-  EQI(ei_rem_i64(INT64_MIN, 3, L), -2);
-  TRAPS((void)ei_rem_i64(1, 0, L), REM0, L);
-  TRAPS((void)ei_rem_i64(INT64_MIN, -1, L), "integer overflow in %", L);
-  EQI(ei_neg_i64(INT64_MAX, L), -INT64_MAX);
-  TRAPS((void)ei_neg_i64(INT64_MIN, L), "integer overflow in negation", L);
-  EQI(ei_wadd_i64(INT64_MAX, 1), INT64_MIN);
-  EQI(ei_wadd_i64(INT64_MIN, -1), INT64_MAX);
-  EQI(ei_wsub_i64(INT64_MIN, 1), INT64_MAX);
-  EQI(ei_wsub_i64(0, INT64_MIN), INT64_MIN);
-  EQI(ei_wmul_i64(INT64_MIN, -1), INT64_MIN);
-  EQI(ei_wmul_i64(INT64_MAX, 2), -2);
-  EQI(ei_wmul_i64(INT64_C(4294967296), INT64_C(4294967296)), 0);
-  EQI(ei_wmul_i64(-1, -1), 1);
-}
-
-static void test_u8(void) {
-  EQU(ei_add_u8(254, 1, L), 255);
-  TRAPS((void)ei_add_u8(255, 1, L), OVF_ADD, L);
-  TRAPS((void)ei_add_u8(255, 255, L), OVF_ADD, L);
-  EQU(ei_sub_u8(5, 5, L), 0);
-  EQU(ei_sub_u8(255, 0, L), 255);
-  TRAPS((void)ei_sub_u8(0, 1, L), OVF_SUB, L);
-  EQU(ei_mul_u8(15, 17, L), 255);
-  EQU(ei_mul_u8(0, 255, L), 0);
-  TRAPS((void)ei_mul_u8(16, 16, L), OVF_MUL, L);
-  TRAPS((void)ei_mul_u8(255, 255, L), OVF_MUL, L);
-  EQU(ei_div_u8(255, 2, L), 127);
-  TRAPS((void)ei_div_u8(1, 0, L), DIV0, L);
-  EQU(ei_rem_u8(255, 7, L), 3);
-  TRAPS((void)ei_rem_u8(1, 0, L), REM0, L);
-  EQU(ei_wadd_u8(255, 1), 0);
-  EQU(ei_wadd_u8(255, 255), 254);
-  EQU(ei_wsub_u8(0, 1), 255);
-  EQU(ei_wmul_u8(16, 16), 0);
-  EQU(ei_wmul_u8(255, 255), 1);
-}
-
-static void test_u32(void) {
-  EQU(ei_add_u32(UINT32_MAX - 1, 1, L), UINT32_MAX);
-  TRAPS((void)ei_add_u32(UINT32_MAX, 1, L), OVF_ADD, L);
-  TRAPS((void)ei_add_u32(UINT32_MAX, UINT32_MAX, L), OVF_ADD, L);
-  EQU(ei_sub_u32(UINT32_MAX, UINT32_MAX, L), 0);
-  TRAPS((void)ei_sub_u32(0, 1, L), OVF_SUB, L);
-  TRAPS((void)ei_sub_u32(1, UINT32_MAX, L), OVF_SUB, L);
-  EQU(ei_mul_u32(65535, 65537, L), UINT32_MAX);
-  TRAPS((void)ei_mul_u32(65536, 65536, L), OVF_MUL, L);
-  TRAPS((void)ei_mul_u32(UINT32_MAX, UINT32_MAX, L), OVF_MUL, L);
-  EQU(ei_div_u32(UINT32_MAX, 2, L), 2147483647);
-  TRAPS((void)ei_div_u32(1, 0, L), DIV0, L);
-  EQU(ei_rem_u32(UINT32_MAX, 10, L), 5);
-  TRAPS((void)ei_rem_u32(1, 0, L), REM0, L);
-  EQU(ei_wadd_u32(UINT32_MAX, 1), 0);
-  EQU(ei_wsub_u32(0, 1), UINT32_MAX);
-  EQU(ei_wmul_u32(65536, 65536), 0);
-  EQU(ei_wmul_u32(UINT32_MAX, UINT32_MAX), 1);
-}
-
-static void test_u64(void) {
-  EQU(ei_add_u64(UINT64_MAX - 1, 1, L), UINT64_MAX);
-  EQU(ei_add_u64(UINT64_MAX, 0, L), UINT64_MAX);
-  TRAPS((void)ei_add_u64(UINT64_MAX, 1, L), OVF_ADD, L);
-  TRAPS((void)ei_add_u64(1, UINT64_MAX, L), OVF_ADD, L);
-  EQU(ei_sub_u64(UINT64_MAX, UINT64_MAX, L), 0);
-  TRAPS((void)ei_sub_u64(0, 1, L), OVF_SUB, L);
-  TRAPS((void)ei_sub_u64(1, UINT64_MAX, L), OVF_SUB, L);
-  EQU(ei_mul_u64(UINT64_C(4294967295), UINT64_C(4294967297), L), UINT64_MAX);
-  EQU(ei_mul_u64(0, UINT64_MAX, L), 0);
-  EQU(ei_mul_u64(UINT64_MAX, 0, L), 0);
-  EQU(ei_mul_u64(UINT64_MAX, 1, L), UINT64_MAX);
-  TRAPS((void)ei_mul_u64(UINT64_C(4294967296), UINT64_C(4294967296), L), OVF_MUL, L);
-  TRAPS((void)ei_mul_u64(UINT64_MAX, 2, L), OVF_MUL, L);
-  EQU(ei_div_u64(UINT64_MAX, 2, L), INT64_MAX);
-  TRAPS((void)ei_div_u64(1, 0, L), DIV0, L);
-  EQU(ei_rem_u64(UINT64_MAX, 10, L), 5);
-  TRAPS((void)ei_rem_u64(1, 0, L), REM0, L);
-  EQU(ei_wadd_u64(UINT64_MAX, 1), 0);
-  EQU(ei_wsub_u64(0, 1), UINT64_MAX);
-  EQU(ei_wmul_u64(UINT64_C(4294967296), UINT64_C(4294967296)), 0);
-  EQU(ei_wmul_u64(UINT64_MAX, UINT64_MAX), 1);
-}
-
-static void test_conv(void) {
-  EQI(ei_s2s(INT32_MIN, INT32_MIN, INT32_MAX, L), INT32_MIN);
-  EQI(ei_s2s(INT32_MAX, INT32_MIN, INT32_MAX, L), INT32_MAX);
-  EQI(ei_s2s(INT64_MIN, INT64_MIN, INT64_MAX, L), INT64_MIN);
-  TRAPS((void)ei_s2s((int64_t)INT32_MAX + 1, INT32_MIN, INT32_MAX, L), CONV, L);
-  TRAPS((void)ei_s2s((int64_t)INT32_MIN - 1, INT32_MIN, INT32_MAX, L), CONV, L);
-  EQU(ei_s2u(0, UINT8_MAX, L), 0);
-  EQU(ei_s2u(255, UINT8_MAX, L), 255);
-  EQU(ei_s2u(INT64_MAX, UINT64_MAX, L), INT64_MAX);
-  TRAPS((void)ei_s2u(-1, UINT8_MAX, L), CONV, L);
-  TRAPS((void)ei_s2u(256, UINT8_MAX, L), CONV, L);
-  TRAPS((void)ei_s2u(INT64_MIN, UINT64_MAX, L), CONV, L);
-  TRAPS((void)ei_s2u((int64_t)UINT32_MAX + 1, UINT32_MAX, L), CONV, L);
-  EQI(ei_u2s(INT64_MAX, INT64_MAX, L), INT64_MAX);
-  EQI(ei_u2s(INT32_MAX, INT32_MAX, L), INT32_MAX);
-  TRAPS((void)ei_u2s((uint64_t)INT32_MAX + 1, INT32_MAX, L), CONV, L);
-  TRAPS((void)ei_u2s(UINT64_MAX, INT64_MAX, L), CONV, L);
-  TRAPS((void)ei_u2s((uint64_t)INT64_MAX + 1, INT64_MAX, L), CONV, L);
-  EQU(ei_u2u(255, UINT8_MAX, L), 255);
-  EQU(ei_u2u(UINT64_MAX, UINT64_MAX, L), UINT64_MAX);
-  TRAPS((void)ei_u2u(256, UINT8_MAX, L), CONV, L);
-  TRAPS((void)ei_u2u(UINT64_MAX, UINT32_MAX, L), CONV, L);
-}
-
-static void test_idx(void) {
-  EQU(ei_idx(0, 1, L), 0);
-  EQU(ei_idx(UINT64_MAX - 1, UINT64_MAX, L), UINT64_MAX - 1);
-  TRAPS((void)ei_idx(1, 1, L), "index out of bounds", L);
-  TRAPS((void)ei_idx(0, 0, L), "index out of bounds", L);
-  TRAPS((void)ei_idx(UINT64_MAX, UINT64_MAX, L), "index out of bounds", L);
-}
-
-static int classify(int x) {
-  switch (x & 1) {
-    case 0: return 0;
-    case 1: return 1;
-  }
-  ei_unreachable();
-  return -1;
-}
-
 static void test_trap(void) {
   TRAPS(ei_trap("called `unwrap` on a None value", 42), "called `unwrap` on a None value", 42);
   TRAPS(ei_trap("", 0), "", 0);
   TRAPS(ei_trap("negative line", -1), "negative line", -1);
-  EQI(classify(3), 1);
   /* stdout written before a trap is flushed before the report */
   cap_begin();
   ei_set_trap_jmp(&jb);
@@ -463,12 +244,6 @@ static void test_string(void) {
   ei_str_unique(&u); /* already its own: no copy */
   EQU(ei_buf_count(u.p), 1);
   ei_drop_String(&u);
-  /* ei_clone_String is a copy with its own buffer (what code from before C8.1 calls) */
-  ei_String v = ei_clone_String(&h);
-  CHECK(v.p != h.p && strcmp(v.p, h.p) == 0 && v.len == h.len);
-  EQU(ei_buf_count(h.p), 1);
-  EQU(ei_buf_count(v.p), 1);
-  ei_drop_String(&v);
   ei_drop_String(&h);
   ei_drop_String(&g);
   /* appending to a dropped (empty) String allocates */
@@ -728,8 +503,6 @@ static void child_trap(void) {
   ei_trap("boom", 3);
 }
 
-static void child_overflow(void) { (void)ei_add_i32(INT32_MAX, 1, 12); }
-
 static void *trap_worker(void *arg) {
   (void)arg;
   ei_trap("from a thread", 5);
@@ -758,8 +531,6 @@ static void test_exit_path(void) {
   char buf[4096];
   EQI(in_child(child_trap, buf, sizeof buf), 101);
   EQS(buf, "out eider: runtime error: boom (rt_test:3)\n");
-  EQI(in_child(child_overflow, buf, sizeof buf), 101);
-  EQS(buf, "eider: runtime error: integer overflow in + (rt_test:12)\n");
   EQI(in_child(child_many, buf, sizeof buf), 101);
   EQS(buf, "eider: runtime error: from a thread (rt_test:5)\n");
   EQI(in_child(child_hook_is_per_thread, buf, sizeof buf), 101);
@@ -963,47 +734,13 @@ static void *adder(void *arg) {
   return NULL;
 }
 
-/* counts with compare-and-swap only: every failure returns the value seen, retried */
-static void *cas_adder(void *arg) {
-  (void)arg;
-  for (int i = 0; i < 20000; i++) {
-    int64_t seen = ei_atomic_load(&counter, 0);
-    for (;;) {
-      int64_t got = ei_atomic_cas(&counter, seen, seen + 1, 3);
-      if (got == seen) break;
-      seen = got;
-    }
-  }
-  return NULL;
-}
-
-/* message passing: the release store publishes `payload`, the acquire load sees it */
-static ei_atomic_i64 flag;
-static int64_t payload;
-
-static void *publisher(void *arg) {
-  (void)arg;
-  payload = 42;
-  ei_atomic_store(&flag, 1, 2);
-  return NULL;
-}
-
 static void test_atomics(void) {
   ei_atomic_i64 a;
   ei_atomic_init(&a, 5);
   for (int32_t o = -1; o <= 6; o++) EQI(ei_atomic_load(&a, o), 5); /* every number is valid */
-  ei_atomic_store(&a, -7, 2);
+  EQI(ei_atomic_add(&a, -12, 3), 5);
   EQI(ei_atomic_load(&a, 1), -7);
-  ei_atomic_store(&a, 9, 1); /* acquire on a store: strengthened, not undefined */
-  EQI(ei_atomic_swap(&a, 11, 4), 9);
-  EQI(ei_atomic_add(&a, 4, 0), 11);
-  EQI(ei_atomic_add(&a, -20, 3), 15);
-  EQI(ei_atomic_load(&a, 4), -5);
-  EQI(ei_atomic_cas(&a, -5, 100, 4), -5); /* success: returns expected */
-  EQI(ei_atomic_load(&a, 4), 100);
-  EQI(ei_atomic_cas(&a, -5, 200, 1), 100); /* failure: returns what was there, no change */
-  EQI(ei_atomic_load(&a, 4), 100);
-  ei_atomic_store(&a, INT64_MAX, 4);
+  ei_atomic_init(&a, INT64_MAX);
   EQI(ei_atomic_add(&a, 1, 4), INT64_MAX); /* wraps (defined for atomic types) */
   EQI(ei_atomic_load(&a, 4), INT64_MIN);
 
@@ -1013,19 +750,10 @@ static void test_atomics(void) {
     ei_thread th[8];
     for (int i = 0; i < 8; i++) {
       ords[i] = order;
-      ei_thread_start(&th[i], i % 2 ? adder : cas_adder, &ords[i]);
+      ei_thread_start(&th[i], adder, &ords[i]);
     }
     for (int i = 0; i < 8; i++) ei_thread_destroy(&th[i]);
     EQI(ei_atomic_load(&counter, 4), 8 * 20000);
-  }
-  for (int round = 0; round < 50; round++) {
-    ei_atomic_init(&flag, 0);
-    payload = 0;
-    ei_thread p;
-    ei_thread_start(&p, publisher, NULL);
-    while (ei_atomic_load(&flag, 1) == 0) {}
-    EQI(payload, 42);
-    ei_thread_destroy(&p);
   }
 }
 
@@ -1165,8 +893,7 @@ static void test_stack_overflow(void) {
 }
 
 #if defined(_WIN32)
-static void (*const children[])(void) = {child_trap,           child_overflow,  child_many,         child_hook_is_per_thread,
-                                         child_stack_overflow, child_bad_write, child_main_overflow};
+static void (*const children[])(void) = {child_trap, child_many, child_hook_is_per_thread, child_stack_overflow, child_bad_write, child_main_overflow};
 #define N_CHILDREN (sizeof children / sizeof children[0])
 static char *self;
 
@@ -1219,14 +946,6 @@ int main(int argc, char **argv) {
   (void)argc;
   (void)argv;
 #endif
-  test_bits();
-  test_i32();
-  test_i64();
-  test_u8();
-  test_u32();
-  test_u64();
-  test_conv();
-  test_idx();
   test_trap();
   test_alloc();
   test_buf();

@@ -21,7 +21,7 @@
 // check the count. Flags only restate what a check or a language rule proved: `nsw`/`nuw` on
 // checked arithmetic past its trap branch, `inbounds` GEPs, `noalias`/`noundef`/
 // `dereferenceable` on the internal convention's parameters (param_attrs); never `exact`.
-// Wrapping operators are plain `add`/`sub`/`mul`. The hot helpers (ei_idx, checked
+// Wrapping operators are plain `add`/`sub`/`mul`. The hot helpers (index checks,
 // arithmetic, conversions, shifts, ei_hash_u64, the shared-buffer counts) are inline IR.
 //
 // Values: a local is an `alloca` (`%l<i>`), zeroed at entry only when the IR may read it
@@ -2178,7 +2178,7 @@ private fn binary(inout e: E, p: lower.P, s: ir.Stmt) {
     store(inout e, p, s.ty, r, d)
 }
 
-/// `x as target` (lower.ei's cast through ei_s2s/s2u/u2s/u2u).
+/// `x as target`.
 private fn cast(inout e: E, p: lower.P, s: ir.Stmt) {
     let fty = ir.op_ty(p.ir, s.a)
     if kind(p, fty) == types.T_FLOAT || kind(p, s.ty) == types.T_FLOAT {

@@ -11,7 +11,7 @@ core/RUNTIME.md):
 | `ec_fd_wait` | core/eider_core.c (ABI "Readiness") | one `poll(2)` on one descriptor: how a thread blocks on its waker until a deadline; in a task it parks the task in the reactor ("Tasks") |
 | tasks, workers, the reactor | core/eider_rt.c (RUNTIME "Tasks") | stacks, context switches and queues: what `spawn` is |
 | atomic cells `ec_atomic_*` | core/eider_core.c (ABI "Atomic cells") | Eider can't name shared memory; the core owns the cells, Eider holds handles |
-| `ei_atomic_*` | core/eider_rt.h (RUNTIME "Atomics") | the same operations for generated code (the compiler's built-in atomic type, next) |
+| `ei_atomic_*` | core/eider_rt.h (RUNTIME "Atomics") | load and add for the runtime's own counts |
 | guarded thread stacks | core/eider_rt.c (RUNTIME "Stack overflow") | mappings, a guard and a fault handler on an alternate signal stack |
 | the profiler (`--profile` builds only) | core/eider_prof.c (RUNTIME "Profiling"), `ec_prof` (ABI "Profiling") | a SIGPROF handler, per-thread timers and rings, allocation and wait hooks ("Profiler" below) |
 
@@ -360,7 +360,7 @@ profiler, and the runtime is compiled without its profiling part (scripts/test-c
 | `drop` sites | calls of a type's own `Drop` | generated `drop_` glue |
 | `lock` sites and stacks | waits for a contended lock (built-in `Mutex`, and the runtime's locks under Chan and Task), in ns | `ei_mutex_lock` |
 | `recv` sites and stacks | waits in `Chan.recv` (so `sync.Lock`, which is a one-value channel), in ns | `ei_chan_recv` |
-| `ref` sites | Ref access conflicts (each one traps; the profile is still written) | `ei_ref_*_begin` |
+| `ref` sites | Ref access conflicts (each one traps; the profile is still written) | the access checks |
 | `spawn` sites, threads | spawns per position; each runtime thread's start and end | `ei_thread_start` |
 | heap timeline | live and peak heap, allocations, threads, every 100 ms | the collector thread |
 | labels | the (key, value) pairs std/profile set on the thread, on every stack | `std/profile.with_label` |
@@ -605,8 +605,8 @@ Pool numbers above come from threads; the Pool is the same code on tasks now.
 ## Next (needs the compiler)
 
 1. **A built-in `Atomic` handle type** (like `Mutex[i64]`: `ei_rc` + `ei_atomic_i64`, glue
-   generated, methods `load`/`store`/`swap`/`add`/`compare_exchange` lowered to the inline
-   `ei_atomic_*`). What it was wanted for is done without it (C940, #51): an `Atomic` frees
+   generated, methods `load`/`store`/`swap`/`add`/`compare_exchange` lowered to inline
+   IR). What it was wanted for is done without it (C940, #51): an `Atomic` frees
    its cell when its last copy goes and has no `free`. What a built-in type would still add:
    no core cell table (one allocation instead of a cell and a handle object) and inline
    operations instead of a call into the core.

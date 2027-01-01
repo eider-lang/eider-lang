@@ -18,7 +18,7 @@ fi
 jobs=$CBMC_JOBS
 . scripts/side-by-side.sh
 fail=0; mut=
-OPTS="-DEI_RT_PORTABLE --object-bits 14 --bounds-check --pointer-check --signed-overflow-check --unsigned-overflow-check --unwind 40 --unwinding-assertions"
+OPTS="--object-bits 14 --bounds-check --pointer-check --signed-overflow-check --unsigned-overflow-check --unwind 40 --unwinding-assertions"
 check() { # name file [extra flags]
   mine check "$@" || return
   name=$1; f=$2; shift 2
@@ -43,7 +43,7 @@ check_alone() { # name file [extra flags]
 check_alone timer_heap timer_heap -DN=4 --unwind 5
 # The harnesses below include the file they check; each has its own bounds (--unwind, --object-bits) and is run alone. Memory is the
 # limit (the whole runtime is one formula): the bounds are the largest that finished in 8 GB, see docs/design/c-core-audit.md.
-COMMON="-DEI_RT_PORTABLE --bounds-check --pointer-check --signed-overflow-check --unwinding-assertions --slice-formula"
+COMMON="--bounds-check --pointer-check --signed-overflow-check --unwinding-assertions --slice-formula"
 U=--unsigned-overflow-check
 chk() { # name expect(ok|fail) harness extra-flags... : expect fail = a mutant, which must be caught (VERIFICATION FAILED)
   [ -n "$mut" ] || mine chk "$@" || return

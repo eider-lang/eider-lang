@@ -205,7 +205,7 @@ run O2 -O2
 # a buffer overrun the sanitizer builds miss in an optimised build still aborts here (docs/design/memory-safety.md, D)
 run hardened -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong $CLASH -DEI_RT_CHECK_INVARIANTS
 core hardened -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong $CLASH -DEI_RT_CHECK_INVARIANTS
-run portable -O0 -DEI_RT_PORTABLE
+run O0 -O0
 run count-allocs -O0 -DEI_RT_COUNT_ALLOCS
 core O2 -O2
 # the DNS job's thread slow to publish its result: ec_dns_finish waits for it (hook compiled in only here);
@@ -303,7 +303,6 @@ else
 fi
 prof count-allocs -O0 -DEI_RT_COUNT_ALLOCS
 sanitizer ubsan-trap -fsanitize=undefined -fsanitize-trap=undefined
-sanitizer ubsan-trap,portable -fsanitize=undefined -fsanitize-trap=undefined -DEI_RT_PORTABLE
 sanitizer asan+ubsan -fsanitize=address,undefined -fno-sanitize-recover=undefined -DEI_RT_CHECK_INVARIANTS
 sanitizer tsan -fsanitize=thread
 # the task test with the ucontext switch (what AArch64 used before its assembly switch, #179, and the
