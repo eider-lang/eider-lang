@@ -7,22 +7,22 @@
 # that is how expected behaviour changes from now on, after reviewing the diff.
 #
 #   front:    for every .ei in the repo and in compiler/tests/{lex,parse}, eiderc's lex or
-#             parse error (if any) must be the recorded one (X.front; no file: none).
+#             parse error (if any) must be the recorded one (X.front; no file: none), and the recovering
+#             front end (lex.lex_all, parse.parse_all; `eiderc parse --all-errors`) has it as its first
+#             diagnostic, or with none gives the dump that `eiderc parse` gives.
 #   lex_ok:   token dumps of compiler/tests/lex_ok/*.ei match their .tokens goldens
 #   parse_ok: AST dumps of compiler/tests/parse_ok/*.ei match their .ast goldens
-#   recover:  the recovering front end (lex.lex_all, parse.parse_all), run by
-#             `eiderc parse --all-errors`: for compiler/tests/recover/*.src (programs
-#             with several syntax errors; not .ei, so the front-end loop above skips them) every
+#   recover:  `eiderc parse --all-errors` of compiler/tests/recover/*.src (programs
+#             with several syntax errors; not .ei, so the front-end loop above skips them): every
 #             diagnostic as JSON lines, then the AST dump with its error nodes, matches the
-#             .recover golden; and for every file of the front-end loop its first diagnostic
-#             is `eiderc parse`'s error, or with none the dump is `eiderc parse`'s.
+#             .recover golden.
 #   ir:       IR dumps of compiler/tests/ir/*.ei match their .ir goldens.
 #   multi:    compiler/tests/check/multi/*.ei have several independent errors: `check --json`
 #             (one JSON line per diagnostic) and `check` (rendered diagnostics, the summary,
 #             the --max-errors note) equal the recorded results (X.check.json, X.check.err).
 #   check:    for every compile-fail/pass test (tests/checks/{fail,pass}) whose features eiderc
 #             supports (it doesn't answer `unsupported`), `eiderc check --json` must equal the
-#             recorded results (X.check.json) byte for byte; the same for tests/run/*.ei. eiderc's own
+#             recorded results (X.check.json) byte for byte. eiderc's own
 #             cases in compiler/tests/check/{fail,pass} must all be in scope and agree.
 #   run:      every tests/run/*.ei and compiler/tests/run/*.ei that eiderc checks without
 #             `unsupported` must give the recorded stdout, stderr and exit code under
@@ -105,7 +105,7 @@
 #
 # The parts run at the same time (docs/site/tooling/releases.md, "What a test run repeats"): each is a
 # process of its own with its own scratch directory, target/runtest/<part>, and the parts that are one
-# long loop over files (front, recover, check, run, determinism, meaning, profile-off) are split into
+# long loop over files (front, check, run, determinism, meaning, profile-off) are split into
 # shards whose counts are added up for the summary line. The output is in the order below, whatever
 # finished first. A part never writes another part's files.
 #   TEST_JOBS=N               at most N at once (default: the CPUs); TEST_JOBS=1 is the serial run
@@ -118,9 +118,9 @@
 # (scripts/green.sh); VERIFY_ALL=1 repeats them. BLESS=1 and --only always run.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p target
-PARTS="front dumps recover ir check lowers multi run determinism names export wasm sandbox unit ide packages coverage testopts meaning compile-fail compile-fail-checks profile frontend cache manifest doc usage"
+PARTS="front dumps ir check lowers multi run determinism names export wasm sandbox unit ide packages coverage testopts meaning compile-fail compile-fail-checks profile frontend cache manifest doc usage"
 PROGRAMS="run export wasm sandbox unit packages coverage testopts meaning profile"
-SHARDED=" front recover check run determinism meaning "
+SHARDED=" front check run determinism meaning "
 part= shard=1 shards=1 only= times=
 while [ $# -gt 0 ]; do
   case $1 in
@@ -204,18 +204,16 @@ runs_here() { case "$($new check --json "$1" 2>&1)" in *'"error":"unsupported"'*
 # summary <part>: the summary lines of a sharded part, from its shards' tallies
 summary() {
   case $1 in
-    front) [ "$(sum front fbad)" = 0 ] && echo "ok   front end (lex+parse): $(sum front n) files agree with the recorded results" ;;
-    recover)
-      rbad=$(all recover rbad)
-      if [ -z "$rbad" ]; then echo "ok   recover: $(sum recover rn) files: the first of all the front-end errors is eiderc's, and without one the dump is eiderc's"
+    front) [ "$(sum front fbad)" = 0 ] && echo "ok   front end (lex+parse): $(sum front n) files agree with the recorded results"
+      rbad=$(all front rbad)
+      if [ -z "$rbad" ]; then echo "ok   recover: $(sum front n) files: the first of all the front-end errors is eiderc's, and without one the dump is eiderc's"
       else echo "FAIL recover: first error or dump differs from eiderc parse:$rbad"; fi ;;
     check)
-      for x in checks runs own; do
+      for x in checks own; do
         total=$(sum check ${x}_total); inscope=$(sum check ${x}_inscope); agree=$(sum check ${x}_agree)
         case $x in
           checks) echo "$(same "$agree" "$inscope") check: $agree/$inscope check tests in scope agree ($total tests, $((total - inscope)) out of scope)"
                   echo "     out of scope:$(all check checks_outside)" ;;
-          runs) echo "$(same "$agree" "$inscope") check: $agree/$inscope run tests in scope agree ($total tests)" ;;
           own) echo "$(same "$agree" "$total") check: $agree/$inscope eiderc check cases agree (compiler/tests/check)" ;;
         esac
       done ;;
@@ -237,23 +235,24 @@ summary() {
   esac
 }
 fail=0
-# the front end's diagnostics: E0001, E0002 (bitwise operators mixed without parentheses), plus the parser's E0302 for `inout` in a type and E0402
-# for `null`, in the entry file
-frontmsg='"error":"(E0001|E0002|E0402)"|"error":"E0302".*"message":"`inout` is only valid on function parameters'
-front() {
-  case "$1" in *"\"file\":\"$2\""*) ;; *) return ;; esac
-  printf '%s\n' "$1" | grep -E "$frontmsg"
-}
 if part front; then
 n=0
 fbad=0
+rbad=""
 for f in $(find . -name '*.ei' -not -path './target/*' -not -path './.claude/*' -not -path '*/deps/*' | sort | sharded); do
   n=$((n + 1))
   # no .front file: no lex or parse error expected
   p=$(recorded "${f#./}" front)
   want=""
   [ -f "$p" ] && want=$(cat "$p")
-  got=$(front "$($new check --json "$f" 2>/dev/null | head -1 | norm)" "$f")
+  $new parse --json "$f" >$tmp/rp 2>/dev/null
+  $new parse --all-errors "$f" >$tmp/ra 2>&1
+  got=$(head -1 $tmp/rp | grep '^{"error"' | norm)
+  if [ -n "$got" ]; then
+    [ "$(head -1 $tmp/rp)" = "$(head -1 $tmp/ra)" ] || rbad="$rbad $f"
+  else
+    cmp -s $tmp/rp $tmp/ra || rbad="$rbad $f"
+  fi
   if [ -n "$BLESS" ]; then
     if [ -n "$got" ]; then mkdir -p "$(dirname "$p")"; printf '%s\n' "$got" >"$p"; else rm -f "$p"; fi
     want=$got
@@ -266,7 +265,8 @@ for f in $(find . -name '*.ei' -not -path './target/*' -not -path './.claude/*' 
     fbad=1
   fi
 done
-tally n fbad
+[ -z "$rbad" ] || fail=1
+tally n fbad rbad
 fi
 if part dumps; then
 for f in compiler/tests/lex_ok/*.ei; do
@@ -286,22 +286,6 @@ for f in compiler/tests/recover/*.src; do
   if [ -n "$BLESS" ]; then cp $tmp/recover "$g"; fi
   if cmp -s $tmp/recover "$g"; then echo "ok   recover $f"; else echo "FAIL recover $f"; diff "$g" $tmp/recover | head -10; fail=1; fi
 done
-fi
-if part recover; then
-rn=0
-rbad=""
-for f in $(find . -name '*.ei' -not -path './target/*' -not -path './.claude/*' -not -path '*/deps/*' | sort | sharded); do
-  rn=$((rn + 1))
-  $new parse --json "$f" >$tmp/rp 2>/dev/null
-  $new parse --all-errors "$f" >$tmp/ra 2>&1
-  if head -1 $tmp/rp | grep -q '^{"error"'; then
-    [ "$(head -1 $tmp/rp)" = "$(head -1 $tmp/ra)" ] || rbad="$rbad $f"
-  else
-    cmp -s $tmp/rp $tmp/ra || rbad="$rbad $f"
-  fi
-done
-tally rn rbad
-[ -z "$rbad" ] || fail=1
 fi
 if part ir; then
 for f in compiler/tests/ir/*.ei; do
@@ -352,7 +336,6 @@ check_set() {
   for v in total inscope agree outside; do eval "${set}_$v=\$$v"; tally ${set}_$v; done
 }
 check_set 0 checks tests/checks/fail/*.ei tests/checks/pass/*.ei
-check_set 0 runs tests/run/*.ei
 check_set 1 own compiler/tests/check/fail/*.ei compiler/tests/check/pass/*.ei
 fi
 

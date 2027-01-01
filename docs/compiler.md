@@ -824,9 +824,9 @@ first diagnostic).
   --all-errors <file>` (exit 1 when there is an error). `eiderc check` and the other
   commands, `resolve.load_from` for imports and `ide.analyze` use the recovered tree, so
   checking goes on after syntax errors ("Several errors").
-- **Tests.** scripts/test-compiler.sh's `recover` section: compiler/tests/recover/*.src
+- **Tests.** scripts/test-compiler.sh's `dumps` part: compiler/tests/recover/*.src
   (several independent errors each; `.src`, not `.ei`, so the front-end loop and the recorded results
-  don't see them) against their `.recover` goldens (BLESS=1 rewrites them), and for every
+  don't see them) against their `.recover` goldens (BLESS=1 rewrites them), and in the `front` part for every
   `.ei` in the repository the first diagnostic of `front.report` equals `eiderc parse
   --json`'s error, and without one the dump is `eiderc parse`'s.
 
