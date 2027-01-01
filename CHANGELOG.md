@@ -18,6 +18,11 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - `with_fd` works on Windows (#379): a program that you start can get more open files, sockets and pipes than its three streams, as on
   Linux and macOS.
 
+## 0.12.8
+
+- On Windows, what a program sent over a socket arrives also when the program ends without closing the socket. Windows reset such a connection, so
+  the other side could get "Connection reset by peer" in place of the last data. Linux and macOS never did that.
+
 ## 0.12.7
 
 - Starting a program no longer takes longer the more memory your program uses (#378). With about 300 MB in use on Linux it took 13.5 ms and
