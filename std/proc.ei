@@ -78,6 +78,8 @@ impl Spec {
     fn with_name(self, name: List[u8]) -> Spec { Spec(self.spawn.with_name(name), self.stdin, self.has_stdin, self.max_output) }
     fn with_user(self, uid: u32, gid: u32) -> Spec { Spec(self.spawn.with_user(uid, gid), self.stdin, self.has_stdin, self.max_output) }
     fn with_fd(self, child: i32, ours: i32) -> Spec { Spec(self.spawn.with_fd(child, ours), self.stdin, self.has_stdin, self.max_output) }
+    /// On Windows, the arguments as they are, without quotes: as `unquoted` of `child.Spawn`.
+    fn unquoted(self) -> Spec { Spec(self.spawn.unquoted(), self.stdin, self.has_stdin, self.max_output) }
     /// Keep at most `n` bytes of what is captured, stdout and stderr together. A program that writes more is
     /// stopped as at a time limit, and `Output.over_limit()` is true. 0: no limit.
     fn with_max_output(self, n: i64) -> Spec { Spec(self.spawn, self.stdin, self.has_stdin, n) }

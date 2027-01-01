@@ -2974,11 +2974,12 @@ extern char **environ;
 #define SPAWN_USER 64
 #define SPAWN_FDS 128
 #define SPAWN_TERMINAL 256
+#define SPAWN_UNQUOTED 512
 #define SPAWN_MAX_FDS 64    /* further descriptors of a child */
 #define SPAWN_TOP_FD 1023   /* the highest number one of them can have */
 #define SPAWN_MODES 0xff
 #define SPAWN_MAX_STRINGS 100000000 /* arguments or environment entries: far above any ARG_MAX */
-enum { SP_FORK = 0, SP_OPEN = 10 /* + stream 0..2 */, SP_CHDIR = 20, SP_SESSION = 21, SP_STDIO = 22, SP_EXEC = 23, SP_UNSHARE = 24, SP_IDMAP = 25, SP_USER = 26, SP_FDS = 27, SP_TERMINAL = 28 };
+enum { SP_FORK = 0, SP_OPEN = 10 /* + stream 0..2 */, SP_CHDIR = 20, SP_SESSION = 21, SP_STDIO = 22, SP_EXEC = 23, SP_UNSHARE = 24, SP_IDMAP = 25, SP_USER = 26, SP_FDS = 27, SP_TERMINAL = 28, SP_UNQUOTED = 29 };
 
 /* The decimal numbers of `s`, separated by one space, into v: how many, or -1 (none, more than max, something else). */
 static int spawn_numbers(const char *s, uint32_t *v, int max) {
@@ -3259,7 +3260,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
   int32_t spec[3] = {in_spec, out_spec, err_spec};
   int mode[3], sfd[3];
   out_len = 0;
-  if (argc < 1 || envc < 0 || flags < 0 || (flags & ~(15 | SPAWN_PROGRAM | SPAWN_USER | SPAWN_FDS | SPAWN_TERMINAL))) return -EINVAL;
+  if (argc < 1 || envc < 0 || flags < 0 || (flags & ~(15 | SPAWN_PROGRAM | SPAWN_USER | SPAWN_FDS | SPAWN_TERMINAL | SPAWN_UNQUOTED))) return -EINVAL;
   if (ns < 0 || ns > (EC_NS_ALL | 256) || ((ns & 256) && !(ns & 1))) return -EINVAL;
 #if defined(EC_LINUX_SETUP)
   char umap[48] = "", gmap[48] = "";
@@ -3358,6 +3359,12 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
       err = fail();
       stage = SP_FDS;
     }
+#if !defined(_WIN32)
+  if (!err && (flags & SPAWN_UNQUOTED)) {
+    err = -ENOSYS;
+    stage = SP_UNQUOTED;
+  }
+#endif
 #if defined(_WIN32)
   if (!err && (flags & SPAWN_USER)) {
     err = -ENOSYS;
@@ -3370,7 +3377,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
     for (int k = 0; k < 3; k++)
       src[k] = mode[k] == 0 ? k : mode[k] == 1 ? nul : mode[k] == 2 ? p[k][k == 0 ? 0 : 1] : mode[k] == 5 ? sfd[k] : mode[k] == 6 ? src[1] : fsrc[k];
     pid = w32_spawn(prog, argc, argv, cwd, envp, src, fds, nfds, (flags & SPAWN_NEW_GROUP) != 0, (flags & SPAWN_NEW_SESSION) != 0,
-                    (flags & SPAWN_TERMINAL) != 0, &stage);
+                    (flags & SPAWN_TERMINAL) != 0, (flags & SPAWN_UNQUOTED) != 0, &stage);
     if (pid < 0) err = fail();
   }
 #else
@@ -3707,7 +3714,7 @@ EC_FN(int64_t, ec_run_ex, (int32_t out_mode, int32_t err_mode, int64_t timeout_m
   out_len = 0;
   if (out_mode < 0 || out_mode > 1 || err_mode < 0 || err_mode > 1 || argc < 1 || envc < 0) return -EINVAL;
   if (argc > SPAWN_MAX_STRINGS || envc > SPAWN_MAX_STRINGS) return -EINVAL;
-  if (max_out < 0 || flags < 0 || (flags & ~(SPAWN_NEW_SESSION | SPAWN_CLEAR_ENV | SPAWN_CWD | 16 | SPAWN_PROGRAM | SPAWN_USER | SPAWN_FDS))) return -EINVAL;
+  if (max_out < 0 || flags < 0 || (flags & ~(SPAWN_NEW_SESSION | SPAWN_CLEAR_ENV | SPAWN_CWD | 16 | SPAWN_PROGRAM | SPAWN_USER | SPAWN_FDS | SPAWN_UNQUOTED))) return -EINVAL;
   int nstr = argc + envc + spawn_extra_strings(flags);
   size_t pos = 0;
   for (int k = 0; k < nstr; k++) { /* past the NUL that ends each string */

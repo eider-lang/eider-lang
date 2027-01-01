@@ -113,6 +113,16 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
         Err(m) => print(m)
     }
     print(child.id() > 0)
+    // cmd.exe has its own rules for quotes; elsewhere there is no command line to write
+    let line = List[sys.lit("cmd.exe"), sys.lit("/d /s /c \"echo \"a  b\"&echo 100%% c^&d\"")]
+    match child.start_with(line, child.options().unquoted().with_stdout(child.Pipe)) {
+        Ok(w) => {
+            io.out(read_all(w.stdout)?)
+            fd.close(w.stdout)?
+            print(child.wait(w.pid)?.code)
+        }
+        Err(m) => print(m)
+    }
     further()
 }
 

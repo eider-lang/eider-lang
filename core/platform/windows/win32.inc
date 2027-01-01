@@ -3597,7 +3597,7 @@ static int w32_pty_open(int rows, int cols, int fds[2]) {
 /* Starts argv with `fd` as its three streams (-1: none), or on the terminal fd[0]. group: it leads a process group (a job),
    detached: also without our console (a new session). The pid, or -1 with errno; *step is 20 when the
    directory was the trouble, else 23 (ABI.md ec_spawn_ex). */
-static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cwd, wchar_t *env, const int fd[3], const uint32_t *fds, int nfds, int group, int detached, int terminal, int *step) {
+static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cwd, wchar_t *env, const int fd[3], const uint32_t *fds, int nfds, int group, int detached, int terminal, int unquoted, int *step) {
   static SRWLOCK one = SRWLOCK_INIT;
   int64_t pid = -1;
   wchar_t *wcwd = NULL, *file = NULL, *path = NULL;
@@ -3679,6 +3679,12 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
     wchar_t *a = w32_wide(argv[i]);
     if (!a) goto out;
     size_t fl = wcslen(file);
+    if (unquoted && i > 0) { /* the caller wrote it for this program */
+      w32_ws_c(&cl, L' ');
+      w32_ws_s(&cl, a);
+      free(a);
+      continue;
+    }
     if (i > 0 && fl > 4 && (!_wcsicmp(file + fl - 4, L".bat") || !_wcsicmp(file + fl - 4, L".cmd")) && wcspbrk(a, L"\"%!^&|<>()\r\n")) {
       /* cmd.exe would read these as its own syntax, and no quoting is safe */
       free(a);

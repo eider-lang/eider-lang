@@ -11,6 +11,7 @@ running
 wait: No child processes
 cannot run eider-no-such-program: No such file or directory
 true
+cannot run cmd.exe: `unquoted` is for Windows; here a program gets its arguments one by one: Function not implemented
 9
 true
 true
