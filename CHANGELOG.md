@@ -22,6 +22,9 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 ## 0.12.8
 
+- **Math functions gave NaN on Ubuntu when lld was not installed** (#383): `floor`, `sqrt`, `pow` and the others of `std.math`, without any message,
+  because the linker left the C math library out. Programs keep it now, and if it is missing all the same, they end with a message. If you build on
+  Ubuntu or Debian without lld, build your programs again.
 - On Windows, what a program sent over a socket arrives also when the program ends without closing the socket. Windows reset such a connection, so
   the other side could get "Connection reset by peer" in place of the last data. Linux and macOS never did that.
 

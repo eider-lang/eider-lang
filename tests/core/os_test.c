@@ -1356,8 +1356,12 @@ static void test_waker(void) {
   wake_fd = w;
   pthread_t t;
   pthread_create(&t, NULL, waker_thread, NULL);
+  int64_t start = ec_time_mono_ns();
   int n = wait_events((int)p, ev, 4, 5000);
   pthread_join(t, NULL);
+  if (n != 1) /* seen once on macOS (2027-01-01) and not in 775 runs after that: what happened? */
+    printf("  the wake did not come: %d events after %lld ms; a second later %lld; the descriptor reads %lld\n", n,
+           (long long)((ec_time_mono_ns() - start) / 1000000), (long long)ec_poll_wait((int32_t)p, 4, 1000), (long long)ec_read_fd(r, 4096));
   CHECK(n == 1 && ev[0].token == 7 && (ev[0].flags & 1));
   /* several wakes before a drain are one readiness; draining clears it */
   EQI(ec_waker_wake(w), 0);
