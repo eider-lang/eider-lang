@@ -29,7 +29,8 @@ fn silent(n: i32) -> String uses io {
     let mut c = stream.fd(n)
     match c.read(10) {
         Ok(b) => String.from("data?")
-        Err(e) => "{e.message} ({e.kind == ioerror.TimedOut})"
+        // (the text of a stop is the system's own, and differs)
+        Err(e) => if e.kind == ioerror.Interrupted { String.from("stopped") } else { "{e.message} ({e.kind == ioerror.TimedOut})" }
     }
 }
 
