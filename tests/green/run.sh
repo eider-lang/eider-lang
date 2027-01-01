@@ -134,5 +134,34 @@ pass std; if [ "$(g key std)" = "$(GREEN_RECORDED=1 g key std)" ]; then ok; else
 # the reason
 pass std; echo two >>tests/std/a.ei
 case $(g why std) in *"changed since its last green run: tests/std/a.ei") ok ;; *) no "why std: $(g why std)" ;; esac
+
+# scripts/series.sh: which commits may be released when two series get releases. `origin` is a repository here, `c` its clone
+o=$T/origin; c=$T/clone; mkdir "$o"; cd "$o" && git init -q -b main
+at() { echo "$1" >VERSION; echo "$1 $2" >>log; git add -A; git -c user.name=t -c user.email=t@t commit -qm "$1 $2"; }
+series() { # <branch or tag> <version> <what it says>
+  rm -rf "$c"; git clone -q "$o" "$c"; r=$(git -C "$c" rev-parse -q --verify "origin/$1" || git -C "$c" rev-parse "$1^{commit}")
+  got=$(sh "$root/scripts/series.sh" "$c" "$r" "$2" 2>&1) || got="refused: $got"
+  case $got in $3) ok ;; *) no "series $1 $2: $got, not $3" ;; esac
+}
+merge() { git checkout -q "$1" && { git -c user.name=t -c user.email=t@t merge -q --no-edit -X ours "$2" >/dev/null || no "merge"; }; }
+at 0.12.9 release; git tag v0.12.9; git branch 0.12; git checkout -q -b 0.13; at 0.13.0 release; git tag v0.13.0; git checkout -q main; git merge -q --ff-only 0.13
+series 0.13 0.13.1 current
+series v0.12.9 0.12.9 older
+# a fix for 0.12: nothing of 0.13 is released without it, nor is it released before 0.13 has it
+git checkout -q 0.12; at 0.12.10 fix
+series 0.12 0.12.10 "refused: *v0.13.0, lacks *"
+series 0.13 0.13.1 "refused: *the branch 0.12 has commits that this one lacks*0.12.10 fix*"
+merge 0.13 0.12; at 0.13.1 release
+series 0.13 0.13.1 current
+series 0.12 0.12.10 "refused: *v0.13.0, lacks *"
+git tag v0.13.1; git checkout -q main; git merge -q --ff-only 0.13
+series 0.12 0.12.10 older
+# a commit on no branch of its series, a series without a branch, and the first release of the next one
+git checkout -q -b aside v0.12.9; at 0.12.11 aside
+series aside 0.12.11 "refused: *is not on the branch 0.12*"
+series v0.12.9 0.11.9 "refused: *there is no branch 0.11*"
+git checkout -q -b 0.14 0.13; at 0.14.0 release
+series 0.14 0.14.0 current
+
 [ $fail = 0 ] && echo "ok   green: $n checks: a record is reused for the same inputs only, and a change runs what it can affect"
 exit $fail

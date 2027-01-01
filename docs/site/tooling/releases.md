@@ -30,7 +30,8 @@ and a `0.2` toolchain needs `0.2` tools.
 
 Library packages keep their own `version` in their `eider.toml`, and eider-pkg selects them
 by that version. The libraries and frameworks in repositories of their own (eider-toml,
-eider-json, eider-markdown, eider-logging, eider-command, eider-http, eider-rpc, eider-openapi, eider-compression, eider-tls, eider-postgres, eider-sql, eider-tracing, eider-kv, eider-auth, eider-template) follow the tools' rule
+eider-json, eider-markdown, eider-logging, eider-command, eider-http, eider-rpc, eider-openapi, eider-compression, eider-tls, eider-postgres, eider-sql, eider-tracing, eider-kv, eider-auth, eider-template, eider-smithy, eider-aws) and the example service
+(eider-example-shopping-service) follow the tools' rule
 until 1.0: their MAJOR.MINOR is the toolchain's, their PATCH their own, so `scripts/version.sh
 check-siblings` and `bump` treat them as siblings. A package you write needs only
 `eider = "<MAJOR.MINOR>"`.
@@ -202,6 +203,17 @@ merged into the newer one often, never the other way round.
 | the next MINOR, not released yet | everything, breaking changes too |
 | the current one | features and fixes; when the next MINOR is out, only security fixes |
 | the ones before | nothing |
+
+A security fix for the series before the current one is released in this order, so that upgrading never loses a fix:
+
+1. Push the fix to the older branch (`0.12`) with a new patch version, and merge that branch into the current one (`0.13`).
+2. Release the current series, as always.
+3. Run the workflow "Publish release" by hand from `main` with the older version (`0.12.10`). With `dry_run` it only tries.
+
+`scripts/series.sh` checks this, for eider-lang and for each library: a release of the current series is refused while the older branch has a
+commit that it lacks, and a release of an older series while the newest release lacks it. The older version is not GitHub's "latest", so
+installers and the website stay on the newest one; `eider update` in a project on 0.12 finds it. A library that has no branch for the older
+series is tested as it was last released for it.
 
 ## Releasing
 

@@ -353,18 +353,31 @@ pub fn list(path: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
     Ok(sort(sys.take_all()))
 }
 
-/// Names in the order of their bytes, as `list` gives them.
-/// An entry of a directory: its name, not its full path, and what it is. A link is a `Link`, wherever it leads.
+/// An entry of a directory (`entries`): its name, not its full path, and what it is. A link is a `Link`, wherever it leads.
+pub type DirEntry = { name: List[u8], file_type: fd.FileType }
+
+/// What is in a directory, in the order of the names. Faster than `list` and `lstat` of each name: the system says both at once.
+pub fn entries(path: List[u8]) -> Result[List[DirEntry], ioerror.Error] uses fs {
+    one(path)
+    let n = sys.list_kinds()
+    if n < 0 { return Err(fail("cannot list", path, n)) }
+    let mut out: List[DirEntry] = List.new()
+    // each is a digit for what it is (core/ABI.md, `ec_list_kinds`), then the name
+    for e in sys.take_all() { out.push(DirEntry(e.slice(1, e.len()), fd.file_type(e[0] as i32 - 48))) }
+    Ok(sort.sort_by(out, |a: DirEntry, b: DirEntry| -> Ordering bytes.compare(a.name, b.name).compare(0)))
+}
+
+/// An entry of a directory as `list_kinds` gives it. `entries` also tells pipes, sockets and devices apart.
 pub type Entry = { name: List[u8], kind: Kind }
 
 /// As `list`, with what each entry is. Faster than `list` and `kind` of each name: the system says both at once.
 pub fn list_kinds(path: List[u8]) -> Result[List[Entry], ioerror.Error] uses fs {
-    one(path)
-    let n = sys.list_kinds()
-    if n < 0 { return Err(fail("cannot list", path, n)) }
     let mut out: List[Entry] = List.new()
-    for e in sys.take_all() { out.push(Entry(e.slice(1, e.len()), kind_of(e[0] as i32 - 48))) }
-    Ok(sort.sort_by(out, |a: Entry, b: Entry| -> Ordering bytes.compare(a.name, b.name).compare(0)))
+    for e in entries(path)? {
+        let kind = match e.file_type { fd.File => File, fd.Dir => Dir, fd.Link => Link, _ => Other }
+        out.push(Entry(e.name, kind))
+    }
+    Ok(out)
 }
 
 /// Paths in the order of their bytes.

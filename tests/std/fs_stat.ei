@@ -9,10 +9,12 @@ import std.fd
 import std.fs
 import std.io
 import std.ioerror
+import std.net
+import std.proc
 
 fn l(s: str) -> List[u8] { sys.lit(s) }
 
-fn run() -> Result[bool, error.Failure] uses io, fs, ffi {
+fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
     let dir = l("target/tmp/std_fs_stat")
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?
@@ -93,6 +95,7 @@ fn run() -> Result[bool, error.Failure] uses io, fs, ffi {
     }
     copies(dir)?
     listing(dir)?
+    types(dir)?
     details(dir)?
     fs.remove_all(dir)?
     Ok(true)
@@ -267,7 +270,48 @@ fn listing(dir: List[u8]) -> Result[bool, ioerror.Error] uses io, fs {
     Ok(true)
 }
 
-fn main() uses io, fs, ffi {
+// what each entry is (#363); `mkfifo` and `/dev` are not on Windows, which then prints the same
+fn types(dir: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
+    let d = fs.join(dir, l("types"))
+    fs.mkdir_all(fs.join(d, l("dir")))?
+    fs.write(fs.join(d, l("file")), List.new())?
+    fs.symlink(l("nowhere"), fs.join(d, l("link")))?
+    let s = net.listener(net.unix(fs.join(d, l("socket"))), false)?
+    for e in fs.entries(d)? {
+        print("{sys.to_string(e.name)} {name(e.file_type)} {fs.lstat(fs.join(d, e.name))?.file_type() == e.file_type}")
+    }
+    fd.close(s)?
+    let mut pipe = true
+    let mut device = true
+    if sys.OS != "windows" {
+        let p = fs.join(d, l("pipe"))
+        proc.output(List[l("mkfifo"), p])?
+        pipe = false
+        for e in fs.entries(d)? { if e.name == l("pipe") { pipe = e.file_type == fd.Pipe && fs.link_info(p)?.file_type() == fd.Pipe } }
+        // as before for who doesn't ask for more
+        for e in fs.list_kinds(d)? { if e.name == l("pipe") && e.kind != fs.Other { pipe = false } }
+        device = false
+        for e in fs.entries(l("/dev"))? { if e.name == l("null") { device = e.file_type == fd.CharDevice } }
+    }
+    print(pipe)
+    print(device)
+    Ok(true)
+}
+
+fn name(t: fd.FileType) -> str {
+    match t {
+        fd.File => "file"
+        fd.Dir => "directory"
+        fd.Link => "link"
+        fd.Pipe => "pipe"
+        fd.Socket => "socket"
+        fd.CharDevice => "character device"
+        fd.BlockDevice => "block device"
+        fd.Other => "other"
+    }
+}
+
+fn main() uses io, fs, net, ffi {
     match run() {
         Ok(_) => print("done")
         Err(m) => print(m)

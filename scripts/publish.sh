@@ -5,7 +5,8 @@
 #
 # The directory is that run's artifact `release-assets`: assets/ and notes.md, from scripts/ship.sh. The workflow "Publish release"
 # (.github/workflows/publish.yml) runs this, from a checkout of the commit that was built:
-# 1. Checks the commit: VERSION says <version>, it is on origin/main, and no other commit has the tag.
+# 1. Checks the commit: VERSION says <version>, it is on origin/main or on the branch of an older series that gets a fix
+#    (scripts/series.sh), and no other commit has the tag.
 # 2. Checks the files: every line of SHA256SUMS matches its file, there is no file that it does not list (but itself and
 #    QUALIFICATION.txt) and no signature yet, and RELEASE.toml is for this commit.
 # 3. Checks that the secret key ($EIDER_RELEASE_KEY, a file) is the key of packages/eider/release.pub, then signs SHA256SUMS and
@@ -13,7 +14,8 @@
 #    comment is `timestamp:<unix time>	file:<name>	release:eider <version>`), and verifies both with release.pub.
 # 4. Installs the release with its own eider into a scratch EIDER_HOME (which checks the signature the way a user's eider does),
 #    and runs a program with it when clang is there.
-# 5. Unless --dry-run: tags v<version> (annotated), pushes the tag, and creates the GitHub release with every file.
+# 5. Unless --dry-run: tags v<version> (annotated), pushes the tag, and creates the GitHub release with every file. One of an older
+#    series is not GitHub's "latest", so installers, `eider self update` and the website stay on the newest.
 # Needs minisign 0.11 or newer, gh (GH_TOKEN with contents: write), sha256sum, git. EIDER_PUBLISH_REPO names another repository.
 cd "$(dirname "$0")/.." || exit 1
 die() { echo "publish: $*" >&2; exit 1; }
@@ -41,7 +43,8 @@ id=$(sed -n '1s/.*minisign public key //p' "$pub")
 V=$(tr -d ' \n' < VERSION)
 [ "$V" = "$want" ] || die "VERSION in this checkout is $V, not $want"
 head=$(git rev-parse HEAD)
-git merge-base --is-ancestor "$head" origin/main || die "$head is not a commit of origin/main"
+kind=$(sh scripts/series.sh . "$head" "$V") || exit 1
+[ "$kind" = older ] || git merge-base --is-ancestor "$head" origin/main || die "$head is not a commit of origin/main"
 [ -z "$(git tag -l "v$V")" ] || [ "$(git rev-parse "v$V^{commit}")" = "$head" ] || die "v$V is the tag of another commit"
 
 # ---- 2. the files
@@ -93,7 +96,7 @@ else
 fi
 
 # ---- 5. tag, publish
-if [ -n "$dry" ]; then echo "publish: dry run: v$V is not tagged and not published"; exit 0; fi
+if [ -n "$dry" ]; then echo "publish: dry run: v$V ($kind series) is not tagged and not published"; exit 0; fi
 # what an earlier run left: a published release stays as it is, and a draft of this workflow is an upload that stopped half way
 case $(gh release view "v$V" --repo "$REPO" --json isDraft,author --jq '"\(.isDraft) \(.author.login)"' 2>/dev/null) in
   "") ;;
@@ -106,5 +109,6 @@ esac
 [ -n "$(git tag -l "v$V")" ] || git tag -a "v$V" "$head" -m "Eider $V" || die "git tag failed"
 git push -q origin "v$V" || die "git push origin v$V failed"
 # (gh uploads the files to a draft, and publishes that when all are there)
-gh release create "v$V" --repo "$REPO" --verify-tag --title "Eider $V" --notes-file "$from/notes.md" "$A"/* || die "gh release create failed: the tag v$V is there; run this again"
+latest=; [ "$kind" = older ] && latest=--latest=false
+gh release create "v$V" --repo "$REPO" $latest --verify-tag --title "Eider $V" --notes-file "$from/notes.md" "$A"/* || die "gh release create failed: the tag v$V is there; run this again"
 echo "publish: released v$V on $REPO ($(ls "$A" | grep -c .) files), signed with $id"

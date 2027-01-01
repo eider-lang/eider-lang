@@ -98,11 +98,7 @@ tree() {
   git hash-object --stdin-paths <"$T/names" | paste -d' ' - "$T/names")
 }
 sib_dir() {
-  case $1 in
-    eider-lsp) echo "${EIDER_LSP:-$sibs/$1}" ;;
-    tree-sitter-eider) echo "${TREE_SITTER_EIDER:-$sibs/$1}" ;;
-    *) v=EIDER_$(echo "${1#eider-}" | tr 'a-z' 'A-Z'); eval "echo \"\${$v:-$sibs/$1}\"" ;;
-  esac
+  v=$(echo "$1" | tr 'a-z-' 'A-Z_'); eval "echo \"\${$v:-$sibs/$1}\""
 }
 # what a library's tests build besides itself (scripts/check-tools.sh `needs`, and json, which most use)
 uses() {

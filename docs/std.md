@@ -365,12 +365,13 @@ bytes, as everywhere in std/fs (`"notes.txt".bytes()`). Tests: tests/std/fs_text
 
 `fs.copy_all(from, to, skip)` copies a file or a folder. Files and new folders keep their permissions, and a private file is never
 open to others, also not while it is copied. Links inside the folder are copied as links; `fs.read_link(path)` says where one leads.
-`fs.list(path)` gives the names in a folder in order. Tests: tests/std/fs_stat.ei.
+`fs.list(path)` gives the names in a folder in order, and `fs.entries(path)` also what each one is (`e.file_type`): `fd.File`, `fd.Dir`,
+`fd.Link`, `fd.Pipe`, `fd.Socket`, `fd.CharDevice`, `fd.BlockDevice` or `fd.Other`. That costs no more than the names. Tests: tests/std/fs_stat.ei.
 
 ## Files: stat, ranges, space (`std/fs`)
 
 `fs.stat(path)` and `fs.lstat(path)` (the link itself) give a `fd.Stat`: `size`, `kind` (`fd.FILE`, `fd.DIR`, `fd.SYMLINK`, ...),
-`mode`, `mtime_ns` and `allocated`, the bytes on disk: below `size` for a sparse file, which is how a volume image made with
+`mode`, `mtime_ns` and `allocated` (`file_type()` gives the kind as an `fd.FileType`), the bytes on disk: below `size` for a sparse file, which is how a volume image made with
 `fd.truncate` is told from a full one. `fs.read_range(path, offset, max)` reads a part of a file (a `Range` request) without loading
 it, and `fs.statvfs(path)` is the file system's block size, total, free and available bytes and inodes (`available` is what an
 unprivileged process can use). Tests: tests/std/fs_stat.ei.

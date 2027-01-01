@@ -71,7 +71,7 @@ WebAssembly core module defines the three functions itself, over `ec_in_push` an
 | `int64_t ec_write_file_mode(int32_t append, int32_t mode)` | `in` = path NUL data | `0`; as `ec_write_file`, a created file has permission bits `mode` (0 to `07777`, else `-EINVAL`) before the umask, set by the `open` that creates it; an existing file keeps its mode |
 | `int64_t ec_list_dir(void)` | `in[0]` path | names in `out`, each NUL-terminated, unordered, no `.`/`..` |
 | `int64_t ec_list_kinds(void)` | `in[0]` path | as `ec_list_dir`, with one digit before each name: what the entry is, as `ec_kind(0)` says it |
-| `int32_t ec_kind(int32_t follow)` | `in[0]` path | `0` missing, `1` file, `2` dir, `3` other, `4` symlink (only if `follow == 0`) |
+| `int32_t ec_kind(int32_t follow)` | `in[0]` path | `0` missing, else the kind as in the stat record (`4`, a symlink, only if `follow == 0`) |
 | `int64_t ec_mkdir(void)` | `in[0]` path | `0` (mode 0777 before umask) |
 | `int64_t ec_remove(void)` | `in[0]` path | `0`; removes a file, a symlink (never its target) or an empty dir |
 | `int64_t ec_rename(void)` | `in[0]` from, `in[1]` to | `0` |
@@ -255,8 +255,7 @@ acts on:
 | `int64_t ec_pipe(void)` | | `0`; `out` = read end, write end (u32 each). Blocking until `ec_fd_nonblock` |
 
 Stat record (40 bytes): u64 size in bytes; u64 kind (`1` file, `2` directory, `3` other, `4`
-symlink, `5` FIFO, `6` socket, `7` character device, `8` block device; the first four as in
-`ec_kind`); u64 permission bits (`st_mode & 07777`); u64 modification time in nanoseconds
+symlink, `5` FIFO, `6` socket, `7` character device, `8` block device); u64 permission bits (`st_mode & 07777`); u64 modification time in nanoseconds
 since the Unix epoch (signed; `st_mtim`, `st_mtimespec` on macOS); u64 bytes allocated on disk
 (`st_blocks * 512`: less than the size for a sparse file).
 

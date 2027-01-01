@@ -4,7 +4,7 @@
 # with), which must keep up with the language (a syntax or IDE-visible change updates them
 # in the same wave: LAYERS.md, "Tooling"), and the libraries and frameworks that left this
 # repository (LAYERS.md, "Where code lives"; eider-toml, eider-json, eider-markdown, eider-logging, eider-command,
-# eider-http, eider-rpc, eider-openapi, eider-compression, eider-tls, eider-postgres, eider-sql, eider-tracing, eider-kv, eider-auth, eider-template), which must keep building and passing their tests
+# eider-http, eider-rpc, eider-openapi, eider-compression, eider-tls, eider-postgres, eider-sql, eider-tracing, eider-kv, eider-auth, eider-template, eider-smithy, eider-aws, and the example service), which must keep building and passing their tests
 # on it. This is the "tools" leg of scripts/verify.sh.
 #
 #   scripts/check-tools.sh [<name>...]     all of them, or these (lsp, tree-sitter, http, ...)
@@ -58,7 +58,8 @@ cd "$(dirname "$0")/.." || exit 1
 here=$(pwd -P)
 fail=0
 sib=${EIDER_SIBLINGS:-$here/..}
-LIBS="toml json markdown logging command proto http rpc openapi compression tls postgres sql tracing kv auth template"
+LIBS="toml json markdown logging command proto http rpc openapi compression tls postgres sql tracing kv auth template smithy aws example-shopping-service"
+var_of() { echo "EIDER_$(echo "$1" | tr 'a-z-' 'A-Z_')"; }   # <library>: the variable that says where its checkout is
 one= times=
 case $1 in
   --one) one=$2 ;;
@@ -66,7 +67,7 @@ case $1 in
   --needs)
     # the library's own list of its git packages, transitive ones included (DEPS in its scripts/env.sh);
     # without one, every library
-    eval "d=\${EIDER_$(echo "$2" | tr 'a-z' 'A-Z'):-$sib/eider-$2}"
+    eval "d=\${$(var_of "$2"):-$sib/eider-$2}"
     grep -q '^DEPS="' "$d/scripts/env.sh" 2>/dev/null && sed -n 's/^DEPS="\(.*\)".*/\1/p' "$d/scripts/env.sh" || echo "$LIBS"
     exit 0 ;;
   -*) echo "usage: sh scripts/check-tools.sh [--times | <name>...]" >&2; exit 2 ;;
@@ -109,7 +110,7 @@ fi
 # The libraries' checkouts, exported as the EIDER_<NAME> their scripts/env.sh reads (json
 # falls back to .vendor/json, the release this checkout pins).
 for n in $LIBS; do
-  var=EIDER_$(echo "$n" | tr 'a-z' 'A-Z')
+  var=$(var_of $n)
   if d=$(repo_dir "eider-$n" "$var"); then eval "$var=\$d"; export "$var"; else unset "$var"; fi
 done
 # eider-proto is not tested here (nothing of the toolchain uses it), but eider-rpc depends on it: its checkout,
@@ -147,7 +148,7 @@ echo "$(($(date +%s) - a))s $2" >> "$1/times"
 EOF
   # the longest first
   picked() { [ -z "$only" ] || [ -n "$times" ] || case $only in *" $1 "*) ;; *) return 1 ;; esac; }
-  for n in http kv lsp postgres rpc auth openapi tracing sql tls $LIBS tree-sitter; do ! picked "$n" || echo "$n"; done | awk '!seen[$0]++' |
+  for n in aws http kv lsp postgres rpc auth openapi tracing sql tls $LIBS tree-sitter; do ! picked "$n" || echo "$n"; done | awk '!seen[$0]++' |
     xargs -P "$J" -I{} sh "$T/run-one" "$T" {}
   for n in lsp tree-sitter $LIBS; do
     picked "$n" || continue
@@ -205,10 +206,10 @@ fi
 
 # ---- the libraries and frameworks
 # needs <name>: the git dependencies (other than json) it can't build without
-needs() { case $1 in http) echo "logging" ;; rpc) echo "http logging proto" ;; openapi) echo "http logging" ;; postgres) echo "tls" ;; sql) echo "postgres tls" ;; tracing) echo "http logging rpc proto" ;; auth) echo "http logging" ;; *) echo "" ;; esac; }
+needs() { case $1 in http) echo "logging" ;; rpc) echo "http logging proto" ;; openapi) echo "http logging" ;; postgres) echo "tls" ;; sql) echo "postgres tls" ;; tracing) echo "http logging rpc proto" ;; auth) echo "http logging" ;; smithy) echo "http logging compression tls" ;; aws) echo "smithy http logging compression tls" ;; example-*) echo "http logging openapi rpc proto compression tls" ;; *) echo "" ;; esac; }
 for n in $LIBS; do
   [ "$n" = "$one" ] || continue
-  var=EIDER_$(echo "$n" | tr 'a-z' 'A-Z')
+  var=$(var_of $n)
   eval "d=\${$var:-}"
   if [ -z "$d" ] || [ "$d" = "$here/.vendor/$n" ]; then
     echo "skip: eider-$n: no repository at $sib/eider-$n (set $var or EIDER_SIBLINGS)"
@@ -216,7 +217,7 @@ for n in $LIBS; do
   fi
   missing=
   for dep in $(needs "$n"); do
-    dv=EIDER_$(echo "$dep" | tr 'a-z' 'A-Z')
+    dv=$(var_of $dep)
     eval "dd=\${$dv:-}"
     [ -n "$dd" ] || missing="$missing eider-$dep"
   done
@@ -234,9 +235,11 @@ for n in $LIBS; do
   fi
   w=$T/eider-$n
   copy "$d" "$w"
+  # the example's lock names the released libraries; its web part is not built here
+  case $n in example-*) rm -f "$w"/*/eider.lock; WITHOUT_WEB=1; export WITHOUT_WEB ;; esac
   # without a sibling next to the copy, scripts/env.sh takes each dependency from EIDER_<NAME>
   if EIDER_TOOLCHAIN=$here sh "$w/scripts/test.sh" > "$T/$n.log" 2>&1; then
-    echo "ok   eider-$n $v ($(grep -c '^ok' "$T/$n.log") tests against this checkout)"
+    echo "ok   eider-$n $v ($(grep -c '^ok\|\.\.\. ok$' "$T/$n.log") tests against this checkout)"
     # a test that did not run is not a pass: without this line nobody would know (the database tests were skipped for weeks)
     # Google's conformance runner has no binary to fetch: eider-proto runs the same cases against Google's Go implementation
     sed -n "/^skip conformance runner/!s/^skip /skip: eider-$n: /p; s/^skip conformance runner/known: eider-$n: no conformance runner/p" "$T/$n.log"
