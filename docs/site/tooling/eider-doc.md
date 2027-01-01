@@ -169,8 +169,8 @@ To document several packages on one site, put their directories at the end. On t
 For your own tools, `eider eiderc doc --json .` prints the API as JSON:
 
 ```json
-{"format":1,"toolchain":"0.13.1",
-"packages":[{"name":"std","dir":"/path/to/std","version":"0.13.0","description":"..."}],
+{"format":1,"toolchain":"0.14.0",
+"packages":[{"name":"std","dir":"/path/to/std","version":"0.14.0","description":"..."}],
 "modules":[
 {"package":"std","path":"stream","file":"stream.ei","doc":"...","doc_line":1,"items":[
 {"kind":"fn","name":"read_all","anchor":"read_all","sig":"fn read_all[R: Reader](inout r: R) -> Result[List[u8], Error] uses io","line":160,"public":true,"doc":"Everything up to end of stream.","generics":[{"name":"R","bounds":["Reader"]}],"uses":["io"],"links":[{"start":18,"end":24,"to":"std/stream#Reader"}]}

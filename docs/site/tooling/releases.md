@@ -54,8 +54,8 @@ fn main() uses io {
 ```
 
 ```output
-0.13.1
-0.13
+0.14.0
+0.14
 ```
 
 `version.MAJOR`, `version.MINOR` and `version.PATCH` are the numbers.
@@ -68,12 +68,12 @@ A package's `eider.toml` can say which toolchain it needs:
 [package]
 name = "warehouse"
 version = "1.4.2"   # the package's own version
-eider = "0.13"       # the toolchain it needs: exactly 0.13.x
+eider = "0.14"       # the toolchain it needs: exactly 0.14.x
 ```
 
 | Form | Accepts |
 |---|---|
-| `eider = "0.13"` | exactly 0.13.x |
+| `eider = "0.14"` | exactly 0.14.x |
 | `eider = ">=0.10"` | 0.10 and every later toolchain |
 | `eider = ">=0.10, <0.12"` | from 0.10 up to, not including, 0.12 |
 | `eider = ">=0.10.3"` | 0.10.3 and every later toolchain (a floor that names a patch) |
@@ -98,12 +98,12 @@ The compiler checks the field on every build. A package whose `eider` does not a
 running toolchain is error E0811:
 
 ```text
-error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.13
+error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.14
   --> e0811_toolchain_series.ei:3:1
   |
 3 | import lib.newer.newer
   | ^
-  help: build it with an Eider 9.9.x toolchain, or port it to 0.13 and set `eider = "0.13"` in <dir>/lib/newer/eider.toml
+  help: build it with an Eider 9.9.x toolchain, or port it to 0.14 and set `eider = "0.14"` in <dir>/lib/newer/eider.toml
 ```
 
 `eider-pkg init` writes the field (the plain form, for the toolchain that ran it), and
@@ -191,7 +191,7 @@ A library's new tag gets its record in the registry (`python3 registry.py add <a
 
 ## Release branches
 
-Each MAJOR.MINOR has a branch of that name, `0.13`, in eider-lang and in every repository that is released with it (`SIBLINGS` in
+Each MAJOR.MINOR has a branch of that name, `0.14`, in eider-lang and in every repository that is released with it (`SIBLINGS` in
 `scripts/version.sh`). Each feature or fix is pushed there by itself, and tested. `main` has the
 code of the last release: merging the branch into it starts the next one ([Releasing](#releasing)).
 
@@ -206,13 +206,13 @@ merged into the newer one often, never the other way round.
 
 A security fix for the series before the current one is released in this order, so that upgrading never loses a fix:
 
-1. Push the fix to the older branch (`0.12`) with a new patch version, and merge that branch into the current one (`0.13`).
+1. Push the fix to the older branch (`0.13`) with a new patch version, and merge that branch into the current one (`0.14`).
 2. Release the current series, as always.
-3. Run the workflow "Publish release" by hand from `main` with the older version (`0.12.10`). With `dry_run` it only tries.
+3. Run the workflow "Publish release" by hand from `main` with the older version (`0.13.2`). With `dry_run` it only tries.
 
 `scripts/series.sh` checks this, for eider-lang and for each library: a release of the current series is refused while the older branch has a
 commit that it lacks, and a release of an older series while the newest release lacks it. The older version is not GitHub's "latest", so
-installers and the website stay on the newest one; `eider update` in a project on 0.12 finds it. A library that has no branch for the older
+installers and the website stay on the newest one; `eider update` in a project on 0.13 finds it. A library that has no branch for the older
 series is tested as it was last released for it.
 
 ## Releasing
@@ -240,7 +240,7 @@ Everything is built, tested, signed and published on GitHub's machines. No other
    A run repeats only what changed since the last one ([below](#what-a-test-run-repeats)). A failure stops the release: fix it, and push
    again. A skipped check is a failure too. When it was the machine's fault, `gh run rerun <run> --failed`; GitHub also gives up on a job
    that got no machine for 15 minutes.
-3. **Publish.** Merge the branch into `main`, in the libraries and tools that changed and then here: `git push origin 0.13:main`. That starts
+3. **Publish.** Merge the branch into `main`, in the libraries and tools that changed and then here: `git push origin 0.14:main`. That starts
    **Publish release** (`publish.yml`), which takes the files that the run for this commit made (it waits for a run that is still going)
    and waits for approval ([below](#publishing)). **Approving it publishes the release**, and then
    the siblings: each one with a new version gets its tag, at the commit that was tested, and the libraries' new versions go to the registry.

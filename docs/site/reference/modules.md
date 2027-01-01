@@ -149,7 +149,7 @@ impl Account {
 }
 
 fn main() uses io {
-    let mut a = Account.open("Ada")
+    let mut a = Account.open("Ada".to_string())
     a.deposit(250)
     print("{a.owner} has {a.balance()}")
 }
@@ -166,7 +166,7 @@ that only the type has to keep.
 type Account = { owner: String, private cents: i64 }
 
 fn main() uses io {
-    let a = Account("Ada", 0)
+    let a = Account("Ada".to_string(), 0)
     print(a.cents)
 }
 ```
@@ -242,7 +242,7 @@ name = "warehouse"        # lowercase letters, digits, _; not `core` or `std`
 version = "0.1.0"         # MAJOR.MINOR.PATCH
 entry = "warehouse.ei"    # what `import warehouse` loads (default: <name>.ei)
 main = "main.ei"          # what `eider build` and `eider run` compile (optional)
-eider = "0.13"            # the Eider version it needs (optional; the forms are below)
+eider = "0.14"            # the Eider version it needs (optional; the forms are below)
 
 [deps.json]               # one table per dependency, named like the package
 path = "../json"          # a local directory ...
@@ -318,7 +318,7 @@ floor, a floor and a ceiling; a floor may name a patch):
 
 | Form | Accepts |
 |---|---|
-| `eider = "0.13"` | exactly 0.13.x |
+| `eider = "0.14"` | exactly 0.14.x |
 | `eider = ">=0.10"` | 0.10 and every later toolchain (a floor) |
 | `eider = ">=0.10, <0.12"` | from 0.10 up to, not including, 0.12 (a floor and a ceiling) |
 | `eider = ">=0.10.3"` | 0.10.3 and every later toolchain (a floor that names a patch: the package needs what 0.10.3 added) |

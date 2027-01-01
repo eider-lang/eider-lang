@@ -106,18 +106,18 @@ eider add http
 ```
 
 ```text
-added http 0.13.0 — it uses: clock, fs, io, net, threads (granted)
+added http 0.14.0 — it uses: clock, fs, io, net, threads (granted)
 ```
 
 ```toml
 [deps.http]
 git = "https://github.com/eider-lang/eider-http.git"
-version = "0.13.0"
+version = "0.14.0"
 uses = ["clock", "fs", "io", "net", "threads"]
 
 [deps.json]
 git = "https://github.com/eider-lang/eider-json.git"
-version = "0.13.0"
+version = "0.14.0"
 ```
 
 `json` has no `uses` line, so it can only compute. That is a good thing to look for when you choose a library: a parser that asks for
