@@ -11,5 +11,13 @@ running
 wait: No child processes
 cannot run eider-no-such-program: No such file or directory
 true
+9
+true
+true
+done
+a file, a socket, a pipe
+from the child
+0
+0
 done
 exit 0

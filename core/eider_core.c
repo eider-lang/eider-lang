@@ -3349,9 +3349,9 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
       stage = SP_FDS;
     }
 #if defined(_WIN32)
-  if (!err && (flags & (SPAWN_USER | SPAWN_FDS))) {
+  if (!err && (flags & SPAWN_USER)) {
     err = -ENOSYS;
-    stage = (flags & SPAWN_USER) ? SP_USER : SP_FDS;
+    stage = SP_USER;
   }
   (void)low;
   int64_t pid = -1;
@@ -3359,7 +3359,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
     int src[3];
     for (int k = 0; k < 3; k++)
       src[k] = mode[k] == 0 ? k : mode[k] == 1 ? nul : mode[k] == 2 ? p[k][k == 0 ? 0 : 1] : mode[k] == 5 ? sfd[k] : mode[k] == 6 ? src[1] : fsrc[k];
-    pid = w32_spawn(prog, argc, argv, cwd, envp, src, (flags & SPAWN_NEW_GROUP) != 0, (flags & SPAWN_NEW_SESSION) != 0,
+    pid = w32_spawn(prog, argc, argv, cwd, envp, src, fds, nfds, (flags & SPAWN_NEW_GROUP) != 0, (flags & SPAWN_NEW_SESSION) != 0,
                     (flags & SPAWN_TERMINAL) != 0, &stage);
     if (pid < 0) err = fail();
   }

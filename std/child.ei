@@ -128,7 +128,10 @@ impl Spawn {
     }
     /// Our open descriptor `ours` as number `child` (3 to 1023) in the child, beside its three streams:
     /// a file, a socket, or one end of an `fd.pipe()`. It stays open here too; close it when the child
-    /// has started. Every other descriptor of ours is closed in the child. Not on Windows.
+    /// has started. Every other descriptor of ours is closed in the child.
+    ///
+    /// On Windows the child can be any Eider program. A program in C finds a file at that number too, but a socket or an
+    /// `fd.pipe()` only as a handle (`_get_osfhandle`), and a program of MSYS2 or Cygwin (Git's `sh`) does not start with one.
     fn with_fd(self, child: i32, ours: i32) -> Spawn {
         let mut o = self.copy()
         o.fds.push(ExtraFd(child, ours))

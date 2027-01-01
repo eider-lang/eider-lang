@@ -424,6 +424,72 @@ static int w32_kind_of(HANDLE h) {
   return t == FILE_TYPE_DISK ? K_FILE : t == FILE_TYPE_PIPE ? K_PIPE : K_CHAR;
 }
 
+/* What we add, after its end, to the list of files that Microsoft's C library gives a child (w32_give): what a handle can't say about itself. */
+typedef struct w32_given { int32_t fd, fl, is_pipe, pair, family, stype; } w32_given;
+static const char w32_given_mark[8] = {'E','I','D','E','R','F','D','1'};
+#define W32_CRT_OPEN 0x01 /* the C library's flags of a file */
+#define W32_CRT_PIPE 0x08
+#define W32_CRT_APPEND 0x20
+#define W32_CRT_DEV 0x40
+
+/* The further descriptors that whoever started us gave us (std/child's `with_fd`), at their numbers: STARTUPINFO.lpReserved2 holds a
+   count n, n flags of a byte, and n handles. */
+static void w32_take_given(void) {
+  STARTUPINFOW si;
+  si.cb = sizeof si;
+  GetStartupInfoW(&si);
+  const unsigned char *b = si.lpReserved2;
+  size_t size = si.cbReserved2;
+  int32_t n;
+  if (!b || size < sizeof n) return;
+  memcpy(&n, b, sizeof n);
+  size_t used = sizeof n + (size_t)(n < 0 ? 0 : n) * (1 + sizeof(HANDLE)); /* (n is checked before it counts) */
+  if (n <= 3 || n > W32_FDS || used > size) return;
+  const unsigned char *more = b + used, *end = b + size;
+  if ((size_t)(end - more) < sizeof w32_given_mark || memcmp(more, w32_given_mark, sizeof w32_given_mark) != 0) more = end;
+  else more += sizeof w32_given_mark;
+  for (int i = 3; i < n; i++) {
+    unsigned char flag = b[sizeof n + (size_t)i];
+    HANDLE h;
+    DWORD x;
+    memcpy(&h, b + sizeof n + (size_t)n + (size_t)i * sizeof h, sizeof h);
+    if (!(flag & W32_CRT_OPEN) || h == NULL || h == INVALID_HANDLE_VALUE || !GetHandleInformation(h, &x)) continue;
+    SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
+    w32_given g = {.fd = -1};
+    for (const unsigned char *p = more; (size_t)(end - p) >= sizeof g; p += sizeof g) {
+      memcpy(&g, p, sizeof g);
+      if (g.fd == i) break;
+      g.fd = -1;
+    }
+    WSAPROTOCOL_INFOW pi;
+    int len = sizeof pi;
+    w32_file *f;
+    if (GetFileType(h) == FILE_TYPE_PIPE && getsockopt((SOCKET)h, SOL_SOCKET, SO_PROTOCOL_INFOW, (char *)&pi, &len) == 0) {
+      f = w32_new(K_SOCK, INVALID_HANDLE_VALUE, (SOCKET)h, O_RDWR);
+      if (f) {
+        f->family = pi.iAddressFamily;
+        f->stype = pi.iSocketType;
+        BOOL on = FALSE;
+        len = sizeof on;
+        f->listening = getsockopt((SOCKET)h, SOL_SOCKET, SO_ACCEPTCONN, (char *)&on, &len) == 0 && on;
+      }
+    } else {
+      f = w32_new(w32_kind_of(h), h, INVALID_SOCKET, O_RDWR | (flag & W32_CRT_APPEND ? O_APPEND : 0));
+    }
+    if (!f) continue;
+    if (g.fd == i) {
+      f->fl = g.fl;
+      f->is_pipe = g.is_pipe;
+      f->pair = g.pair;
+      if (f->kind == K_SOCK) {
+        f->family = g.family;
+        f->stype = g.stype;
+      }
+    }
+    w32_tab[i] = f;
+  }
+}
+
 /* The table, with the standard descriptors in it. */
 static pthread_once_t w32_once = PTHREAD_ONCE_INIT;
 static void w32_init(void) {
@@ -439,6 +505,7 @@ static void w32_init(void) {
     if (f) f->keep = 1;
     w32_tab[i] = f;
   }
+  w32_take_given();
 }
 
 /* The file of fd with a reference taken (w32_unref), or NULL with EBADF. */
@@ -3042,6 +3109,50 @@ static HANDLE w32_child_handle(int fd, int msys) {
   return d;
 }
 
+/* Our descriptors as further ones of a child: `fds` has the child's number and ours, by turns. hs (room for n / 2) gets the handles to
+   inherit, *count how many. The result is the list for STARTUPINFO.lpReserved2 and its *size, or NULL. Microsoft's C library reads it, so that
+   a program in C has the files too; what only we know follows after its end. */
+static unsigned char *w32_give(const uint32_t *fds, int n, HANDLE *hs, int *count, size_t *size) {
+  int32_t top = 0;
+  for (int k = 0; k < n; k += 2)
+    if ((int32_t)fds[k] >= top) top = (int32_t)fds[k] + 1;
+  size_t used = sizeof top + (size_t)top * (1 + sizeof(HANDLE));
+  *size = used + sizeof w32_given_mark + (size_t)(n / 2) * sizeof(w32_given);
+  unsigned char *b = *size <= 65535 ? calloc(1, *size) : NULL;
+  if (!b) {
+    errno = ENOMEM;
+    return NULL;
+  }
+  memcpy(b, &top, sizeof top);
+  memset(b + sizeof top + top, 0xff, (size_t)top * sizeof(HANDLE)); /* INVALID_HANDLE_VALUE */
+  unsigned char *more = b + used;
+  memcpy(more, w32_given_mark, sizeof w32_given_mark);
+  more += sizeof w32_given_mark;
+  for (int k = 0; k < n; k += 2) {
+    int to = (int)fds[k]; /* (each number once: ec_spawn_ex looked) */
+    w32_file *f = w32_get((int)fds[k + 1]);
+    HANDLE h = NULL;
+    if (f && (f->pty || f->kind == K_DIR)) errno = EINVAL; /* (a terminal goes with `with_terminal`) */
+    else if (f) h = w32_child_handle((int)fds[k + 1], 0);
+    if (!h) {
+      int e = errno;
+      w32_unref(f);
+      free(b);
+      errno = e;
+      return NULL;
+    }
+    hs[(*count)++] = h;
+    b[sizeof top + (size_t)to] = (unsigned char)(W32_CRT_OPEN | (f->kind == K_SOCK || f->kind == K_PIPE ? W32_CRT_PIPE : f->kind == K_CHAR ? W32_CRT_DEV : 0) |
+                                                 (f->fl & O_APPEND ? W32_CRT_APPEND : 0));
+    memcpy(b + sizeof top + (size_t)top + (size_t)to * sizeof h, &h, sizeof h);
+    w32_given g = {to, f->fl, f->is_pipe, f->pair, f->family, f->stype};
+    w32_unref(f);
+    memcpy(more, &g, sizeof g);
+    more += sizeof g;
+  }
+  return b;
+}
+
 /* A pipe for a child's stream: a real one, which every program can use. fds[0] reads, fds[1] writes. */
 static int w32_real_pipe(int fds[2]) {
   HANDLE r, w;
@@ -3111,17 +3222,23 @@ static int w32_pty_open(int rows, int cols, int fds[2]) {
 /* Starts argv with `fd` as its three streams (-1: none), or on the terminal fd[0]. group: it leads a process group (a job),
    detached: also without our console (a new session). The pid, or -1 with errno; *step is 20 when the
    directory was the trouble, else 23 (ABI.md ec_spawn_ex). */
-static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cwd, wchar_t *env, const int fd[3], int group, int detached, int terminal, int *step) {
+static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cwd, wchar_t *env, const int fd[3], const uint32_t *fds, int nfds, int group, int detached, int terminal, int *step) {
   static SRWLOCK one = SRWLOCK_INIT;
   int64_t pid = -1;
   wchar_t *wcwd = NULL, *file = NULL, *path = NULL;
   wchar_t interp[128], iarg[128];
   w32_ws cl = {0};
-  HANDLE hs[3] = {NULL, NULL, NULL}, uniq[3];
+  HANDLE hs[3] = {NULL, NULL, NULL}, *uniq = calloc((size_t)(3 + nfds / 2), sizeof *uniq);
+  unsigned char *given = NULL;
+  int nu = 0, ngiven = 0;
   LPPROC_THREAD_ATTRIBUTE_LIST al = NULL;
   int script = 0, e = 0;
   w32_pty *pty = NULL;
   *step = 23;
+  if (!uniq) {
+    errno = ENOMEM;
+    return -1;
+  }
   if (terminal) {
     w32_file *f = w32_get(fd[0]);
     if (f && f->kind == K_PTY) w32_pty_use(pty = f->pty);
@@ -3131,7 +3248,7 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
     errno = e;
     if (!pty) {
       *step = 28;
-      return -1;
+      goto out;
     }
   }
   if (cwd) {
@@ -3204,7 +3321,7 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
   memset(&si, 0, sizeof si);
   si.StartupInfo.cb = sizeof si;
   si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-  int nu = 0, msys = w32_is_msys(file);
+  int msys = w32_is_msys(file);
   for (int k = 0; k < 3; k++) {
     if (fd[k] < 0 || pty) continue; /* (with a terminal: no handles, so that ours are not taken) */
     hs[k] = w32_child_handle(fd[k], msys);
@@ -3213,6 +3330,17 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
       *step = 22;
       goto out;
     }
+  }
+  if (nfds) { /* after the streams in `uniq` */
+    size_t size = 0;
+    if (msys) errno = ENOSYS; /* these programs have a table of their own, and would not see them */
+    else given = w32_give(fds, nfds, uniq + nu, &ngiven, &size);
+    if (!given) {
+      *step = 27;
+      goto out;
+    }
+    si.StartupInfo.lpReserved2 = given;
+    si.StartupInfo.cbReserved2 = (WORD)size;
   }
   si.StartupInfo.hStdInput = hs[0];
   si.StartupInfo.hStdOutput = hs[1];
@@ -3231,7 +3359,7 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
     goto out;
   }
   /* only these handles, whatever else is inheritable in this process */
-  if (nu && !UpdateProcThreadAttribute(al, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, uniq, (SIZE_T)nu * sizeof *uniq, NULL, NULL)) {
+  if (nu + ngiven && !UpdateProcThreadAttribute(al, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, uniq, (SIZE_T)(nu + ngiven) * sizeof *uniq, NULL, NULL)) {
     w32_err();
     goto out;
   }
@@ -3252,7 +3380,7 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
   /* a program that another process replaces or a scanner reads at this moment can't be opened for an instant (as in w32_rename) */
   for (int i = 0;; i++) {
     AcquireSRWLockExclusive(&one);
-    ok = CreateProcessW(file, cl.p, NULL, NULL, nu > 0, fl, env, wcwd, &si.StartupInfo, &pi);
+    ok = CreateProcessW(file, cl.p, NULL, NULL, nu + ngiven > 0, fl, env, wcwd, &si.StartupInfo, &pi);
     ce = GetLastError();
     ReleaseSRWLockExclusive(&one);
     if (ok || i == 7 || (ce != ERROR_SHARING_VIOLATION && ce != ERROR_ACCESS_DENIED && ce != ERROR_USER_MAPPED_FILE)) break;
@@ -3298,6 +3426,9 @@ out:
   if (pty) w32_pty_leave(pty);
   for (int k = 0; k < 3; k++)
     if (hs[k]) CloseHandle(hs[k]);
+  for (int k = 0; k < ngiven; k++) CloseHandle(uniq[nu + k]);
+  free(uniq);
+  free(given);
   if (al) {
     DeleteProcThreadAttributeList(al);
     free(al);

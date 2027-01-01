@@ -1,11 +1,15 @@
 // std/child start/wait/try_wait/kill: a child's stdin, stdout and stderr as pipes; /dev/null;
-// a non-blocking wait on a running child; a child killed by a signal.
+// a non-blocking wait on a running child; a child killed by a signal; further descriptors (`with_fd`): this program
+// starts itself and uses a file, a socket and both ends of pipes that it was given.
 
 import std.error
 import core.sys
 import std.bytes
+import std.env
 import std.fd
+import std.fs
 import std.io
+import std.net
 import std.child
 import std.signal
 
@@ -17,7 +21,7 @@ fn sh(script: str) -> List[List[u8]] uses ffi {
     a
 }
 
-fn read_all(f: i32) -> Result[List[u8], error.Failure] uses io, ffi {
+fn read_all(f: i32) -> Result[List[u8], error.Failure] uses io {
     let mut all: List[u8] = List.new()
     while true {
         let b = fd.read(f, 4096)?
@@ -25,6 +29,48 @@ fn read_all(f: i32) -> Result[List[u8], error.Failure] uses io, ffi {
         bytes.append(inout all, b)
     }
     Ok(all)
+}
+
+/// The program started by `further`: what it was given is at 3 (a file), 5 (a socket), 7 (a pipe to read) and 20 (one to write).
+fn given() -> Result[bool, error.Failure] uses io, net {
+    let text = fd.read(3, 100)?
+    let asked = net.recv(5, 100)?
+    let more = read_all(7)?
+    fd.write_all(20, bytes.concat(bytes.concat(text, asked), more))?
+    net.send(5, sys.lit("from the child"))?
+    // nothing else of the parent's is open here
+    print(fd.read(4, 1).is_err())
+    print(fd.read(6, 1).is_err())
+    Ok(true)
+}
+
+fn further() -> Result[bool, error.Failure] uses io, fs, net {
+    let path = sys.lit("target/tmp/std_child_fd.txt")
+    fs.mkdir_all(sys.lit("target/tmp"))?
+    fs.write(path, sys.lit("skipped, a file"))?
+    let file = fd.open(path, fd.READ, 0)?
+    print(fd.read(file, 9)?.len())
+    let talk = net.pair(net.STREAM)?
+    let into = fd.pipe()?
+    let back = fd.pipe()?
+    let o = child.options().with_fd(3, file).with_fd(5, talk.w).with_fd(7, into.r).with_fd(20, back.w)
+    let c = child.start_with(List[env.args()[0], sys.lit("given")], o)?
+    fd.close(file)?
+    fd.close(talk.w)?
+    fd.close(into.r)?
+    fd.close(back.w)?
+    net.send(talk.r, sys.lit(", a socket"))?
+    fd.write_all(into.w, sys.lit(", a pipe"))?
+    fd.close(into.w)?
+    // ends because the child has the only other end
+    io.outln(read_all(back.r)?)
+    io.outln(net.recv(talk.r, 100)?)
+    print(net.recv(talk.r, 100)?.len())
+    print(child.wait(c.pid)?.code)
+    fd.close(back.r)?
+    fd.close(talk.r)?
+    fs.remove_all(path)?
+    Ok(true)
 }
 
 fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
@@ -67,11 +113,12 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
         Err(m) => print(m)
     }
     print(child.id() > 0)
-    Ok(true)
+    further()
 }
 
 fn main() uses io, fs, net, ffi {
-    match run() {
+    let r = if env.args().len() > 1 { given() } else { run() }
+    match r {
         Ok(_) => print("done")
         Err(e) => print(e)
     }

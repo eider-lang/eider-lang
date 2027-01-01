@@ -15,6 +15,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   `.out` files of the programs in `tests/`.
 - `testing.cases("tests/calc", ".txt", |c| ...)` makes every file of a folder a case of its own: several run at the same time, a failure names the
   file and the others go on, and only the cases whose files changed run again. `eider test --case <text>` runs one.
+- `with_fd` works on Windows (#379): a program that you start can get more open files, sockets and pipes than its three streams, as on
+  Linux and macOS.
 
 ## 0.12.7
 
