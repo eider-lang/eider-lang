@@ -2004,12 +2004,15 @@ EC_FN(int64_t, ec_sock_setopt, (int32_t fd, int32_t opt, int64_t value)) {
   }
   if (opt == 14 && level == IPPROTO_IP) {
 #if defined(_WIN32)
-    v = (int)htonl((uint32_t)v); /* (an address 0.x.x.x is an index here) */
+    if (v < 0 || v > 0xffffff) return -EADDRNOTAVAIL;
+    v = (int)htonl((uint32_t)v); /* (an address 0.x.x.x is an index here, and another one an address) */
 #elif defined(__OpenBSD__)
     return -ENOSYS;
 #else
     struct ip_mreqn m;
     memset(&m, 0, sizeof m);
+    /* (macOS takes the system's choice only as an address) */
+    if (v == 0) return setsockopt(fd, level, name, &m.imr_address, sizeof m.imr_address) == 0 ? 0 : fail();
     m.imr_ifindex = v;
     return setsockopt(fd, level, name, &m, sizeof m) == 0 ? 0 : fail();
 #endif

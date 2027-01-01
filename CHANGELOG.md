@@ -25,6 +25,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - A shared library made with `eider build --lib` shows only its `export fn`s and what its header declares (#385). It showed every function that is
   linked into it, also those of C libraries. In a program with functions of the same names, such as Node with its OpenSSL, the library then called
   the program's functions in place of its own.
+- `net.set_option(s, net.MULTICAST_INTERFACE, 0)`, the system's choice, works on macOS too for IPv4; it gave "Invalid argument". And on Windows an
+  index of 16777216 or more is an error there; it was taken for an address.
 
 ## 0.12.9
 

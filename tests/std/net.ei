@@ -189,6 +189,10 @@ fn multicast() -> Result[bool, error.Failure] uses io, net, ffi, clock {
     let g = net.ipv4(232, 77, 3, 9, 0)
     let s = net.socket(net.IPV4, net.DATAGRAM, false)?
     net.bind(s, net.ipv4(0, 0, 0, 0, 0))?
+    // 0 is the system's choice, and an interface that isn't there an error
+    net.set_option(s, net.MULTICAST_INTERFACE, lo as i64)?
+    net.set_option(s, net.MULTICAST_INTERFACE, 0)?
+    print(net.set_option(s, net.MULTICAST_INTERFACE, 2147483647).is_err())
     net.join_source(s, g, me, lo)?
     net.leave_source(s, g, me, lo)?
     match net.join_group(s, me, lo) {
