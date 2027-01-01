@@ -1,7 +1,7 @@
 [package]
 name = "geo"
 version = "0.1.0"
-eider = "0.13"
+eider = "0.14"
 
 [deps.base]
 path = "../base"

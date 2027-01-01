@@ -901,7 +901,7 @@ private fn relative(from: List[u8], to: List[u8]) -> List[u8] {
 //
 // A package's eider.toml may say which toolchain it needs, under [package]:
 //
-//     eider = "0.13"            exactly 0.12.x
+//     eider = "0.14"            exactly 0.12.x
 //     eider = ">=0.10"          0.10 or any later toolchain
 //     eider = ">=0.10, <0.12"   from 0.10 up to, not including, 0.12
 //     eider = ">=0.10.3"        0.10.3 or any later toolchain (a floor may name a patch:

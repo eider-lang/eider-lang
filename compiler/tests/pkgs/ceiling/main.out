@@ -1,5 +1,5 @@
 --- stderr
-error[E0811]: package `ceiling` needs Eider from 0.1 up to, not including, 0.2 (`eider = ">=0.1, <0.2"` in <root>/compiler/tests/pkgs/ceiling/eider.toml), but this toolchain is 0.13
+error[E0811]: package `ceiling` needs Eider from 0.1 up to, not including, 0.2 (`eider = ">=0.1, <0.2"` in <root>/compiler/tests/pkgs/ceiling/eider.toml), but this toolchain is 0.14
   --> compiler/tests/pkgs/ceiling/main.ei:1:1
   |
 1 | // pkgtest: check

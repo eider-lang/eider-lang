@@ -49,7 +49,7 @@ it. That step can need an administrator; everything else goes into `.eider` in y
 | `install.sh` | `install.ps1` | What it does |
 |---|---|---|
 | `--toolchain` | `-Toolchain` | also installs the latest version of Eider; without it you get only the `eider` command |
-| `--toolchain-version 0.13` | `-ToolchainVersion 0.13` | installs this version instead |
+| `--toolchain-version 0.14` | `-ToolchainVersion 0.14` | installs this version instead |
 | `--modify-path` | `-ModifyPath` | adds `eider` to your `PATH` for good |
 | `--deps` | `-Deps` | installs missing programs without asking, for scripts |
 
@@ -84,14 +84,14 @@ With Eider's installer:
 eider upgrade
 ```
 
-That installs the newest patch of the version you use, such as 0.13.5 when you have 0.13.1, and makes it the default. Patches don't break
+That installs the newest patch of the version you use, such as 0.14.5 when you have 0.14.1, and makes it the default. Patches don't break
 your code. It updates the `eider` command as well. `eider upgrade --check` only says what is new.
 
-A new minor version, such as 0.14 after 0.13, can break code, so `eider upgrade` names it and leaves it to you:
+A new minor version, such as 0.15 after 0.14, can break code, so `eider upgrade` names it and leaves it to you:
 
 ```sh
-eider toolchain install 0.14     # beside the one you have
-eider toolchain use 0.14.0       # make it the default
+eider toolchain install 0.15     # beside the one you have
+eider toolchain use 0.15.0       # make it the default
 ```
 
 [Upgrading Eider](compatibility.md) says what to do about your code. Older
@@ -105,19 +105,19 @@ A pin makes everyone who works on the project build it with the same series of E
 [package]
 name = "warehouse"
 version = "0.1.0"
-eider = "0.13"
+eider = "0.14"
 ```
 
-Inside this project `eider` uses the newest 0.13 that is installed, and never 0.14. You can't pin one exact patch: patch releases only
+Inside this project `eider` uses the newest 0.14 that is installed, and never 0.15. You can't pin one exact patch: patch releases only
 fix things. When no version fits, `eider` stops and says what to do:
 
 ```text
-eider: /home/me/warehouse/eider.toml (eider = "0.13") asks for Eider 0.13, which is not installed. Run `eider toolchain install 0.13` (or set EIDER_AUTO_INSTALL=1, or `auto_install = true` in config.toml, to install it when needed)
+eider: /home/me/warehouse/eider.toml (eider = "0.14") asks for Eider 0.14, which is not installed. Run `eider toolchain install 0.14` (or set EIDER_AUTO_INSTALL=1, or `auto_install = true` in config.toml, to install it when needed)
 ```
 
 A library that works with several series can [name a range](compatibility.md#say-which-versions-your-package-works-with) instead.
 
-If the project's team uses mise, run `mise use github:eider-lang/eider-lang@0.13` in it as well. That writes `mise.toml`, and the others
+If the project's team uses mise, run `mise use github:eider-lang/eider-lang@0.14` in it as well. That writes `mise.toml`, and the others
 run `mise install`.
 
 ### Try another version once
@@ -132,8 +132,8 @@ eider +0.10.3 test        # or with exactly this version
 
 ```text
 $ eider toolchain show
-0.13.0 (/home/me/.eider/toolchains/0.13.0)
-  chosen by /home/me/warehouse/eider.toml (eider = "0.13")
+0.14.0 (/home/me/.eider/toolchains/0.14.0)
+  chosen by /home/me/warehouse/eider.toml (eider = "0.14")
 ```
 
 `eider` takes the first of these that applies:
@@ -155,7 +155,7 @@ $ eider toolchain show
 | `eider search`, `add`, `remove`, `update`, `fetch`, `tree`, `vendor` | find and manage dependencies ([Packages and dependencies](eider-pkg.md)) |
 | `eider grant`, `revoke`, `audit`, `vet` | control what dependencies may do, and check them |
 | `eider upgrade [--check]` | move to the newest patch of the version you use (with mise: `mise upgrade`) |
-| `eider toolchain install [<version>\|latest] [--force]` | download and install a version of Eider; `0.13` means its newest patch |
+| `eider toolchain install [<version>\|latest] [--force]` | download and install a version of Eider; `0.14` means its newest patch |
 | `eider toolchain list` | what is installed, and what there is to install |
 | `eider toolchain use <version>` | set the default |
 | `eider toolchain remove <version>` | delete an installed version |
@@ -182,7 +182,7 @@ mention them. `eider eiderc --help` and `eider eider-pkg --help` list every opti
 - **The checksum.** The file you got is the one in that list, so a damaged or altered download is refused:
 
 ```text
-eider: refusing eider-0.13.0-linux-x86_64.tar.gz: its SHA-256 is 3f1c..., but the signed SHA256SUMS says 9a2e... (a damaged or altered download)
+eider: refusing eider-0.14.0-linux-x86_64.tar.gz: its SHA-256 is 3f1c..., but the signed SHA256SUMS says 9a2e... (a damaged or altered download)
 ```
 
 To check a release by hand, see [Versions and releases](releases.md#keys-and-verification).

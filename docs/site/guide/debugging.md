@@ -155,7 +155,7 @@ A script that comes with Eider makes lists, maps, texts and enums readable. It i
 
 ```text
 $ gdb app
-(gdb) source ~/.eider/toolchains/0.13.0/debug/eider_gdb.py
+(gdb) source ~/.eider/toolchains/0.14.0/debug/eider_gdb.py
 (gdb) break main.ei:12
 (gdb) run
 (gdb) info locals
@@ -179,7 +179,7 @@ Put the `source` line in `~/.gdbinit` to load the script each time. Frames of Ei
 
 ```text
 $ lldb app
-(lldb) command script import ~/.eider/toolchains/0.13.0/debug/eider_lldb.py
+(lldb) command script import ~/.eider/toolchains/0.14.0/debug/eider_lldb.py
 (lldb) breakpoint set -f main.ei -l 12
 (lldb) run
 (lldb) bt
