@@ -881,14 +881,18 @@ EC_FN(int64_t, ec_list_dir, (void)) {
   return 0;
 }
 
-static int kind_at(const char *path, int follow) {
-  struct stat st;
-  if ((follow ? stat(path, &st) : lstat(path, &st)) != 0) return 0;
-  if (S_ISLNK(st.st_mode)) return 4;
-  return S_ISREG(st.st_mode) ? 1 : S_ISDIR(st.st_mode) ? 2 : 3;
+/* A file's kind, as the stat record has it: 1 file, 2 directory, 4 symlink, 5 FIFO, 6 socket, 7 character device,
+   8 block device, 3 anything else. */
+static int kind_of_mode(uint32_t m) {
+  return S_ISREG(m) ? 1 : S_ISDIR(m) ? 2 : S_ISLNK(m) ? 4 : S_ISFIFO(m) ? 5 : S_ISSOCK(m) ? 6 : S_ISCHR(m) ? 7 : S_ISBLK(m) ? 8 : 3;
 }
 
-/* 0 missing, 1 file, 2 directory, 3 other, 4 symlink (only when follow == 0). */
+static int kind_at(const char *path, int follow) {
+  struct stat st;
+  return (follow ? stat(path, &st) : lstat(path, &st)) != 0 ? 0 : kind_of_mode((uint32_t)st.st_mode);
+}
+
+/* 0 missing, else kind_of_mode's (a symlink only when follow == 0). */
 EC_FN(int32_t, ec_kind, (int32_t follow)) { return kind_at(arg(0), follow); }
 
 /* As ec_list_dir, with what each entry is before its name: one digit, ec_kind's for follow == 0. The system says it
@@ -907,7 +911,11 @@ EC_FN(int64_t, ec_list_kinds, (void)) {
     size_t n = strlen(e->d_name) + 1;
     int k = 0;
 #if defined(DT_UNKNOWN)
-    if (e->d_type != DT_UNKNOWN) k = e->d_type == DT_REG ? 1 : e->d_type == DT_DIR ? 2 : e->d_type == DT_LNK ? 4 : 3;
+    // one that isn't of these is asked below
+    k = e->d_type == DT_REG ? 1 : e->d_type == DT_DIR ? 2 : e->d_type == DT_LNK ? 4 : e->d_type == DT_CHR ? 7 : e->d_type == DT_BLK ? 8 : 0;
+#if defined(DT_FIFO) && defined(DT_SOCK)
+    if (!k) k = e->d_type == DT_FIFO ? 5 : e->d_type == DT_SOCK ? 6 : 0;
+#endif
 #endif
     if (!k) {
       if (dn + 1 + n > cap) {
@@ -1173,9 +1181,7 @@ EC_FN(int64_t, ec_fd_truncate, (int32_t fd, int64_t len)) {
 
 /* stat layout into out: size, kind, mode, mtime (ns since the epoch), 8 bytes LE each. */
 static void stat_put(const struct stat *st) {
-  int64_t kind = S_ISREG(st->st_mode) ? 1 : S_ISDIR(st->st_mode) ? 2 : S_ISLNK(st->st_mode) ? 4
-               : S_ISFIFO(st->st_mode) ? 5 : S_ISSOCK(st->st_mode) ? 6 : S_ISCHR(st->st_mode) ? 7
-               : S_ISBLK(st->st_mode) ? 8 : 3;
+  int64_t kind = kind_of_mode((uint32_t)st->st_mode);
 #if defined(__APPLE__)
   const struct timespec *m = &st->st_mtimespec;
 #else

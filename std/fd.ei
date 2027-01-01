@@ -35,6 +35,33 @@ pub const SOCKET: i32 = 6
 pub const CHAR_DEVICE: i32 = 7
 pub const BLOCK_DEVICE: i32 = 8
 
+/// What a file is. `Other` is what is none of these, on systems that have more.
+pub type FileType = | File | Dir | Link | Pipe | Socket | CharDevice | BlockDevice | Other
+
+/// The type for the number in a `Stat` or an `Info`.
+pub fn file_type(kind: i32) -> FileType {
+    match kind {
+        1 => File
+        2 => Dir
+        4 => Link
+        5 => Pipe
+        6 => Socket
+        7 => CharDevice
+        8 => BlockDevice
+        _ => Other
+    }
+}
+
+impl Stat {
+    /// What it is: a file, a directory, a link, a named pipe, ...
+    fn file_type(self) -> FileType { file_type(self.kind) }
+}
+
+impl Info {
+    /// What it is: a file, a directory, a link, a named pipe, ...
+    fn file_type(self) -> FileType { file_type(self.kind) }
+}
+
 /// What `stat` reports: size in bytes, kind (FILE, DIR, ...), permission bits, the
 /// modification time in nanoseconds since the Unix epoch, and the bytes allocated on disk
 /// (less than `size` for a sparse file, more for a file that fills whole blocks).

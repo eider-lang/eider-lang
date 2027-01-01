@@ -11,6 +11,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   the first error. `task.first(mirrors, |m| fetch(m))` gives the first result that succeeds. Both stop what is no longer needed and return
   when all tasks have ended (#322).
 - New: `task.Group.new()` makes a group without a cancellation token (#322). `task.group(token)` is for a group that you stop from outside.
+- New: `fs.entries(path)` lists a folder with what each entry is, and tells named pipes, sockets and devices apart (#363). They are the types of
+  `fd.FileType`, which `fs.stat(path)?.file_type()` gives too. `fs.list_kinds` is as before: it says `Other` for these.
 - Deprecated: reading the number in `stream.Fd`, `fd.Owned` and `netlink.Socket` as a field (`s.fd`). Use `s.raw()`, which gives the same. The
   field will be private in 0.14 (#389), so that nothing but the type itself can change or close what is behind it. Make a stream from a number with
   `stream.fd(n)`, not with `stream.Fd(n)`.
