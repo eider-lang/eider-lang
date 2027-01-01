@@ -5,6 +5,13 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.12.7
+
+- Starting a program no longer takes longer the more memory your program uses (#378). With about 300 MB in use on Linux it took 13.5 ms and
+  takes 0.4 ms now; on a Mac 6.5 ms, and 1.7 ms now. This is for everything that starts programs: `std.child`, `std.proc` and `std.term`. A start
+  with another user or in new namespaces is as before, and on macOS also one on a terminal of its own.
+- System calls: `clone` with `CLONE_VM` and `CLONE_VFORK`, to start a program.
+
 ## 0.12.6
 
 - **`task.Token` is called `task.CancellationToken` now**: it is what stops work that is under way, and "token" alone can be many things. Functions that

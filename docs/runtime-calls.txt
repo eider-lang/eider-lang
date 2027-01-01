@@ -13,6 +13,7 @@ bind 0.8.0
 chdir 0.8.0
 chmod 0.8.0
 clock_gettime 0.8.0
+clone 0.12.7
 close 0.8.0
 closedir 0.8.0
 connect 0.8.0

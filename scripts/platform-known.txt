@@ -1,8 +1,8 @@
 # What the suites are known to skip or fail on macOS and Windows: scripts/check-platform.sh takes nothing else for a pass.
 #   <target, a shell pattern>|<how the line starts, a shell pattern>|<why; for a FAIL with the number of an open issue, #N>
 # Memory safety comes first: a FAIL of tests/safety is not put here. It is fixed before the release.
-*|skip tests/std/child_spawn.ei|reads /proc
-*|skip tests/std/proc_spec.ei|reads /proc
+windows-*|skip tests/std/child_spawn.ei|a test with a shell, groups and sessions
+windows-*|skip tests/std/proc_spec.ei|a test with a shell, groups and sessions
 *|skip tests/std/namespace.ei|an interface of Linux
 *|skip tests/std/netlink.ei|an interface of Linux
 *|skip tests/std/tasks.ei|4,000 tasks are 4,000 threads there, #179

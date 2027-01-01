@@ -36,6 +36,7 @@
 #endif
 #if defined(__APPLE__)
 #include <crt_externs.h>
+#include <spawn.h> /* (posix_spawn) */
 #include <mach-o/dyld.h>
 #include <sys/clonefile.h>
 #endif
@@ -3011,6 +3012,218 @@ static char **spawn_env(int clear, int n, const char **ent) {
 }
 #endif
 
+#if !defined(_WIN32)
+/* What the child does between its start and exec, and with what. It may share our memory (spawn_start), so it writes nothing that we read:
+   no environ, and the C library's functions only where they change nothing of the process. */
+struct spawn_child {
+  const char *prog;
+  char **argv, **envp; /* envp: NULL is ours */
+  const char *path;    /* where a program without a `/` is looked for */
+  char *room;          /* for a directory of it and the program's name */
+  const char *cwd;
+  int32_t flags, ns;
+  int mode[3], src[3], low, report, nfds;
+  const uint32_t *fds, *ids;
+  const char *umap, *gmap;
+};
+
+/* The PATH of the child's own environment, and room for the names made with it. 0: out of memory. */
+static int spawn_path(struct spawn_child *c) {
+  char **e = c->envp ? c->envp : EC_ENVIRON;
+  c->path = "/bin:/usr/bin";
+  for (; e && *e; e++)
+    if (strncmp(*e, "PATH=", 5) == 0) {
+      c->path = *e + 5;
+      break;
+    }
+  c->room = malloc(strlen(c->path) + strlen(c->prog) + 4);
+  return c->room != NULL;
+}
+
+/* The next name to try for the program, and *at moves on; NULL after the last one. */
+static const char *spawn_next(const struct spawn_child *c, const char **at) {
+  const char *s = *at;
+  if (!s) return NULL;
+  size_t n = strcspn(s, ":");
+  *at = s[n] ? s + n + 1 : NULL;
+  char *w = c->room;
+  if (n == 0) *w++ = '.'; /* an empty part of PATH is the current directory */
+  memcpy(w, s, n);
+  w += n;
+  *w++ = '/';
+  strcpy(w, c->prog);
+  return c->room;
+}
+
+/* Becomes the program; comes back with errno when that fails. */
+static void spawn_exec(const struct spawn_child *c) {
+#if defined(__linux__)
+  char **envp = c->envp ? c->envp : EC_ENVIRON;
+  if (!c->prog[0]) {
+    errno = ENOENT;
+    return;
+  }
+  if (strchr(c->prog, '/')) {
+    execvpe(c->prog, c->argv, envp);
+    return;
+  }
+  /* not execvpe's own search, which uses our PATH and not the child's */
+  int denied = 0;
+  for (const char *at = c->path, *name; (name = spawn_next(c, &at));) {
+    execvpe(name, c->argv, envp);
+    if (errno == EACCES) denied = 1;
+    else if (errno != ENOENT && errno != ENOTDIR && errno != ESTALE && errno != ENODEV && errno != ETIMEDOUT) return;
+  }
+  errno = denied ? EACCES : ENOENT;
+#else
+  if (c->envp) EC_ENVIRON = c->envp; /* a forked child: its own memory */
+  execvp(c->prog, c->argv);
+#endif
+}
+
+/* The child, with every signal blocked. Only async-signal-safe calls; every source is lifted above what the child gets first, so no dup2
+   overwrites one still needed. */
+static int spawn_child_main(void *arg) {
+  const struct spawn_child *c = arg;
+  const int *mode = c->mode, low = c->low, nfds = c->nfds;
+  const int32_t flags = c->flags;
+  child_reset_signals((flags & SPAWN_TERMINAL) != 0);
+  int x = lifted(c->report, low);
+  int src[3];
+  for (int k = 0; k < 3; k++) src[k] = lifted(c->src[k], low);
+  if (x < 0) { /* no descriptor to spare: report on the pipe itself, so the parent sees a failed start, not a child that exited 127 */
+    int e[2] = {SP_STDIO, errno};
+    (void)!write(c->report, e, sizeof e);
+    _exit(127);
+  }
+  int rep[2];
+#define SPAWN_FAIL(st) \
+  do { \
+    rep[0] = (st); \
+    rep[1] = errno; \
+    (void)!write(x, rep, sizeof rep); \
+    _exit(127); \
+  } while (0)
+#if defined(EC_LINUX_SETUP)
+  if (c->ns) {
+    if (unshare(ns_clone_flags(c->ns)) < 0) SPAWN_FAIL(SP_UNSHARE);
+    if ((c->ns & 1) && ns_map_self(c->umap, c->gmap) < 0) SPAWN_FAIL(SP_IDMAP);
+  }
+#endif
+  if ((flags & (SPAWN_NEW_SESSION | SPAWN_TERMINAL)) ? setsid() < 0 : (flags & SPAWN_NEW_GROUP) && setpgid(0, 0) < 0) SPAWN_FAIL(SP_SESSION);
+  /* the groups while there is the right to change them, the user last; the directory with the new user's rights */
+  if ((flags & SPAWN_USER) && (setgroups(0, NULL) < 0 || setgid((gid_t)c->ids[1]) < 0 || setuid((uid_t)c->ids[0]) < 0)) SPAWN_FAIL(SP_USER);
+  if (c->cwd && chdir(c->cwd) < 0) SPAWN_FAIL(SP_CHDIR);
+  int from[SPAWN_MAX_FDS];
+  for (int k = 0; k < nfds; k += 2)
+    if ((from[k / 2] = lifted((int)c->fds[k + 1], low)) < 0) SPAWN_FAIL(SP_FDS);
+  for (int k = 0; k < 3; k++) {
+    if (mode[k] == 0 || mode[k] == 6) continue;
+    if (src[k] < 0 || dup2(src[k], k) < 0) SPAWN_FAIL(SP_STDIO);
+  }
+  if (mode[2] == 6 && dup2(1, 2) < 0) SPAWN_FAIL(SP_STDIO);
+  if ((flags & SPAWN_TERMINAL) && ioctl(0, TIOCSCTTY, 0) < 0) SPAWN_FAIL(SP_TERMINAL);
+  for (int k = 0; k < nfds; k += 2)
+    if (dup2(from[k / 2], (int)c->fds[k]) < 0) SPAWN_FAIL(SP_FDS);
+  spawn_exec(c);
+  SPAWN_FAIL(SP_EXEC);
+#undef SPAWN_FAIL
+}
+
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define SPAWN_FORKS 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define SPAWN_FORKS 1
+#endif
+#endif
+
+/* Starts the child: its pid, or -1. A fork copies the page tables and makes each page that we write afterwards fault once, which takes
+   longer the more memory we use. So on Linux the child uses our memory, on a stack of its own, and this thread waits until it is another
+   program or has ended, as in posix_spawn. Not for another user (the kernel then protects the shared memory from us, too) nor for
+   new namespaces; and not with a sanitizer, whose records the child would change. */
+static pid_t spawn_start(struct spawn_child *c) {
+#if defined(__linux__) && !defined(SPAWN_FORKS)
+  if (!c->ns && !(c->flags & SPAWN_USER)) {
+    size_t n = 0, guard = 65536;
+    while (c->argv[n]) n++;
+    /* (the C library copies argv to the stack to run a script without `#!`) */
+    size_t size = guard + ((65536 + n * sizeof *c->argv + 65535) & ~(size_t)65535);
+    char *stack = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK, -1, 0);
+    if (stack == MAP_FAILED) return -1;
+    pid_t pid = -1;
+    if (mprotect(stack, guard, PROT_NONE) == 0) pid = clone(spawn_child_main, stack + size, CLONE_VM | CLONE_VFORK | SIGCHLD, c);
+    int e = errno;
+    munmap(stack, size);
+    errno = e;
+    return pid;
+  }
+#endif
+  pid_t pid = fork();
+  if (pid == 0) _exit(spawn_child_main(c));
+  return pid;
+}
+
+#if defined(__APPLE__)
+/* The same with posix_spawn, which copies no memory either: the pid, or -1 when it can't do what is asked for, or failed. The caller then
+   forks, which also finds the step that fails. */
+static pid_t spawn_quick(const struct spawn_child *c) {
+  if (c->flags & (SPAWN_USER | SPAWN_TERMINAL)) return -1;
+  posix_spawn_file_actions_t acts;
+  posix_spawnattr_t attr;
+  if (posix_spawn_file_actions_init(&acts) != 0) return -1;
+  if (posix_spawnattr_init(&attr) != 0) {
+    posix_spawn_file_actions_destroy(&acts);
+    return -1;
+  }
+  int held[3 + SPAWN_MAX_FDS], n = 0, bad = 0;
+  pid_t pid = -1;
+  sigset_t none, pipe_only;
+  sigemptyset(&none);
+  sigemptyset(&pipe_only);
+  sigaddset(&pipe_only, SIGPIPE);
+  short how = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
+  if (c->flags & SPAWN_NEW_SESSION) how |= POSIX_SPAWN_SETSID;
+  else if (c->flags & SPAWN_NEW_GROUP) how |= POSIX_SPAWN_SETPGROUP;
+  bad |= posix_spawnattr_setsigmask(&attr, &none) | posix_spawnattr_setsigdefault(&attr, &pipe_only) | posix_spawnattr_setpgroup(&attr, 0);
+  bad |= posix_spawnattr_setflags(&attr, how);
+  if (c->cwd) bad |= posix_spawn_file_actions_addchdir_np(&acts, c->cwd);
+  /* each source as a duplicate above all that the child gets, so none is overwritten before its turn */
+  for (int k = 0; k < 3 && !bad; k++) {
+    if (c->mode[k] == 0 || c->mode[k] == 6) continue;
+    int d = fcntl(c->src[k], F_DUPFD_CLOEXEC, c->low);
+    if (d < 0) bad = 1;
+    else bad |= posix_spawn_file_actions_adddup2(&acts, held[n++] = d, k);
+  }
+  if (!bad && c->mode[2] == 6) bad |= posix_spawn_file_actions_adddup2(&acts, 1, 2);
+  for (int k = 0; k < c->nfds && !bad; k += 2) {
+    int d = fcntl((int)c->fds[k + 1], F_DUPFD_CLOEXEC, c->low);
+    if (d < 0) bad = 1;
+    else bad |= posix_spawn_file_actions_adddup2(&acts, held[n++] = d, (int)c->fds[k]);
+  }
+  if (!bad) {
+    char **envp = c->envp ? c->envp : EC_ENVIRON;
+    const char *at = c->path;
+    /* a name from the current directory is left to the fork: which one is meant, ours or the child's, is not promised here */
+    if (c->prog[0] == '/') {
+      if (posix_spawn(&pid, c->prog, &acts, &attr, c->argv, envp) != 0) pid = -1;
+    } else if (!strchr(c->prog, '/') && c->prog[0]) {
+      for (const char *name; pid < 0 && (name = spawn_next(c, &at));) {
+        if (name[0] != '/') break;
+        int e = posix_spawn(&pid, name, &acts, &attr, c->argv, envp);
+        if (e != 0) pid = -1;
+        if (e != 0 && e != ENOENT && e != ENOTDIR && e != EACCES) break;
+      }
+    }
+  }
+  for (int k = 0; k < n; k++) close(held[k]);
+  posix_spawn_file_actions_destroy(&acts);
+  posix_spawnattr_destroy(&attr);
+  return pid;
+}
+#endif
+#endif
+
 static int spawn_extra_strings(int flags) {
   return ((flags & SPAWN_CWD) != 0) + ((flags & SPAWN_PROGRAM) != 0) + ((flags & SPAWN_USER) != 0) + ((flags & SPAWN_FDS) != 0);
 }
@@ -3149,64 +3362,36 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
   }
 #else
   int xp[2] = {-1, -1};
-  if (!err && cloexec_pipe(xp) != 0) err = fail();
   pid_t pid = -1;
+  struct spawn_child c = {.prog = prog, .argv = argv, .envp = envp, .cwd = cwd, .flags = flags, .low = low, .fds = fds, .nfds = nfds, .ids = ids, .ns = ns};
+#if defined(EC_LINUX_SETUP)
+  c.umap = umap;
+  c.gmap = gmap;
+#endif
+  for (int k = 0; k < 3; k++) {
+    c.mode[k] = mode[k];
+    c.src[k] = mode[k] == 2 ? p[k][k == 0 ? 0 : 1] : mode[k] == 1 ? nul : (mode[k] == 3 || mode[k] == 4) ? fsrc[k] : mode[k] == 5 ? sfd[k] : -1;
+  }
   if (!err) {
     fflush(stdout);
     fflush(stderr);
+    if (!spawn_path(&c)) err = -ENOMEM;
+  }
+#if defined(__APPLE__)
+  if (!err) pid = spawn_quick(&c);
+#endif
+  if (!err && pid < 0 && cloexec_pipe(xp) != 0) err = fail();
+  if (!err && pid < 0) {
+    c.report = xp[1];
     sigset_t oldmask;
     block_signals(&oldmask);
-    pid = fork();
-    if (pid != 0) restore_signals(&oldmask);
+    pid = spawn_start(&c);
+    int e = errno;
+    restore_signals(&oldmask);
+    errno = e;
     if (pid < 0) err = fail();
   }
-  if (pid == 0) {
-    /* only async-signal-safe calls until exec; every source lifted above what the child gets first, so no
-       dup2 overwrites one still needed */
-    child_reset_signals((flags & SPAWN_TERMINAL) != 0);
-    int x = lifted(xp[1], low);
-    int src[3];
-    for (int k = 0; k < 3; k++)
-      src[k] = lifted(mode[k] == 2 ? p[k][k == 0 ? 0 : 1] : mode[k] == 1 ? nul : (mode[k] == 3 || mode[k] == 4) ? fsrc[k] : mode[k] == 5 ? sfd[k] : -1, low);
-    if (x < 0) { /* no descriptor to spare: report on the pipe itself, so the parent sees a failed start, not a child that exited 127 */
-      int e[2] = {SP_STDIO, errno};
-      (void)!write(xp[1], e, sizeof e);
-      _exit(127);
-    }
-    int rep[2];
-#define SPAWN_FAIL(st) \
-  do { \
-    rep[0] = (st); \
-    rep[1] = errno; \
-    (void)!write(x, rep, sizeof rep); \
-    _exit(127); \
-  } while (0)
-#if defined(EC_LINUX_SETUP)
-    if (ns) {
-      if (unshare(ns_clone_flags(ns)) < 0) SPAWN_FAIL(SP_UNSHARE);
-      if ((ns & 1) && ns_map_self(umap, gmap) < 0) SPAWN_FAIL(SP_IDMAP);
-    }
-#endif
-    if ((flags & (SPAWN_NEW_SESSION | SPAWN_TERMINAL)) ? setsid() < 0 : (flags & SPAWN_NEW_GROUP) && setpgid(0, 0) < 0) SPAWN_FAIL(SP_SESSION);
-    /* the groups while there is the right to change them, the user last; the directory with the new user's rights */
-    if ((flags & SPAWN_USER) && (setgroups(0, NULL) < 0 || setgid((gid_t)ids[1]) < 0 || setuid((uid_t)ids[0]) < 0)) SPAWN_FAIL(SP_USER);
-    if (cwd && chdir(cwd) < 0) SPAWN_FAIL(SP_CHDIR);
-    int from[SPAWN_MAX_FDS];
-    for (int k = 0; k < nfds; k += 2)
-      if ((from[k / 2] = lifted((int)fds[k + 1], low)) < 0) SPAWN_FAIL(SP_FDS);
-    for (int k = 0; k < 3; k++) {
-      if (mode[k] == 0 || mode[k] == 6) continue;
-      if (src[k] < 0 || dup2(src[k], k) < 0) SPAWN_FAIL(SP_STDIO);
-    }
-    if (mode[2] == 6 && dup2(1, 2) < 0) SPAWN_FAIL(SP_STDIO);
-    if ((flags & SPAWN_TERMINAL) && ioctl(0, TIOCSCTTY, 0) < 0) SPAWN_FAIL(SP_TERMINAL);
-    for (int k = 0; k < nfds; k += 2)
-      if (dup2(from[k / 2], (int)fds[k]) < 0) SPAWN_FAIL(SP_FDS);
-    if (envp) EC_ENVIRON = envp;
-    execvp(prog, argv);
-    SPAWN_FAIL(SP_EXEC);
-#undef SPAWN_FAIL
-  }
+  free(c.room);
 #endif
   free(argv);
   free(envp);
@@ -3217,7 +3402,7 @@ static int64_t spawn_impl(int32_t in_spec, int32_t out_spec, int32_t err_spec, i
   for (int k = 0; k < 3; k++) close_fd(&fsrc[k]);
 #if !defined(_WIN32)
   close_fd(&xp[1]);
-  if (!err) {
+  if (!err && xp[0] >= 0) {
     int rep[2] = {0, 0};
     ssize_t got;
     do got = read(xp[0], rep, sizeof rep); while (got < 0 && errno == EINTR);

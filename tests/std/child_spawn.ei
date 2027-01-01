@@ -6,10 +6,12 @@ import std.error
 import core.sys
 import std.bytes
 import std.child
+import std.env
 import std.fd
 import std.fs
 import std.io
 import std.signal
+import std.task
 import std.time
 
 fn l(s: str) -> List[u8] { sys.lit(s) }
@@ -50,8 +52,18 @@ fn run_to_end(c: child.Child) -> Result[i32, error.Failure] uses io, fs, net {
     Ok(child.wait(c.pid)?.code)
 }
 
-/// The process's own session and group ids from its /proc/self/stat (after "(comm) ": state ppid pgrp session).
+/// A program that says its own group and session: from /proc/self/stat, or where there is none from `ps`.
+fn says_ids() -> List[List[u8]] { sh("[ -e /proc/self/stat ] && exec cat /proc/self/stat; ps -o pgid= -o stat= -p $$") }
+
+/// The group and session ids of `says_ids` (/proc/self/stat after "(comm) ": state ppid pgrp session; `ps` says with an `s` that the
+/// process leads its session, which then has the group's id, and 0 stands for another one).
 fn ids(text: List[u8]) -> (i64, i64) {
+    if bytes.find(text, l(")"), 0).is_none() {
+        let words = bytes.split(bytes.trim(text), 32)
+        let pgrp = bytes.parse_u64(words[0]).unwrap_or(0) as i64
+        let session = if bytes.find(words[words.len() - 1], l("s"), 0).is_some() { pgrp } else { 0 }
+        return (pgrp, session)
+    }
     let mut at = text.len()
     while at > 0 && text[at - 1] != 41 { at -= 1 }
     let rest = bytes.slice(text, at, text.len())
@@ -64,7 +76,7 @@ fn ids(text: List[u8]) -> (i64, i64) {
     (nums[1], nums[2])
 }
 
-fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
+fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock, threads {
     let dir = l("target/tmp/std_child_spawn")
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?
@@ -152,11 +164,11 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
 
     // a new session (the child leads it) and a new group (its own, in our session)
     let mine = child.group_of(0)?
-    let c6 = child.start_with(argv2("cat", "/proc/self/stat"), child.options().with_stdout(child.Pipe).detached())?
+    let c6 = child.start_with(says_ids(), child.options().with_stdout(child.Pipe).detached())?
     let s6 = ids(drain(c6.stdout)?)
     run_to_end(c6)?
     print(s6.0 == (c6.pid as i64) && s6.1 == (c6.pid as i64))
-    let c7 = child.start_with(argv2("cat", "/proc/self/stat"), child.options().with_stdout(child.Pipe).with_group())?
+    let c7 = child.start_with(says_ids(), child.options().with_stdout(child.Pipe).with_group())?
     let s7 = ids(drain(c7.stdout)?)
     run_to_end(c7)?
     print(s7.0 == (c7.pid as i64) && s7.1 != (c7.pid as i64))
@@ -189,6 +201,7 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
     io.out(drain(old.stdout)?)
     run_to_end(old)?
     more()?
+    found()?
     fs.remove_all(dir)?
     Ok(true)
 }
@@ -208,6 +221,20 @@ fn said(argv: List[List[u8]], o: child.Spawn) -> Result[List[u8], error.Failure]
 }
 
 /// #336 and #353: further descriptors, another name, another user.
+// 60 programs that say what is in their environment; each answer is right
+fn many(k: i64) -> bool uses io, fs, net {
+    let mut held: List[String] = List.new()
+    for i in 0..60 {
+        let want = "{k}-{i}"
+        held.push(want.copy())
+        match said(sh("echo $EIDER_K"), child.options().with_env(l("EIDER_K"), want.bytes())) {
+            Ok(got) => if !bytes.eq(got, "{want}\n".bytes()) { return false }
+            Err(_) => return false
+        }
+    }
+    held.len() == 60
+}
+
 fn more() -> Result[bool, error.Failure] uses io, fs, net {
     // a pipe each way beside the three streams: the child reads 3 and answers on 4
     let down = fd.pipe()?
@@ -231,7 +258,7 @@ fn more() -> Result[bool, error.Failure] uses io, fs, net {
     let mut script = "cat <&{b}; cat <&{a}"
     io.out(said(sh_text(script), child.options().with_fd(b, a).with_fd(a, b))?)
     // the same number on both sides, and nothing else of ours: the shell sees 0, 1, 2 and that one
-    script = "for n in 3 4 5 6 7 8 9; do [ -e /proc/self/fd/$n ] && [ $n != {b} ] && echo leaked $n; done; cat <&{b}"
+    script = "for n in 3 4 5 6 7 8 9; do [ -e /dev/fd/$n ] && [ $n != {b} ] && echo leaked $n; done; cat <&{b}"
     fd.seek(b, 0, 0)?
     io.out(said(sh_text(script), child.options().with_fd(b, b))?)
     fd.close(a)?
@@ -263,7 +290,40 @@ fn more() -> Result[bool, error.Failure] uses io, fs, net {
     Ok(true)
 }
 
-fn main() uses io, fs, net, ffi, clock {
+/// #378: where the program is looked for, and starts at the same time.
+fn found() -> Result[bool, error.Failure] uses io, fs, net, threads {
+    // a program is looked for on the child's own PATH, in order; what can't be run is passed over; ours stays as it is
+    let ours = env.get(l("PATH"))
+    let (one, two) = (l("target/tmp/std_child_path/one"), l("target/tmp/std_child_path/two"))
+    fs.mkdir_all(one)?
+    fs.mkdir_all(two)?
+    fs.write(fs.join(one, l("eider-tool")), l("echo one\n"))?
+    fs.write(fs.join(two, l("eider-tool")), l("#!/bin/sh\necho two $1\n"))?
+    fs.chmod(fs.join(two, l("eider-tool")), 0x1ed)?
+    let mut both = l("/nonexistent:")
+    bytes.append(inout both, one)
+    both.push(58)
+    bytes.append(inout both, two)
+    io.out(said(argv2("eider-tool", "x"), child.options().with_env(l("PATH"), both))?)
+    io.out(said(argv2("eider-tool", "here"), child.options().with_env(l("PATH"), l("")).with_cwd(two))?)
+    match child.start_with(argv1("eider-tool"), child.options().with_env(l("PATH"), one)) {
+        Ok(_) => print("started?")
+        Err(m) => print(m)
+    }
+    print(env.get(l("PATH")) == ours)
+
+    // several threads start programs, each with an environment of its own, while they use memory and a signal is watched
+    signal.watch(signal.USR1)?
+    let mut ts: List[Task[bool]] = List.new()
+    for k in 0..4 { ts.push(task.spawn_thread(|| many(k as i64))) }
+    let mut good = true
+    for t in ts { good = t.join() && good }
+    print(good)
+    signal.reset(signal.USR1)?
+    Ok(true)
+}
+
+fn main() uses io, fs, net, ffi, clock, threads {
     match run() {
         Ok(_) => print("done")
         Err(m) => print(m)

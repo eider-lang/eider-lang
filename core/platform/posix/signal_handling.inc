@@ -36,19 +36,17 @@ static void block_signals(sigset_t *old) {
 
 static void restore_signals(const sigset_t *old) { pthread_sigmask(SIG_SETMASK, old, NULL); }
 
-/* In a forked child, before exec (async-signal-safe calls only): signals the core delivers
-   to the signal pipe, and SIGPIPE, go back to their defaults, and the mask is emptied, so the
-   new program starts as it would from a shell. With `all`, signals that are ignored too: for a program on
+/* In a child before exec (async-signal-safe calls only): SIGPIPE and every signal with a handler go back to their defaults, and only then
+   the mask is emptied. So the new program starts as it would from a shell, and no handler runs in a child that shares our memory. With `all`, signals that are ignored too: for a program on
    a terminal of its own, whose Ctrl-C must work however we were started (a shell ignores it for `tool &`). */
 static void child_reset_signals(int all) {
   struct sigaction dfl, cur;
   memset(&dfl, 0, sizeof dfl);
   dfl.sa_handler = SIG_DFL;
   sigemptyset(&dfl.sa_mask);
-  for (int n = 1; n < NSIG; n++) { /* (any other handler goes with exec) */
+  for (int n = 1; n < NSIG; n++) {
     if (n == SIGKILL || n == SIGSTOP) continue;
-    if (sigaction(n, NULL, &cur) == 0 && ((all && cur.sa_handler == SIG_IGN) || cur.sa_handler == on_signal || cur.sa_handler == term_on_signal || n == SIGPIPE))
-      sigaction(n, &dfl, NULL);
+    if (sigaction(n, NULL, &cur) == 0 && cur.sa_handler != SIG_DFL && (cur.sa_handler != SIG_IGN || all || n == SIGPIPE)) sigaction(n, &dfl, NULL);
   }
   sigset_t none;
   sigemptyset(&none);
