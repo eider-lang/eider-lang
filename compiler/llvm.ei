@@ -88,7 +88,7 @@ private type E = {
     o: List[u8],
     fns: List[List[u8]],
     tdefs: List[u8],
-    tdone: List[bool],
+    tname: List[List[u8]],
     gl: List[u8],
     lay: abi.Lay,
     own: List[u8],
@@ -106,7 +106,7 @@ private type E = {
     nreg: u32,
     nlbl: u32,
     term: bool,
-    cur: List[u8],
+    cur: u32,
     lbase: u32,
     nc: u32,
     file: u32,
@@ -247,7 +247,7 @@ private fn ins(inout e: E) {
         w(inout e, "L")
         wn(inout e, n as u64)
         w(inout e, ":\n")
-        e.cur = num("%L", n as u64)
+        e.cur = n
         e.term = false
     }
     e.o.push(32)
@@ -297,9 +297,12 @@ private fn label(inout e: E, n: u32) {
     w(inout e, "L")
     wn(inout e, n as u64)
     w(inout e, ":\n")
-    e.cur = num("%L", n as u64)
+    e.cur = n
     e.term = false
 }
+
+/// The name of the block the next instruction is in (`cur`; NONE: the entry block).
+private fn here(e: E) -> List[u8] { if e.cur == NONE { lit("%entry") } else { num("%L", e.cur as u64) } }
 
 private fn br(inout e: E, n: u32) {
     ins(inout e)
@@ -392,7 +395,7 @@ private fn mty(inout e: E, p: lower.P, ty: u32) -> List[u8] {
     if k == types.T_STR { return lit("ptr") }
     if k == types.T_STRING { return lit("%ei.String") }
     def_ty(inout e, p, ty)
-    num("%t", ty as u64)
+    e.tname[ty as usize].copy()
 }
 
 /// The LLVM type of a scalar value in a register (bool: i1).
@@ -423,11 +426,11 @@ private fn tdef(inout e: E, name: List[u8], body: List[u8]) {
 
 /// Define %t<ty> (and its variant or buffer structs) once.
 private fn def_ty(inout e: E, p: lower.P, ty: u32) {
-    if e.tdone[ty as usize] { return }
-    e.tdone[ty as usize] = true
+    if e.tname[ty as usize].len() > 0 { return }
     let t = types.get(p.t, ty)
     let k = t.kind
     let name = num("%t", ty as u64)
+    e.tname[ty as usize] = name.copy()
     if k == types.T_ARRAY {
         let n: u64 = if t.b == 0 { 1 } else { t.b as u64 }
         let mut b = num(r"{ [", n)
@@ -1962,7 +1965,7 @@ private fn repeat(inout e: E, p: lower.P, s: ir.Stmt) {
     let d = dst_addr(s.dst)
     let et = types.get(p.t, s.ty).a
     live(inout e)
-    let pre = e.cur.copy()
+    let pre = here(e)
     let lh = new_label(inout e)
     let lx = new_label(inout e)
     br(inout e, lh)
@@ -3218,7 +3221,7 @@ private fn map_lists(inout e: E, p: lower.P, s: ir.Stmt) {
     zero(inout e, p, s.ty, l)
     let item = temp(inout e, p, el)
     live(inout e)
-    let pre = e.cur.copy()
+    let pre = here(e)
     let lh = new_label(inout e)
     let lb = new_label(inout e)
     let lu = new_label(inout e)
@@ -3404,7 +3407,7 @@ private fn list_sum(inout e: E, p: lower.P, s: ir.Stmt) {
     let d = dst_addr(s.dst)
     store(inout e, p, s.ty, lit(pick(isf, "0.0", "0")), d)
     live(inout e)
-    let pre = e.cur.copy()
+    let pre = here(e)
     let lh = new_label(inout e)
     let lb = new_label(inout e)
     let lx = new_label(inout e)
@@ -3940,7 +3943,7 @@ private fn function(inout e: E, p: lower.P, f: u32) -> bool {
     e.nreg = 0
     e.nlbl = 0
     e.term = false
-    e.cur = lit("%entry")
+    e.cur = NONE
     e.lbase = fd.lstart
     e.nc = e.ncap[f as usize]
     e.file = fd.file
@@ -4526,7 +4529,7 @@ private fn gfn_begin(inout e: E, p: lower.P, name: List[u8], ptys: List[u32], re
     e.nreg = 0
     e.nlbl = 0
     e.term = false
-    e.cur = lit("%entry")
+    e.cur = NONE
     e.dloc = 0
     e.file = 0
     e.unchecked = false
@@ -7910,7 +7913,7 @@ private fn binds(p: lower.P, name: List[u8]) -> bool {
 /// and the glue reports copy-on-write, growth, rehash, Drop, `.copy()` and Ref events.
 fn program(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32, what: u32, version: List[u8], fx: bool, sandbox: u32, san: u32) -> Result[Out, List[u8]] {
     let wasm = arch == abi.WASM32
-    let mut e = E(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), abi.new_lay(p, arch), List.new(), names.tys, names.fns, List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Map.new(), 0, 0, 0, false, List.new(), 0, 0, 0, List.new(), List.new(), false, abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new(), debug, false, List.new(), List.new(), List.new(), List.new(), 4, 0, 0, Map.new(), Map.new(), paths, dir, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Asks(List.new(), false, false), List.new(), Map.new(), List.new(), Map.new(), what, version, false, List.new(), 0, fx, List.new(), sandbox, Map.new(),List.new(), san)
+    let mut e = E(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), abi.new_lay(p, arch), List.new(), names.tys, names.fns, List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Map.new(), 0, 0, 0, false, NONE, 0, 0, 0, List.new(), List.new(), false, abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new(), debug, false, List.new(), List.new(), List.new(), List.new(), 4, 0, 0, Map.new(), Map.new(), paths, dir, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Asks(List.new(), false, false), List.new(), Map.new(), List.new(), Map.new(), what, version, false, List.new(), 0, fx, List.new(), sandbox, Map.new(),List.new(), san)
     let nosig = abi.Sig(abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new())
     for f in 0..p.ir.fns.len() {
         e.isigs.push(nosig.copy())
@@ -7920,7 +7923,7 @@ fn program(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], tests: bo
         e.iused.push(false)
     }
     for i in 0..p.t.tys.len() {
-        e.tdone.push(false)
+        e.tname.push(List.new())
         e.own.push(0)
         e.dty.push(0)
     }
