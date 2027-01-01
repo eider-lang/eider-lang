@@ -299,20 +299,15 @@ import std.error
 import std.task
 import std.time
 
-fn lookup(id: i64, tok: task.CancellationToken) -> Result[String, error.Failure] uses clock {
+fn lookup(id: i64) -> Result[String, error.Failure] uses clock {
     if id == 3 { return error.fail("backend 3 is down") }
-    for step in 0..4 {
-        tok.check()?                    // stop early when another one failed
-        time.sleep_ms(5)
-    }
+    time.sleep(time.millis(20))         // here you would ask a server
     Ok("reply {id}")
 }
 
 fn ask_all(ids: List[i64]) -> Result[List[String], error.Failure] uses io, clock, threads {
-    let mut g: task.Group[String] = task.group_until(task.root(), time.after_ms(1000))
-    for id in ids {
-        g.spawn(|t: task.CancellationToken| -> Result[String, error.Failure] { lookup(id, t) })
-    }
+    let mut g: task.Group[String] = task.group(task.root())
+    for id in ids { g.spawn(|_| lookup(id)) }
     g.wait()
 }
 
@@ -327,42 +322,72 @@ Ok(["reply 1", "reply 2"])
 Err(backend 3 is down)
 ```
 
-`wait()` always waits until every task of the group has ended, so none is left over when the function returns.
+When one fails, the others are stopped: whatever they wait for ends at once. `wait()` returns when every task of the group has ended, so
+nothing goes on in the background. To give a group a time limit, put it in `task.within`.
 
-### Tell a task to stop
+## What a stopped task does
 
-Nothing stops a task from outside, because it could be in the middle of a change. Instead you give it a *token*, and the task looks at it
-between two steps. A group makes a token for its tasks. You can also make your own:
+A task is never stopped in the middle of a calculation or a change. Only its waiting ends: a read, a write or a connection fails with an
+error of kind `Interrupted`, a sleep ends early, and `recv` gives `None`. Your code sees that error and returns, as with any other error.
+A long calculation has to ask `task.deadline().expired()` now and then; that is also true once the task has been stopped.
+
+### Clean up first
+
+Some things must be done even then, such as saying goodbye to a server. But a stopped task can't wait for anything any more. Put that work
+in `task.cleanup`, and say how long it may take:
 
 ```eider
 import std.task
 import std.time
 
 fn main() uses io, clock {
-    let server = task.root()
-    let request = server.child()
-    let query = request.child_until(time.after_ms(5))
-    print(query.is_cancelled())
-    time.sleep_ms(10)
-    print(query.reason())
-
-    request.cancel()
-    print(request.reason())
-    print(server.is_cancelled())
+    task.within(time.millis(10), || {
+        time.sleep(time.seconds(60))    // ends after 10 ms
+        task.cleanup(time.seconds(1), || {
+            time.sleep(time.millis(5))  // here you would close the connection
+            print("said goodbye")
+        })
+    })
 }
 ```
 
 ```output
-false
-Some("deadline exceeded")
-Some("cancelled")
-false
+said goodbye
 ```
 
-Cancelling a token also cancels the tokens made from it, but not the one it was made from. So you can stop one request without stopping the
-server.
+Whoever stopped the task waits for its cleanup, so keep the limit short.
 
-In a task, use `tok.check()?` between two steps, `tok.deadline()` as the limit when you wait, and `tok.cancel_case(v)` in a `select`.
+### Stop tasks yourself
+
+To stop tasks from somewhere else, for example when the user presses a key, make a *cancellation token* and create the group from it. When
+you cancel the token, the group stops:
+
+```eider
+import std.error
+import std.task
+import std.time
+
+fn main() uses io, clock, threads {
+    let stop = task.root()
+    let mut g: task.Group[bool] = task.group(stop)
+    g.spawn(|_| {
+        time.sleep(time.seconds(60))
+        Ok(true)
+    })
+    time.sleep(time.millis(10))
+    stop.cancel()
+    print(g.wait().is_ok())             // after 10 ms, not after a minute
+    print(stop.is_cancelled())
+}
+```
+
+```output
+true
+true
+```
+
+`stop.child()` makes a token from another one. Cancelling a token also cancels those made from it, but not the one it was made from. So you
+can stop one request without stopping the server.
 
 ## Limit how much runs at once
 
