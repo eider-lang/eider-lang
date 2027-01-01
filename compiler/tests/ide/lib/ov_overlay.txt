@@ -1,5 +1,5 @@
 // The editor's unsaved buffer for lib/ov.ei.
 
-pub fn extra() -> bool { true }
+fn extra() -> bool { true }
 
-pub fn value() -> i32 { 2 }
+fn value() -> i32 { 2 }

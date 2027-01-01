@@ -5,7 +5,7 @@ type B = | One(i32 | Two
 
 type C[T: Ord] = { v: T }
 
-pub type D = { ok: bool }
+type D = { ok: bool }
 
 type E = { x: inout i32 }
 

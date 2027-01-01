@@ -3,14 +3,12 @@ files
   compiler/tests/ide/lib/ov.ei
   <prelude>
 diags
-  E0001 compiler/tests/ide/lib/ov.ei:3:1 `pub` is not needed since 0.14: everything is public unless it says `private` or `internal` (help: remove `pub`, and write `private` before what had no `pub`)
-  E0001 compiler/tests/ide/lib/ov.ei:5:1 `pub` is not needed since 0.14: everything is public unless it says `private` or `internal` (help: remove `pub`, and write `private` before what had no `pub`)
 symbols
   0 module overlay compiler/tests/ide/overlay.ei:1:1-1:1 full 1:1-11:1 :: compiler/tests/ide/overlay.ei
   1 fn main compiler/tests/ide/overlay.ei:8:4-8:8 full 8:1-10:2 :: fn main() uses io
   2 module ov compiler/tests/ide/lib/ov.ei:1:1-1:1 full 1:1-6:1 :: compiler/tests/ide/lib/ov.ei
-  3 fn extra compiler/tests/ide/lib/ov.ei:3:8-3:13 full 3:1-3:32 :: pub fn extra() -> bool
-  4 fn value compiler/tests/ide/lib/ov.ei:5:8-5:13 full 5:1-5:28 :: pub fn value() -> i32
+  3 fn extra compiler/tests/ide/lib/ov.ei:3:4-3:9 full 3:1-3:28 :: fn extra() -> bool
+  4 fn value compiler/tests/ide/lib/ov.ei:5:4-5:9 full 5:1-5:24 :: fn value() -> i32
   (105 symbols in <prelude>)
 refs
   compiler/tests/ide/overlay.ei:6:29-6:31 -> 2 module ov

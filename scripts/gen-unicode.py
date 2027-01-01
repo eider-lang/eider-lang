@@ -309,7 +309,7 @@ def int_list(name, ty, nums, hexa, per=12):
     """A static table of integers."""
     fmt = hexs if hexa else str
     rows = [", ".join(fmt(n) for n in nums[i:i + per]) for i in range(0, len(nums), per)]
-    return "const %s: List[%s] = comptime List[\n    %s\n]\n" % (name, ty, ",\n    ".join(rows))
+    return "private const %s: List[%s] = comptime List[\n    %s\n]\n" % (name, ty, ",\n    ".join(rows))
 
 
 class Out:
@@ -340,7 +340,7 @@ class Out:
         elif kind == "text":
             rows = ["    " + t for _, t in segs]
             body = "%s_VALUES[%s(%s_STARTS, c)]" % (up, find, up)
-            tables = starts + "\nconst %s_VALUES: List[str] = comptime List[\n%s\n]\n" % (up, ",\n".join(rows))
+            tables = starts + "\nprivate const %s_VALUES: List[str] = comptime List[\n%s\n]\n" % (up, ",\n".join(rows))
         elif kind == "case":
             ops = []
             for (a, t), b in zip(segs, ends):
@@ -380,7 +380,7 @@ class Out:
                     % (find, up, up, up))
             tables = (starts + "\n" + int_list(up + "_KINDS", "u8", ks, False, 32) + "\n"
                       + int_list(up + "_VALUES", "u64", vs, True, 6))
-        self.parts.append("%spub fn %s(c: %s) -> %s {\n    %s\n}\n\n%s" % (text, name, arg, ret, body, tables))
+        self.parts.append("%sfn %s(c: %s) -> %s {\n    %s\n}\n\n%s" % (text, name, arg, ret, body, tables))
 
 
 def run_leaves(mapping, single):
@@ -771,7 +771,7 @@ fn full_case(c: u32, column: usize) -> u64 {
 // One row for each code point with a full mapping, in code point order: the code point, then
 // three places (0: unused) for each of lower, title, upper and fold; a column that is all 0 has
 // no line in its file.
-const FULL_CASE: List[u16] = comptime List[
+private const FULL_CASE: List[u16] = comptime List[
     {rows}
 ]
 """
@@ -836,7 +836,7 @@ LOOKUP = """\
 
 /// The index of the range that holds `c`: the last entry of `starts` that is not above it
 /// (`starts` is sorted and begins with 0).
-fn seg(starts: List[u32], c: u32) -> usize {
+private fn seg(starts: List[u32], c: u32) -> usize {
     let mut lo: usize = 0
     let mut hi = starts.len()
     while hi - lo > 1 {
@@ -847,7 +847,7 @@ fn seg(starts: List[u32], c: u32) -> usize {
 }
 
 /// `seg` for the pairs of `composition`.
-fn seg64(starts: List[u64], c: u64) -> usize {
+private fn seg64(starts: List[u64], c: u64) -> usize {
     let mut lo: usize = 0
     let mut hi = starts.len()
     while hi - lo > 1 {
@@ -861,7 +861,7 @@ fn seg64(starts: List[u64], c: u64) -> usize {
 /// The operation is in bits 0 to 2 and its operand `a` above: 0 is `a` itself, 1 `c + a`,
 /// 2 `c - a`; the others are for runs where every second code point maps to its neighbour:
 /// 3 `c | 1`, 4 `c + (c & 1)`, 5 `c - (c & 1)`, 6 `(c - 1) + (c & 1)`.
-fn seg_apply(e: u32, c: u32) -> u32 {
+private fn seg_apply(e: u32, c: u32) -> u32 {
     let a = e >> 3
     let k = e & 7
     if k == 0 { return a }
@@ -1034,9 +1034,9 @@ def render_regex(d):
     data = []
     places = []
     for name, part in parts:
-        places.append("const %s: usize = %d\n" % (name, len(data)))
+        places.append("private const %s: usize = %d\n" % (name, len(data)))
         data.extend(part)
-    places.append("const END: usize = %d\n" % len(data))
+    places.append("private const END: usize = %d\n" % len(data))
     text = REGEX_MODULE
     for key, value in (
             ("{header}", REGEX_HEADER + HEADER[HEADER.index("//!     Permission is hereby"):]),
@@ -1096,9 +1096,9 @@ REGEX_MODULE = """\
 {places}
 // Two more values of a run in GC_RUNS: Lu and Ll by turns, the first code point of the run
 // Lu (GC_LU_LL) or Ll (31).
-const GC_LU: u32 = 1
-const GC_LL: u32 = 2
-const GC_LU_LL: u32 = 30
+private const GC_LU: u32 = 1
+private const GC_LL: u32 = 2
+private const GC_LU_LL: u32 = 30
 
 /// How many scripts there are: `script` gives a number below this.
 const SCRIPT_COUNT: u32 = {script_count}
@@ -1126,7 +1126,7 @@ fn category_set(name: List[u8], from: usize, to: usize) -> u32 {
 }
 
 // where the name of the script `k` starts in DATA (k = SCRIPT_COUNT: where the last one ends)
-fn script_start(k: usize) -> usize {
+private fn script_start(k: usize) -> usize {
     let at = SCRIPT_STARTS + 2 * k
     SCRIPTS + (DATA[at] as usize) + ((DATA[at + 1] as usize) << 8)
 }
@@ -1159,7 +1159,7 @@ fn script(name: List[u8], from: usize, to: usize) -> Option[u32] {
 // the last in the low ones. The ranges of a class come in code point order; two of them can
 // touch (a run of Lu before a run of Ll, for `L`).
 
-fn range(lo: u32, hi: u32) -> u64 { ((lo as u64) << 32) | (hi as u64) }
+private fn range(lo: u32, hi: u32) -> u64 { ((lo as u64) << 32) | (hi as u64) }
 
 /// Adds to `out` the ranges of the code points whose general category is in `set` (a set of
 /// `category_set`). The surrogates are in Cs, as in UnicodeData.txt.
@@ -1217,7 +1217,7 @@ fn script_ranges(s: u32, inout out: List[u64]) {
     }
 }
 
-const DATA: List[u8] = comptime {data}
+private const DATA: List[u8] = comptime {data}
 """
 
 
@@ -1231,21 +1231,21 @@ def render(d):
     parts.append("// ---- info()\n\n/// The general categories, in the order of info()'s index.\n"
                  "const CATEGORIES: str = \"%s\"\n" % " ".join(GC))
     parts.append(consts("GC_", GC))
-    parts.append("const INFO_CATEGORY: u32 = 31\npub const INFO_ALPHABETIC: u32 = %d\n"
-                 "const INFO_UPPERCASE: u32 = %d\npub const INFO_LOWERCASE: u32 = %d\n"
+    parts.append("const INFO_CATEGORY: u32 = 31\nconst INFO_ALPHABETIC: u32 = %d\n"
+                 "const INFO_UPPERCASE: u32 = %d\nconst INFO_LOWERCASE: u32 = %d\n"
                  "const INFO_WHITE_SPACE: u32 = %d\n" % (INFO_ALPHA, INFO_UPPER, INFO_LOWER, INFO_SPACE))
     parts.append("// ---- grapheme_class()\n\n" + consts("GB_", GCB)
-                 + "const GB_SYLLABLE: u32 = %d\npub const GB_CLASS: u32 = 15\n"
-                   "const GB_PICTOGRAPHIC: u32 = %d\npub const GB_INCB_SHIFT: u32 = %d\n"
+                 + "const GB_SYLLABLE: u32 = %d\nconst GB_CLASS: u32 = 15\n"
+                   "const GB_PICTOGRAPHIC: u32 = %d\nconst GB_INCB_SHIFT: u32 = %d\n"
                  % (GB_SYLLABLE, GB_PICT, GB_INCB_SHIFT)
                  + consts("INCB_", INCB))
     parts.append("// ---- word_class()\n\n" + consts("WB_", WB)
-                 + "const WB_CLASS: u32 = 31\npub const WB_PICTOGRAPHIC: u32 = %d\n" % WB_PICT)
-    parts.append("// ---- norm_props()\n\npub const CCC: u32 = 255\npub const NFD_NO: u32 = %d\n"
-                 "const NFKD_NO: u32 = %d\npub const NFC_NO: u32 = %d\npub const NFC_MAYBE: u32 = %d\n"
-                 "const NFKC_NO: u32 = %d\npub const NFKC_MAYBE: u32 = %d\n"
+                 + "const WB_CLASS: u32 = 31\nconst WB_PICTOGRAPHIC: u32 = %d\n" % WB_PICT)
+    parts.append("// ---- norm_props()\n\nconst CCC: u32 = 255\nconst NFD_NO: u32 = %d\n"
+                 "const NFKD_NO: u32 = %d\nconst NFC_NO: u32 = %d\nconst NFC_MAYBE: u32 = %d\n"
+                 "const NFKC_NO: u32 = %d\nconst NFKC_MAYBE: u32 = %d\n"
                  % (NFD_NO, NFKD_NO, NFC_NO, NFC_MAYBE, NFKC_NO, NFKC_MAYBE))
-    parts.append("// ---- decomposition()\n\npub const DECOMP_COMPAT: u64 = 0x8000000000000000\n"
+    parts.append("// ---- decomposition()\n\nconst DECOMP_COMPAT: u64 = 0x8000000000000000\n"
                  "const DECOMP_MASK: u64 = 0x1FFFFF\n")
     parts.append(LOOKUP)
     parts.append("// ---- the tables\n")

@@ -149,7 +149,7 @@ impl Account {
 }
 
 fn main() uses io {
-    let mut a = Account.open("Ada")
+    let mut a = Account.open("Ada".to_string())
     a.deposit(250)
     print("{a.owner} has {a.balance()}")
 }
@@ -166,7 +166,7 @@ that only the type has to keep.
 type Account = { owner: String, private cents: i64 }
 
 fn main() uses io {
-    let a = Account("Ada", 0)
+    let a = Account("Ada".to_string(), 0)
     print(a.cents)
 }
 ```
