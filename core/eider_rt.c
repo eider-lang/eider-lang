@@ -835,6 +835,8 @@ void ei_mutex_destroy(ei_mutex *m) { pthread_mutex_destroy(&m->mu); }
 #endif
 #endif
 
+#endif /* EI_GUARDED_STACKS */
+
 // ---- stopping tasks (core/RUNTIME.md "Stopping tasks")
 //
 // A scope is what a task group stops: it knows the tasks and threads that run in it, so a wait costs a task nothing extra
@@ -1021,6 +1023,7 @@ static void thread_bequeath(ei_thread *t) {
 }
 static void thread_disinherit(void) { ei_scope_leave(0); }
 
+#if defined(EI_GUARDED_STACKS)
 #if defined(EI_TASKS)
 #include <limits.h>
 #include <sys/epoll.h>
