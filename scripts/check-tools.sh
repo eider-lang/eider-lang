@@ -88,7 +88,7 @@ copy() {
 # repo_dir <repository> <VAR>: where it is, or nothing
 repo_dir() {
   eval "d=\${$2:-$sib/$1}"
-  [ -f "$d/eider.toml" ] || [ -f "$d/grammar.js" ] || return 1
+  [ -f "$d/eider.toml" ] || [ -f "$d/grammar.js" ] || [ -f "$d/server/eider.toml" ] || return 1
   (cd "$d" && pwd -P)
 }
 

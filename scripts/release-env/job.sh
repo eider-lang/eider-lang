@@ -48,14 +48,14 @@ run() { # name command...: log/<name>.log, a line in STATUS; the command's statu
   say "  $n exit=$ran fails=$(grep -a -c '^ *FAIL' "$L/$n.log") skips=$(grep -a -c '^ *skip' "$L/$n.log") $(tail -n 1 "$L/$n.log" | cut -c1-120)"; return $ran
 }
 siblings() { # the repositories that are released together, to src/: the branch of the version's series (0.13); where there is none, main when
-  # it is at that series, else the last release of the series
+  # it is at that series, else the last release of the series, if there is one
   s=$(sed 's/\.[0-9]*$//' $R/eider-lang/VERSION); cd $R || return 1
   sib=$(sed -n 's/^SIBLINGS="\(.*\)"/\1/p' eider-lang/scripts/version.sh); [ -n "$sib" ] || { echo "no SIBLINGS in version.sh"; return 1; }
   for r in $sib; do
     git clone -q --branch "$s" https://github.com/eider-lang/$r.git src/$r 2>/dev/null || git clone -q https://github.com/eider-lang/$r.git src/$r || { echo "cannot clone $r"; return 1; }
     case $(cat src/$r/VERSION) in
       $s.*) ;;
-      *) t=$(git -C src/$r tag -l "v$s.*" | sort -V | tail -1); [ -n "$t" ] && git -C src/$r checkout -q "$t" || { echo "$r has nothing for $s"; return 1; } ;;
+      *) t=$(git -C src/$r tag -l "v$s.*" | sort -V | tail -1); [ -z "$t" ] || git -C src/$r checkout -q "$t" || return 1 ;;
     esac
     echo "$r $(cat src/$r/VERSION) $(git -C src/$r log -1 --format=%h) $(git -C src/$r branch --show-current)"
   done
