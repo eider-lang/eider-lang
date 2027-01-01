@@ -2,9 +2,9 @@
 //!
 //! - `CancellationToken`: a cancellation token with an optional deadline. Tokens form a tree: cancelling a
 //!   token cancels every token made from it, and a child's deadline is never later than its
-//!   parent's. A token past its deadline counts as cancelled. Cancellation is cooperative:
-//!   code checks `is_cancelled`/`check`, or waits with the token's deadline, a `cancel_case`
-//!   in a select, or `wait_fd` for a descriptor; nothing is interrupted from outside.
+//!   parent's. A token past its deadline counts as cancelled. Cancelling a group's token
+//!   ends what its tasks wait for (C1035). Other code checks `is_cancelled`/`check`, or waits with the
+//!   token's deadline, a `cancel_case` in a select, or `wait_fd`; no computation is interrupted.
 //! - `within(d, f)`: `f` and the tasks it starts have to be done within `d`; what they wait for ends then (C1034).
 //! - `Group[T]`: a parent that starts children (each gets the group's token) and waits for
 //!   all of them. The first child that fails cancels the others; `wait` always waits for
@@ -423,12 +423,12 @@ impl[T] Group[T] {
         }
     }
 
-    /// Cancels every child (they see it through the token).
+    /// Cancels every child: what it waits for ends, and it sees it through the token.
     fn cancel(self) uses io { self.tok.cancel() }
 
     /// Waits for every child, then: Ok(their results, in start order), or Err(the first
     /// error). Never returns before all children have finished, whatever the deadline: a
-    /// child that ignores its token keeps the group waiting (cancellation is cooperative).
+    /// child that computes on without a look at its token keeps the group waiting.
     /// Then the group's token is detached from its parent.
     fn wait(self) -> Result[List[T], error.Failure] uses io, clock {
         let mut vals: List[T] = List.new()

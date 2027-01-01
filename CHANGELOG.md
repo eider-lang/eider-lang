@@ -20,6 +20,11 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - New: `task.within(time.seconds(5), || fetch(url))` gives code a time limit (#322). When it is up, whatever that code waits for ends, also in the
   functions it calls and in the tasks it starts: you don't pass a deadline or a cancellation token to any of them. Reads, writes, connections and
   the wait for a program fail with `TimedOut`. `task.deadline()` gives the deadline to code that computes for a long time.
+- When a task of a group fails, or its token is cancelled, the other tasks of the group stop waiting at once (#322). Before, each of them had to
+  look at the token. A read, a write, a connection or the wait for a program fails with `Interrupted`, a sleep ends early, and a receive gives what
+  it gives when nothing came. That goes for the functions they call and the tasks they start, too. Locks and joined tasks are still waited for.
+  A group's deadline (`task.group_until`) ends these waits as well, with `TimedOut`.
+  **What to check:** a task that still wants to send or wait for something after its group was stopped can't any more.
 - New: `child.options().unquoted()` gives a program on Windows its arguments exactly as you write them, for `cmd.exe /s /c` and others that have
   their own rules for quotes (#380). `child.Spawn` has a new field for it; code that uses `child.options()` needs no change.
 - A shared library made with `eider build --lib` shows only its `export fn`s and what its header declares (#385). It showed every function that is

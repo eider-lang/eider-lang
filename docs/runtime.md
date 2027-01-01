@@ -213,8 +213,9 @@ before either change).
 deadline is the earlier of its own and its parent's); `cancel()` (this token and every token
 made from it, waking whoever waits; never upwards); `is_cancelled()` (cancelled, or past the
 deadline), `reason()` (`"cancelled"` / `"deadline exceeded"`), `check()?`, `deadline()`,
-`bound(dl)`, `wait(dl)`, `cancel_case(u)`, `detach(kid)`. Cancellation is cooperative: code
-checks the token, or waits with its deadline or its case; nothing is interrupted from outside.
+`bound(dl)`, `wait(dl)`, `cancel_case(u)`, `detach(kid)`. Cancelling the token of a group,
+or one above it, ends what the group's tasks wait for (C1035, core/RUNTIME.md "Stopping tasks").
+Other code checks the token, or waits with its deadline or its case; no computation is interrupted.
 Deadlines need no timer thread: they are fixed when a token is made and every wait is bounded
 by them.
 
