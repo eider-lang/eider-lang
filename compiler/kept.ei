@@ -85,7 +85,7 @@ fn seen(p: resolve.Program, t: tree.Tree, was: List[Size], how: List[List[u8]]) 
     all.push(s("read"))
     let mut own: Map[u64, u32] = Map.new()
     for m in 0..p.mods.len() {
-        own.insert(llvm_units.h64(p.mods[m].path), m as u32)
+        own.insert(llvm.h64(p.mods[m].path), m as u32)
     }
     // all of a module: the hash its file was read with
     let mut whole: List[List[u8]] = List.new()
@@ -93,7 +93,7 @@ fn seen(p: resolve.Program, t: tree.Tree, was: List[Size], how: List[List[u8]]) 
     for i in 0..p.rec.kinds.len() {
         // what is no module: eider.toml, eider.lock, an embedded file
         if p.rec.kinds[i] != track.READ { continue }
-        match own.get(llvm_units.h64(p.rec.paths[i])) {
+        match own.get(llvm.h64(p.rec.paths[i])) {
             Some(m) => {
                 if bytes.eq(p.mods[m as usize].path, p.rec.paths[i]) {
                     whole[m as usize] = p.rec.vals[i]
@@ -204,8 +204,8 @@ fn take(old: Kept, keys: List[List[u8]], lp: lower.P, cnames: List[List[u8]], te
         unit.push(u)
         if tests && g0.is_test && g0.body > 0 { on[llvm_units.unit_of(lp, f as u32) as usize] = false }
         if u as usize >= on.len() || !on[u as usize] { continue }
-        if tests && !old.calls.contains(llvm_units.h64(cnames[f])) { on[u as usize] = false }
-        match old.asks.get(llvm_units.h64(cnames[f])) {
+        if tests && !old.calls.contains(llvm.h64(cnames[f])) { on[u as usize] = false }
+        match old.asks.get(llvm.h64(cnames[f])) {
             Some(a) => { if a.gone { on[u as usize] = false } else { asks.insert(f as u32, a) } }
             None => {}
         }
@@ -223,7 +223,7 @@ fn calls_of(old: Option[Kept], skip: llvm.Skip, cnames: List[List[u8]]) -> graph
     for f in 0..skip.unit.len() {
         let u = skip.unit[f] as usize
         if u >= skip.on.len() || !skip.on[u] { continue }
-        match o.calls.get(llvm_units.h64(cnames[f])) {
+        match o.calls.get(llvm.h64(cnames[f])) {
             Some(us) => out.insert(f as u32, us)
             None => {}
         }
@@ -276,10 +276,10 @@ fn of(keys: List[List[u8]], us: List[llvm_units.Unit], o: llvm.Out, lp: lower.P,
     }
     for f in 0..lp.ir.fns.len() {
         if !has_code(lp.ir.fns[f]) { continue }
-        out.asks.insert(llvm_units.h64(o.names[f]), o.asks[f])
-        out.names.insert(llvm_units.h64(o.names[f]), f as u32)
+        out.asks.insert(llvm.h64(o.names[f]), o.asks[f])
+        out.names.insert(llvm.h64(o.names[f]), f as u32)
         match calls.get(f as u32) {
-            Some(us) => out.calls.insert(llvm_units.h64(o.names[f]), us)
+            Some(us) => out.calls.insert(llvm.h64(o.names[f]), us)
             None => {}
         }
     }
@@ -318,7 +318,7 @@ fn text(k: Kept, lp: lower.P, cnames: List[List[u8]]) -> List[u8] {
     let mut fs2: List[u8] = List.new()
     for f in 0..lp.ir.fns.len() {
         if !has_code(lp.ir.fns[f]) { continue }
-        let a = k.asks.get(llvm_units.h64(cnames[f])).unwrap_or(llvm.Asks(List.new(), false, false))
+        let a = k.asks.get(llvm.h64(cnames[f])).unwrap_or(llvm.Asks(List.new(), false, false))
         if a.glue.len() == 0 && !a.lines { continue }
         fs2.push(102)
         bytes.append(inout fs2, cnames[f])
@@ -348,7 +348,7 @@ fn text(k: Kept, lp: lower.P, cnames: List[List[u8]]) -> List[u8] {
     bytes.append(inout out, fs2)
     for f in 0..lp.ir.fns.len() {
         if !has_code(lp.ir.fns[f]) { continue }
-        match k.calls.get(llvm_units.h64(cnames[f])) {
+        match k.calls.get(llvm.h64(cnames[f])) {
             Some(us) => {
                 out.push(117)
                 bytes.append(inout out, cnames[f])
@@ -386,7 +386,7 @@ fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> O
         out.hashes.push(List.new())
         out.shared.push(llvm_units.Shared(List.new(), List.new()))
     }
-    for f in 0..lp.ir.fns.len() { if has_code(lp.ir.fns[f]) { out.names.insert(llvm_units.h64(cnames[f]), f as u32) } }
+    for f in 0..lp.ir.fns.len() { if has_code(lp.ir.fns[f]) { out.names.insert(llvm.h64(cnames[f]), f as u32) } }
     let mut tys: Map[u64, u32] = Map.new()
     let mut by_text: Map[u64, u32] = Map.new()
     let mut i: usize = 1
@@ -417,9 +417,9 @@ fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> O
             }
             // another number in this program
             if by_text.len() == 0 {
-                for ty in 0..lp.t.tys.len() { by_text.insert(llvm_units.h64(types.show_caps(lp.t, lp.names, ty as u32)), ty as u32) }
+                for ty in 0..lp.t.tys.len() { by_text.insert(llvm.h64(types.show_caps(lp.t, lp.names, ty as u32)), ty as u32) }
             }
-            match by_text.get(llvm_units.h64(name)) {
+            match by_text.get(llvm.h64(name)) {
                 Some(ty) => { if bytes.eq(types.show_caps(lp.t, lp.names, ty), name) { tys.insert(was, ty) } }
                 None => {}
             }
@@ -429,7 +429,7 @@ fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> O
             let us = names_in(l)
             let mut named: List[List[u8]] = List.new()
             for k in 1..us.len() { named.push(us[k]) }
-            out.calls.insert(llvm_units.h64(bytes.slice(us[0], 1, us[0].len())), named)
+            out.calls.insert(llvm.h64(bytes.slice(us[0], 1, us[0].len())), named)
             continue
         }
         if l[0] != 102 { return None }
@@ -440,13 +440,13 @@ fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> O
             let c = bytes.find_byte(w[k], 58, 0)?
             let kind = bytes.parse_u64(bytes.slice(w[k], 0, c))?
             let what = bytes.slice(w[k], c + 1, w[k].len())
-            let id = if is_fn_kind(kind) { out.names.get(llvm_units.h64(what)) } else { tys.get(bytes.parse_u64(what)?) }
+            let id = if is_fn_kind(kind) { out.names.get(llvm.h64(what)) } else { tys.get(bytes.parse_u64(what)?) }
             match id {
                 Some(x) => a.glue.push(kind * 4294967296 + x as u64)
                 None => { a.gone = true }
             }
         }
-        out.asks.insert(llvm_units.h64(bytes.slice(w[0], 1, w[0].len())), a)
+        out.asks.insert(llvm.h64(bytes.slice(w[0], 1, w[0].len())), a)
     }
     Some(out)
 }

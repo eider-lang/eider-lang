@@ -231,7 +231,7 @@ private fn pick(c: bool, a: str, b: str) -> str {
     b
 }
 
-private fn h64(s: List[u8]) -> u64 {
+fn h64(s: List[u8]) -> u64 {
     let mut h: u64 = 14695981039346656037
     for b in s { h = (h ^ (b as u64)) *% 1099511628211 }
     h

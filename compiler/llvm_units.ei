@@ -50,12 +50,6 @@ const NONE: u32 = 4294967295
 
 private fn lit(x: str) -> List[u8] { sys.lit(x) }
 
-fn h64(s: List[u8]) -> u64 {
-    let mut h: u64 = 14695981039346656037
-    for b in s { h = (h ^ (b as u64)) *% 1099511628211 }
-    h
-}
-
 fn name_byte(b: u8) -> bool {
     (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95 || b == 46 || b == 36 || b == 45
 }
@@ -100,7 +94,7 @@ private fn find_at(t: Names, text: List[u8], a: usize, b: usize, h: u64) -> i64 
 }
 
 /// The index of `n` in `t`, or -1.
-fn find(t: Names, n: List[u8]) -> i64 { find_at(t, n, 0, n.len(), h64(n)) }
+fn find(t: Names, n: List[u8]) -> i64 { find_at(t, n, 0, n.len(), llvm.h64(n)) }
 
 /// Add text[a..b] (hash `h`) if new; its index.
 private fn add_at(inout t: Names, text: List[u8], a: usize, b: usize, h: u64) -> u32 {
@@ -114,7 +108,7 @@ private fn add_at(inout t: Names, text: List[u8], a: usize, b: usize, h: u64) ->
 }
 
 /// Add `n` (if new); its index.
-fn add(inout t: Names, n: List[u8]) -> u32 { add_at(inout t, n, 0, n.len(), h64(n)) }
+fn add(inout t: Names, n: List[u8]) -> u32 { add_at(inout t, n, 0, n.len(), llvm.h64(n)) }
 
 /// The `@` names in `text` and the `%` names that are in `types`, in order of appearance
 /// (each once), skipping quoted strings and `;` comments.
@@ -239,7 +233,7 @@ fn unit_of(p: lower.P, f: u32) -> u32 {
     // the per-type glue, main and the test driver, the exports
     if f == llvm.GLUE { return NONE }
     let fd = p.ir.fns[f as usize]
-    if bytes.find_byte(fd.name, 91, 0).is_some() { return (h64(fd.name) % SHARDS) as u32 }
+    if bytes.find_byte(fd.name, 91, 0).is_some() { return (llvm.h64(fd.name) % SHARDS) as u32 }
     SHARDS as u32 + fd.file
 }
 

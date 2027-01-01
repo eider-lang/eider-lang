@@ -375,7 +375,7 @@ private fn top_anchors(b: B, m: u32) -> Map[u32, List[u8]] {
 private fn claim(inout taken: List[List[u8]], want: List[u8]) -> List[u8] {
     let mut a = want.copy()
     let mut k: u64 = 2
-    while has_text(taken, a) {
+    while resolve.contains(taken, a) {
         a = want.copy()
         a.push(45)
         bytes.append(inout a, bytes.from_u64(k))
@@ -383,13 +383,6 @@ private fn claim(inout taken: List[List[u8]], want: List[u8]) -> List[u8] {
     }
     taken.push(a.copy())
     a
-}
-
-private fn has_text(xs: List[List[u8]], x: List[u8]) -> bool {
-    for y in xs {
-        if bytes.eq(y, x) { return true }
-    }
-    false
 }
 
 private fn type_table(b: B, m: u32) -> Map[u32, List[u8]] {

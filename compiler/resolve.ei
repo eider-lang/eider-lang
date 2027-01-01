@@ -337,7 +337,7 @@ private fn canon_of(inout p: Program, path: List[u8]) -> List[u8] uses fs {
     c
 }
 
-private fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
+fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
     for y in xs {
         if bytes.eq(y, x) { return true }
     }

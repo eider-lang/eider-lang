@@ -86,9 +86,7 @@ const NCAPS: u32 = 10
 
 /// Whether bit i of mask is set.
 fn has_bit(mask: u32, i: u32) -> bool {
-    let mut b: u32 = 1
-    for _ in 0..i { b *= 2 }
-    (mask / b) % 2 == 1
+    ((mask >> i) & 1) == 1
 }
 
 /// Int kinds, in a fixed order.

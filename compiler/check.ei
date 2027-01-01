@@ -3689,11 +3689,11 @@ private fn unify_caps(c: C, m: u32, n: ast.Node, have: u32, inout sb: Subst, gs:
         let cs = ndm(c, m, atm(c, m, n.i, i)).a
         let ix = cap_ix(c, cs)
         if ix != NONE {
-            allowed = mask_or(allowed, bit_of(ix))
+            allowed |= bit_of(ix)
         } else if has_sym(gs, cs) {
             vars.push(cs)
             let b = subst_get(sb, cs)
-            if b != NONE { allowed = mask_or(allowed, types.get(c.t, b).a) }
+            if b != NONE { allowed |= types.get(c.t, b).a }
         }
     }
     let rest = mask_minus(have, allowed)
@@ -3709,7 +3709,7 @@ private fn unify_caps(c: C, m: u32, n: ast.Node, have: u32, inout sb: Subst, gs:
     let b = subst_get(sb, first)
     let mut cur: u32 = 0
     if b != NONE { cur = types.get(c.t, b).a }
-    subst_set(inout sb, first, types.caps_of(mask_or(cur, rest)))
+    subst_set(inout sb, first, types.caps_of(cur | rest))
     for v in vars {
         if subst_get(sb, v) == NONE { subst_set(inout sb, v, types.caps_of(0)) }
     }
@@ -4012,7 +4012,7 @@ private const NTR: u32 = 8
 
 /// `names`/`meths`: each trait's symbol and its method's (copy, eq, compare, hash, show,
 /// next, drop); `shadow`: the entry module defines a trait of that name; `heads`: per method
-/// head (head_key), the bits (bit(TR_*)) of the traits some impl implements for it;
+/// head (head_key), the bits (bit_of(TR_*)) of the traits some impl implements for it;
 /// `registered`: impls are registered (pass 5), so an impl's target and bounds are checked;
 /// `ordering`: the prelude's Ordering (a def; NONE until seen); `scanned`: the defs scan_impls
 /// has looked at. `abs`: checking generic bodies against their bounds ("Bounds of generic
@@ -4034,14 +4034,6 @@ private fn new_lang(inout names: intern.Interner) -> Lang {
     Lang(ns, ms, sh, Map.new(), false, NONE, 0, sym(inout names, "to_string"), sym(inout names, "Ordering"),
         false, List.new(), List.new(), List.new())
 }
-
-private fn bit(i: u32) -> u32 {
-    let mut b: u32 = 1
-    for k in 0..i { b = b * 2 }
-    b
-}
-
-private fn has_bit(bits: u32, i: u32) -> bool { (bits / bit(i)) % 2 == 1 }
 
 private fn trait_name(c: C, tr: u32) -> List[u8] { nm(c, c.lt.names[tr as usize]) }
 
@@ -4084,7 +4076,7 @@ private fn lang_prepass(inout c: C, its: List[Item]) {
         let mut bits: u32 = 0
         let old = mget(c.lt.heads, h)
         if old != NONE { bits = old }
-        if !has_bit(bits, tr) { bits += bit(tr) }
+        if !types.has_bit(bits, tr) { bits += bit_of(tr) }
         c.lt.heads.insert(h, bits)
     }
 }
@@ -4272,7 +4264,7 @@ private fn impl_bounds_hold(c: C, m: u32, n: ast.Node, sb: Subst) -> bool {
 /// registered, an impl for its head is enough.
 private fn custom(c: C, tr: u32, ty: u32) -> bool {
     let bits = mget(c.lt.heads, head_of(c, ty))
-    if bits == NONE || !has_bit(bits, tr) { return false }
+    if bits == NONE || !types.has_bit(bits, tr) { return false }
     if !c.lt.registered { return true }
     custom_impl(c, tr, ty) != NONE
 }
@@ -4281,7 +4273,7 @@ private fn custom(c: C, tr: u32, ty: u32) -> bool {
 private fn has_drop(c: C, ty: u32) -> bool {
     if types.kind(c.t, ty) != types.T_RECORD { return false }
     let bits = mget(c.lt.heads, head_of(c, ty))
-    bits != NONE && has_bit(bits, TR_DROP)
+    bits != NONE && types.has_bit(bits, TR_DROP)
 }
 
 /// Whether ty has language trait tr.
@@ -4551,7 +4543,7 @@ private fn scan_impls(inout c: C) {
         let bits = mget(c.lt.heads, head_of(c, d.ty))
         if bits == NONE { continue }
         for tr in 0..NTR {
-            if !has_bit(bits, tr) { continue }
+            if !types.has_bit(bits, tr) { continue }
             let ix = custom_impl(c, tr, d.ty)
             if ix == NONE { continue }
             match impl_instance(inout c, tr, ix, d.ty) {
@@ -7140,14 +7132,6 @@ private fn check_bounds_known(inout c: C, m: u32, start: u32, len: u32) -> Resul
     Ok(true)
 }
 
-private fn find_method(c: C, m: u32, start: u32, len: u32, name: u32) -> u32 {
-    for i in 0..len {
-        let id = atm(c, m, start, i)
-        if ndm(c, m, id).a == name { return id }
-    }
-    NONE
-}
-
 /// A trait method's return type or parameter type as compared by register_impl.
 private fn norm(c: C, m: u32, tn1: u32, gens: List[u32], target: List[u8], ans: List[u32], ats: List[List[u8]]) -> List[u8] {
     if tn1 == 0 { return s("()") }
@@ -7187,8 +7171,8 @@ private fn replace_text(text: List[u8], pat: List[u8], with: List[u8]) -> List[u
     out
 }
 
-/// The IAssoc node named `name` in list [start/len) of module m, or NONE.
-private fn find_assoc(c: C, m: u32, start: u32, len: u32, name: u32) -> u32 {
+/// The node named `name` (a method, an associated type) in list [start/len) of module m, or NONE.
+private fn find_item(c: C, m: u32, start: u32, len: u32, name: u32) -> u32 {
     for i in 0..len {
         let id = atm(c, m, start, i)
         if ndm(c, m, id).a == name { return id }
@@ -7211,7 +7195,7 @@ private fn param_assoc_ok(c: C, ty: u32, name: u32) -> bool {
         if ti == NONE { continue }
         let tr = c.trs[ti as usize].copy()
         let trn = ndm(c, tr.m, tr.node)
-        if find_assoc(c, tr.m, trn.e, trn.f, name) != NONE { return true }
+        if find_item(c, tr.m, trn.e, trn.f, name) != NONE { return true }
     }
     false
 }
@@ -7222,7 +7206,7 @@ private fn traits_with_assoc(c: C, name: u32) -> List[u64] {
     for ti in 0..c.trs.len() {
         let tr = c.trs[ti].copy()
         let trn = ndm(c, tr.m, tr.node)
-        if find_assoc(c, tr.m, trn.e, trn.f, name) != NONE { out.push(resolve.item_key(c.p, tr.m, trn.a)) }
+        if find_item(c, tr.m, trn.e, trn.f, name) != NONE { out.push(resolve.item_key(c.p, tr.m, trn.a)) }
     }
     out
 }
@@ -7277,7 +7261,7 @@ private fn assoc_ty(inout c: C, am: u32, n: ast.Node) -> Result[u32, diag.Diag] 
     let mut found_tk: u64 = 0
     for x in c.timpls {
         let im = ndm(c, x.md, x.node)
-        let an = find_assoc(c, x.md, im.g, im.h, n.a)
+        let an = find_item(c, x.md, im.g, im.h, n.a)
         if an == NONE { continue }
         let gs = gparams(c, x.md, im.c, im.d)
         let mut sb = no_subst()
@@ -7303,12 +7287,6 @@ private fn assoc_ty(inout c: C, am: u32, n: ast.Node) -> Result[u32, diag.Diag] 
         return Err(fd)
     }
     Ok(found)
-}
-
-private fn concat_syms(a: List[u32], b: List[u32]) -> List[u32] {
-    let mut out = a.copy()
-    for x in b { out.push(x) }
-    out
 }
 
 /// Whether method node mn (module m) returns `Option[...]`.
@@ -7388,7 +7366,7 @@ private fn register_impl(inout c: C, m: u32, id: u32, inout concrete: List[u32])
                 }
                 ans.push(ian.a)
                 ats.push(show_ast(c, m, ian.b - 1, igens))
-                if find_assoc(c, tr.m, trn.e, trn.f, ian.a) == NONE {
+                if find_item(c, tr.m, trn.e, trn.f, ian.a) == NONE {
                     let rd = err("E0602", ian.line, ian.col, q2("trait `", kt(c, tk), "` has no associated type `", nm(c, ian.a), "`"))
                     record(inout c, rd)
                 }
@@ -7406,7 +7384,7 @@ private fn register_impl(inout c: C, m: u32, id: u32, inout concrete: List[u32])
             for i in 0..trn.d {
                 let tmn = atm(c, tr.m, trn.c, i)
                 let tm = ndm(c, tr.m, tmn)
-                let mid = find_method(c, m, im.e, im.f, tm.a)
+                let mid = find_item(c, m, im.e, im.f, tm.a)
                 if mid == NONE && tm.h > 0 {
                     // a default method (docs/compiler.md, "C8.31")
                     defaults.push(tmn)
@@ -7420,7 +7398,7 @@ private fn register_impl(inout c: C, m: u32, id: u32, inout concrete: List[u32])
                     continue
                 }
                 let mn = ndm(c, m, mid)
-                let mgens = concat_syms(igens, gparams(c, m, mn.c, mn.d))
+                let mgens = pats.concat(igens, gparams(c, m, mn.c, mn.d))
                 let tgens = gparams(c, tr.m, tm.c, tm.d)
                 let mut differs = !bytes.eq(norm(c, m, mn.g, mgens, target, ans, ats), norm(c, tr.m, tm.g, tgens, target, ans, ats))
                 // Iter's `next` returns `Option[Item]` for the item type the impl chooses
@@ -7449,7 +7427,7 @@ private fn register_impl(inout c: C, m: u32, id: u32, inout concrete: List[u32])
             }
             for i in 0..im.f {
                 let mn = ndm(c, m, atm(c, m, im.e, i))
-                if find_method(c, tr.m, trn.c, trn.d, mn.a) == NONE {
+                if find_item(c, tr.m, trn.c, trn.d, mn.a) == NONE {
                     let rd = err("E0602", mn.line, mn.col, q2("trait `", kt(c, tk), "` has no method `", nm(c, mn.a), "`"))
                     record(inout c, rd)
                 }
@@ -7835,37 +7813,14 @@ private fn cap_ix(c: C, sym: u32) -> u32 {
     NONE
 }
 
-/// The mask of one capability bit.
-private fn bit_of(i: u32) -> u32 {
-    let mut b: u32 = 1
-    for _ in 0..i { b *= 2 }
-    b
-}
-
-private fn mask_or(a: u32, b: u32) -> u32 {
-    let mut out: u32 = 0
-    for i in 0..types.NCAPS {
-        if types.has_bit(a, i as u32) || types.has_bit(b, i as u32) { out += bit_of(i as u32) }
-    }
-    out
-}
+/// The mask of bit i.
+private fn bit_of(i: u32) -> u32 { 1 << i }
 
 /// Whether every capability of `a` is in `b`.
-private fn mask_sub(a: u32, b: u32) -> bool {
-    for i in 0..types.NCAPS {
-        if types.has_bit(a, i as u32) && !types.has_bit(b, i as u32) { return false }
-    }
-    true
-}
+private fn mask_sub(a: u32, b: u32) -> bool { mask_minus(a, b) == 0 }
 
 /// `a` without the capabilities of `b`.
-private fn mask_minus(a: u32, b: u32) -> u32 {
-    let mut out: u32 = 0
-    for i in 0..types.NCAPS {
-        if types.has_bit(a, i as u32) && !types.has_bit(b, i as u32) { out += bit_of(i as u32) }
-    }
-    out
-}
+private fn mask_minus(a: u32, b: u32) -> u32 { a & ~b }
 
 /// The capability symbols of a mask, in bit order.
 private fn mask_syms(c: C, mask: u32) -> List[u32] {
@@ -7889,7 +7844,7 @@ private fn syms_mask(c: C, syms: List[u32]) -> u32 {
     let mut m: u32 = 0
     for x in syms {
         let i = cap_ix(c, x)
-        if i != NONE && i != 5 { m = mask_or(m, bit_of(i)) }
+        if i != NONE && i != 5 { m |= bit_of(i) }
     }
     m
 }
@@ -7897,8 +7852,8 @@ private fn syms_mask(c: C, syms: List[u32]) -> u32 {
 /// Note that the body being checked has used capability `cap`.
 private fn use_cap(inout c: C, cap: u32) {
     let i = cap_ix(c, cap)
-    if i != NONE && i != 5 { c.used = mask_or(c.used, bit_of(i)) }
-    if i != NONE { c.lint.used = mask_or(c.lint.used, bit_of(i)) }
+    if i != NONE && i != 5 { c.used |= bit_of(i) }
+    if i != NONE { c.lint.used |= bit_of(i) }
 }
 
 /// The value of capability parameter `sym` in the substitution being resolved with, as a mask
@@ -7917,14 +7872,14 @@ private fn fn_cap_mask(c: C, am: u32, n: ast.Node) -> Result[u32, diag.Diag] {
         let cn = ndm(c, am, atm(c, am, n.i, i))
         let ix = cap_ix(c, cn.a)
         if ix != NONE {
-            if ix != 5 { mask = mask_or(mask, bit_of(ix)) }
+            if ix != 5 { mask |= bit_of(ix) }
             continue
         }
         let v = cap_var(c, cn.a)
         if v == NONE {
             return Err(errh("E0203", cn.line, cn.col, q("unknown capability `", nm(c, cn.a), "`"), "known capabilities: io, clock, fs, net, threads, ffi, sysadmin, python, js, wasm; or a capability parameter `[uses E]` of the function"))
         }
-        mask = mask_or(mask, v)
+        mask |= v
     }
     Ok(mask)
 }
@@ -12131,7 +12086,7 @@ private fn call_decl(inout c: C, n: ast.Node, label: List[u8], lk: u64, fi: u32,
             let mut mask: u32 = 0
             for cap in asked {
                 let ci = cap_ix(c, cap)
-                if ci != NONE { mask = mask_or(mask, bit_of(ci)) }
+                if ci != NONE { mask |= bit_of(ci) }
             }
             c.rec.caps.push(RecCap(c.am, n.line, n.col, is_qual(n), mask))
         }
@@ -12542,7 +12497,7 @@ private fn trait_call(inout c: C, n: ast.Node, tk: u64, exp: u32) -> Result[V, d
     let ti = mget(c.traits, tk)
     let tr = c.trs[ti as usize].copy()
     let trn = ndm(c, tr.m, tr.node)
-    let tmid = find_method(c, tr.m, trn.c, trn.d, n.b)
+    let tmid = find_item(c, tr.m, trn.c, trn.d, n.b)
     if tmid == NONE {
         let fd = err("E0115", n.line, n.col, q2("trait `", kt(c, tk), "` has no method `", nm(c, n.b), "`"))
         return fail_call(inout c, fd, n.c, n.d)
