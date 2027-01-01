@@ -7720,14 +7720,24 @@ fn export_fns(inout e: E, p: lower.P, lib: bool) {
         if !e.term {
             gret_void(inout e)
         }
-        export_end(inout e, p, gf, !lib, e.lay.wasm && !raw)
+        export_end(inout e, p, gf, !lib, e.lay.wasm && !raw, lib)
     }
     if !e.lay.wasm { export_extras(inout e, p, lib) }
 }
 
 /// The export wrapper gf onto the module.
-fn export_end(inout e: E, p: lower.P, gf: GF, weak: bool, wasm_name: bool) {
-    let mut h = if weak { lit("define weak ") } else { lit("define ") }
+/// `lib`: of a library, where Windows wants it marked; that one mark also keeps the linker from showing every other function (#385).
+fn export_end(inout e: E, p: lower.P, gf: GF, weak: bool, wasm_name: bool, lib: bool) {
+    let dll = lib && e.lay.win
+    // (GNU's linker for Windows exports no weak function: there, one that two libraries have is a COMDAT)
+    let fold = dll && weak
+    let mut h = lit("define ")
+    if fold {
+        h = catb(catb(lit("$"), gf.name), lit(" = comdat any\ndefine weak_odr "))
+    } else if weak {
+        h = lit("define weak ")
+    }
+    if dll { bytes.append(inout h, lit("dllexport ")) }
     bytes.append(inout h, ret_text(inout e, p, gf.sig))
     bytes.append(inout h, lit(" @"))
     bytes.append(inout h, gf.name)
@@ -7740,6 +7750,7 @@ fn export_end(inout e: E, p: lower.P, gf: GF, weak: bool, wasm_name: bool) {
         bytes.append(inout h, gf.name)
         bytes.append(inout h, lit("\""))
     }
+    if fold { bytes.append(inout h, lit(" comdat")) }
     bytes.append(inout h, lit(" \x7b\nentry:\n"))
     flush_fn(inout e, h)
     e.gdef.insert(h64(gf.name), true)
@@ -7797,7 +7808,7 @@ fn export_extras(inout e: E, p: lower.P, lib: bool) {
             }
             gret_void(inout e)
             // (weak: two libraries in one program each have an `eider_free`, and both are the runtime's)
-            export_end(inout e, p, gf, !lib || k != lower.X_HANDLE, false)
+            export_end(inout e, p, gf, !lib || k != lower.X_HANDLE, false, lib)
         }
     }
 }

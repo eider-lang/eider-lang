@@ -170,7 +170,8 @@ export_fn = ["pub"] "export" fn_item
 builds `libname.a`, `libname.so` and `name.h`, printing `built libname.a, libname.so,
 name.h`. A library has no `main` (one is not required, and is ignored) and needs at least
 one `export fn` (E0805 at 1:1). The library contains everything it needs, so a
-C program links only it.
+C program links only it. The shared library shows only the functions that the header declares. So it can be loaded into a
+program that has its own copy of a C library that yours uses too, and each calls its own.
 
 ```eider
 type Vec2 = { x: i32, y: i32 }

@@ -27,6 +27,31 @@ got=$("$T/d_static" | tr -d "\r")
 $CC -std=c11 -Wall -I"$T" -o "$T/d_shared" "$T/driver.c" -L"$T" -lmathlib || { echo "FAIL shared link"; exit 1; }
 got=$(PATH="$T:$PATH" LD_LIBRARY_PATH="$T" "$T/d_shared" | tr -d "\r")
 [ "$got" = "$want" ] || { echo "FAIL shared output: $got"; exit 1; }
+# the shared library shows its exports and nothing else, and calls its own functions where the program has one of the same name (#385)
+case "$(uname -s)" in
+  Linux) nm -D --defined-only "$T/libmathlib.so" | awk '{ print $NF }' ;;
+  Darwin) nm -gU "$T/libmathlib.so" | awk '{ sub(/^_/, "", $NF); print $NF }' ;;
+  *) for o in llvm-objdump objdump; do command -v $o >/dev/null && { $o -p "$T/libmathlib.dll" | tr -d '\r' | awk '/^Export Table|Ordinal\/Name/ { on = 1; next } on && /^$/ { exit } on && ($1 ~ /^[0-9]+$/ || $1 == "[") { print $NF }'; break; }; done ;;
+esac | sort > "$T/shown"
+grep -o '\beider_[A-Za-z_0-9]*(' "$T/mathlib.h" | tr -d '(' | sort -u > "$T/offered"
+cmp -s "$T/shown" "$T/offered" || { echo "FAIL the shared library shows (<), offers (>):"; diff "$T/shown" "$T/offered" | head -20; exit 1; }
+if [ -n "$(command -v nm)" ] && case "$(uname -s)" in Linux|Darwin) true ;; *) false ;; esac; then
+  cat > "$T/same.c" <<'EOT'
+#include <stdio.h>
+#include "mathlib.h"
+void ei_export_free(void *p) { (void)p; puts("the program's function"); }
+int main(void) {
+    eider_string s = eider_echo("own", 3);
+    puts(s.ptr);
+    eider_free(s.ptr);
+    return 0;
+}
+EOT
+  r=; [ "$(uname -s)" = Linux ] && r=-rdynamic
+  $CC $r -I"$T" -o "$T/same" "$T/same.c" -L"$T" -lmathlib || { echo "FAIL same name link"; exit 1; }
+  got=$(LD_LIBRARY_PATH="$T" DYLD_LIBRARY_PATH="$T" "$T/same")
+  [ "$got" = own ] || { echo "FAIL same name: the library calls $got"; exit 1; }
+fi
 # --no-opt: the library unoptimized, so another one (#306)
 cp "$T/libmathlib.a" "$T/opt.a"
 $E build --lib --no-opt "$T/mathlib.ei" -o "$T/mathlib" >/dev/null || { echo "FAIL build --lib --no-opt"; exit 1; }

@@ -1084,6 +1084,15 @@ fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8
     so.push(s("-pthread"))
     // Mach-O asks for it where ELF allows it: C functions that the program loading the library has
     if for_macos() { so.push(s("-Wl,-undefined,dynamic_lookup")) }
+    // only the exports are visible: the loading program may have functions with the names of the core's or of a C library's in here, and
+    // the system's linker takes one for the other (#385). On Windows the exports say so themselves (llvm.ei export_end)
+    if for_macos() {
+        so.push(s("-Wl,-exported_symbol,_eider_*"))
+    } else if !for_windows() {
+        let names = fs.join(dir, s("exports.map"))
+        write_or_fail(names, s("\x7b global: eider_*; local: *; \x7d;\n"))
+        so.push(bytes.concat(s("-Wl,--version-script="), names))
+    }
     so.push(s("-o"))
     so.push(sofile)
     for o in objs { so.push(o) }

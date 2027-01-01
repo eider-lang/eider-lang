@@ -22,6 +22,9 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   the wait for a program fail with `TimedOut`. `task.deadline()` gives the deadline to code that computes for a long time.
 - New: `child.options().unquoted()` gives a program on Windows its arguments exactly as you write them, for `cmd.exe /s /c` and others that have
   their own rules for quotes (#380). `child.Spawn` has a new field for it; code that uses `child.options()` needs no change.
+- A shared library made with `eider build --lib` shows only its `export fn`s and what its header declares (#385). It showed every function that is
+  linked into it, also those of C libraries. In a program with functions of the same names, such as Node with its OpenSSL, the library then called
+  the program's functions in place of its own.
 
 ## 0.12.9
 
