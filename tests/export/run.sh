@@ -24,7 +24,9 @@ $CC -std=c11 -Wall -I"$T" -o "$T/d_static" "$T/driver.c" "$T/libmathlib.a" || { 
 # (C's printf ends lines with \r\n on Windows, and a DLL is found on the PATH)
 got=$("$T/d_static" | tr -d "\r")
 [ "$got" = "$want" ] || { echo "FAIL static output: $got"; exit 1; }
-$CC -std=c11 -Wall -I"$T" -o "$T/d_shared" "$T/driver.c" -L"$T" -lmathlib || { echo "FAIL shared link"; exit 1; }
+# (by its file: `-lmathlib` can take the archive, as on Windows and macOS)
+so=$T/libmathlib.so; [ -f "$so" ] || so=$T/libmathlib.dll
+$CC -std=c11 -Wall -I"$T" -o "$T/d_shared" "$T/driver.c" "$so" || { echo "FAIL shared link"; exit 1; }
 got=$(PATH="$T:$PATH" LD_LIBRARY_PATH="$T" "$T/d_shared" | tr -d "\r")
 [ "$got" = "$want" ] || { echo "FAIL shared output: $got"; exit 1; }
 # the shared library shows its exports and nothing else, and calls its own functions where the program has one of the same name (#385)
@@ -48,7 +50,7 @@ int main(void) {
 }
 EOT
   r=; [ "$(uname -s)" = Linux ] && r=-rdynamic
-  $CC $r -I"$T" -o "$T/same" "$T/same.c" -L"$T" -lmathlib || { echo "FAIL same name link"; exit 1; }
+  $CC $r -I"$T" -o "$T/same" "$T/same.c" "$so" || { echo "FAIL same name link"; exit 1; }
   got=$(LD_LIBRARY_PATH="$T" DYLD_LIBRARY_PATH="$T" "$T/same")
   [ "$got" = own ] || { echo "FAIL same name: the library calls $got"; exit 1; }
 fi

@@ -71,7 +71,7 @@ stage0() {
     return 3
   fi
 }
-if stale "$bin" compiler core std seed/eiderc.wasm seed/wasm2c.c || { [ -f "$s0" ] && cmp -s "$s0" "$bin" && has_clang; }; then
+if stale "$bin" compiler core std seed/eiderc.wasm seed/wasm2c.c || { [ -f "$s0" ] && [ "$(cksum < "$s0")" = "$(cksum < "$bin")" ] && has_clang; }; then
   mkdir -p "$t"
   if has_clang; then
     if build_eiderc "$bin.$$" >"$t/eiderc.build.log.$$" 2>&1; then

@@ -29,7 +29,8 @@ shapes
 $CC -std=c11 -Wall -Werror -I$T -o $T/consumer compiler/tests/export/consumer.c $T/libshapes.a $T/libnested.a || { echo "FAIL static link"; exit 1; }
 got=$($T/consumer | tr -d "\r")   # (the C library of Windows writes \r\n)
 [ "$got" = "$want" ] || { echo "FAIL consumer output:"; echo "$got"; exit 1; }
-$CC -std=c11 -Wall -Werror -I$T -o $T/consumer_so compiler/tests/export/consumer.c -L$T -lshapes -lnested || { echo "FAIL shared link"; exit 1; }
+x=so; [ -f $T/libshapes.so ] || x=dll   # (by file: `-lshapes` can take the archive)
+$CC -std=c11 -Wall -Werror -I$T -o $T/consumer_so compiler/tests/export/consumer.c $T/libshapes.$x $T/libnested.$x || { echo "FAIL shared link"; exit 1; }
 got=$(LD_LIBRARY_PATH=$T PATH=$T:$PATH $T/consumer_so | tr -d "\r")
 [ "$got" = "$want" ] || { echo "FAIL shared consumer output:"; echo "$got"; exit 1; }
 # two libraries with a record of one name: the prefixed type names (EIDER_<NAME>_PREFIXED)
