@@ -1,6 +1,7 @@
 // A record argument is the place itself, not a copy, when nothing can write the place before the call ends
 // (docs/compiler.md, "Backends"). Here each call has something that could: another argument's call, the callee's
-// own `inout` argument, an assignment of the result to the place, a loop.
+// own `inout` argument, an assignment of the result to the place, a loop, a generator that is read later, a Ref
+// that the callee changes.
 
 type Big = { xs: List[u64], a: u64, b: u64, c: u64 }
 
@@ -42,6 +43,17 @@ fn lent(inout t: Two) -> u64 {
     before * 1000000 + same + with(t.right, t.left.a)
 }
 
+/// a generator keeps what it was made with, whatever happens to the place before it is read
+gen fn parts(b: Big) -> u64 {
+    yield b.a
+    for x in b.xs { yield x }
+}
+
+fn grow_in(r: Ref[Big], b: Big) -> u64 {
+    r.update(|inout x| absorb(inout x, x.copy()))
+    b.a * 10 + b.xs.len() as u64
+}
+
 fn main() uses io {
     let mut xs: List[u64] = List.new()
     xs.push(1)
@@ -50,4 +62,13 @@ fn main() uses io {
     let mut two = Two(b.copy(), b.copy(), 0)
     print(lent(inout two))
     print(two.left.a + two.right.a + total(two.right))
+    let g = parts(two.left)
+    two.left = grown(b, 7)
+    two.left.xs[0] = 99
+    let mut sum: u64 = 0
+    for x in g { sum = sum * 10 + x }
+    print(sum)
+    let r = Ref.new(b)
+    print(grow_in(r, r.get()))
+    print(r.get().a)
 }
