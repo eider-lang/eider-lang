@@ -428,12 +428,7 @@ private fn rhs(inout st: St, x: ir.Stmt) -> Rhs {
     none()
 }
 
-private fn is_expr_kind(k: u32) -> bool {
-    k == ir.S_COPY || k == ir.S_READ || k == ir.S_UNARY || k == ir.S_BINARY || k == ir.S_CAST || k == ir.S_CALL ||
-        k == ir.S_RECORD || k == ir.S_VARIANT || k == ir.S_ARRAY || k == ir.S_REPEAT || k == ir.S_TAG ||
-        k == ir.S_NOWMS || k == ir.S_TUPLE || k == ir.S_CLONE || k == ir.S_MOVE || k == ir.S_BUILTIN ||
-        k == ir.S_CLOSURE || k == ir.S_FNREF || k == ir.S_CALLV || k == ir.S_DYN || k == ir.S_DYNCALL
-}
+private fn is_expr_kind(k: u32) -> bool { ir.has_dst(k) && k != ir.S_ADDR }
 
 /// Operations the source does not spell.
 private fn is_silent(k: u32) -> bool {

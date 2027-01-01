@@ -3855,8 +3855,7 @@ private fn sc_stmt(e: E, p: lower.P, inout sc: Scan, id: u32) {
         }
     }
     // the destination, assigned whole
-    let has_dst = k == ir.S_COPY || k == ir.S_READ || k == ir.S_UNARY || k == ir.S_BINARY || k == ir.S_CAST || k == ir.S_CALL || k == ir.S_RECORD || k == ir.S_VARIANT || k == ir.S_ARRAY || k == ir.S_REPEAT || k == ir.S_TAG || k == ir.S_NOWMS || k == ir.S_TUPLE || k == ir.S_CLONE || k == ir.S_MOVE || k == ir.S_BUILTIN || k == ir.S_CLOSURE || k == ir.S_FNREF || k == ir.S_CALLV || k == ir.S_DYN || k == ir.S_DYNCALL || k == ir.S_ADDR
-    if has_dst && s.dst != NONE {
+    if ir.has_dst(k) && s.dst != NONE {
         if k != ir.S_REPEAT || s.b > 0 { sc_def(inout sc, s.dst) } else { sc.wr[s.dst as usize] = true }
         // List.sum accumulates in its destination: never an SSA value
         if k == ir.S_BUILTIN && s.a == ir.B_LIST_SUM { sc.placed[s.dst as usize] = true }

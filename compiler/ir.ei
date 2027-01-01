@@ -220,6 +220,14 @@ const S_ADDR: u32 = 33
 /// `gen_finish`): a = the value (owned), [b/c] = the locals that own a value there, dst = its number
 const S_YIELD: u32 = 34
 
+/// Whether a statement of kind k puts a value in its `dst`.
+fn has_dst(k: u32) -> bool {
+    k == S_COPY || k == S_READ || k == S_UNARY || k == S_BINARY || k == S_CAST || k == S_CALL || k == S_RECORD ||
+        k == S_VARIANT || k == S_ARRAY || k == S_REPEAT || k == S_TAG || k == S_NOWMS || k == S_TUPLE || k == S_CLONE ||
+        k == S_MOVE || k == S_BUILTIN || k == S_CLOSURE || k == S_FNREF || k == S_CALLV || k == S_DYN ||
+        k == S_DYNCALL || k == S_ADDR
+}
+
 const B_STR_FROM: u32 = 0
 const B_STR_FROM_INT: u32 = 1
 const B_LEN: u32 = 2

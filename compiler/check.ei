@@ -16772,9 +16772,8 @@ private fn gl_stmt(c: C, inout x: GenX, sid: u32, brk: List[List[bool]], cont: L
         for i in 0..st.c { x.live[c.ir.extra[(st.b + i) as usize] as usize] = true }
         return
     }
-    let has_dst = k == ir.S_COPY || k == ir.S_READ || k == ir.S_UNARY || k == ir.S_BINARY || k == ir.S_CAST || k == ir.S_CALL || k == ir.S_RECORD || k == ir.S_VARIANT || k == ir.S_ARRAY || k == ir.S_REPEAT || k == ir.S_TAG || k == ir.S_NOWMS || k == ir.S_TUPLE || k == ir.S_CLONE || k == ir.S_MOVE || k == ir.S_BUILTIN || k == ir.S_CLOSURE || k == ir.S_FNREF || k == ir.S_CALLV || k == ir.S_DYN || k == ir.S_DYNCALL || k == ir.S_ADDR
     // (List.sum accumulates in its destination)
-    if has_dst && st.dst != NONE && !(k == ir.S_BUILTIN && st.a == ir.B_LIST_SUM) { x.live[st.dst as usize] = false }
+    if ir.has_dst(k) && st.dst != NONE && !(k == ir.S_BUILTIN && st.a == ir.B_LIST_SUM) { x.live[st.dst as usize] = false }
     if k == ir.S_COPY || k == ir.S_CAST || k == ir.S_REPEAT || k == ir.S_PRINT || k == ir.S_ASSERT || k == ir.S_CLONE {
         gl_op(c, inout x, st.a)
     } else if k == ir.S_UNARY {
