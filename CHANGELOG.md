@@ -13,6 +13,7 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - `net.reset(fd)` ends a connection at once and tells the other side so with an error (#382). Use it when what you sent so far must not be taken
   for the whole: an ordinary close looks the same as a complete answer.
 - `net.interfaces()` lists the network interfaces with their addresses (#338).
+- On Windows, `child.kill_group` still reaches what a child left running after you have waited for the child itself, as on Linux and macOS (#377).
 - System calls: `getifaddrs`, `freeifaddrs` and `if_nametoindex` of the C library, for the list of interfaces. On Linux they open a netlink socket.
 
 ## 0.12.8
