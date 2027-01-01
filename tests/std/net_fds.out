@@ -1,6 +1,14 @@
 Some(5)
 hello the file's text
 0
+Some(5)
+hello the file's text
+0
+1
+2
+first onetwo
+bytes 10, descriptors 1
+0
 bytes 1, descriptors 1
 0
 bytes 5, descriptors 0

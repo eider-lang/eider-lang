@@ -1700,8 +1700,9 @@ static uint32_t le32_at(const unsigned char *b) {
 EC_FN(int64_t, ec_sock_send_fds, (int32_t fd, int32_t nfds)) {
   if (nfds < 1 || nfds > EC_SEND_FDS_MAX || in_len <= (size_t)nfds * 4) return -EINVAL;
 #if defined(_WIN32)
-  (void)fd;
-  return -ENOSYS;
+  const unsigned char *b = in_bytes();
+  ssize_t w = w32_send_fds(fd, b, nfds, b + (size_t)nfds * 4, in_len - (size_t)nfds * 4);
+  return w < 0 ? fail() : (int64_t)w;
 #else
   union {
     struct cmsghdr align;
@@ -1736,12 +1737,21 @@ EC_FN(int64_t, ec_sock_send_fds, (int32_t fd, int32_t nfds)) {
 EC_FN(int64_t, ec_sock_recv_fds, (int32_t fd, int64_t max)) {
   out_len = 0;
   if (fd < 0 || max <= 0) return -EINVAL;
-#if defined(_WIN32)
-  return -ENOSYS;
-#else
   size_t n = (size_t)(max < EC_READ_MAX ? max : EC_READ_MAX);
   unsigned char *buf = malloc(n);
   if (!buf) return -ENOMEM;
+#if defined(_WIN32)
+  int got[W32_LIST_MAX], count;
+  ssize_t r = w32_recv_fds(fd, buf, n, got, &count);
+  int64_t e = r < 0 ? fail() : 0;
+  if (r >= 0) {
+    out_u32((uint32_t)count);
+    for (int k = 0; k < count; k++) out_u32((uint32_t)got[k]);
+    out_put(buf, (size_t)r);
+  }
+  free(buf);
+  return r < 0 ? e : (int64_t)r;
+#else
   union {
     struct cmsghdr align;
     unsigned char b[CMSG_SPACE(EC_RECV_FDS_MAX * sizeof(int))];

@@ -365,8 +365,8 @@ is 11 bytes: `40`, `0 0`, the context id (u32 LE), the port (u32 LE). Elsewhere 
 | `int64_t ec_sock_error(int32_t fd)` | | the pending error (`SO_ERROR`, which clears it): `0` or `-errno` (`-ECONNREFUSED`, `-ETIMEDOUT`, ...) |
 | `int64_t ec_sock_shutdown(int32_t fd, int32_t how)` | | `0`; `how` `0` no more reading, `1` no more writing (the peer reads end of stream), `2` both |
 | `int64_t ec_sock_send(int32_t fd)` | `in` = bytes | the count sent (one `send(2)`, never `SIGPIPE`); `-EPIPE` / `-ECONNRESET` once the peer is gone |
-| `int64_t ec_sock_send_fds(int32_t fd, int32_t nfds)` | `in` = `nfds` (1 to 64) descriptors, u32 each, then at least one byte | the count of bytes sent, the descriptors with the first of them (`SCM_RIGHTS`, a Unix socket); ours stay open. `-ENOSYS` on Windows |
-| `int64_t ec_sock_recv_fds(int32_t fd, int64_t max)` | | the count of bytes, `0` at end of stream; `out` = u32 how many descriptors came, each (u32, close-on-exec, the caller's to close), the bytes. `-EMFILE` when not all could be taken: none is kept. `-ENOSYS` on Windows |
+| `int64_t ec_sock_send_fds(int32_t fd, int32_t nfds)` | `in` = `nfds` (1 to 64) descriptors, u32 each, then at least one byte | the count of bytes sent, the descriptors with the first of them (`SCM_RIGHTS`, a Unix socket); ours stay open. `-EOPNOTSUPP` on Windows for a socket that is not an end of a stream pair |
+| `int64_t ec_sock_recv_fds(int32_t fd, int64_t max)` | | the count of bytes, `0` at end of stream; `out` = u32 how many descriptors came, each (u32, close-on-exec, the caller's to close), the bytes. `-EMFILE` when not all could be taken: none is kept. |
 | `int64_t ec_sock_recv(int32_t fd, int64_t max, int32_t peek)` | | up to `max` bytes (at most 1 MiB) into `out`; the count, `0` at end of stream. `peek != 0` leaves them queued |
 | `int64_t ec_sock_sendto(int32_t fd, int32_t addr_len)` | `in` = address (`addr_len` bytes), then the datagram | the count sent |
 | `int64_t ec_sock_recvfrom(int32_t fd, int64_t max)` | | the datagram's length as received (at most `max`; a longer datagram is truncated and the rest dropped); `out` = u8 A, the sender's address (A bytes), the data |
@@ -800,6 +800,11 @@ holds, with these differences:
 - The further descriptors of a child (`ec_spawn_ex`, flag `128`) go in `STARTUPINFO.lpReserved2`, in the form that Microsoft's C library
   reads: a program in C has a file or a pipe at that number too, and finds a socket with `_get_osfhandle`. After the end of that list
   follows what only this core reads, such as the state of a socket. A pipe made by `ec_pipe` is a socket there.
+- Descriptors sent over a socket (`ec_sock_send_fds`) need a stream pair of `ec_sock_pair`. Its two ends share a section of memory, and a child that
+  gets one end gets that too. The sender copies the handles into the process that has the other end and notes them in the section, with the
+  byte that they belong to. When that process is gone or has passed its end on, they wait in the sender, and the receiver fetches them. So no
+  bytes from outside can pose as a descriptor. At most 16 sends wait at once; the next one waits for room, as with bytes. A process that has
+  an end can put handles into the other one: give an end only to a program that you trust as much as your own.
 - Tasks are threads (as with `EIDER_TASKS=threads`). Not available: ThreadSanitizer, the `--sandbox`
   filter, network namespaces and netlink, abstract unix sockets, SIGUSR2 profile snapshots. The CPU
   profiler samples from a thread of its own (core/eider_prof.c).

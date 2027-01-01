@@ -377,7 +377,10 @@ typedef struct w32_file {
   struct w32_poller *poll;
   HANDLE h2;           /* our end of a pseudo-console: where it is written (h: where it is read) */
   w32_pty *pty;        /* either end of one */
-  pthread_mutex_t mu;  /* the file position around a positional read or write */
+  pthread_mutex_t mu;  /* the file position around a positional read or write; of a pair: one send at a time */
+  struct w32_shared *sh; /* of a stream pair: what both ends know, in memory that a process with either end has too */
+  HANDLE map, smu;     /* the section of that memory, and the mutex around it */
+  int end;             /* which end this is: 0 or 1 */
 } w32_file;
 
 #define W32_FDS 65536
@@ -388,6 +391,8 @@ static atomic_uint_fast64_t w32_ids;
 
 static void w32_poll_free(struct w32_poller *p);
 static void w32_forget(w32_file *f);
+static void w32_share_leave(w32_file *f);
+static w32_file *w32_get(int fd);
 
 static w32_file *w32_new(int kind, HANDLE h, SOCKET s, int fl) {
   w32_file *f = calloc(1, sizeof *f);
@@ -404,6 +409,7 @@ static w32_file *w32_new(int kind, HANDLE h, SOCKET s, int fl) {
 
 static void w32_unref(w32_file *f) {
   if (!f || atomic_fetch_sub(&f->refs, 1) != 1) return;
+  if (f->sh) w32_share_leave(f);
   if (f->kind == K_SOCK) closesocket(f->s);
   else if (f->kind == K_POLL) w32_poll_free(f->poll);
   else if (!f->keep && f->kind != K_PTY) CloseHandle(f->h);
@@ -424,9 +430,211 @@ static int w32_kind_of(HANDLE h) {
   return t == FILE_TYPE_DISK ? K_FILE : t == FILE_TYPE_PIPE ? K_PIPE : K_CHAR;
 }
 
-/* What we add, after its end, to the list of files that Microsoft's C library gives a child (w32_give): what a handle can't say about itself. */
-typedef struct w32_given { int32_t fd, fl, is_pipe, pair, family, stype; } w32_given;
-static const char w32_given_mark[8] = {'E','I','D','E','R','F','D','1'};
+/* A file as another process gets it: its handles there, and what a handle can't say about itself. */
+typedef struct w32_given {
+  int32_t fd, fl, is_pipe, pair, family, stype, end, unused;
+  uint64_t h, map, smu; /* the last two only of a stream pair's end, else 0 */
+} w32_given;
+
+/* A process: a pid alone can be another one's by now. */
+typedef struct w32_who { uint64_t pid, start; } w32_who;
+
+#define W32_LISTS 16
+#define W32_LIST_MAX 64
+/* Files on their way over a pair (ec_sock_send_fds): they go with the byte number `at` of what end `to` receives. */
+typedef struct w32_list {
+  uint64_t at;
+  int32_t n, to; /* n == 0: free */
+  w32_who owner; /* the process that has the handles */
+  w32_given g[W32_LIST_MAX];
+} w32_list;
+typedef struct w32_shared {
+  _Atomic uint64_t sent[2], got[2]; /* bytes, by end */
+  _Atomic int32_t waiting[2];       /* lists that go to this end */
+  w32_who holder[2];                /* the process that has the end: the last one that it was given to */
+  w32_list l[W32_LISTS];
+} w32_shared;
+
+static void w32_lock_shared(w32_file *f) { WaitForSingleObject(f->smu, INFINITE); } /* (a process that ended with it lets it go) */
+static void w32_unlock_shared(w32_file *f) { ReleaseMutex(f->smu); }
+/* The count of l's files. The other process can write there too, so no number in it is used as an index before a check. */
+static int w32_list_n(const w32_list *l) { int n = l->n; return n < 0 || n > W32_LIST_MAX ? 0 : n; }
+
+static w32_who w32_who_is(HANDLE p) {
+  FILETIME c, e, k, u;
+  w32_who w = {GetProcessId(p), 0};
+  if (GetProcessTimes(p, &c, &e, &k, &u)) w.start = (uint64_t)c.dwHighDateTime << 32 | c.dwLowDateTime;
+  return w;
+}
+/* The process w to put handles in and take them out of (w32_who_close ends its use), or NULL when it is gone. */
+static HANDLE w32_who_open(w32_who w) {
+  if (w.pid == GetCurrentProcessId()) return GetCurrentProcess();
+  HANDLE p = OpenProcess(PROCESS_DUP_HANDLE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)w.pid);
+  DWORD code;
+  if (p && (w32_who_is(p).start != w.start || !GetExitCodeProcess(p, &code) || code != STILL_ACTIVE)) {
+    CloseHandle(p);
+    p = NULL;
+  }
+  return p;
+}
+static void w32_who_close(HANDLE p) {
+  if (p && p != GetCurrentProcess()) CloseHandle(p);
+}
+
+/* Closes what w32_pack made in process p. */
+static void w32_given_close(HANDLE p, const w32_given *g, int n) {
+  for (int i = 0; p && i < n; i++) {
+    uint64_t h[3] = {g[i].h, g[i].map, g[i].smu};
+    for (int k = 0; k < 3; k++)
+      if (h[k]) DuplicateHandle(p, (HANDLE)(uintptr_t)h[k], NULL, NULL, 0, FALSE, DUPLICATE_CLOSE_SOURCE);
+  }
+}
+
+/* Our descriptor `ours` for process p (with `inherit`: for a child that we start, and p is this process). 0, or -1 with errno. */
+static int w32_pack(int ours, HANDLE p, BOOL inherit, w32_given *g) {
+  w32_file *f = w32_get(ours);
+  if (!f) return -1;
+  int r = 0;
+  *g = (w32_given){.fl = f->fl, .is_pipe = f->is_pipe, .pair = f->pair, .family = f->family, .stype = f->stype, .end = f->end};
+  if (f->pty || f->kind == K_DIR || f->kind == K_POLL) { /* (a terminal goes with `with_terminal`) */
+    errno = EINVAL;
+    r = -1;
+  } else {
+    HANDLE from[3] = {f->kind == K_SOCK ? (HANDLE)f->s : f->h, f->map, f->smu};
+    uint64_t *to[3] = {&g->h, &g->map, &g->smu};
+    for (int k = 0; k < 3 && r == 0; k++) {
+      HANDLE d;
+      if (!from[k]) continue;
+      if (DuplicateHandle(GetCurrentProcess(), from[k], p, &d, 0, inherit, DUPLICATE_SAME_ACCESS)) *to[k] = (uint64_t)(uintptr_t)d;
+      else r = w32_err();
+    }
+    if (r != 0) {
+      int e = errno;
+      w32_given_close(p, g, 1);
+      errno = e;
+    }
+  }
+  w32_unref(f);
+  return r;
+}
+
+/* The file of what w32_pack made, whose handles are in this process now: it owns them. NULL with errno, and they are closed.
+   known == 0: only h and fl are (a list of Microsoft's C library). */
+static w32_file *w32_unpack(const w32_given *g, int known) {
+  HANDLE h = (HANDLE)(uintptr_t)g->h;
+  WSAPROTOCOL_INFOW pi;
+  int len = sizeof pi, sock = GetFileType(h) == FILE_TYPE_PIPE && getsockopt((SOCKET)h, SOL_SOCKET, SO_PROTOCOL_INFOW, (char *)&pi, &len) == 0;
+  w32_file *f = sock ? w32_new(K_SOCK, INVALID_HANDLE_VALUE, (SOCKET)h, g->fl) : w32_new(w32_kind_of(h), h, INVALID_SOCKET, g->fl);
+  if (!f) {
+    w32_given_close(GetCurrentProcess(), g, 1);
+    errno = ENOMEM;
+    return NULL;
+  }
+  if (known) {
+    f->is_pipe = g->is_pipe;
+    f->pair = g->pair;
+  }
+  if (sock) {
+    BOOL on = FALSE;
+    len = sizeof on;
+    f->family = known ? g->family : pi.iAddressFamily;
+    f->stype = known ? g->stype : pi.iSocketType;
+    f->listening = getsockopt((SOCKET)h, SOL_SOCKET, SO_ACCEPTCONN, (char *)&on, &len) == 0 && on;
+  }
+  if (known && g->map) {
+    f->map = (HANDLE)(uintptr_t)g->map;
+    f->smu = (HANDLE)(uintptr_t)g->smu;
+    f->end = g->end & 1;
+    f->sh = MapViewOfFile(f->map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof *f->sh);
+    if (!f->sh) {
+      w32_err();
+      int e = errno;
+      CloseHandle(f->map);
+      CloseHandle(f->smu);
+      w32_unref(f);
+      errno = e;
+      return NULL;
+    }
+    w32_lock_shared(f);
+    f->sh->holder[f->end] = w32_who_is(GetCurrentProcess());
+    w32_unlock_shared(f);
+  }
+  return f;
+}
+
+/* The ends a and b of a new stream pair get the memory that they share. */
+static int w32_share(w32_file *a, w32_file *b) {
+  w32_file *f[2] = {a, b};
+  w32_who me = w32_who_is(GetCurrentProcess());
+  HANDLE map = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof(w32_shared), NULL), mu = CreateMutexW(NULL, FALSE, NULL);
+  int r = map && mu ? 0 : w32_err();
+  for (int i = 0; i < 2 && r == 0; i++) {
+    w32_given g = {0};
+    HANDLE m, x;
+    if (!DuplicateHandle(GetCurrentProcess(), map, GetCurrentProcess(), &m, 0, FALSE, DUPLICATE_SAME_ACCESS)) r = w32_err();
+    else if (g.map = (uint64_t)(uintptr_t)m, !DuplicateHandle(GetCurrentProcess(), mu, GetCurrentProcess(), &x, 0, FALSE, DUPLICATE_SAME_ACCESS)) r = w32_err();
+    else if (g.smu = (uint64_t)(uintptr_t)x, !(f[i]->sh = MapViewOfFile(m, FILE_MAP_ALL_ACCESS, 0, 0, sizeof *f[i]->sh))) r = w32_err();
+    if (r != 0) {
+      int e = errno;
+      w32_given_close(GetCurrentProcess(), &g, 1);
+      errno = e;
+      break;
+    }
+    f[i]->map = m;
+    f[i]->smu = x;
+    f[i]->end = i;
+    f[i]->sh->holder[i] = me;
+  }
+  int e = errno;
+  if (map) CloseHandle(map);
+  if (mu) CloseHandle(mu);
+  errno = e;
+  return r;
+}
+
+/* Under the lock: list l is not waiting any more, and its files are closed where they are. */
+static void w32_list_drop(w32_file *f, w32_list *l) {
+  HANDLE p = w32_who_open(l->owner);
+  w32_given_close(p, l->g, w32_list_n(l));
+  w32_who_close(p);
+  l->n = 0;
+  atomic_fetch_sub(&f->sh->waiting[l->to & 1], 1);
+}
+
+/* This process closes its end: files that were sent to it and that nobody took go with it, and so do those that we
+   kept for a process that is gone. */
+static void w32_share_leave(w32_file *f) {
+  w32_lock_shared(f);
+  DWORD me = GetCurrentProcessId();
+  for (int i = 0; i < W32_LISTS; i++) {
+    w32_list *l = &f->sh->l[i];
+    if (!l->n || l->owner.pid != me) continue;
+    w32_who who = f->sh->holder[l->to & 1];
+    HANDLE p = who.pid == me ? NULL : w32_who_open(who);
+    if (who.pid == me ? l->to == f->end : !p) w32_list_drop(f, l);
+    w32_who_close(p);
+  }
+  w32_unlock_shared(f);
+  UnmapViewOfFile(f->sh);
+  CloseHandle(f->map);
+  CloseHandle(f->smu);
+  f->sh = NULL;
+}
+
+/* End f of a pair received k bytes without asking for files: those that came with them are closed, as elsewhere. */
+static void w32_share_got(w32_file *f, int k) {
+  uint64_t got = atomic_fetch_add(&f->sh->got[f->end], (uint64_t)k) + (uint64_t)k;
+  if (atomic_load(&f->sh->waiting[f->end]) == 0) return;
+  w32_lock_shared(f);
+  for (int i = 0; i < W32_LISTS; i++) {
+    w32_list *l = &f->sh->l[i];
+    if (l->n && l->to == f->end && l->at < got) w32_list_drop(f, l);
+  }
+  w32_unlock_shared(f);
+}
+
+/* After its end, we add to the list of files that Microsoft's C library gives a child (w32_give): this mark, then a w32_given for each. */
+static const char w32_given_mark[8] = {'E', 'I', 'D', 'E', 'R', 'F', 'D', '1'};
 #define W32_CRT_OPEN 0x01 /* the C library's flags of a file */
 #define W32_CRT_PIPE 0x08
 #define W32_CRT_APPEND 0x20
@@ -454,39 +662,14 @@ static void w32_take_given(void) {
     DWORD x;
     memcpy(&h, b + sizeof n + (size_t)n + (size_t)i * sizeof h, sizeof h);
     if (!(flag & W32_CRT_OPEN) || h == NULL || h == INVALID_HANDLE_VALUE || !GetHandleInformation(h, &x)) continue;
-    SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
     w32_given g = {.fd = -1};
-    for (const unsigned char *p = more; (size_t)(end - p) >= sizeof g; p += sizeof g) {
-      memcpy(&g, p, sizeof g);
-      if (g.fd == i) break;
-      g.fd = -1;
-    }
-    WSAPROTOCOL_INFOW pi;
-    int len = sizeof pi;
-    w32_file *f;
-    if (GetFileType(h) == FILE_TYPE_PIPE && getsockopt((SOCKET)h, SOL_SOCKET, SO_PROTOCOL_INFOW, (char *)&pi, &len) == 0) {
-      f = w32_new(K_SOCK, INVALID_HANDLE_VALUE, (SOCKET)h, O_RDWR);
-      if (f) {
-        f->family = pi.iAddressFamily;
-        f->stype = pi.iSocketType;
-        BOOL on = FALSE;
-        len = sizeof on;
-        f->listening = getsockopt((SOCKET)h, SOL_SOCKET, SO_ACCEPTCONN, (char *)&on, &len) == 0 && on;
-      }
-    } else {
-      f = w32_new(w32_kind_of(h), h, INVALID_SOCKET, O_RDWR | (flag & W32_CRT_APPEND ? O_APPEND : 0));
-    }
-    if (!f) continue;
-    if (g.fd == i) {
-      f->fl = g.fl;
-      f->is_pipe = g.is_pipe;
-      f->pair = g.pair;
-      if (f->kind == K_SOCK) {
-        f->family = g.family;
-        f->stype = g.stype;
-      }
-    }
-    w32_tab[i] = f;
+    for (const unsigned char *p = more; (size_t)(end - p) >= sizeof g && g.fd != i; p += sizeof g) memcpy(&g, p, sizeof g);
+    int known = g.fd == i;
+    if (!known) g = (w32_given){.fl = O_RDWR | (flag & W32_CRT_APPEND ? O_APPEND : 0), .h = (uint64_t)(uintptr_t)h};
+    uint64_t hs[3] = {g.h, g.map, g.smu};
+    for (int k = 0; k < 3; k++)
+      if (hs[k]) SetHandleInformation((HANDLE)(uintptr_t)hs[k], HANDLE_FLAG_INHERIT, 0);
+    w32_tab[i] = w32_unpack(&g, known);
   }
 }
 
@@ -809,6 +992,7 @@ static void w32_rearm(w32_file *f, int dir);
 static ssize_t w32_recv_f(w32_file *f, void *b, size_t n, int flags, struct sockaddr *from, socklen_t *fl) {
   int k = n > INT_MAX ? INT_MAX : (int)n;
   int r = from ? recvfrom(f->s, b, k, flags, from, fl) : recv(f->s, b, k, flags);
+  if (r > 0 && f->sh && !(flags & MSG_PEEK)) w32_share_got(f, r);
   if (r >= 0) return r;
   int e = WSAGetLastError();
   if (e == WSAEMSGSIZE) return k; /* a longer datagram: the rest is dropped */
@@ -820,12 +1004,13 @@ static ssize_t w32_recv_f(w32_file *f, void *b, size_t n, int flags, struct sock
   return w32_sockerr();
 }
 
-static ssize_t w32_send_f(w32_file *f, const void *b, size_t n, const struct sockaddr *to, socklen_t tl) {
+static ssize_t w32_send_raw(w32_file *f, const void *b, size_t n, const struct sockaddr *to, socklen_t tl) {
   int k = n > INT_MAX ? INT_MAX : (int)n;
   /* a non-blocking send is taken whole, however large, while there is any room: in pieces, so that
      a pipe is full at some point */
   if (f->pair && (f->fl & O_NONBLOCK) && k > 65536) k = 65536;
   int r = to ? sendto(f->s, b, k, 0, to, tl) : send(f->s, b, k, 0);
+  if (r > 0 && f->sh) atomic_fetch_add(&f->sh->sent[f->end], (uint64_t)r);
   if (r >= 0) return r;
   int e = WSAGetLastError();
   if (e == WSAETIMEDOUT) { errno = EAGAIN; return -1; }
@@ -833,6 +1018,14 @@ static ssize_t w32_send_f(w32_file *f, const void *b, size_t n, const struct soc
   if ((f->is_pipe || f->pair) && (e == WSAECONNRESET || e == WSAECONNABORTED)) { errno = EPIPE; return -1; }
   WSASetLastError(e);
   return w32_sockerr();
+}
+
+static ssize_t w32_send_f(w32_file *f, const void *b, size_t n, const struct sockaddr *to, socklen_t tl) {
+  if (!f->sh) return w32_send_raw(f, b, n, to, tl);
+  pthread_mutex_lock(&f->mu); /* (so that `sent` is right when w32_send_fds reads it) */
+  ssize_t r = w32_send_raw(f, b, n, to, tl);
+  pthread_mutex_unlock(&f->mu);
+  return r;
 }
 
 /* A console reads and writes UTF-16: what is typed becomes UTF-8 (the rest of a line that did not
@@ -2042,6 +2235,179 @@ static ssize_t w32_recvfrom(int fd, void *b, size_t n, int flags, struct sockadd
   W32_SOCK_RET(f, r);
 }
 
+/* sendmsg with SCM_RIGHTS, over a pair of ours: copies of the handles go into the process that has the other end, or stay here until it
+   fetches them, and the shared memory says which byte they belong to. nfds descriptors in `list`, a u32 each. */
+static ssize_t w32_send_fds(int fd, const unsigned char *list, int nfds, const void *b, size_t n) {
+  w32_file *f = w32_sock(fd);
+  if (!f) return -1;
+  int r = -1, to = 1 - f->end;
+  if (!f->sh || nfds > W32_LIST_MAX) {
+    errno = EOPNOTSUPP;
+    W32_SOCK_RET(f, r);
+  }
+  pthread_mutex_lock(&f->mu);
+  w32_list *l = NULL;
+  for (;;) {
+    w32_lock_shared(f);
+    for (int i = 0; i < W32_LISTS && !l; i++)
+      if (!f->sh->l[i].n) l = &f->sh->l[i];
+    if (l) break;
+    w32_unlock_shared(f); /* no room: as with bytes, wait for the other side */
+    WSAPOLLFD p = {f->s, POLLWRNORM, 0};
+    if (WSAPoll(&p, 1, 0) > 0 && (p.revents & (POLLHUP | POLLERR))) {
+      errno = EPIPE;
+      goto out;
+    }
+    if (f->fl & O_NONBLOCK) {
+      w32_rearm(f, 2);
+      errno = EAGAIN;
+      goto out;
+    }
+    Sleep(1);
+  }
+  HANDLE p = w32_who_open(f->sh->holder[to]);
+  int k = 0;
+  for (int again = 0; again < 2; again++) {
+    if (!p) p = GetCurrentProcess();
+    for (k = 0; k < nfds; k++) {
+      uint32_t one;
+      memcpy(&one, list + 4 * k, 4);
+      if (w32_pack((int)one, p, FALSE, &l->g[k]) != 0) break;
+    }
+    if (k == nfds || p == GetCurrentProcess() || errno == EBADF || errno == EINVAL) break;
+    int e = errno; /* that process ended just now, or is not ours to change */
+    w32_given_close(p, l->g, k);
+    w32_who_close(p);
+    p = NULL;
+    k = 0;
+    errno = e;
+  }
+  if (k < nfds) {
+    int e = errno;
+    w32_given_close(p, l->g, k);
+    w32_unlock_shared(f);
+    w32_who_close(p);
+    errno = e;
+    goto out;
+  }
+  l->at = atomic_load(&f->sh->sent[f->end]);
+  l->to = to;
+  l->owner = w32_who_is(p);
+  l->n = nfds;
+  atomic_fetch_add(&f->sh->waiting[to], 1);
+  w32_unlock_shared(f);
+  w32_who_close(p);
+  r = (int)w32_send_raw(f, b, n, NULL, 0);
+  if (r <= 0) { /* no byte to go with */
+    int e = errno;
+    w32_lock_shared(f);
+    w32_list_drop(f, l);
+    w32_unlock_shared(f);
+    errno = e;
+  }
+out:;
+  int e = errno;
+  pthread_mutex_unlock(&f->mu);
+  errno = e;
+  W32_SOCK_RET(f, r);
+}
+
+/* recvmsg: up to n bytes, and the descriptors that came with them in fds (room for W32_LIST_MAX), *count how many. At most one list
+   at a time. Two threads that receive from one end at once get bytes and files in no particular order. */
+static ssize_t w32_recv_fds(int fd, void *b, size_t n, int *fds, int *count) {
+  *count = 0;
+  w32_file *f = w32_sock(fd);
+  if (!f) return -1;
+  int r;
+  if (!f->sh) {
+    r = (int)w32_recv_f(f, b, n, 0, NULL, NULL);
+    W32_SOCK_RET(f, r);
+  }
+  for (;;) {
+    char c;
+    r = (int)w32_recv_f(f, &c, 1, MSG_PEEK, NULL, NULL); /* waits, without the lock */
+    if (r <= 0) W32_SOCK_RET(f, r);
+    w32_lock_shared(f);
+    WSAPOLLFD p = {f->s, POLLRDNORM, 0};
+    if (WSAPoll(&p, 1, 0) > 0) break;
+    w32_unlock_shared(f); /* another thread was faster */
+  }
+  uint64_t got = atomic_load(&f->sh->got[f->end]);
+  w32_list *one = NULL, *two = NULL; /* the next lists that wait for this end */
+  for (int i = 0; i < W32_LISTS; i++) {
+    w32_list *l = &f->sh->l[i];
+    if (!l->n || l->to != f->end || l->at < got) continue;
+    if (!one || l->at < one->at) two = one, one = l;
+    else if (!two || l->at < two->at) two = l;
+  }
+  if (two && two->at - got < n) n = (size_t)(two->at - got);
+  int k = recv(f->s, b, n > INT_MAX ? INT_MAX : (int)n, 0);
+  if (k < 0) {
+    w32_sockerr();
+    int e = errno;
+    w32_unlock_shared(f);
+    errno = e;
+    r = -1;
+    W32_SOCK_RET(f, r);
+  }
+  r = k;
+  got = atomic_fetch_add(&f->sh->got[f->end], (uint64_t)k) + (uint64_t)k;
+  w32_list *mine = NULL;
+  int came = one && one->at < got;
+  if (came) {
+    mine = malloc(sizeof *mine);
+    if (mine) {
+      *mine = *one;
+      mine->n = w32_list_n(mine);
+      one->n = 0;
+      atomic_fetch_sub(&f->sh->waiting[f->end], 1);
+    } else {
+      w32_list_drop(f, one);
+    }
+  }
+  w32_unlock_shared(f);
+  if (came && !mine) {
+    errno = ENOMEM;
+    r = -1;
+  }
+  if (mine) {
+    HANDLE p = w32_who_open(mine->owner);
+    int bad = !p;
+    for (int i = 0; i < mine->n; i++) {
+      w32_given g = mine->g[i];
+      if (p && p != GetCurrentProcess()) { /* they waited in the sender, or in a process that had this end before */
+        uint64_t *h[3] = {&g.h, &g.map, &g.smu};
+        int miss = 0;
+        for (int j = 0; j < 3; j++) {
+          HANDLE d = NULL;
+          if (*h[j] && !DuplicateHandle(p, (HANDLE)(uintptr_t)*h[j], GetCurrentProcess(), &d, 0, FALSE, DUPLICATE_SAME_ACCESS | DUPLICATE_CLOSE_SOURCE)) miss = 1;
+          *h[j] = (uint64_t)(uintptr_t)d;
+        }
+        if (miss) {
+          w32_given_close(GetCurrentProcess(), &g, 1);
+          bad = 1;
+          continue;
+        }
+      }
+      if (!p) continue;
+      w32_file *x = bad ? NULL : w32_unpack(&g, 1);
+      if (bad) w32_given_close(GetCurrentProcess(), &g, 1);
+      int d = x ? w32_put(x, 0) : -1;
+      if (d < 0) bad = 1;
+      else fds[(*count)++] = d;
+    }
+    w32_who_close(p);
+    free(mine);
+    if (bad) { /* not all of them: none */
+      for (int i = 0; i < *count; i++) w32_close(fds[i]);
+      *count = 0;
+      errno = EMFILE;
+      r = -1;
+    }
+  }
+  W32_SOCK_RET(f, r);
+}
+
 /* Two connected stream sockets on the loopback address. The listener lives for one connection,
    and that the connection is ours is checked by its port. */
 static int w32_tcp_pair(SOCKET p[2]) {
@@ -2170,6 +2536,18 @@ static int w32_pair(int type, int fds[2], int pipe_ends) {
       f->fl = (f->fl & ~O_RDWR) | (i ? O_WRONLY : O_RDONLY);
     }
     w32_unref(f);
+  }
+  if (type == SOCK_STREAM && !pipe_ends) { /* files can go over it */
+    w32_file *a = w32_get(fds[0]), *b = w32_get(fds[1]);
+    int r = a && b ? w32_share(a, b) : -1, e = errno;
+    w32_unref(a);
+    w32_unref(b);
+    if (r != 0) {
+      w32_close(fds[0]);
+      w32_close(fds[1]);
+      errno = e;
+      return -1;
+    }
   }
   return 0;
 }
@@ -3109,7 +3487,7 @@ static HANDLE w32_child_handle(int fd, int msys) {
   return d;
 }
 
-/* Our descriptors as further ones of a child: `fds` has the child's number and ours, by turns. hs (room for n / 2) gets the handles to
+/* Our descriptors as further ones of a child: `fds` has the child's number and ours, by turns. hs (room for 3 * n / 2) gets the handles to
    inherit, *count how many. The result is the list for STARTUPINFO.lpReserved2 and its *size, or NULL. Microsoft's C library reads it, so that
    a program in C has the files too; what only we know follows after its end. */
 static unsigned char *w32_give(const uint32_t *fds, int n, HANDLE *hs, int *count, size_t *size) {
@@ -3129,24 +3507,21 @@ static unsigned char *w32_give(const uint32_t *fds, int n, HANDLE *hs, int *coun
   memcpy(more, w32_given_mark, sizeof w32_given_mark);
   more += sizeof w32_given_mark;
   for (int k = 0; k < n; k += 2) {
-    int to = (int)fds[k]; /* (each number once: ec_spawn_ex looked) */
-    w32_file *f = w32_get((int)fds[k + 1]);
-    HANDLE h = NULL;
-    if (f && (f->pty || f->kind == K_DIR)) errno = EINVAL; /* (a terminal goes with `with_terminal`) */
-    else if (f) h = w32_child_handle((int)fds[k + 1], 0);
-    if (!h) {
+    size_t to = fds[k]; /* (each number once: ec_spawn_ex looked) */
+    w32_given g;
+    if (w32_pack((int)fds[k + 1], GetCurrentProcess(), TRUE, &g) != 0) {
       int e = errno;
-      w32_unref(f);
       free(b);
       errno = e;
       return NULL;
     }
-    hs[(*count)++] = h;
-    b[sizeof top + (size_t)to] = (unsigned char)(W32_CRT_OPEN | (f->kind == K_SOCK || f->kind == K_PIPE ? W32_CRT_PIPE : f->kind == K_CHAR ? W32_CRT_DEV : 0) |
-                                                 (f->fl & O_APPEND ? W32_CRT_APPEND : 0));
-    memcpy(b + sizeof top + (size_t)top + (size_t)to * sizeof h, &h, sizeof h);
-    w32_given g = {to, f->fl, f->is_pipe, f->pair, f->family, f->stype};
-    w32_unref(f);
+    g.fd = (int32_t)to;
+    HANDLE h[3] = {(HANDLE)(uintptr_t)g.h, (HANDLE)(uintptr_t)g.map, (HANDLE)(uintptr_t)g.smu};
+    for (int i = 0; i < 3; i++)
+      if (h[i]) hs[(*count)++] = h[i];
+    DWORD type = GetFileType(h[0]);
+    b[sizeof top + to] = (unsigned char)(W32_CRT_OPEN | (type == FILE_TYPE_PIPE ? W32_CRT_PIPE : type == FILE_TYPE_CHAR ? W32_CRT_DEV : 0) | (g.fl & O_APPEND ? W32_CRT_APPEND : 0));
+    memcpy(b + sizeof top + (size_t)top + to * sizeof h[0], &h[0], sizeof h[0]);
     memcpy(more, &g, sizeof g);
     more += sizeof g;
   }
@@ -3228,7 +3603,7 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
   wchar_t *wcwd = NULL, *file = NULL, *path = NULL;
   wchar_t interp[128], iarg[128];
   w32_ws cl = {0};
-  HANDLE hs[3] = {NULL, NULL, NULL}, *uniq = calloc((size_t)(3 + nfds / 2), sizeof *uniq);
+  HANDLE hs[3] = {NULL, NULL, NULL}, *uniq = calloc((size_t)(3 + nfds / 2 * 3), sizeof *uniq);
   unsigned char *given = NULL;
   int nu = 0, ngiven = 0;
   LPPROC_THREAD_ATTRIBUTE_LIST al = NULL;
@@ -3396,6 +3771,15 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
   c->pid = pi.dwProcessId;
   c->msys = msys;
   c->h = pi.hProcess;
+  for (int k = 1; k < nfds; k += 2) { /* files for that end of a pair go to the child from now on */
+    w32_file *f = w32_get((int)fds[k]);
+    if (f && f->sh) {
+      w32_lock_shared(f);
+      f->sh->holder[f->end] = w32_who_is(pi.hProcess);
+      w32_unlock_shared(f);
+    }
+    w32_unref(f);
+  }
   c->pty = pty;
   pty = NULL;
   if (fl & CREATE_SUSPENDED) {

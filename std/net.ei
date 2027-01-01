@@ -404,7 +404,10 @@ pub type WithFds = { data: List[u8], fds: List[fd.Owned] }
 /// Unix socket, to a process that takes them with `recv_fds`. It gets descriptors of its own for the same
 /// open files; ours stay open, so close them if they are not needed here any more. The descriptors go with
 /// the first byte: when the result is less than `data.len()`, send the rest with `send`. None when a
-/// non-blocking socket has no room yet, and nothing was sent. Not on Windows.
+/// non-blocking socket has no room yet, and nothing was sent.
+///
+/// On Windows the socket has to be an end of a `net.pair(net.STREAM)`. Give the other end to a program that you start with
+/// `child.options().with_fd(3, pair.w)`; that one can be any Eider program.
 pub fn send_fds(s: i32, data: List[u8], fds: List[i32]) -> Result[Option[i64], ioerror.Error] uses net {
     if data.len() == 0 { return Err(ioerror.new(ioerror.InvalidInput, "send_fds: at least one byte has to go along")) }
     if fds.len() == 0 || fds.len() > 64 { return Err(ioerror.new(ioerror.InvalidInput, "send_fds: 1 to 64 descriptors at a time")) }
@@ -427,7 +430,7 @@ pub fn send_fds(s: i32, data: List[u8], fds: List[i32]) -> Result[Option[i64], i
 /// don't keep is closed with the result (at the end of the block that received it), and none stays open in
 /// programs started later. No bytes: end of
 /// stream. None when nothing is there yet on a non-blocking socket. An error when this process can't open
-/// that many descriptors: then the ones that came are closed again. Not on Windows.
+/// that many descriptors: then the ones that came are closed again.
 pub fn recv_fds(s: i32, max: i64) -> Result[Option[WithFds], ioerror.Error] uses net {
     let n = os.sock_recv_fds(s, max)
     if n < 0 {

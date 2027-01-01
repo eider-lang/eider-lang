@@ -1,5 +1,6 @@
 // std/net send_fds and recv_fds (#354): this program starts itself as a second process and sends it an open file and a
-// connected socket, which that one uses; and a descriptor that nobody takes does not stay open.
+// connected socket, which that one uses, also when they were sent before it started; and a descriptor that nobody takes
+// does not stay open.
 
 import core.sys
 import std.bytes
@@ -32,12 +33,16 @@ fn count(s: i32) -> Result[bool, error.Failure] uses io, net {
     Ok(true)
 }
 
-fn run() -> Result[bool, error.Failure] uses io, fs, net {
+/// Start the other process and send it a file and a socket; `early`: send them before it runs.
+fn ask(early: bool) -> Result[bool, error.Failure] uses io, fs, net {
     let link = net.pair(net.STREAM)?
+    let argv = List[env.args()[0], sys.lit("other")]
     let o = child.options().with_fd(3, link.w)
-    let c = child.start_with(List[env.args()[0], sys.lit("other")], o)?
-    fd.close(link.w)?
-
+    let mut pid: i32 = 0
+    if !early {
+        pid = child.start_with(argv, o)?.pid
+        fd.close(link.w)?
+    }
     let path = sys.lit("target/tmp/std_net_fds.txt")
     fs.mkdir_all(sys.lit("target/tmp"))?
     fs.write(path, sys.lit("the file's text"))?
@@ -46,6 +51,10 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net {
     print(net.send_fds(link.r, sys.lit("hello"), List[file, talk.w])?)
     fd.close(file)?
     fd.close(talk.w)?
+    if early {
+        pid = child.start_with(argv, o)?.pid
+        fd.close(link.w)?
+    }
     // the other process has the only end that is left: its answer, then the end of the stream
     let mut all: List[u8] = List.new()
     while true {
@@ -54,10 +63,50 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net {
         bytes.append(inout all, b)
     }
     io.outln(all)
-    print(child.wait(c.pid)?.code)
+    print(child.wait(pid)?.code)
     fd.close(talk.r)?
     fd.close(link.r)?
     fs.remove_all(path)?
+    Ok(true)
+}
+
+/// Each receive has the descriptors of one send; and an end that came this way can take some itself.
+fn in_turn() -> Result[bool, error.Failure] uses io, net {
+    let a = net.pair(net.STREAM)?
+    let b = net.pair(net.STREAM)?
+    let p = fd.pipe()?
+    net.send(a.r, sys.lit("first "))?
+    net.send_fds(a.r, sys.lit("one"), List[b.w])?
+    net.send_fds(a.r, sys.lit("two"), List[p.r, p.w])?
+    fd.close(b.w)?
+    let mut text: List[u8] = List.new()
+    let mut got: List[fd.Owned] = List.new()
+    while text.len() < 12 {
+        match net.recv_fds(a.w, 100)? {
+            Some(m) => {
+                if m.fds.len() > 0 { print(m.fds.len()) }
+                bytes.append(inout text, m.data)
+                for f in m.fds { if got.len() == 0 { got.push(f) } }
+            }
+            None => {}
+        }
+    }
+    io.outln(text)
+    net.send_fds(b.r, sys.lit("through it"), List[p.w])?
+    fd.close(p.w)?
+    count(got[0].raw())?
+    print(fd.read(p.r, 10)?.len())
+    fd.close(p.r)?
+    fd.close(a.r)?
+    fd.close(a.w)?
+    fd.close(b.r)?
+    Ok(true)
+}
+
+fn run() -> Result[bool, error.Failure] uses io, fs, net {
+    ask(false)?
+    ask(true)?
+    in_turn()?
 
     // received and dropped: the last end of the pipe closes, so its reader sees the end
     let p = net.pair(net.STREAM)?
