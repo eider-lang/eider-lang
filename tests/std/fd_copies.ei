@@ -10,6 +10,7 @@ fn is_open(n: i32) -> bool uses fs { fd.stat(n).is_ok() }
 
 type Conn = { f: fd.Owned, name: String }
 
+@[allow(deprecated)] // (it changes a field that will be private)
 fn main() uses io, fs, threads {
     let dir = sys.lit("target/tmp/std_fd_copies")
     fs.remove_all(dir).unwrap()

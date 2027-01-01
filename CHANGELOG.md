@@ -5,6 +5,12 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.13.1
+
+- Deprecated: reading the number in `stream.Fd`, `fd.Owned` and `netlink.Socket` as a field (`s.fd`). Use `s.raw()`, which gives the same. The
+  field will be private in 0.14 (#389), so that nothing but the type itself can change or close what is behind it. Make a stream from a number with
+  `stream.fd(n)`, not with `stream.Fd(n)`.
+
 ## 0.13.0
 
 **To upgrade:** set `eider = "0.13"` in your `eider.toml`, and ask for version 0.13.0 of the Eider libraries you use. Everything in 0.12.9 is in

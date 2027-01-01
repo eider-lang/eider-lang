@@ -1392,7 +1392,7 @@ symbols
   1371 param self <root>/std/error.ei:124:16-124:20 full 124:16-124:20 in 1370 :: self
   1372 param message <root>/std/error.ei:124:22-124:29 full 124:22-124:34 in 1370 :: message: str
   1373 local v <root>/std/error.ei:126:18-126:19 full 126:18-126:19 in 1370
-  1374 module fd <root>/std/fd.ei:1:1-1:1 full 1:1-405:1 :: <root>/std/fd.ei
+  1374 module fd <root>/std/fd.ei:1:1-1:1 full 1:1-407:1 :: <root>/std/fd.ei
   1375 const READ <root>/std/fd.ei:12:11-12:15 full 12:1-12:24 :: pub const READ: i32 = 0
   1376 const WRITE <root>/std/fd.ei:13:11-13:16 full 13:1-13:25 :: pub const WRITE: i32 = 1
   1377 const READ_WRITE <root>/std/fd.ei:14:11-14:21 full 14:1-14:30 :: pub const READ_WRITE: i32 = 2
@@ -1453,159 +1453,159 @@ symbols
   1432 fn close <root>/std/fd.ei:88:8-88:13 full 88:1-92:2 :: pub fn close(fd: i32) -> Result[bool, ioerror.Error] uses io
   1433 param fd <root>/std/fd.ei:88:14-88:16 full 88:14-88:21 in 1432 :: fd: i32
   1434 local n <root>/std/fd.ei:89:9-89:10 full 89:5-89:28 in 1432 :: i64
-  1435 type Owned <root>/std/fd.ei:101:10-101:15 full 101:1-101:49 :: pub type Owned
-  1436 field fd <root>/std/fd.ei:101:20-101:22 full 101:20-101:27 in 1435 :: fd: i32
-  1437 field own <root>/std/fd.ei:101:29-101:32 full 101:29-101:47 in 1435 :: own: Mutex[Closer]
+  1435 type Owned <root>/std/fd.ei:101:10-101:15 full 101:1-101:123 :: pub type Owned
+  1436 field fd <root>/std/fd.ei:101:94-101:96 full 101:94-101:101 in 1435 :: fd: i32
+  1437 field own <root>/std/fd.ei:101:103-101:106 full 101:103-101:121 in 1435 :: own: Mutex[Closer]
   1438 type Closer <root>/std/fd.ei:105:10-105:16 full 105:1-105:30 :: pub type Closer
   1439 field fd <root>/std/fd.ei:105:21-105:23 full 105:21-105:28 in 1438 :: fd: i32
-  1440 fn own <root>/std/fd.ei:119:8-119:11 full 119:1-119:63 :: pub fn own(n: i32) -> Owned
-  1441 param n <root>/std/fd.ei:119:12-119:13 full 119:12-119:18 in 1440 :: n: i32
-  1442 fn open_owned <root>/std/fd.ei:122:8-122:18 full 122:1-125:2 :: pub fn open_owned(path: List[u8], flags: i32, mode: i32) -> Result[Owned, ioerror.Error] uses fs
-  1443 param path <root>/std/fd.ei:122:19-122:23 full 122:19-122:33 in 1442 :: path: List[u8]
-  1444 param flags <root>/std/fd.ei:122:35-122:40 full 122:35-122:45 in 1442 :: flags: i32
-  1445 param mode <root>/std/fd.ei:122:47-122:51 full 122:47-122:56 in 1442 :: mode: i32
-  1446 local n <root>/std/fd.ei:123:9-123:10 full 123:5-123:37 in 1442 :: i32
-  1447 fn read <root>/std/fd.ei:133:8-133:12 full 133:1-137:2 :: pub fn read(fd: i32, max: i64) -> Result[List[u8], ioerror.Error] uses io
-  1448 param fd <root>/std/fd.ei:133:13-133:15 full 133:13-133:20 in 1447 :: fd: i32
-  1449 param max <root>/std/fd.ei:133:22-133:25 full 133:22-133:30 in 1447 :: max: i64
-  1450 local n <root>/std/fd.ei:134:9-134:10 full 134:5-134:33 in 1447 :: i64
-  1451 fn try_read <root>/std/fd.ei:140:8-140:16 full 140:1-147:2 :: pub fn try_read(fd: i32, max: i64) -> Result[Option[List[u8]], ioerror.Error] uses io
-  1452 param fd <root>/std/fd.ei:140:17-140:19 full 140:17-140:24 in 1451 :: fd: i32
-  1453 param max <root>/std/fd.ei:140:26-140:29 full 140:26-140:34 in 1451 :: max: i64
-  1454 local n <root>/std/fd.ei:141:9-141:10 full 141:5-141:33 in 1451 :: i64
-  1455 const READY_READ <root>/std/fd.ei:151:11-151:21 full 151:1-151:30 :: pub const READY_READ: i32 = 1
-  1456 const READY_WRITE <root>/std/fd.ei:152:11-152:22 full 152:1-152:31 :: pub const READY_WRITE: i32 = 2
-  1457 fn wait_ready <root>/std/fd.ei:157:8-157:18 full 157:1-165:2 :: pub fn wait_ready(fd: i32, interest: i32, dl: time.Deadline) -> Result[bool, ioerror.Error] uses io, clock
-  1458 param fd <root>/std/fd.ei:157:19-157:21 full 157:19-157:26 in 1457 :: fd: i32
-  1459 param interest <root>/std/fd.ei:157:28-157:36 full 157:28-157:41 in 1457 :: interest: i32
-  1460 param dl <root>/std/fd.ei:157:43-157:45 full 157:43-157:60 in 1457 :: dl: time.Deadline
-  1461 local n <root>/std/fd.ei:159:13-159:14 full 159:9-159:61 in 1457 :: i64
-  1462 type Woke <root>/std/fd.ei:168:10-168:14 full 168:1-168:54 :: pub type Woke
-  1463 variant FdReady <root>/std/fd.ei:168:19-168:26 full 168:19-168:26 in 1462 :: FdReady
-  1464 variant Unparked <root>/std/fd.ei:168:29-168:37 full 168:29-168:37 in 1462 :: Unparked
-  1465 variant DeadlinePassed <root>/std/fd.ei:168:40-168:54 full 168:40-168:54 in 1462 :: DeadlinePassed
-  1466 fn wait_ready_or_unpark <root>/std/fd.ei:175:8-175:28 full 175:1-184:2 :: pub fn wait_ready_or_unpark(fd: i32, interest: i32, p: sync.Parker, dl: time.Deadline) -> Result[Woke, ioerror.Error] uses io, clock
-  1467 param fd <root>/std/fd.ei:175:29-175:31 full 175:29-175:36 in 1466 :: fd: i32
-  1468 param interest <root>/std/fd.ei:175:38-175:46 full 175:38-175:51 in 1466 :: interest: i32
-  1469 param p <root>/std/fd.ei:175:53-175:54 full 175:53-175:67 in 1466 :: p: sync.Parker
-  1470 param dl <root>/std/fd.ei:175:69-175:71 full 175:69-175:86 in 1466 :: dl: time.Deadline
-  1471 local n <root>/std/fd.ei:177:13-177:14 full 177:9-177:69 in 1466 :: i64
-  1472 type Ready2 <root>/std/fd.ei:188:10-188:16 full 188:1-188:46 :: pub type Ready2
-  1473 field first <root>/std/fd.ei:188:21-188:26 full 188:21-188:31 in 1472 :: first: i32
-  1474 field second <root>/std/fd.ei:188:33-188:39 full 188:33-188:44 in 1472 :: second: i32
-  1475 fn wait_ready2 <root>/std/fd.ei:194:8-194:19 full 194:1-202:2 :: pub fn wait_ready2(fd: i32, interest: i32, fd2: i32, interest2: i32, dl: time.Deadline) -> Result[Ready2, ioerror.Error] uses io, clock
-  1476 param fd <root>/std/fd.ei:194:20-194:22 full 194:20-194:27 in 1475 :: fd: i32
-  1477 param interest <root>/std/fd.ei:194:29-194:37 full 194:29-194:42 in 1475 :: interest: i32
-  1478 param fd2 <root>/std/fd.ei:194:44-194:47 full 194:44-194:52 in 1475 :: fd2: i32
-  1479 param interest2 <root>/std/fd.ei:194:54-194:63 full 194:54-194:68 in 1475 :: interest2: i32
-  1480 param dl <root>/std/fd.ei:194:70-194:72 full 194:70-194:87 in 1475 :: dl: time.Deadline
-  1481 local n <root>/std/fd.ei:196:13-196:14 full 196:9-196:78 in 1475 :: i64
-  1482 fn read_by <root>/std/fd.ei:207:8-207:15 full 207:1-215:2 :: pub fn read_by(fd: i32, max: i64, dl: time.Deadline) -> Result[Option[List[u8]], ioerror.Error] uses io, clock
-  1483 param fd <root>/std/fd.ei:207:16-207:18 full 207:16-207:23 in 1482 :: fd: i32
-  1484 param max <root>/std/fd.ei:207:25-207:28 full 207:25-207:33 in 1482 :: max: i64
-  1485 param dl <root>/std/fd.ei:207:35-207:37 full 207:35-207:52 in 1482 :: dl: time.Deadline
-  1486 local n <root>/std/fd.ei:209:9-209:10 full 209:5-209:33 in 1482 :: i64
-  1487 fn write <root>/std/fd.ei:218:8-218:13 full 218:1-223:2 :: pub fn write(fd: i32, data: List[u8]) -> Result[i64, ioerror.Error] uses io
-  1488 param fd <root>/std/fd.ei:218:14-218:16 full 218:14-218:21 in 1487 :: fd: i32
-  1489 param data <root>/std/fd.ei:218:23-218:27 full 218:23-218:37 in 1487 :: data: List[u8]
-  1490 local n <root>/std/fd.ei:220:9-220:10 full 220:5-220:28 in 1487 :: i64
-  1491 fn write_all <root>/std/fd.ei:226:8-226:17 full 226:1-239:2 :: pub fn write_all(fd: i32, data: List[u8]) -> Result[bool, ioerror.Error] uses io
-  1492 param fd <root>/std/fd.ei:226:18-226:20 full 226:18-226:25 in 1491 :: fd: i32
-  1493 param data <root>/std/fd.ei:226:27-226:31 full 226:27-226:41 in 1491 :: data: List[u8]
-  1494 local rest <root>/std/fd.ei:227:13-227:17 full 227:5-227:31 in 1491 :: List[u8]
-  1495 local n <root>/std/fd.ei:229:13-229:14 full 229:9-229:33 in 1491 :: i64
-  1496 local next <root>/std/fd.ei:230:17-230:21 full 230:9-230:44 in 1491 :: List[u8]
-  1497 local i <root>/std/fd.ei:231:17-231:18 full 231:9-231:31 in 1491 :: usize
-  1498 fn read_at <root>/std/fd.ei:242:8-242:15 full 242:1-246:2 :: pub fn read_at(fd: i32, max: i64, off: i64) -> Result[List[u8], ioerror.Error] uses io
-  1499 param fd <root>/std/fd.ei:242:16-242:18 full 242:16-242:23 in 1498 :: fd: i32
-  1500 param max <root>/std/fd.ei:242:25-242:28 full 242:25-242:33 in 1498 :: max: i64
-  1501 param off <root>/std/fd.ei:242:35-242:38 full 242:35-242:43 in 1498 :: off: i64
-  1502 local n <root>/std/fd.ei:243:9-243:10 full 243:5-243:38 in 1498 :: i64
-  1503 fn write_at <root>/std/fd.ei:249:8-249:16 full 249:1-254:2 :: pub fn write_at(fd: i32, data: List[u8], off: i64) -> Result[i64, ioerror.Error] uses io
-  1504 param fd <root>/std/fd.ei:249:17-249:19 full 249:17-249:24 in 1503 :: fd: i32
-  1505 param data <root>/std/fd.ei:249:26-249:30 full 249:26-249:40 in 1503 :: data: List[u8]
-  1506 param off <root>/std/fd.ei:249:42-249:45 full 249:42-249:50 in 1503 :: off: i64
-  1507 local n <root>/std/fd.ei:251:9-251:10 full 251:5-251:34 in 1503 :: i64
-  1508 fn seek <root>/std/fd.ei:257:8-257:12 full 257:1-261:2 :: pub fn seek(fd: i32, off: i64, origin: i32) -> Result[i64, ioerror.Error] uses io
-  1509 param fd <root>/std/fd.ei:257:13-257:15 full 257:13-257:20 in 1508 :: fd: i32
-  1510 param off <root>/std/fd.ei:257:22-257:25 full 257:22-257:30 in 1508 :: off: i64
-  1511 param origin <root>/std/fd.ei:257:32-257:38 full 257:32-257:43 in 1508 :: origin: i32
-  1512 local n <root>/std/fd.ei:258:9-258:10 full 258:5-258:40 in 1508 :: i64
-  1513 fn sync <root>/std/fd.ei:264:8-264:12 full 264:1-268:2 :: pub fn sync(fd: i32) -> Result[bool, ioerror.Error] uses fs
-  1514 param fd <root>/std/fd.ei:264:13-264:15 full 264:13-264:20 in 1513 :: fd: i32
-  1515 local n <root>/std/fd.ei:265:9-265:10 full 265:5-265:34 in 1513 :: i64
-  1516 fn sync_data <root>/std/fd.ei:271:8-271:17 full 271:1-275:2 :: pub fn sync_data(fd: i32) -> Result[bool, ioerror.Error] uses fs
-  1517 param fd <root>/std/fd.ei:271:18-271:20 full 271:18-271:25 in 1516 :: fd: i32
-  1518 local n <root>/std/fd.ei:272:9-272:10 full 272:5-272:33 in 1516 :: i64
-  1519 fn truncate <root>/std/fd.ei:277:8-277:16 full 277:1-281:2 :: pub fn truncate(fd: i32, len: i64) -> Result[bool, ioerror.Error] uses fs
-  1520 param fd <root>/std/fd.ei:277:17-277:19 full 277:17-277:24 in 1519 :: fd: i32
-  1521 param len <root>/std/fd.ei:277:26-277:29 full 277:26-277:34 in 1519 :: len: i64
-  1522 local n <root>/std/fd.ei:278:9-278:10 full 278:5-278:36 in 1519 :: i64
-  1523 fn take_stat <root>/std/fd.ei:283:4-283:13 full 283:1-286:2 :: fn take_stat() -> Stat
-  1524 local r <root>/std/fd.ei:284:9-284:10 full 284:5-284:23 in 1523 :: List[u8]
-  1525 fn stat <root>/std/fd.ei:288:8-288:12 full 288:1-292:2 :: pub fn stat(fd: i32) -> Result[Stat, ioerror.Error] uses fs
-  1526 param fd <root>/std/fd.ei:288:13-288:15 full 288:13-288:20 in 1525 :: fd: i32
-  1527 local n <root>/std/fd.ei:289:9-289:10 full 289:5-289:27 in 1525 :: i64
-  1528 fn take_info <root>/std/fd.ei:294:4-294:13 full 294:1-301:2 :: fn take_info() -> Info
-  1529 local r <root>/std/fd.ei:295:9-295:10 full 295:5-295:23 in 1528 :: List[u8]
-  1530 local created <root>/std/fd.ei:296:9-296:16 full 296:5-296:85 in 1528 :: Option[i64]
-  1531 fn info <root>/std/fd.ei:304:8-304:12 full 304:1-309:2 :: pub fn info(fd: i32) -> Result[Info, ioerror.Error] uses fs
-  1532 param fd <root>/std/fd.ei:304:13-304:15 full 304:13-304:20 in 1531 :: fd: i32
-  1533 local n <root>/std/fd.ei:306:9-306:10 full 306:5-306:30 in 1531 :: i64
-  1534 fn info_path <root>/std/fd.ei:312:8-312:17 full 312:1-317:2 :: pub fn info_path(path: List[u8], follow: bool) -> Result[Info, ioerror.Error] uses fs
-  1535 param path <root>/std/fd.ei:312:18-312:22 full 312:18-312:32 in 1534 :: path: List[u8]
-  1536 param follow <root>/std/fd.ei:312:34-312:40 full 312:34-312:46 in 1534 :: follow: bool
-  1537 local n <root>/std/fd.ei:314:9-314:10 full 314:5-314:32 in 1534 :: i64
-  1538 fn set_times <root>/std/fd.ei:320:8-320:17 full 320:1-325:2 :: pub fn set_times(fd: i32, accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs
-  1539 param fd <root>/std/fd.ei:320:18-320:20 full 320:18-320:25 in 1538 :: fd: i32
-  1540 param accessed_ns <root>/std/fd.ei:320:27-320:38 full 320:27-320:43 in 1538 :: accessed_ns: i64
-  1541 param modified_ns <root>/std/fd.ei:320:45-320:56 full 320:45-320:61 in 1538 :: modified_ns: i64
-  1542 local n <root>/std/fd.ei:322:9-322:10 full 322:5-322:61 in 1538 :: i64
-  1543 fn id <root>/std/fd.ei:327:4-327:6 full 327:1-327:77 :: fn id(n: Option[u32]) -> i64
-  1544 param n <root>/std/fd.ei:327:7-327:8 full 327:7-327:21 in 1543 :: n: Option[u32]
-  1545 local x <root>/std/fd.ei:327:47-327:48 full 327:47-327:48 in 1543 :: u32
-  1546 fn chown <root>/std/fd.ei:331:8-331:13 full 331:1-336:2 :: pub fn chown(fd: i32, uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs
-  1547 param fd <root>/std/fd.ei:331:14-331:16 full 331:14-331:21 in 1546 :: fd: i32
-  1548 param uid <root>/std/fd.ei:331:23-331:26 full 331:23-331:39 in 1546 :: uid: Option[u32]
-  1549 param gid <root>/std/fd.ei:331:41-331:44 full 331:41-331:57 in 1546 :: gid: Option[u32]
-  1550 local n <root>/std/fd.ei:333:9-333:10 full 333:5-333:49 in 1546 :: i64
-  1551 fn touch <root>/std/fd.ei:339:8-339:13 full 339:1-344:2 :: pub fn touch(path: List[u8]) -> Result[bool, ioerror.Error] uses fs
-  1552 param path <root>/std/fd.ei:339:14-339:18 full 339:14-339:28 in 1551 :: path: List[u8]
-  1553 local n <root>/std/fd.ei:341:9-341:10 full 341:5-341:23 in 1551 :: i64
-  1554 fn stat_path <root>/std/fd.ei:347:8-347:17 full 347:1-352:2 :: pub fn stat_path(path: List[u8], follow: bool) -> Result[Stat, ioerror.Error] uses fs
-  1555 param path <root>/std/fd.ei:347:18-347:22 full 347:18-347:32 in 1554 :: path: List[u8]
-  1556 param follow <root>/std/fd.ei:347:34-347:40 full 347:34-347:46 in 1554 :: follow: bool
-  1557 local n <root>/std/fd.ei:349:9-349:10 full 349:5-349:28 in 1554 :: i64
-  1558 fn chmod <root>/std/fd.ei:354:8-354:13 full 354:1-358:2 :: pub fn chmod(fd: i32, mode: i32) -> Result[bool, ioerror.Error] uses fs
-  1559 param fd <root>/std/fd.ei:354:14-354:16 full 354:14-354:21 in 1558 :: fd: i32
-  1560 param mode <root>/std/fd.ei:354:23-354:27 full 354:23-354:32 in 1558 :: mode: i32
-  1561 local n <root>/std/fd.ei:355:9-355:10 full 355:5-355:34 in 1558 :: i64
-  1562 fn lock <root>/std/fd.ei:362:8-362:12 full 362:1-372:2 :: pub fn lock(fd: i32, exclusive: bool, wait: bool) -> Result[bool, ioerror.Error] uses fs
-  1563 param fd <root>/std/fd.ei:362:13-362:15 full 362:13-362:20 in 1562 :: fd: i32
-  1564 param exclusive <root>/std/fd.ei:362:22-362:31 full 362:22-362:37 in 1562 :: exclusive: bool
-  1565 param wait <root>/std/fd.ei:362:39-362:43 full 362:39-362:49 in 1562 :: wait: bool
-  1566 local op <root>/std/fd.ei:363:13-363:15 full 363:5-363:24 in 1562 :: i32
-  1567 local n <root>/std/fd.ei:366:9-366:10 full 366:5-366:31 in 1562 :: i64
-  1568 fn unlock <root>/std/fd.ei:374:8-374:14 full 374:1-378:2 :: pub fn unlock(fd: i32) -> Result[bool, ioerror.Error] uses fs
-  1569 param fd <root>/std/fd.ei:374:15-374:17 full 374:15-374:22 in 1568 :: fd: i32
-  1570 local n <root>/std/fd.ei:375:9-375:10 full 375:5-375:30 in 1568 :: i64
-  1571 fn set_nonblocking <root>/std/fd.ei:380:8-380:23 full 380:1-384:2 :: pub fn set_nonblocking(fd: i32, on: bool) -> Result[bool, ioerror.Error] uses io
-  1572 param fd <root>/std/fd.ei:380:24-380:26 full 380:24-380:31 in 1571 :: fd: i32
-  1573 param on <root>/std/fd.ei:380:33-380:35 full 380:33-380:41 in 1571 :: on: bool
-  1574 local n <root>/std/fd.ei:381:9-381:10 full 381:5-381:35 in 1571 :: i64
-  1575 fn dup <root>/std/fd.ei:387:8-387:11 full 387:1-391:2 :: pub fn dup(fd: i32) -> Result[i32, ioerror.Error] uses io
-  1576 param fd <root>/std/fd.ei:387:12-387:14 full 387:12-387:19 in 1575 :: fd: i32
-  1577 local n <root>/std/fd.ei:388:9-388:10 full 388:5-388:26 in 1575 :: i64
-  1578 fn take_pair <root>/std/fd.ei:394:8-394:17 full 394:1-397:2 :: pub fn take_pair() -> Pair
-  1579 local r <root>/std/fd.ei:395:9-395:10 full 395:5-395:23 in 1578 :: List[u8]
-  1580 fn pipe <root>/std/fd.ei:400:8-400:12 full 400:1-404:2 :: pub fn pipe() -> Result[Pair, ioerror.Error] uses io
-  1581 local n <root>/std/fd.ei:401:9-401:10 full 401:5-401:22 in 1580 :: i64
+  1440 fn own <root>/std/fd.ei:120:8-120:11 full 120:1-120:63 :: pub fn own(n: i32) -> Owned
+  1441 param n <root>/std/fd.ei:120:12-120:13 full 120:12-120:18 in 1440 :: n: i32
+  1442 fn open_owned <root>/std/fd.ei:123:8-123:18 full 123:1-128:21 :: pub fn open_owned(path: List[u8], flags: i32, mode: i32) -> Result[Owned, ioerror.Error] uses fs
+  1443 param path <root>/std/fd.ei:123:19-123:23 full 123:19-123:33 in 1442 :: path: List[u8]
+  1444 param flags <root>/std/fd.ei:123:35-123:40 full 123:35-123:45 in 1442 :: flags: i32
+  1445 param mode <root>/std/fd.ei:123:47-123:51 full 123:47-123:56 in 1442 :: mode: i32
+  1446 local n <root>/std/fd.ei:124:9-124:10 full 124:5-124:37 in 1442 :: i32
+  1447 fn read <root>/std/fd.ei:135:8-135:12 full 135:1-139:2 :: pub fn read(fd: i32, max: i64) -> Result[List[u8], ioerror.Error] uses io
+  1448 param fd <root>/std/fd.ei:135:13-135:15 full 135:13-135:20 in 1447 :: fd: i32
+  1449 param max <root>/std/fd.ei:135:22-135:25 full 135:22-135:30 in 1447 :: max: i64
+  1450 local n <root>/std/fd.ei:136:9-136:10 full 136:5-136:33 in 1447 :: i64
+  1451 fn try_read <root>/std/fd.ei:142:8-142:16 full 142:1-149:2 :: pub fn try_read(fd: i32, max: i64) -> Result[Option[List[u8]], ioerror.Error] uses io
+  1452 param fd <root>/std/fd.ei:142:17-142:19 full 142:17-142:24 in 1451 :: fd: i32
+  1453 param max <root>/std/fd.ei:142:26-142:29 full 142:26-142:34 in 1451 :: max: i64
+  1454 local n <root>/std/fd.ei:143:9-143:10 full 143:5-143:33 in 1451 :: i64
+  1455 const READY_READ <root>/std/fd.ei:153:11-153:21 full 153:1-153:30 :: pub const READY_READ: i32 = 1
+  1456 const READY_WRITE <root>/std/fd.ei:154:11-154:22 full 154:1-154:31 :: pub const READY_WRITE: i32 = 2
+  1457 fn wait_ready <root>/std/fd.ei:159:8-159:18 full 159:1-167:2 :: pub fn wait_ready(fd: i32, interest: i32, dl: time.Deadline) -> Result[bool, ioerror.Error] uses io, clock
+  1458 param fd <root>/std/fd.ei:159:19-159:21 full 159:19-159:26 in 1457 :: fd: i32
+  1459 param interest <root>/std/fd.ei:159:28-159:36 full 159:28-159:41 in 1457 :: interest: i32
+  1460 param dl <root>/std/fd.ei:159:43-159:45 full 159:43-159:60 in 1457 :: dl: time.Deadline
+  1461 local n <root>/std/fd.ei:161:13-161:14 full 161:9-161:61 in 1457 :: i64
+  1462 type Woke <root>/std/fd.ei:170:10-170:14 full 170:1-170:54 :: pub type Woke
+  1463 variant FdReady <root>/std/fd.ei:170:19-170:26 full 170:19-170:26 in 1462 :: FdReady
+  1464 variant Unparked <root>/std/fd.ei:170:29-170:37 full 170:29-170:37 in 1462 :: Unparked
+  1465 variant DeadlinePassed <root>/std/fd.ei:170:40-170:54 full 170:40-170:54 in 1462 :: DeadlinePassed
+  1466 fn wait_ready_or_unpark <root>/std/fd.ei:177:8-177:28 full 177:1-186:2 :: pub fn wait_ready_or_unpark(fd: i32, interest: i32, p: sync.Parker, dl: time.Deadline) -> Result[Woke, ioerror.Error] uses io, clock
+  1467 param fd <root>/std/fd.ei:177:29-177:31 full 177:29-177:36 in 1466 :: fd: i32
+  1468 param interest <root>/std/fd.ei:177:38-177:46 full 177:38-177:51 in 1466 :: interest: i32
+  1469 param p <root>/std/fd.ei:177:53-177:54 full 177:53-177:67 in 1466 :: p: sync.Parker
+  1470 param dl <root>/std/fd.ei:177:69-177:71 full 177:69-177:86 in 1466 :: dl: time.Deadline
+  1471 local n <root>/std/fd.ei:179:13-179:14 full 179:9-179:69 in 1466 :: i64
+  1472 type Ready2 <root>/std/fd.ei:190:10-190:16 full 190:1-190:46 :: pub type Ready2
+  1473 field first <root>/std/fd.ei:190:21-190:26 full 190:21-190:31 in 1472 :: first: i32
+  1474 field second <root>/std/fd.ei:190:33-190:39 full 190:33-190:44 in 1472 :: second: i32
+  1475 fn wait_ready2 <root>/std/fd.ei:196:8-196:19 full 196:1-204:2 :: pub fn wait_ready2(fd: i32, interest: i32, fd2: i32, interest2: i32, dl: time.Deadline) -> Result[Ready2, ioerror.Error] uses io, clock
+  1476 param fd <root>/std/fd.ei:196:20-196:22 full 196:20-196:27 in 1475 :: fd: i32
+  1477 param interest <root>/std/fd.ei:196:29-196:37 full 196:29-196:42 in 1475 :: interest: i32
+  1478 param fd2 <root>/std/fd.ei:196:44-196:47 full 196:44-196:52 in 1475 :: fd2: i32
+  1479 param interest2 <root>/std/fd.ei:196:54-196:63 full 196:54-196:68 in 1475 :: interest2: i32
+  1480 param dl <root>/std/fd.ei:196:70-196:72 full 196:70-196:87 in 1475 :: dl: time.Deadline
+  1481 local n <root>/std/fd.ei:198:13-198:14 full 198:9-198:78 in 1475 :: i64
+  1482 fn read_by <root>/std/fd.ei:209:8-209:15 full 209:1-217:2 :: pub fn read_by(fd: i32, max: i64, dl: time.Deadline) -> Result[Option[List[u8]], ioerror.Error] uses io, clock
+  1483 param fd <root>/std/fd.ei:209:16-209:18 full 209:16-209:23 in 1482 :: fd: i32
+  1484 param max <root>/std/fd.ei:209:25-209:28 full 209:25-209:33 in 1482 :: max: i64
+  1485 param dl <root>/std/fd.ei:209:35-209:37 full 209:35-209:52 in 1482 :: dl: time.Deadline
+  1486 local n <root>/std/fd.ei:211:9-211:10 full 211:5-211:33 in 1482 :: i64
+  1487 fn write <root>/std/fd.ei:220:8-220:13 full 220:1-225:2 :: pub fn write(fd: i32, data: List[u8]) -> Result[i64, ioerror.Error] uses io
+  1488 param fd <root>/std/fd.ei:220:14-220:16 full 220:14-220:21 in 1487 :: fd: i32
+  1489 param data <root>/std/fd.ei:220:23-220:27 full 220:23-220:37 in 1487 :: data: List[u8]
+  1490 local n <root>/std/fd.ei:222:9-222:10 full 222:5-222:28 in 1487 :: i64
+  1491 fn write_all <root>/std/fd.ei:228:8-228:17 full 228:1-241:2 :: pub fn write_all(fd: i32, data: List[u8]) -> Result[bool, ioerror.Error] uses io
+  1492 param fd <root>/std/fd.ei:228:18-228:20 full 228:18-228:25 in 1491 :: fd: i32
+  1493 param data <root>/std/fd.ei:228:27-228:31 full 228:27-228:41 in 1491 :: data: List[u8]
+  1494 local rest <root>/std/fd.ei:229:13-229:17 full 229:5-229:31 in 1491 :: List[u8]
+  1495 local n <root>/std/fd.ei:231:13-231:14 full 231:9-231:33 in 1491 :: i64
+  1496 local next <root>/std/fd.ei:232:17-232:21 full 232:9-232:44 in 1491 :: List[u8]
+  1497 local i <root>/std/fd.ei:233:17-233:18 full 233:9-233:31 in 1491 :: usize
+  1498 fn read_at <root>/std/fd.ei:244:8-244:15 full 244:1-248:2 :: pub fn read_at(fd: i32, max: i64, off: i64) -> Result[List[u8], ioerror.Error] uses io
+  1499 param fd <root>/std/fd.ei:244:16-244:18 full 244:16-244:23 in 1498 :: fd: i32
+  1500 param max <root>/std/fd.ei:244:25-244:28 full 244:25-244:33 in 1498 :: max: i64
+  1501 param off <root>/std/fd.ei:244:35-244:38 full 244:35-244:43 in 1498 :: off: i64
+  1502 local n <root>/std/fd.ei:245:9-245:10 full 245:5-245:38 in 1498 :: i64
+  1503 fn write_at <root>/std/fd.ei:251:8-251:16 full 251:1-256:2 :: pub fn write_at(fd: i32, data: List[u8], off: i64) -> Result[i64, ioerror.Error] uses io
+  1504 param fd <root>/std/fd.ei:251:17-251:19 full 251:17-251:24 in 1503 :: fd: i32
+  1505 param data <root>/std/fd.ei:251:26-251:30 full 251:26-251:40 in 1503 :: data: List[u8]
+  1506 param off <root>/std/fd.ei:251:42-251:45 full 251:42-251:50 in 1503 :: off: i64
+  1507 local n <root>/std/fd.ei:253:9-253:10 full 253:5-253:34 in 1503 :: i64
+  1508 fn seek <root>/std/fd.ei:259:8-259:12 full 259:1-263:2 :: pub fn seek(fd: i32, off: i64, origin: i32) -> Result[i64, ioerror.Error] uses io
+  1509 param fd <root>/std/fd.ei:259:13-259:15 full 259:13-259:20 in 1508 :: fd: i32
+  1510 param off <root>/std/fd.ei:259:22-259:25 full 259:22-259:30 in 1508 :: off: i64
+  1511 param origin <root>/std/fd.ei:259:32-259:38 full 259:32-259:43 in 1508 :: origin: i32
+  1512 local n <root>/std/fd.ei:260:9-260:10 full 260:5-260:40 in 1508 :: i64
+  1513 fn sync <root>/std/fd.ei:266:8-266:12 full 266:1-270:2 :: pub fn sync(fd: i32) -> Result[bool, ioerror.Error] uses fs
+  1514 param fd <root>/std/fd.ei:266:13-266:15 full 266:13-266:20 in 1513 :: fd: i32
+  1515 local n <root>/std/fd.ei:267:9-267:10 full 267:5-267:34 in 1513 :: i64
+  1516 fn sync_data <root>/std/fd.ei:273:8-273:17 full 273:1-277:2 :: pub fn sync_data(fd: i32) -> Result[bool, ioerror.Error] uses fs
+  1517 param fd <root>/std/fd.ei:273:18-273:20 full 273:18-273:25 in 1516 :: fd: i32
+  1518 local n <root>/std/fd.ei:274:9-274:10 full 274:5-274:33 in 1516 :: i64
+  1519 fn truncate <root>/std/fd.ei:279:8-279:16 full 279:1-283:2 :: pub fn truncate(fd: i32, len: i64) -> Result[bool, ioerror.Error] uses fs
+  1520 param fd <root>/std/fd.ei:279:17-279:19 full 279:17-279:24 in 1519 :: fd: i32
+  1521 param len <root>/std/fd.ei:279:26-279:29 full 279:26-279:34 in 1519 :: len: i64
+  1522 local n <root>/std/fd.ei:280:9-280:10 full 280:5-280:36 in 1519 :: i64
+  1523 fn take_stat <root>/std/fd.ei:285:4-285:13 full 285:1-288:2 :: fn take_stat() -> Stat
+  1524 local r <root>/std/fd.ei:286:9-286:10 full 286:5-286:23 in 1523 :: List[u8]
+  1525 fn stat <root>/std/fd.ei:290:8-290:12 full 290:1-294:2 :: pub fn stat(fd: i32) -> Result[Stat, ioerror.Error] uses fs
+  1526 param fd <root>/std/fd.ei:290:13-290:15 full 290:13-290:20 in 1525 :: fd: i32
+  1527 local n <root>/std/fd.ei:291:9-291:10 full 291:5-291:27 in 1525 :: i64
+  1528 fn take_info <root>/std/fd.ei:296:4-296:13 full 296:1-303:2 :: fn take_info() -> Info
+  1529 local r <root>/std/fd.ei:297:9-297:10 full 297:5-297:23 in 1528 :: List[u8]
+  1530 local created <root>/std/fd.ei:298:9-298:16 full 298:5-298:85 in 1528 :: Option[i64]
+  1531 fn info <root>/std/fd.ei:306:8-306:12 full 306:1-311:2 :: pub fn info(fd: i32) -> Result[Info, ioerror.Error] uses fs
+  1532 param fd <root>/std/fd.ei:306:13-306:15 full 306:13-306:20 in 1531 :: fd: i32
+  1533 local n <root>/std/fd.ei:308:9-308:10 full 308:5-308:30 in 1531 :: i64
+  1534 fn info_path <root>/std/fd.ei:314:8-314:17 full 314:1-319:2 :: pub fn info_path(path: List[u8], follow: bool) -> Result[Info, ioerror.Error] uses fs
+  1535 param path <root>/std/fd.ei:314:18-314:22 full 314:18-314:32 in 1534 :: path: List[u8]
+  1536 param follow <root>/std/fd.ei:314:34-314:40 full 314:34-314:46 in 1534 :: follow: bool
+  1537 local n <root>/std/fd.ei:316:9-316:10 full 316:5-316:32 in 1534 :: i64
+  1538 fn set_times <root>/std/fd.ei:322:8-322:17 full 322:1-327:2 :: pub fn set_times(fd: i32, accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs
+  1539 param fd <root>/std/fd.ei:322:18-322:20 full 322:18-322:25 in 1538 :: fd: i32
+  1540 param accessed_ns <root>/std/fd.ei:322:27-322:38 full 322:27-322:43 in 1538 :: accessed_ns: i64
+  1541 param modified_ns <root>/std/fd.ei:322:45-322:56 full 322:45-322:61 in 1538 :: modified_ns: i64
+  1542 local n <root>/std/fd.ei:324:9-324:10 full 324:5-324:61 in 1538 :: i64
+  1543 fn id <root>/std/fd.ei:329:4-329:6 full 329:1-329:77 :: fn id(n: Option[u32]) -> i64
+  1544 param n <root>/std/fd.ei:329:7-329:8 full 329:7-329:21 in 1543 :: n: Option[u32]
+  1545 local x <root>/std/fd.ei:329:47-329:48 full 329:47-329:48 in 1543 :: u32
+  1546 fn chown <root>/std/fd.ei:333:8-333:13 full 333:1-338:2 :: pub fn chown(fd: i32, uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs
+  1547 param fd <root>/std/fd.ei:333:14-333:16 full 333:14-333:21 in 1546 :: fd: i32
+  1548 param uid <root>/std/fd.ei:333:23-333:26 full 333:23-333:39 in 1546 :: uid: Option[u32]
+  1549 param gid <root>/std/fd.ei:333:41-333:44 full 333:41-333:57 in 1546 :: gid: Option[u32]
+  1550 local n <root>/std/fd.ei:335:9-335:10 full 335:5-335:49 in 1546 :: i64
+  1551 fn touch <root>/std/fd.ei:341:8-341:13 full 341:1-346:2 :: pub fn touch(path: List[u8]) -> Result[bool, ioerror.Error] uses fs
+  1552 param path <root>/std/fd.ei:341:14-341:18 full 341:14-341:28 in 1551 :: path: List[u8]
+  1553 local n <root>/std/fd.ei:343:9-343:10 full 343:5-343:23 in 1551 :: i64
+  1554 fn stat_path <root>/std/fd.ei:349:8-349:17 full 349:1-354:2 :: pub fn stat_path(path: List[u8], follow: bool) -> Result[Stat, ioerror.Error] uses fs
+  1555 param path <root>/std/fd.ei:349:18-349:22 full 349:18-349:32 in 1554 :: path: List[u8]
+  1556 param follow <root>/std/fd.ei:349:34-349:40 full 349:34-349:46 in 1554 :: follow: bool
+  1557 local n <root>/std/fd.ei:351:9-351:10 full 351:5-351:28 in 1554 :: i64
+  1558 fn chmod <root>/std/fd.ei:356:8-356:13 full 356:1-360:2 :: pub fn chmod(fd: i32, mode: i32) -> Result[bool, ioerror.Error] uses fs
+  1559 param fd <root>/std/fd.ei:356:14-356:16 full 356:14-356:21 in 1558 :: fd: i32
+  1560 param mode <root>/std/fd.ei:356:23-356:27 full 356:23-356:32 in 1558 :: mode: i32
+  1561 local n <root>/std/fd.ei:357:9-357:10 full 357:5-357:34 in 1558 :: i64
+  1562 fn lock <root>/std/fd.ei:364:8-364:12 full 364:1-374:2 :: pub fn lock(fd: i32, exclusive: bool, wait: bool) -> Result[bool, ioerror.Error] uses fs
+  1563 param fd <root>/std/fd.ei:364:13-364:15 full 364:13-364:20 in 1562 :: fd: i32
+  1564 param exclusive <root>/std/fd.ei:364:22-364:31 full 364:22-364:37 in 1562 :: exclusive: bool
+  1565 param wait <root>/std/fd.ei:364:39-364:43 full 364:39-364:49 in 1562 :: wait: bool
+  1566 local op <root>/std/fd.ei:365:13-365:15 full 365:5-365:24 in 1562 :: i32
+  1567 local n <root>/std/fd.ei:368:9-368:10 full 368:5-368:31 in 1562 :: i64
+  1568 fn unlock <root>/std/fd.ei:376:8-376:14 full 376:1-380:2 :: pub fn unlock(fd: i32) -> Result[bool, ioerror.Error] uses fs
+  1569 param fd <root>/std/fd.ei:376:15-376:17 full 376:15-376:22 in 1568 :: fd: i32
+  1570 local n <root>/std/fd.ei:377:9-377:10 full 377:5-377:30 in 1568 :: i64
+  1571 fn set_nonblocking <root>/std/fd.ei:382:8-382:23 full 382:1-386:2 :: pub fn set_nonblocking(fd: i32, on: bool) -> Result[bool, ioerror.Error] uses io
+  1572 param fd <root>/std/fd.ei:382:24-382:26 full 382:24-382:31 in 1571 :: fd: i32
+  1573 param on <root>/std/fd.ei:382:33-382:35 full 382:33-382:41 in 1571 :: on: bool
+  1574 local n <root>/std/fd.ei:383:9-383:10 full 383:5-383:35 in 1571 :: i64
+  1575 fn dup <root>/std/fd.ei:389:8-389:11 full 389:1-393:2 :: pub fn dup(fd: i32) -> Result[i32, ioerror.Error] uses io
+  1576 param fd <root>/std/fd.ei:389:12-389:14 full 389:12-389:19 in 1575 :: fd: i32
+  1577 local n <root>/std/fd.ei:390:9-390:10 full 390:5-390:26 in 1575 :: i64
+  1578 fn take_pair <root>/std/fd.ei:396:8-396:17 full 396:1-399:2 :: pub fn take_pair() -> Pair
+  1579 local r <root>/std/fd.ei:397:9-397:10 full 397:5-397:23 in 1578 :: List[u8]
+  1580 fn pipe <root>/std/fd.ei:402:8-402:12 full 402:1-406:2 :: pub fn pipe() -> Result[Pair, ioerror.Error] uses io
+  1581 local n <root>/std/fd.ei:403:9-403:10 full 403:5-403:22 in 1580 :: i64
   1582 method drop <root>/std/fd.ei:108:8-108:12 full 108:5-110:6 in 1438 :: fn drop(inout self)
   1583 param self <root>/std/fd.ei:108:19-108:23 full 108:13-108:23 in 1582 :: inout self
-  1584 method copy <root>/std/fd.ei:115:8-115:12 full 115:5-115:56 in 1435 :: fn copy(self) -> Owned
-  1585 param self <root>/std/fd.ei:115:13-115:17 full 115:13-115:17 in 1584 :: self
-  1586 method raw <root>/std/fd.ei:129:8-129:11 full 129:5-129:36 in 1435 :: fn raw(self) -> i32
-  1587 param self <root>/std/fd.ei:129:12-129:16 full 129:12-129:16 in 1586 :: self
+  1584 method copy <root>/std/fd.ei:116:8-116:12 full 116:5-116:56 in 1435 :: fn copy(self) -> Owned
+  1585 param self <root>/std/fd.ei:116:13-116:17 full 116:13-116:17 in 1584 :: self
+  1586 method raw <root>/std/fd.ei:131:8-131:11 full 131:5-131:36 in 1435 :: fn raw(self) -> i32
+  1587 param self <root>/std/fd.ei:131:12-131:16 full 131:12-131:16 in 1586 :: self
   1588 module time <root>/std/time.ei:1:1-1:1 full 1:1-490:1 :: <root>/std/time.ei
   1589 fn mono_ns <root>/std/time.ei:9:8-9:15 full 9:1-9:57 :: pub fn mono_ns() -> i64 uses clock
   1590 fn mono_ms <root>/std/time.ei:12:8-12:15 full 12:1-12:67 :: pub fn mono_ms() -> i64 uses clock
@@ -4923,7 +4923,7 @@ refs
   <root>/std/fd.ei:90:27-90:32 -> 1419 fn error
   <root>/std/fd.ei:90:42-90:43 -> 1434 local n
   <root>/std/fd.ei:91:5-91:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:101:40-101:46 -> 1438 type Closer
+  <root>/std/fd.ei:101:114-101:120 -> 1438 type Closer
   <root>/std/fd.ei:107:6-107:10 -> <prelude> trait Drop
   <root>/std/fd.ei:107:15-107:21 -> 1438 type Closer
   <root>/std/fd.ei:109:12-109:16 -> 1583 param self
@@ -4932,574 +4932,574 @@ refs
   <root>/std/fd.ei:109:30-109:40 -> 867 fn fd_release
   <root>/std/fd.ei:109:41-109:45 -> 1583 param self
   <root>/std/fd.ei:109:46-109:48 -> 1439 field fd
-  <root>/std/fd.ei:114:6-114:10 -> <prelude> trait Copy
-  <root>/std/fd.ei:114:15-114:20 -> 1435 type Owned
-  <root>/std/fd.ei:115:22-115:27 -> 1435 type Owned
-  <root>/std/fd.ei:115:30-115:35 -> 1435 type Owned
-  <root>/std/fd.ei:115:36-115:40 -> 1585 param self
-  <root>/std/fd.ei:115:41-115:43 -> 1436 field fd
-  <root>/std/fd.ei:115:45-115:49 -> 1585 param self
-  <root>/std/fd.ei:115:50-115:53 -> 1437 field own
-  <root>/std/fd.ei:119:23-119:28 -> 1435 type Owned
-  <root>/std/fd.ei:119:31-119:36 -> 1435 type Owned
-  <root>/std/fd.ei:119:37-119:38 -> 1441 param n
-  <root>/std/fd.ei:119:50-119:56 -> 1438 type Closer
-  <root>/std/fd.ei:119:57-119:58 -> 1441 param n
-  <root>/std/fd.ei:122:61-122:67 -> <prelude> type Result
-  <root>/std/fd.ei:122:68-122:73 -> 1435 type Owned
-  <root>/std/fd.ei:122:75-122:82 -> 1249 module ioerror
-  <root>/std/fd.ei:122:83-122:88 -> 1279 type Error
-  <root>/std/fd.ei:123:13-123:17 -> 1427 fn open
-  <root>/std/fd.ei:123:18-123:22 -> 1443 param path
-  <root>/std/fd.ei:123:24-123:29 -> 1444 param flags
-  <root>/std/fd.ei:123:31-123:35 -> 1445 param mode
-  <root>/std/fd.ei:124:5-124:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:124:8-124:11 -> 1440 fn own
-  <root>/std/fd.ei:124:12-124:13 -> 1446 local n
-  <root>/std/fd.ei:127:6-127:11 -> 1435 type Owned
-  <root>/std/fd.ei:129:27-129:31 -> 1587 param self
-  <root>/std/fd.ei:129:32-129:34 -> 1436 field fd
-  <root>/std/fd.ei:133:35-133:41 -> <prelude> type Result
-  <root>/std/fd.ei:133:52-133:59 -> 1249 module ioerror
-  <root>/std/fd.ei:133:60-133:65 -> 1279 type Error
-  <root>/std/fd.ei:134:13-134:16 -> 455 module sys
-  <root>/std/fd.ei:134:17-134:24 -> 554 fn read_fd
-  <root>/std/fd.ei:134:25-134:27 -> 1448 param fd
-  <root>/std/fd.ei:134:29-134:32 -> 1449 param max
-  <root>/std/fd.ei:135:8-135:9 -> 1450 local n
-  <root>/std/fd.ei:135:23-135:26 -> <prelude> variant Err
-  <root>/std/fd.ei:135:27-135:32 -> 1419 fn error
-  <root>/std/fd.ei:135:41-135:42 -> 1450 local n
-  <root>/std/fd.ei:136:5-136:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:136:8-136:11 -> 455 module sys
-  <root>/std/fd.ei:136:12-136:16 -> 519 fn take
-  <root>/std/fd.ei:140:39-140:45 -> <prelude> type Result
-  <root>/std/fd.ei:140:46-140:52 -> <prelude> type Option
-  <root>/std/fd.ei:140:64-140:71 -> 1249 module ioerror
-  <root>/std/fd.ei:140:72-140:77 -> 1279 type Error
-  <root>/std/fd.ei:141:13-141:16 -> 455 module sys
-  <root>/std/fd.ei:141:17-141:24 -> 554 fn read_fd
-  <root>/std/fd.ei:141:25-141:27 -> 1452 param fd
-  <root>/std/fd.ei:141:29-141:32 -> 1453 param max
-  <root>/std/fd.ei:142:8-142:9 -> 1454 local n
-  <root>/std/fd.ei:143:12-143:23 -> 1422 fn would_block
-  <root>/std/fd.ei:143:24-143:25 -> 1454 local n
-  <root>/std/fd.ei:143:36-143:38 -> <prelude> variant Ok
-  <root>/std/fd.ei:143:39-143:43 -> <prelude> variant None
-  <root>/std/fd.ei:144:16-144:19 -> <prelude> variant Err
-  <root>/std/fd.ei:144:20-144:25 -> 1419 fn error
-  <root>/std/fd.ei:144:34-144:35 -> 1454 local n
-  <root>/std/fd.ei:146:5-146:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:146:8-146:12 -> <prelude> variant Some
-  <root>/std/fd.ei:146:13-146:16 -> 455 module sys
-  <root>/std/fd.ei:146:17-146:21 -> 519 fn take
-  <root>/std/fd.ei:157:47-157:51 -> 1588 module time
-  <root>/std/fd.ei:157:52-157:60 -> 1609 type Deadline
-  <root>/std/fd.ei:157:65-157:71 -> <prelude> type Result
-  <root>/std/fd.ei:157:78-157:85 -> 1249 module ioerror
-  <root>/std/fd.ei:157:86-157:91 -> 1279 type Error
-  <root>/std/fd.ei:159:17-159:19 -> 567 module os
-  <root>/std/fd.ei:159:20-159:30 -> 1067 fn fd_wait_ns
-  <root>/std/fd.ei:159:31-159:33 -> 1458 param fd
-  <root>/std/fd.ei:159:35-159:43 -> 1459 param interest
-  <root>/std/fd.ei:159:45-159:47 -> 1460 param dl
-  <root>/std/fd.ei:159:48-159:58 -> 1781 method timeout_ns
-  <root>/std/fd.ei:160:12-160:13 -> 1461 local n
-  <root>/std/fd.ei:160:27-160:30 -> <prelude> variant Err
-  <root>/std/fd.ei:160:31-160:36 -> 1419 fn error
-  <root>/std/fd.ei:160:45-160:46 -> 1461 local n
-  <root>/std/fd.ei:161:12-161:13 -> 1461 local n
-  <root>/std/fd.ei:161:27-161:29 -> <prelude> variant Ok
-  <root>/std/fd.ei:162:12-162:14 -> 1460 param dl
-  <root>/std/fd.ei:162:15-162:22 -> 1774 method expired
-  <root>/std/fd.ei:162:34-162:36 -> <prelude> variant Ok
-  <root>/std/fd.ei:164:5-164:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:175:56-175:60 -> 1846 module sync
-  <root>/std/fd.ei:175:61-175:67 -> 1877 type Parker
-  <root>/std/fd.ei:175:73-175:77 -> 1588 module time
-  <root>/std/fd.ei:175:78-175:86 -> 1609 type Deadline
-  <root>/std/fd.ei:175:91-175:97 -> <prelude> type Result
-  <root>/std/fd.ei:175:98-175:102 -> 1462 type Woke
-  <root>/std/fd.ei:175:104-175:111 -> 1249 module ioerror
-  <root>/std/fd.ei:175:112-175:117 -> 1279 type Error
-  <root>/std/fd.ei:177:17-177:19 -> 567 module os
-  <root>/std/fd.ei:177:20-177:33 -> 1125 fn fd_wait_ev_ns
-  <root>/std/fd.ei:177:34-177:36 -> 1467 param fd
-  <root>/std/fd.ei:177:38-177:46 -> 1468 param interest
-  <root>/std/fd.ei:177:48-177:49 -> 1469 param p
-  <root>/std/fd.ei:177:50-177:51 -> 1878 field h
-  <root>/std/fd.ei:177:53-177:55 -> 1470 param dl
-  <root>/std/fd.ei:177:56-177:66 -> 1781 method timeout_ns
-  <root>/std/fd.ei:178:12-178:13 -> 1471 local n
-  <root>/std/fd.ei:178:27-178:30 -> <prelude> variant Err
-  <root>/std/fd.ei:178:31-178:36 -> 1419 fn error
-  <root>/std/fd.ei:178:45-178:46 -> 1471 local n
-  <root>/std/fd.ei:179:13-179:14 -> 1471 local n
-  <root>/std/fd.ei:179:36-179:38 -> <prelude> variant Ok
-  <root>/std/fd.ei:179:39-179:46 -> 1463 variant FdReady
+  <root>/std/fd.ei:115:6-115:10 -> <prelude> trait Copy
+  <root>/std/fd.ei:115:15-115:20 -> 1435 type Owned
+  <root>/std/fd.ei:116:22-116:27 -> 1435 type Owned
+  <root>/std/fd.ei:116:30-116:35 -> 1435 type Owned
+  <root>/std/fd.ei:116:36-116:40 -> 1585 param self
+  <root>/std/fd.ei:116:41-116:43 -> 1436 field fd
+  <root>/std/fd.ei:116:45-116:49 -> 1585 param self
+  <root>/std/fd.ei:116:50-116:53 -> 1437 field own
+  <root>/std/fd.ei:120:23-120:28 -> 1435 type Owned
+  <root>/std/fd.ei:120:31-120:36 -> 1435 type Owned
+  <root>/std/fd.ei:120:37-120:38 -> 1441 param n
+  <root>/std/fd.ei:120:50-120:56 -> 1438 type Closer
+  <root>/std/fd.ei:120:57-120:58 -> 1441 param n
+  <root>/std/fd.ei:123:61-123:67 -> <prelude> type Result
+  <root>/std/fd.ei:123:68-123:73 -> 1435 type Owned
+  <root>/std/fd.ei:123:75-123:82 -> 1249 module ioerror
+  <root>/std/fd.ei:123:83-123:88 -> 1279 type Error
+  <root>/std/fd.ei:124:13-124:17 -> 1427 fn open
+  <root>/std/fd.ei:124:18-124:22 -> 1443 param path
+  <root>/std/fd.ei:124:24-124:29 -> 1444 param flags
+  <root>/std/fd.ei:124:31-124:35 -> 1445 param mode
+  <root>/std/fd.ei:125:5-125:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:125:8-125:11 -> 1440 fn own
+  <root>/std/fd.ei:125:12-125:13 -> 1446 local n
+  <root>/std/fd.ei:129:6-129:11 -> 1435 type Owned
+  <root>/std/fd.ei:131:27-131:31 -> 1587 param self
+  <root>/std/fd.ei:131:32-131:34 -> 1436 field fd
+  <root>/std/fd.ei:135:35-135:41 -> <prelude> type Result
+  <root>/std/fd.ei:135:52-135:59 -> 1249 module ioerror
+  <root>/std/fd.ei:135:60-135:65 -> 1279 type Error
+  <root>/std/fd.ei:136:13-136:16 -> 455 module sys
+  <root>/std/fd.ei:136:17-136:24 -> 554 fn read_fd
+  <root>/std/fd.ei:136:25-136:27 -> 1448 param fd
+  <root>/std/fd.ei:136:29-136:32 -> 1449 param max
+  <root>/std/fd.ei:137:8-137:9 -> 1450 local n
+  <root>/std/fd.ei:137:23-137:26 -> <prelude> variant Err
+  <root>/std/fd.ei:137:27-137:32 -> 1419 fn error
+  <root>/std/fd.ei:137:41-137:42 -> 1450 local n
+  <root>/std/fd.ei:138:5-138:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:138:8-138:11 -> 455 module sys
+  <root>/std/fd.ei:138:12-138:16 -> 519 fn take
+  <root>/std/fd.ei:142:39-142:45 -> <prelude> type Result
+  <root>/std/fd.ei:142:46-142:52 -> <prelude> type Option
+  <root>/std/fd.ei:142:64-142:71 -> 1249 module ioerror
+  <root>/std/fd.ei:142:72-142:77 -> 1279 type Error
+  <root>/std/fd.ei:143:13-143:16 -> 455 module sys
+  <root>/std/fd.ei:143:17-143:24 -> 554 fn read_fd
+  <root>/std/fd.ei:143:25-143:27 -> 1452 param fd
+  <root>/std/fd.ei:143:29-143:32 -> 1453 param max
+  <root>/std/fd.ei:144:8-144:9 -> 1454 local n
+  <root>/std/fd.ei:145:12-145:23 -> 1422 fn would_block
+  <root>/std/fd.ei:145:24-145:25 -> 1454 local n
+  <root>/std/fd.ei:145:36-145:38 -> <prelude> variant Ok
+  <root>/std/fd.ei:145:39-145:43 -> <prelude> variant None
+  <root>/std/fd.ei:146:16-146:19 -> <prelude> variant Err
+  <root>/std/fd.ei:146:20-146:25 -> 1419 fn error
+  <root>/std/fd.ei:146:34-146:35 -> 1454 local n
+  <root>/std/fd.ei:148:5-148:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:148:8-148:12 -> <prelude> variant Some
+  <root>/std/fd.ei:148:13-148:16 -> 455 module sys
+  <root>/std/fd.ei:148:17-148:21 -> 519 fn take
+  <root>/std/fd.ei:159:47-159:51 -> 1588 module time
+  <root>/std/fd.ei:159:52-159:60 -> 1609 type Deadline
+  <root>/std/fd.ei:159:65-159:71 -> <prelude> type Result
+  <root>/std/fd.ei:159:78-159:85 -> 1249 module ioerror
+  <root>/std/fd.ei:159:86-159:91 -> 1279 type Error
+  <root>/std/fd.ei:161:17-161:19 -> 567 module os
+  <root>/std/fd.ei:161:20-161:30 -> 1067 fn fd_wait_ns
+  <root>/std/fd.ei:161:31-161:33 -> 1458 param fd
+  <root>/std/fd.ei:161:35-161:43 -> 1459 param interest
+  <root>/std/fd.ei:161:45-161:47 -> 1460 param dl
+  <root>/std/fd.ei:161:48-161:58 -> 1781 method timeout_ns
+  <root>/std/fd.ei:162:12-162:13 -> 1461 local n
+  <root>/std/fd.ei:162:27-162:30 -> <prelude> variant Err
+  <root>/std/fd.ei:162:31-162:36 -> 1419 fn error
+  <root>/std/fd.ei:162:45-162:46 -> 1461 local n
+  <root>/std/fd.ei:163:12-163:13 -> 1461 local n
+  <root>/std/fd.ei:163:27-163:29 -> <prelude> variant Ok
+  <root>/std/fd.ei:164:12-164:14 -> 1460 param dl
+  <root>/std/fd.ei:164:15-164:22 -> 1774 method expired
+  <root>/std/fd.ei:164:34-164:36 -> <prelude> variant Ok
+  <root>/std/fd.ei:166:5-166:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:177:56-177:60 -> 1846 module sync
+  <root>/std/fd.ei:177:61-177:67 -> 1877 type Parker
+  <root>/std/fd.ei:177:73-177:77 -> 1588 module time
+  <root>/std/fd.ei:177:78-177:86 -> 1609 type Deadline
+  <root>/std/fd.ei:177:91-177:97 -> <prelude> type Result
+  <root>/std/fd.ei:177:98-177:102 -> 1462 type Woke
+  <root>/std/fd.ei:177:104-177:111 -> 1249 module ioerror
+  <root>/std/fd.ei:177:112-177:117 -> 1279 type Error
+  <root>/std/fd.ei:179:17-179:19 -> 567 module os
+  <root>/std/fd.ei:179:20-179:33 -> 1125 fn fd_wait_ev_ns
+  <root>/std/fd.ei:179:34-179:36 -> 1467 param fd
+  <root>/std/fd.ei:179:38-179:46 -> 1468 param interest
+  <root>/std/fd.ei:179:48-179:49 -> 1469 param p
+  <root>/std/fd.ei:179:50-179:51 -> 1878 field h
+  <root>/std/fd.ei:179:53-179:55 -> 1470 param dl
+  <root>/std/fd.ei:179:56-179:66 -> 1781 method timeout_ns
   <root>/std/fd.ei:180:12-180:13 -> 1471 local n
-  <root>/std/fd.ei:180:28-180:30 -> <prelude> variant Ok
-  <root>/std/fd.ei:180:31-180:39 -> 1464 variant Unparked
-  <root>/std/fd.ei:181:12-181:14 -> 1470 param dl
-  <root>/std/fd.ei:181:15-181:22 -> 1774 method expired
-  <root>/std/fd.ei:181:34-181:36 -> <prelude> variant Ok
-  <root>/std/fd.ei:181:37-181:51 -> 1465 variant DeadlinePassed
-  <root>/std/fd.ei:183:5-183:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:183:8-183:22 -> 1465 variant DeadlinePassed
-  <root>/std/fd.ei:194:74-194:78 -> 1588 module time
-  <root>/std/fd.ei:194:79-194:87 -> 1609 type Deadline
-  <root>/std/fd.ei:194:92-194:98 -> <prelude> type Result
-  <root>/std/fd.ei:194:99-194:105 -> 1472 type Ready2
-  <root>/std/fd.ei:194:107-194:114 -> 1249 module ioerror
-  <root>/std/fd.ei:194:115-194:120 -> 1279 type Error
-  <root>/std/fd.ei:196:17-196:19 -> 567 module os
-  <root>/std/fd.ei:196:20-196:31 -> 1089 fn fd_wait2_ns
-  <root>/std/fd.ei:196:32-196:34 -> 1476 param fd
-  <root>/std/fd.ei:196:36-196:44 -> 1477 param interest
-  <root>/std/fd.ei:196:46-196:49 -> 1478 param fd2
-  <root>/std/fd.ei:196:51-196:60 -> 1479 param interest2
-  <root>/std/fd.ei:196:62-196:64 -> 1480 param dl
-  <root>/std/fd.ei:196:65-196:75 -> 1781 method timeout_ns
-  <root>/std/fd.ei:197:12-197:13 -> 1481 local n
-  <root>/std/fd.ei:197:27-197:30 -> <prelude> variant Err
-  <root>/std/fd.ei:197:31-197:36 -> 1419 fn error
-  <root>/std/fd.ei:197:45-197:46 -> 1481 local n
-  <root>/std/fd.ei:198:12-198:13 -> 1481 local n
-  <root>/std/fd.ei:198:27-198:29 -> <prelude> variant Ok
-  <root>/std/fd.ei:198:30-198:36 -> 1472 type Ready2
-  <root>/std/fd.ei:198:38-198:39 -> 1481 local n
-  <root>/std/fd.ei:198:56-198:57 -> 1481 local n
-  <root>/std/fd.ei:199:12-199:14 -> 1480 param dl
-  <root>/std/fd.ei:199:15-199:22 -> 1774 method expired
-  <root>/std/fd.ei:199:34-199:36 -> <prelude> variant Ok
-  <root>/std/fd.ei:199:37-199:43 -> 1472 type Ready2
-  <root>/std/fd.ei:201:5-201:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:201:8-201:14 -> 1472 type Ready2
-  <root>/std/fd.ei:207:39-207:43 -> 1588 module time
-  <root>/std/fd.ei:207:44-207:52 -> 1609 type Deadline
-  <root>/std/fd.ei:207:57-207:63 -> <prelude> type Result
-  <root>/std/fd.ei:207:64-207:70 -> <prelude> type Option
-  <root>/std/fd.ei:207:82-207:89 -> 1249 module ioerror
-  <root>/std/fd.ei:207:90-207:95 -> 1279 type Error
-  <root>/std/fd.ei:208:9-208:19 -> 1457 fn wait_ready
-  <root>/std/fd.ei:208:20-208:22 -> 1483 param fd
-  <root>/std/fd.ei:208:24-208:34 -> 1455 const READY_READ
-  <root>/std/fd.ei:208:36-208:38 -> 1485 param dl
-  <root>/std/fd.ei:208:50-208:52 -> <prelude> variant Ok
-  <root>/std/fd.ei:208:53-208:57 -> <prelude> variant None
-  <root>/std/fd.ei:209:13-209:16 -> 455 module sys
-  <root>/std/fd.ei:209:17-209:24 -> 554 fn read_fd
-  <root>/std/fd.ei:209:25-209:27 -> 1483 param fd
-  <root>/std/fd.ei:209:29-209:32 -> 1484 param max
-  <root>/std/fd.ei:210:8-210:9 -> 1486 local n
-  <root>/std/fd.ei:211:12-211:23 -> 1422 fn would_block
-  <root>/std/fd.ei:211:24-211:25 -> 1486 local n
-  <root>/std/fd.ei:211:36-211:38 -> <prelude> variant Ok
-  <root>/std/fd.ei:211:39-211:43 -> <prelude> variant None
-  <root>/std/fd.ei:212:16-212:19 -> <prelude> variant Err
-  <root>/std/fd.ei:212:20-212:25 -> 1419 fn error
-  <root>/std/fd.ei:212:34-212:35 -> 1486 local n
-  <root>/std/fd.ei:214:5-214:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:214:8-214:12 -> <prelude> variant Some
-  <root>/std/fd.ei:214:13-214:16 -> 455 module sys
-  <root>/std/fd.ei:214:17-214:21 -> 519 fn take
-  <root>/std/fd.ei:218:42-218:48 -> <prelude> type Result
-  <root>/std/fd.ei:218:54-218:61 -> 1249 module ioerror
-  <root>/std/fd.ei:218:62-218:67 -> 1279 type Error
-  <root>/std/fd.ei:219:5-219:8 -> 455 module sys
-  <root>/std/fd.ei:219:9-219:13 -> 514 fn send
-  <root>/std/fd.ei:219:14-219:18 -> 1489 param data
-  <root>/std/fd.ei:220:13-220:15 -> 567 module os
-  <root>/std/fd.ei:220:16-220:24 -> 808 fn fd_write
-  <root>/std/fd.ei:220:25-220:27 -> 1488 param fd
-  <root>/std/fd.ei:221:8-221:9 -> 1490 local n
-  <root>/std/fd.ei:221:23-221:26 -> <prelude> variant Err
-  <root>/std/fd.ei:221:27-221:32 -> 1419 fn error
-  <root>/std/fd.ei:221:42-221:43 -> 1490 local n
-  <root>/std/fd.ei:222:5-222:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:222:8-222:9 -> 1490 local n
-  <root>/std/fd.ei:226:46-226:52 -> <prelude> type Result
-  <root>/std/fd.ei:226:59-226:66 -> 1249 module ioerror
-  <root>/std/fd.ei:226:67-226:72 -> 1279 type Error
-  <root>/std/fd.ei:227:20-227:24 -> 1493 param data
-  <root>/std/fd.ei:228:11-228:15 -> 1494 local rest
-  <root>/std/fd.ei:229:17-229:22 -> 1487 fn write
-  <root>/std/fd.ei:229:23-229:25 -> 1492 param fd
-  <root>/std/fd.ei:229:27-229:31 -> 1494 local rest
-  <root>/std/fd.ei:231:21-231:22 -> 1495 local n
-  <root>/std/fd.ei:232:15-232:16 -> 1497 local i
-  <root>/std/fd.ei:232:19-232:23 -> 1494 local rest
-  <root>/std/fd.ei:233:13-233:17 -> 1496 local next
-  <root>/std/fd.ei:233:23-233:27 -> 1494 local rest
-  <root>/std/fd.ei:233:28-233:29 -> 1497 local i
-  <root>/std/fd.ei:234:13-234:14 -> 1497 local i
-  <root>/std/fd.ei:236:9-236:13 -> 1494 local rest
-  <root>/std/fd.ei:236:16-236:20 -> 1496 local next
-  <root>/std/fd.ei:238:5-238:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:242:48-242:54 -> <prelude> type Result
-  <root>/std/fd.ei:242:65-242:72 -> 1249 module ioerror
-  <root>/std/fd.ei:242:73-242:78 -> 1279 type Error
-  <root>/std/fd.ei:243:13-243:15 -> 567 module os
-  <root>/std/fd.ei:243:16-243:24 -> 810 fn fd_pread
-  <root>/std/fd.ei:243:25-243:27 -> 1499 param fd
-  <root>/std/fd.ei:243:29-243:32 -> 1500 param max
-  <root>/std/fd.ei:243:34-243:37 -> 1501 param off
-  <root>/std/fd.ei:244:8-244:9 -> 1502 local n
-  <root>/std/fd.ei:244:23-244:26 -> <prelude> variant Err
-  <root>/std/fd.ei:244:27-244:32 -> 1419 fn error
-  <root>/std/fd.ei:244:41-244:42 -> 1502 local n
-  <root>/std/fd.ei:245:5-245:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:245:8-245:11 -> 455 module sys
-  <root>/std/fd.ei:245:12-245:16 -> 519 fn take
-  <root>/std/fd.ei:249:55-249:61 -> <prelude> type Result
-  <root>/std/fd.ei:249:67-249:74 -> 1249 module ioerror
-  <root>/std/fd.ei:249:75-249:80 -> 1279 type Error
-  <root>/std/fd.ei:250:5-250:8 -> 455 module sys
-  <root>/std/fd.ei:250:9-250:13 -> 514 fn send
-  <root>/std/fd.ei:250:14-250:18 -> 1505 param data
-  <root>/std/fd.ei:251:13-251:15 -> 567 module os
-  <root>/std/fd.ei:251:16-251:25 -> 814 fn fd_pwrite
-  <root>/std/fd.ei:251:26-251:28 -> 1504 param fd
-  <root>/std/fd.ei:251:30-251:33 -> 1506 param off
-  <root>/std/fd.ei:252:8-252:9 -> 1507 local n
-  <root>/std/fd.ei:252:23-252:26 -> <prelude> variant Err
-  <root>/std/fd.ei:252:27-252:32 -> 1419 fn error
-  <root>/std/fd.ei:252:42-252:43 -> 1507 local n
-  <root>/std/fd.ei:253:5-253:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:253:8-253:9 -> 1507 local n
-  <root>/std/fd.ei:257:48-257:54 -> <prelude> type Result
-  <root>/std/fd.ei:257:60-257:67 -> 1249 module ioerror
-  <root>/std/fd.ei:257:68-257:73 -> 1279 type Error
-  <root>/std/fd.ei:258:13-258:15 -> 567 module os
-  <root>/std/fd.ei:258:16-258:23 -> 817 fn fd_seek
-  <root>/std/fd.ei:258:24-258:26 -> 1509 param fd
-  <root>/std/fd.ei:258:28-258:31 -> 1510 param off
-  <root>/std/fd.ei:258:33-258:39 -> 1511 param origin
-  <root>/std/fd.ei:259:8-259:9 -> 1512 local n
-  <root>/std/fd.ei:259:23-259:26 -> <prelude> variant Err
-  <root>/std/fd.ei:259:27-259:32 -> 1419 fn error
-  <root>/std/fd.ei:259:41-259:42 -> 1512 local n
-  <root>/std/fd.ei:260:5-260:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:260:8-260:9 -> 1512 local n
-  <root>/std/fd.ei:264:25-264:31 -> <prelude> type Result
-  <root>/std/fd.ei:264:38-264:45 -> 1249 module ioerror
-  <root>/std/fd.ei:264:46-264:51 -> 1279 type Error
-  <root>/std/fd.ei:265:13-265:15 -> 567 module os
-  <root>/std/fd.ei:265:16-265:23 -> 821 fn fd_sync
-  <root>/std/fd.ei:265:24-265:26 -> 1514 param fd
-  <root>/std/fd.ei:266:8-266:9 -> 1515 local n
-  <root>/std/fd.ei:266:23-266:26 -> <prelude> variant Err
-  <root>/std/fd.ei:266:27-266:32 -> 1419 fn error
-  <root>/std/fd.ei:266:41-266:42 -> 1515 local n
-  <root>/std/fd.ei:267:5-267:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:271:30-271:36 -> <prelude> type Result
-  <root>/std/fd.ei:271:43-271:50 -> 1249 module ioerror
-  <root>/std/fd.ei:271:51-271:56 -> 1279 type Error
-  <root>/std/fd.ei:272:13-272:15 -> 567 module os
-  <root>/std/fd.ei:272:16-272:23 -> 821 fn fd_sync
-  <root>/std/fd.ei:272:24-272:26 -> 1517 param fd
-  <root>/std/fd.ei:273:8-273:9 -> 1518 local n
-  <root>/std/fd.ei:273:23-273:26 -> <prelude> variant Err
-  <root>/std/fd.ei:273:27-273:32 -> 1419 fn error
-  <root>/std/fd.ei:273:41-273:42 -> 1518 local n
-  <root>/std/fd.ei:274:5-274:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:277:39-277:45 -> <prelude> type Result
-  <root>/std/fd.ei:277:52-277:59 -> 1249 module ioerror
-  <root>/std/fd.ei:277:60-277:65 -> 1279 type Error
-  <root>/std/fd.ei:278:13-278:15 -> 567 module os
-  <root>/std/fd.ei:278:16-278:27 -> 827 fn fd_truncate
-  <root>/std/fd.ei:278:28-278:30 -> 1520 param fd
-  <root>/std/fd.ei:278:32-278:35 -> 1521 param len
-  <root>/std/fd.ei:279:8-279:9 -> 1522 local n
-  <root>/std/fd.ei:279:23-279:26 -> <prelude> variant Err
-  <root>/std/fd.ei:279:27-279:32 -> 1419 fn error
-  <root>/std/fd.ei:279:45-279:46 -> 1522 local n
-  <root>/std/fd.ei:280:5-280:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:283:19-283:23 -> 1396 type Stat
-  <root>/std/fd.ei:284:13-284:16 -> 455 module sys
-  <root>/std/fd.ei:284:17-284:21 -> 519 fn take
-  <root>/std/fd.ei:285:5-285:9 -> 1396 type Stat
-  <root>/std/fd.ei:285:10-285:12 -> 567 module os
-  <root>/std/fd.ei:285:13-285:19 -> 791 fn le_i64
-  <root>/std/fd.ei:285:20-285:21 -> 1524 local r
-  <root>/std/fd.ei:285:27-285:29 -> 567 module os
-  <root>/std/fd.ei:285:30-285:36 -> 796 fn le_u64
-  <root>/std/fd.ei:285:37-285:38 -> 1524 local r
-  <root>/std/fd.ei:285:51-285:53 -> 567 module os
-  <root>/std/fd.ei:285:54-285:60 -> 796 fn le_u64
-  <root>/std/fd.ei:285:61-285:62 -> 1524 local r
-  <root>/std/fd.ei:285:76-285:78 -> 567 module os
-  <root>/std/fd.ei:285:79-285:85 -> 791 fn le_i64
-  <root>/std/fd.ei:285:86-285:87 -> 1524 local r
-  <root>/std/fd.ei:285:94-285:96 -> 567 module os
-  <root>/std/fd.ei:285:97-285:103 -> 791 fn le_i64
-  <root>/std/fd.ei:285:104-285:105 -> 1524 local r
-  <root>/std/fd.ei:288:25-288:31 -> <prelude> type Result
-  <root>/std/fd.ei:288:32-288:36 -> 1396 type Stat
-  <root>/std/fd.ei:288:38-288:45 -> 1249 module ioerror
-  <root>/std/fd.ei:288:46-288:51 -> 1279 type Error
-  <root>/std/fd.ei:289:13-289:15 -> 567 module os
-  <root>/std/fd.ei:289:16-289:23 -> 830 fn fd_stat
-  <root>/std/fd.ei:289:24-289:26 -> 1526 param fd
-  <root>/std/fd.ei:290:8-290:9 -> 1527 local n
-  <root>/std/fd.ei:290:23-290:26 -> <prelude> variant Err
-  <root>/std/fd.ei:290:27-290:32 -> 1419 fn error
-  <root>/std/fd.ei:290:41-290:42 -> 1527 local n
-  <root>/std/fd.ei:291:5-291:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:291:8-291:17 -> 1523 fn take_stat
-  <root>/std/fd.ei:294:19-294:23 -> 1402 type Info
-  <root>/std/fd.ei:295:13-295:16 -> 455 module sys
-  <root>/std/fd.ei:295:17-295:21 -> 519 fn take
-  <root>/std/fd.ei:296:22-296:24 -> 567 module os
-  <root>/std/fd.ei:296:25-296:31 -> 796 fn le_u64
-  <root>/std/fd.ei:296:32-296:33 -> 1529 local r
-  <root>/std/fd.ei:296:47-296:51 -> <prelude> variant Some
-  <root>/std/fd.ei:296:52-296:54 -> 567 module os
-  <root>/std/fd.ei:296:55-296:61 -> 791 fn le_i64
-  <root>/std/fd.ei:296:62-296:63 -> 1529 local r
-  <root>/std/fd.ei:296:79-296:83 -> <prelude> variant None
-  <root>/std/fd.ei:297:5-297:9 -> 1402 type Info
-  <root>/std/fd.ei:297:17-297:19 -> 567 module os
-  <root>/std/fd.ei:297:20-297:26 -> 791 fn le_i64
-  <root>/std/fd.ei:297:27-297:28 -> 1529 local r
-  <root>/std/fd.ei:297:41-297:43 -> 567 module os
-  <root>/std/fd.ei:297:44-297:50 -> 796 fn le_u64
-  <root>/std/fd.ei:297:51-297:52 -> 1529 local r
-  <root>/std/fd.ei:297:72-297:74 -> 567 module os
-  <root>/std/fd.ei:297:75-297:81 -> 796 fn le_u64
-  <root>/std/fd.ei:297:82-297:83 -> 1529 local r
-  <root>/std/fd.ei:297:109-297:111 -> 567 module os
-  <root>/std/fd.ei:297:112-297:118 -> 791 fn le_i64
-  <root>/std/fd.ei:297:119-297:120 -> 1529 local r
-  <root>/std/fd.ei:298:15-298:17 -> 567 module os
-  <root>/std/fd.ei:298:18-298:24 -> 796 fn le_u64
-  <root>/std/fd.ei:298:25-298:26 -> 1529 local r
-  <root>/std/fd.ei:298:46-298:48 -> 567 module os
-  <root>/std/fd.ei:298:49-298:55 -> 796 fn le_u64
-  <root>/std/fd.ei:298:56-298:57 -> 1529 local r
-  <root>/std/fd.ei:298:80-298:82 -> 567 module os
-  <root>/std/fd.ei:298:83-298:89 -> 796 fn le_u64
-  <root>/std/fd.ei:298:90-298:91 -> 1529 local r
-  <root>/std/fd.ei:298:106-298:108 -> 567 module os
-  <root>/std/fd.ei:298:109-298:115 -> 796 fn le_u64
-  <root>/std/fd.ei:298:116-298:117 -> 1529 local r
+  <root>/std/fd.ei:180:27-180:30 -> <prelude> variant Err
+  <root>/std/fd.ei:180:31-180:36 -> 1419 fn error
+  <root>/std/fd.ei:180:45-180:46 -> 1471 local n
+  <root>/std/fd.ei:181:13-181:14 -> 1471 local n
+  <root>/std/fd.ei:181:36-181:38 -> <prelude> variant Ok
+  <root>/std/fd.ei:181:39-181:46 -> 1463 variant FdReady
+  <root>/std/fd.ei:182:12-182:13 -> 1471 local n
+  <root>/std/fd.ei:182:28-182:30 -> <prelude> variant Ok
+  <root>/std/fd.ei:182:31-182:39 -> 1464 variant Unparked
+  <root>/std/fd.ei:183:12-183:14 -> 1470 param dl
+  <root>/std/fd.ei:183:15-183:22 -> 1774 method expired
+  <root>/std/fd.ei:183:34-183:36 -> <prelude> variant Ok
+  <root>/std/fd.ei:183:37-183:51 -> 1465 variant DeadlinePassed
+  <root>/std/fd.ei:185:5-185:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:185:8-185:22 -> 1465 variant DeadlinePassed
+  <root>/std/fd.ei:196:74-196:78 -> 1588 module time
+  <root>/std/fd.ei:196:79-196:87 -> 1609 type Deadline
+  <root>/std/fd.ei:196:92-196:98 -> <prelude> type Result
+  <root>/std/fd.ei:196:99-196:105 -> 1472 type Ready2
+  <root>/std/fd.ei:196:107-196:114 -> 1249 module ioerror
+  <root>/std/fd.ei:196:115-196:120 -> 1279 type Error
+  <root>/std/fd.ei:198:17-198:19 -> 567 module os
+  <root>/std/fd.ei:198:20-198:31 -> 1089 fn fd_wait2_ns
+  <root>/std/fd.ei:198:32-198:34 -> 1476 param fd
+  <root>/std/fd.ei:198:36-198:44 -> 1477 param interest
+  <root>/std/fd.ei:198:46-198:49 -> 1478 param fd2
+  <root>/std/fd.ei:198:51-198:60 -> 1479 param interest2
+  <root>/std/fd.ei:198:62-198:64 -> 1480 param dl
+  <root>/std/fd.ei:198:65-198:75 -> 1781 method timeout_ns
+  <root>/std/fd.ei:199:12-199:13 -> 1481 local n
+  <root>/std/fd.ei:199:27-199:30 -> <prelude> variant Err
+  <root>/std/fd.ei:199:31-199:36 -> 1419 fn error
+  <root>/std/fd.ei:199:45-199:46 -> 1481 local n
+  <root>/std/fd.ei:200:12-200:13 -> 1481 local n
+  <root>/std/fd.ei:200:27-200:29 -> <prelude> variant Ok
+  <root>/std/fd.ei:200:30-200:36 -> 1472 type Ready2
+  <root>/std/fd.ei:200:38-200:39 -> 1481 local n
+  <root>/std/fd.ei:200:56-200:57 -> 1481 local n
+  <root>/std/fd.ei:201:12-201:14 -> 1480 param dl
+  <root>/std/fd.ei:201:15-201:22 -> 1774 method expired
+  <root>/std/fd.ei:201:34-201:36 -> <prelude> variant Ok
+  <root>/std/fd.ei:201:37-201:43 -> 1472 type Ready2
+  <root>/std/fd.ei:203:5-203:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:203:8-203:14 -> 1472 type Ready2
+  <root>/std/fd.ei:209:39-209:43 -> 1588 module time
+  <root>/std/fd.ei:209:44-209:52 -> 1609 type Deadline
+  <root>/std/fd.ei:209:57-209:63 -> <prelude> type Result
+  <root>/std/fd.ei:209:64-209:70 -> <prelude> type Option
+  <root>/std/fd.ei:209:82-209:89 -> 1249 module ioerror
+  <root>/std/fd.ei:209:90-209:95 -> 1279 type Error
+  <root>/std/fd.ei:210:9-210:19 -> 1457 fn wait_ready
+  <root>/std/fd.ei:210:20-210:22 -> 1483 param fd
+  <root>/std/fd.ei:210:24-210:34 -> 1455 const READY_READ
+  <root>/std/fd.ei:210:36-210:38 -> 1485 param dl
+  <root>/std/fd.ei:210:50-210:52 -> <prelude> variant Ok
+  <root>/std/fd.ei:210:53-210:57 -> <prelude> variant None
+  <root>/std/fd.ei:211:13-211:16 -> 455 module sys
+  <root>/std/fd.ei:211:17-211:24 -> 554 fn read_fd
+  <root>/std/fd.ei:211:25-211:27 -> 1483 param fd
+  <root>/std/fd.ei:211:29-211:32 -> 1484 param max
+  <root>/std/fd.ei:212:8-212:9 -> 1486 local n
+  <root>/std/fd.ei:213:12-213:23 -> 1422 fn would_block
+  <root>/std/fd.ei:213:24-213:25 -> 1486 local n
+  <root>/std/fd.ei:213:36-213:38 -> <prelude> variant Ok
+  <root>/std/fd.ei:213:39-213:43 -> <prelude> variant None
+  <root>/std/fd.ei:214:16-214:19 -> <prelude> variant Err
+  <root>/std/fd.ei:214:20-214:25 -> 1419 fn error
+  <root>/std/fd.ei:214:34-214:35 -> 1486 local n
+  <root>/std/fd.ei:216:5-216:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:216:8-216:12 -> <prelude> variant Some
+  <root>/std/fd.ei:216:13-216:16 -> 455 module sys
+  <root>/std/fd.ei:216:17-216:21 -> 519 fn take
+  <root>/std/fd.ei:220:42-220:48 -> <prelude> type Result
+  <root>/std/fd.ei:220:54-220:61 -> 1249 module ioerror
+  <root>/std/fd.ei:220:62-220:67 -> 1279 type Error
+  <root>/std/fd.ei:221:5-221:8 -> 455 module sys
+  <root>/std/fd.ei:221:9-221:13 -> 514 fn send
+  <root>/std/fd.ei:221:14-221:18 -> 1489 param data
+  <root>/std/fd.ei:222:13-222:15 -> 567 module os
+  <root>/std/fd.ei:222:16-222:24 -> 808 fn fd_write
+  <root>/std/fd.ei:222:25-222:27 -> 1488 param fd
+  <root>/std/fd.ei:223:8-223:9 -> 1490 local n
+  <root>/std/fd.ei:223:23-223:26 -> <prelude> variant Err
+  <root>/std/fd.ei:223:27-223:32 -> 1419 fn error
+  <root>/std/fd.ei:223:42-223:43 -> 1490 local n
+  <root>/std/fd.ei:224:5-224:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:224:8-224:9 -> 1490 local n
+  <root>/std/fd.ei:228:46-228:52 -> <prelude> type Result
+  <root>/std/fd.ei:228:59-228:66 -> 1249 module ioerror
+  <root>/std/fd.ei:228:67-228:72 -> 1279 type Error
+  <root>/std/fd.ei:229:20-229:24 -> 1493 param data
+  <root>/std/fd.ei:230:11-230:15 -> 1494 local rest
+  <root>/std/fd.ei:231:17-231:22 -> 1487 fn write
+  <root>/std/fd.ei:231:23-231:25 -> 1492 param fd
+  <root>/std/fd.ei:231:27-231:31 -> 1494 local rest
+  <root>/std/fd.ei:233:21-233:22 -> 1495 local n
+  <root>/std/fd.ei:234:15-234:16 -> 1497 local i
+  <root>/std/fd.ei:234:19-234:23 -> 1494 local rest
+  <root>/std/fd.ei:235:13-235:17 -> 1496 local next
+  <root>/std/fd.ei:235:23-235:27 -> 1494 local rest
+  <root>/std/fd.ei:235:28-235:29 -> 1497 local i
+  <root>/std/fd.ei:236:13-236:14 -> 1497 local i
+  <root>/std/fd.ei:238:9-238:13 -> 1494 local rest
+  <root>/std/fd.ei:238:16-238:20 -> 1496 local next
+  <root>/std/fd.ei:240:5-240:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:244:48-244:54 -> <prelude> type Result
+  <root>/std/fd.ei:244:65-244:72 -> 1249 module ioerror
+  <root>/std/fd.ei:244:73-244:78 -> 1279 type Error
+  <root>/std/fd.ei:245:13-245:15 -> 567 module os
+  <root>/std/fd.ei:245:16-245:24 -> 810 fn fd_pread
+  <root>/std/fd.ei:245:25-245:27 -> 1499 param fd
+  <root>/std/fd.ei:245:29-245:32 -> 1500 param max
+  <root>/std/fd.ei:245:34-245:37 -> 1501 param off
+  <root>/std/fd.ei:246:8-246:9 -> 1502 local n
+  <root>/std/fd.ei:246:23-246:26 -> <prelude> variant Err
+  <root>/std/fd.ei:246:27-246:32 -> 1419 fn error
+  <root>/std/fd.ei:246:41-246:42 -> 1502 local n
+  <root>/std/fd.ei:247:5-247:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:247:8-247:11 -> 455 module sys
+  <root>/std/fd.ei:247:12-247:16 -> 519 fn take
+  <root>/std/fd.ei:251:55-251:61 -> <prelude> type Result
+  <root>/std/fd.ei:251:67-251:74 -> 1249 module ioerror
+  <root>/std/fd.ei:251:75-251:80 -> 1279 type Error
+  <root>/std/fd.ei:252:5-252:8 -> 455 module sys
+  <root>/std/fd.ei:252:9-252:13 -> 514 fn send
+  <root>/std/fd.ei:252:14-252:18 -> 1505 param data
+  <root>/std/fd.ei:253:13-253:15 -> 567 module os
+  <root>/std/fd.ei:253:16-253:25 -> 814 fn fd_pwrite
+  <root>/std/fd.ei:253:26-253:28 -> 1504 param fd
+  <root>/std/fd.ei:253:30-253:33 -> 1506 param off
+  <root>/std/fd.ei:254:8-254:9 -> 1507 local n
+  <root>/std/fd.ei:254:23-254:26 -> <prelude> variant Err
+  <root>/std/fd.ei:254:27-254:32 -> 1419 fn error
+  <root>/std/fd.ei:254:42-254:43 -> 1507 local n
+  <root>/std/fd.ei:255:5-255:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:255:8-255:9 -> 1507 local n
+  <root>/std/fd.ei:259:48-259:54 -> <prelude> type Result
+  <root>/std/fd.ei:259:60-259:67 -> 1249 module ioerror
+  <root>/std/fd.ei:259:68-259:73 -> 1279 type Error
+  <root>/std/fd.ei:260:13-260:15 -> 567 module os
+  <root>/std/fd.ei:260:16-260:23 -> 817 fn fd_seek
+  <root>/std/fd.ei:260:24-260:26 -> 1509 param fd
+  <root>/std/fd.ei:260:28-260:31 -> 1510 param off
+  <root>/std/fd.ei:260:33-260:39 -> 1511 param origin
+  <root>/std/fd.ei:261:8-261:9 -> 1512 local n
+  <root>/std/fd.ei:261:23-261:26 -> <prelude> variant Err
+  <root>/std/fd.ei:261:27-261:32 -> 1419 fn error
+  <root>/std/fd.ei:261:41-261:42 -> 1512 local n
+  <root>/std/fd.ei:262:5-262:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:262:8-262:9 -> 1512 local n
+  <root>/std/fd.ei:266:25-266:31 -> <prelude> type Result
+  <root>/std/fd.ei:266:38-266:45 -> 1249 module ioerror
+  <root>/std/fd.ei:266:46-266:51 -> 1279 type Error
+  <root>/std/fd.ei:267:13-267:15 -> 567 module os
+  <root>/std/fd.ei:267:16-267:23 -> 821 fn fd_sync
+  <root>/std/fd.ei:267:24-267:26 -> 1514 param fd
+  <root>/std/fd.ei:268:8-268:9 -> 1515 local n
+  <root>/std/fd.ei:268:23-268:26 -> <prelude> variant Err
+  <root>/std/fd.ei:268:27-268:32 -> 1419 fn error
+  <root>/std/fd.ei:268:41-268:42 -> 1515 local n
+  <root>/std/fd.ei:269:5-269:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:273:30-273:36 -> <prelude> type Result
+  <root>/std/fd.ei:273:43-273:50 -> 1249 module ioerror
+  <root>/std/fd.ei:273:51-273:56 -> 1279 type Error
+  <root>/std/fd.ei:274:13-274:15 -> 567 module os
+  <root>/std/fd.ei:274:16-274:23 -> 821 fn fd_sync
+  <root>/std/fd.ei:274:24-274:26 -> 1517 param fd
+  <root>/std/fd.ei:275:8-275:9 -> 1518 local n
+  <root>/std/fd.ei:275:23-275:26 -> <prelude> variant Err
+  <root>/std/fd.ei:275:27-275:32 -> 1419 fn error
+  <root>/std/fd.ei:275:41-275:42 -> 1518 local n
+  <root>/std/fd.ei:276:5-276:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:279:39-279:45 -> <prelude> type Result
+  <root>/std/fd.ei:279:52-279:59 -> 1249 module ioerror
+  <root>/std/fd.ei:279:60-279:65 -> 1279 type Error
+  <root>/std/fd.ei:280:13-280:15 -> 567 module os
+  <root>/std/fd.ei:280:16-280:27 -> 827 fn fd_truncate
+  <root>/std/fd.ei:280:28-280:30 -> 1520 param fd
+  <root>/std/fd.ei:280:32-280:35 -> 1521 param len
+  <root>/std/fd.ei:281:8-281:9 -> 1522 local n
+  <root>/std/fd.ei:281:23-281:26 -> <prelude> variant Err
+  <root>/std/fd.ei:281:27-281:32 -> 1419 fn error
+  <root>/std/fd.ei:281:45-281:46 -> 1522 local n
+  <root>/std/fd.ei:282:5-282:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:285:19-285:23 -> 1396 type Stat
+  <root>/std/fd.ei:286:13-286:16 -> 455 module sys
+  <root>/std/fd.ei:286:17-286:21 -> 519 fn take
+  <root>/std/fd.ei:287:5-287:9 -> 1396 type Stat
+  <root>/std/fd.ei:287:10-287:12 -> 567 module os
+  <root>/std/fd.ei:287:13-287:19 -> 791 fn le_i64
+  <root>/std/fd.ei:287:20-287:21 -> 1524 local r
+  <root>/std/fd.ei:287:27-287:29 -> 567 module os
+  <root>/std/fd.ei:287:30-287:36 -> 796 fn le_u64
+  <root>/std/fd.ei:287:37-287:38 -> 1524 local r
+  <root>/std/fd.ei:287:51-287:53 -> 567 module os
+  <root>/std/fd.ei:287:54-287:60 -> 796 fn le_u64
+  <root>/std/fd.ei:287:61-287:62 -> 1524 local r
+  <root>/std/fd.ei:287:76-287:78 -> 567 module os
+  <root>/std/fd.ei:287:79-287:85 -> 791 fn le_i64
+  <root>/std/fd.ei:287:86-287:87 -> 1524 local r
+  <root>/std/fd.ei:287:94-287:96 -> 567 module os
+  <root>/std/fd.ei:287:97-287:103 -> 791 fn le_i64
+  <root>/std/fd.ei:287:104-287:105 -> 1524 local r
+  <root>/std/fd.ei:290:25-290:31 -> <prelude> type Result
+  <root>/std/fd.ei:290:32-290:36 -> 1396 type Stat
+  <root>/std/fd.ei:290:38-290:45 -> 1249 module ioerror
+  <root>/std/fd.ei:290:46-290:51 -> 1279 type Error
+  <root>/std/fd.ei:291:13-291:15 -> 567 module os
+  <root>/std/fd.ei:291:16-291:23 -> 830 fn fd_stat
+  <root>/std/fd.ei:291:24-291:26 -> 1526 param fd
+  <root>/std/fd.ei:292:8-292:9 -> 1527 local n
+  <root>/std/fd.ei:292:23-292:26 -> <prelude> variant Err
+  <root>/std/fd.ei:292:27-292:32 -> 1419 fn error
+  <root>/std/fd.ei:292:41-292:42 -> 1527 local n
+  <root>/std/fd.ei:293:5-293:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:293:8-293:17 -> 1523 fn take_stat
+  <root>/std/fd.ei:296:19-296:23 -> 1402 type Info
+  <root>/std/fd.ei:297:13-297:16 -> 455 module sys
+  <root>/std/fd.ei:297:17-297:21 -> 519 fn take
+  <root>/std/fd.ei:298:22-298:24 -> 567 module os
+  <root>/std/fd.ei:298:25-298:31 -> 796 fn le_u64
+  <root>/std/fd.ei:298:32-298:33 -> 1529 local r
+  <root>/std/fd.ei:298:47-298:51 -> <prelude> variant Some
+  <root>/std/fd.ei:298:52-298:54 -> 567 module os
+  <root>/std/fd.ei:298:55-298:61 -> 791 fn le_i64
+  <root>/std/fd.ei:298:62-298:63 -> 1529 local r
+  <root>/std/fd.ei:298:79-298:83 -> <prelude> variant None
+  <root>/std/fd.ei:299:5-299:9 -> 1402 type Info
   <root>/std/fd.ei:299:17-299:19 -> 567 module os
   <root>/std/fd.ei:299:20-299:26 -> 791 fn le_i64
   <root>/std/fd.ei:299:27-299:28 -> 1529 local r
-  <root>/std/fd.ei:299:49-299:51 -> 567 module os
-  <root>/std/fd.ei:299:52-299:58 -> 791 fn le_i64
-  <root>/std/fd.ei:299:59-299:60 -> 1529 local r
-  <root>/std/fd.ei:299:81-299:83 -> 567 module os
-  <root>/std/fd.ei:299:84-299:90 -> 791 fn le_i64
-  <root>/std/fd.ei:299:91-299:92 -> 1529 local r
-  <root>/std/fd.ei:300:22-300:24 -> 567 module os
-  <root>/std/fd.ei:300:25-300:31 -> 791 fn le_i64
-  <root>/std/fd.ei:300:32-300:33 -> 1529 local r
-  <root>/std/fd.ei:300:53-300:60 -> 1530 local created
-  <root>/std/fd.ei:304:25-304:31 -> <prelude> type Result
-  <root>/std/fd.ei:304:32-304:36 -> 1402 type Info
-  <root>/std/fd.ei:304:38-304:45 -> 1249 module ioerror
-  <root>/std/fd.ei:304:46-304:51 -> 1279 type Error
-  <root>/std/fd.ei:305:8-305:10 -> 1532 param fd
-  <root>/std/fd.ei:305:24-305:27 -> <prelude> variant Err
-  <root>/std/fd.ei:305:28-305:35 -> 1249 module ioerror
-  <root>/std/fd.ei:305:36-305:39 -> 1298 fn new
-  <root>/std/fd.ei:305:40-305:47 -> 1249 module ioerror
-  <root>/std/fd.ei:305:48-305:60 -> 1265 variant InvalidInput
-  <root>/std/fd.ei:306:13-306:15 -> 567 module os
-  <root>/std/fd.ei:306:16-306:20 -> 836 fn info
-  <root>/std/fd.ei:306:21-306:23 -> 1532 param fd
-  <root>/std/fd.ei:307:8-307:9 -> 1533 local n
-  <root>/std/fd.ei:307:23-307:26 -> <prelude> variant Err
-  <root>/std/fd.ei:307:27-307:32 -> 1419 fn error
-  <root>/std/fd.ei:307:41-307:42 -> 1533 local n
-  <root>/std/fd.ei:308:5-308:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:308:8-308:17 -> 1528 fn take_info
-  <root>/std/fd.ei:312:51-312:57 -> <prelude> type Result
-  <root>/std/fd.ei:312:58-312:62 -> 1402 type Info
-  <root>/std/fd.ei:312:64-312:71 -> 1249 module ioerror
-  <root>/std/fd.ei:312:72-312:77 -> 1279 type Error
-  <root>/std/fd.ei:313:5-313:13 -> 1424 fn path_arg
-  <root>/std/fd.ei:313:14-313:18 -> 1535 param path
-  <root>/std/fd.ei:314:13-314:15 -> 567 module os
-  <root>/std/fd.ei:314:16-314:20 -> 836 fn info
-  <root>/std/fd.ei:314:25-314:31 -> 1536 param follow
-  <root>/std/fd.ei:315:8-315:9 -> 1537 local n
-  <root>/std/fd.ei:315:23-315:26 -> <prelude> variant Err
-  <root>/std/fd.ei:315:27-315:34 -> 1249 module ioerror
-  <root>/std/fd.ei:315:35-315:40 -> 1293 fn about
-  <root>/std/fd.ei:315:56-315:60 -> 1535 param path
-  <root>/std/fd.ei:315:62-315:63 -> 1537 local n
-  <root>/std/fd.ei:316:5-316:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:316:8-316:17 -> 1528 fn take_info
-  <root>/std/fd.ei:320:66-320:72 -> <prelude> type Result
-  <root>/std/fd.ei:320:79-320:86 -> 1249 module ioerror
-  <root>/std/fd.ei:320:87-320:92 -> 1279 type Error
-  <root>/std/fd.ei:321:8-321:10 -> 1539 param fd
-  <root>/std/fd.ei:321:24-321:27 -> <prelude> variant Err
-  <root>/std/fd.ei:321:28-321:35 -> 1249 module ioerror
-  <root>/std/fd.ei:321:36-321:39 -> 1298 fn new
-  <root>/std/fd.ei:321:40-321:47 -> 1249 module ioerror
-  <root>/std/fd.ei:321:48-321:60 -> 1265 variant InvalidInput
-  <root>/std/fd.ei:322:13-322:15 -> 567 module os
-  <root>/std/fd.ei:322:16-322:25 -> 840 fn set_times
-  <root>/std/fd.ei:322:26-322:28 -> 1539 param fd
-  <root>/std/fd.ei:322:36-322:47 -> 1540 param accessed_ns
-  <root>/std/fd.ei:322:49-322:60 -> 1541 param modified_ns
-  <root>/std/fd.ei:323:8-323:9 -> 1542 local n
-  <root>/std/fd.ei:323:23-323:26 -> <prelude> variant Err
-  <root>/std/fd.ei:323:27-323:32 -> 1419 fn error
-  <root>/std/fd.ei:323:46-323:47 -> 1542 local n
-  <root>/std/fd.ei:324:5-324:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:327:10-327:16 -> <prelude> type Option
-  <root>/std/fd.ei:327:38-327:39 -> 1544 param n
-  <root>/std/fd.ei:327:42-327:46 -> <prelude> variant Some
-  <root>/std/fd.ei:327:53-327:54 -> 1545 local x
-  <root>/std/fd.ei:327:63-327:67 -> <prelude> variant None
-  <root>/std/fd.ei:331:28-331:34 -> <prelude> type Option
-  <root>/std/fd.ei:331:46-331:52 -> <prelude> type Option
-  <root>/std/fd.ei:331:62-331:68 -> <prelude> type Result
-  <root>/std/fd.ei:331:75-331:82 -> 1249 module ioerror
-  <root>/std/fd.ei:331:83-331:88 -> 1279 type Error
-  <root>/std/fd.ei:332:8-332:10 -> 1547 param fd
-  <root>/std/fd.ei:332:24-332:27 -> <prelude> variant Err
-  <root>/std/fd.ei:332:28-332:35 -> 1249 module ioerror
-  <root>/std/fd.ei:332:36-332:39 -> 1298 fn new
-  <root>/std/fd.ei:332:40-332:47 -> 1249 module ioerror
-  <root>/std/fd.ei:332:48-332:60 -> 1265 variant InvalidInput
-  <root>/std/fd.ei:333:13-333:15 -> 567 module os
-  <root>/std/fd.ei:333:16-333:21 -> 846 fn chown
-  <root>/std/fd.ei:333:22-333:24 -> 1547 param fd
-  <root>/std/fd.ei:333:32-333:34 -> 1543 fn id
-  <root>/std/fd.ei:333:35-333:38 -> 1548 param uid
-  <root>/std/fd.ei:333:41-333:43 -> 1543 fn id
-  <root>/std/fd.ei:333:44-333:47 -> 1549 param gid
-  <root>/std/fd.ei:334:8-334:9 -> 1550 local n
-  <root>/std/fd.ei:334:23-334:26 -> <prelude> variant Err
-  <root>/std/fd.ei:334:27-334:32 -> 1419 fn error
-  <root>/std/fd.ei:334:42-334:43 -> 1550 local n
-  <root>/std/fd.ei:335:5-335:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:339:33-339:39 -> <prelude> type Result
-  <root>/std/fd.ei:339:46-339:53 -> 1249 module ioerror
-  <root>/std/fd.ei:339:54-339:59 -> 1279 type Error
-  <root>/std/fd.ei:340:5-340:13 -> 1424 fn path_arg
-  <root>/std/fd.ei:340:14-340:18 -> 1552 param path
-  <root>/std/fd.ei:341:13-341:15 -> 567 module os
-  <root>/std/fd.ei:341:16-341:21 -> 835 fn touch
-  <root>/std/fd.ei:342:8-342:9 -> 1553 local n
-  <root>/std/fd.ei:342:23-342:26 -> <prelude> variant Err
-  <root>/std/fd.ei:342:27-342:34 -> 1249 module ioerror
-  <root>/std/fd.ei:342:35-342:40 -> 1293 fn about
-  <root>/std/fd.ei:342:57-342:61 -> 1552 param path
-  <root>/std/fd.ei:342:63-342:64 -> 1553 local n
-  <root>/std/fd.ei:343:5-343:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:347:51-347:57 -> <prelude> type Result
-  <root>/std/fd.ei:347:58-347:62 -> 1396 type Stat
-  <root>/std/fd.ei:347:64-347:71 -> 1249 module ioerror
-  <root>/std/fd.ei:347:72-347:77 -> 1279 type Error
-  <root>/std/fd.ei:348:5-348:13 -> 1424 fn path_arg
-  <root>/std/fd.ei:348:14-348:18 -> 1555 param path
-  <root>/std/fd.ei:349:13-349:15 -> 567 module os
-  <root>/std/fd.ei:349:16-349:20 -> 832 fn stat
-  <root>/std/fd.ei:349:21-349:27 -> 1556 param follow
-  <root>/std/fd.ei:350:8-350:9 -> 1557 local n
-  <root>/std/fd.ei:350:23-350:26 -> <prelude> variant Err
-  <root>/std/fd.ei:350:27-350:34 -> 1249 module ioerror
-  <root>/std/fd.ei:350:35-350:40 -> 1293 fn about
-  <root>/std/fd.ei:350:56-350:60 -> 1555 param path
-  <root>/std/fd.ei:350:62-350:63 -> 1557 local n
-  <root>/std/fd.ei:351:5-351:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:351:8-351:17 -> 1523 fn take_stat
-  <root>/std/fd.ei:354:37-354:43 -> <prelude> type Result
-  <root>/std/fd.ei:354:50-354:57 -> 1249 module ioerror
-  <root>/std/fd.ei:354:58-354:63 -> 1279 type Error
-  <root>/std/fd.ei:355:13-355:15 -> 567 module os
-  <root>/std/fd.ei:355:16-355:24 -> 856 fn fd_chmod
-  <root>/std/fd.ei:355:25-355:27 -> 1559 param fd
-  <root>/std/fd.ei:355:29-355:33 -> 1560 param mode
-  <root>/std/fd.ei:356:8-356:9 -> 1561 local n
-  <root>/std/fd.ei:356:23-356:26 -> <prelude> variant Err
-  <root>/std/fd.ei:356:27-356:32 -> 1419 fn error
-  <root>/std/fd.ei:356:42-356:43 -> 1561 local n
-  <root>/std/fd.ei:357:5-357:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:362:54-362:60 -> <prelude> type Result
-  <root>/std/fd.ei:362:67-362:74 -> 1249 module ioerror
-  <root>/std/fd.ei:362:75-362:80 -> 1279 type Error
-  <root>/std/fd.ei:364:8-364:17 -> 1564 param exclusive
-  <root>/std/fd.ei:364:20-364:22 -> 1566 local op
-  <root>/std/fd.ei:365:9-365:13 -> 1565 param wait
-  <root>/std/fd.ei:365:16-365:18 -> 1566 local op
-  <root>/std/fd.ei:365:21-365:23 -> 1566 local op
-  <root>/std/fd.ei:366:13-366:15 -> 567 module os
-  <root>/std/fd.ei:366:16-366:23 -> 869 fn fd_lock
-  <root>/std/fd.ei:366:24-366:26 -> 1563 param fd
-  <root>/std/fd.ei:366:28-366:30 -> 1566 local op
-  <root>/std/fd.ei:367:8-367:9 -> 1567 local n
-  <root>/std/fd.ei:368:13-368:17 -> 1565 param wait
-  <root>/std/fd.ei:368:21-368:32 -> 1422 fn would_block
-  <root>/std/fd.ei:368:33-368:34 -> 1567 local n
-  <root>/std/fd.ei:368:45-368:47 -> <prelude> variant Ok
-  <root>/std/fd.ei:369:16-369:19 -> <prelude> variant Err
-  <root>/std/fd.ei:369:20-369:25 -> 1419 fn error
-  <root>/std/fd.ei:369:34-369:35 -> 1567 local n
-  <root>/std/fd.ei:371:5-371:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:374:27-374:33 -> <prelude> type Result
-  <root>/std/fd.ei:374:40-374:47 -> 1249 module ioerror
-  <root>/std/fd.ei:374:48-374:53 -> 1279 type Error
-  <root>/std/fd.ei:375:13-375:15 -> 567 module os
-  <root>/std/fd.ei:375:16-375:23 -> 869 fn fd_lock
-  <root>/std/fd.ei:375:24-375:26 -> 1569 param fd
-  <root>/std/fd.ei:376:8-376:9 -> 1570 local n
-  <root>/std/fd.ei:376:23-376:26 -> <prelude> variant Err
-  <root>/std/fd.ei:376:27-376:32 -> 1419 fn error
-  <root>/std/fd.ei:376:43-376:44 -> 1570 local n
-  <root>/std/fd.ei:377:5-377:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:380:46-380:52 -> <prelude> type Result
-  <root>/std/fd.ei:380:59-380:66 -> 1249 module ioerror
-  <root>/std/fd.ei:380:67-380:72 -> 1279 type Error
-  <root>/std/fd.ei:381:13-381:15 -> 567 module os
-  <root>/std/fd.ei:381:16-381:27 -> 872 fn fd_nonblock
-  <root>/std/fd.ei:381:28-381:30 -> 1572 param fd
-  <root>/std/fd.ei:381:32-381:34 -> 1573 param on
-  <root>/std/fd.ei:382:8-382:9 -> 1574 local n
-  <root>/std/fd.ei:382:23-382:26 -> <prelude> variant Err
-  <root>/std/fd.ei:382:27-382:32 -> 1419 fn error
-  <root>/std/fd.ei:382:53-382:54 -> 1574 local n
-  <root>/std/fd.ei:383:5-383:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:387:24-387:30 -> <prelude> type Result
-  <root>/std/fd.ei:387:36-387:43 -> 1249 module ioerror
-  <root>/std/fd.ei:387:44-387:49 -> 1279 type Error
-  <root>/std/fd.ei:388:13-388:15 -> 567 module os
-  <root>/std/fd.ei:388:16-388:22 -> 876 fn fd_dup
-  <root>/std/fd.ei:388:23-388:25 -> 1576 param fd
-  <root>/std/fd.ei:389:8-389:9 -> 1577 local n
-  <root>/std/fd.ei:389:23-389:26 -> <prelude> variant Err
-  <root>/std/fd.ei:389:27-389:32 -> 1419 fn error
-  <root>/std/fd.ei:389:40-389:41 -> 1577 local n
-  <root>/std/fd.ei:390:5-390:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:390:8-390:9 -> 1577 local n
-  <root>/std/fd.ei:394:23-394:27 -> 1416 type Pair
-  <root>/std/fd.ei:395:13-395:16 -> 455 module sys
-  <root>/std/fd.ei:395:17-395:21 -> 519 fn take
-  <root>/std/fd.ei:396:5-396:9 -> 1416 type Pair
-  <root>/std/fd.ei:396:10-396:12 -> 567 module os
-  <root>/std/fd.ei:396:13-396:18 -> 787 fn le_fd
-  <root>/std/fd.ei:396:19-396:20 -> 1579 local r
-  <root>/std/fd.ei:396:26-396:28 -> 567 module os
-  <root>/std/fd.ei:396:29-396:34 -> 787 fn le_fd
-  <root>/std/fd.ei:396:35-396:36 -> 1579 local r
-  <root>/std/fd.ei:400:18-400:24 -> <prelude> type Result
-  <root>/std/fd.ei:400:25-400:29 -> 1416 type Pair
-  <root>/std/fd.ei:400:31-400:38 -> 1249 module ioerror
-  <root>/std/fd.ei:400:39-400:44 -> 1279 type Error
-  <root>/std/fd.ei:401:13-401:15 -> 567 module os
-  <root>/std/fd.ei:401:16-401:20 -> 878 fn pipe
-  <root>/std/fd.ei:402:8-402:9 -> 1581 local n
-  <root>/std/fd.ei:402:23-402:26 -> <prelude> variant Err
-  <root>/std/fd.ei:402:27-402:32 -> 1419 fn error
-  <root>/std/fd.ei:402:41-402:42 -> 1581 local n
-  <root>/std/fd.ei:403:5-403:7 -> <prelude> variant Ok
-  <root>/std/fd.ei:403:8-403:17 -> 1578 fn take_pair
+  <root>/std/fd.ei:299:41-299:43 -> 567 module os
+  <root>/std/fd.ei:299:44-299:50 -> 796 fn le_u64
+  <root>/std/fd.ei:299:51-299:52 -> 1529 local r
+  <root>/std/fd.ei:299:72-299:74 -> 567 module os
+  <root>/std/fd.ei:299:75-299:81 -> 796 fn le_u64
+  <root>/std/fd.ei:299:82-299:83 -> 1529 local r
+  <root>/std/fd.ei:299:109-299:111 -> 567 module os
+  <root>/std/fd.ei:299:112-299:118 -> 791 fn le_i64
+  <root>/std/fd.ei:299:119-299:120 -> 1529 local r
+  <root>/std/fd.ei:300:15-300:17 -> 567 module os
+  <root>/std/fd.ei:300:18-300:24 -> 796 fn le_u64
+  <root>/std/fd.ei:300:25-300:26 -> 1529 local r
+  <root>/std/fd.ei:300:46-300:48 -> 567 module os
+  <root>/std/fd.ei:300:49-300:55 -> 796 fn le_u64
+  <root>/std/fd.ei:300:56-300:57 -> 1529 local r
+  <root>/std/fd.ei:300:80-300:82 -> 567 module os
+  <root>/std/fd.ei:300:83-300:89 -> 796 fn le_u64
+  <root>/std/fd.ei:300:90-300:91 -> 1529 local r
+  <root>/std/fd.ei:300:106-300:108 -> 567 module os
+  <root>/std/fd.ei:300:109-300:115 -> 796 fn le_u64
+  <root>/std/fd.ei:300:116-300:117 -> 1529 local r
+  <root>/std/fd.ei:301:17-301:19 -> 567 module os
+  <root>/std/fd.ei:301:20-301:26 -> 791 fn le_i64
+  <root>/std/fd.ei:301:27-301:28 -> 1529 local r
+  <root>/std/fd.ei:301:49-301:51 -> 567 module os
+  <root>/std/fd.ei:301:52-301:58 -> 791 fn le_i64
+  <root>/std/fd.ei:301:59-301:60 -> 1529 local r
+  <root>/std/fd.ei:301:81-301:83 -> 567 module os
+  <root>/std/fd.ei:301:84-301:90 -> 791 fn le_i64
+  <root>/std/fd.ei:301:91-301:92 -> 1529 local r
+  <root>/std/fd.ei:302:22-302:24 -> 567 module os
+  <root>/std/fd.ei:302:25-302:31 -> 791 fn le_i64
+  <root>/std/fd.ei:302:32-302:33 -> 1529 local r
+  <root>/std/fd.ei:302:53-302:60 -> 1530 local created
+  <root>/std/fd.ei:306:25-306:31 -> <prelude> type Result
+  <root>/std/fd.ei:306:32-306:36 -> 1402 type Info
+  <root>/std/fd.ei:306:38-306:45 -> 1249 module ioerror
+  <root>/std/fd.ei:306:46-306:51 -> 1279 type Error
+  <root>/std/fd.ei:307:8-307:10 -> 1532 param fd
+  <root>/std/fd.ei:307:24-307:27 -> <prelude> variant Err
+  <root>/std/fd.ei:307:28-307:35 -> 1249 module ioerror
+  <root>/std/fd.ei:307:36-307:39 -> 1298 fn new
+  <root>/std/fd.ei:307:40-307:47 -> 1249 module ioerror
+  <root>/std/fd.ei:307:48-307:60 -> 1265 variant InvalidInput
+  <root>/std/fd.ei:308:13-308:15 -> 567 module os
+  <root>/std/fd.ei:308:16-308:20 -> 836 fn info
+  <root>/std/fd.ei:308:21-308:23 -> 1532 param fd
+  <root>/std/fd.ei:309:8-309:9 -> 1533 local n
+  <root>/std/fd.ei:309:23-309:26 -> <prelude> variant Err
+  <root>/std/fd.ei:309:27-309:32 -> 1419 fn error
+  <root>/std/fd.ei:309:41-309:42 -> 1533 local n
+  <root>/std/fd.ei:310:5-310:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:310:8-310:17 -> 1528 fn take_info
+  <root>/std/fd.ei:314:51-314:57 -> <prelude> type Result
+  <root>/std/fd.ei:314:58-314:62 -> 1402 type Info
+  <root>/std/fd.ei:314:64-314:71 -> 1249 module ioerror
+  <root>/std/fd.ei:314:72-314:77 -> 1279 type Error
+  <root>/std/fd.ei:315:5-315:13 -> 1424 fn path_arg
+  <root>/std/fd.ei:315:14-315:18 -> 1535 param path
+  <root>/std/fd.ei:316:13-316:15 -> 567 module os
+  <root>/std/fd.ei:316:16-316:20 -> 836 fn info
+  <root>/std/fd.ei:316:25-316:31 -> 1536 param follow
+  <root>/std/fd.ei:317:8-317:9 -> 1537 local n
+  <root>/std/fd.ei:317:23-317:26 -> <prelude> variant Err
+  <root>/std/fd.ei:317:27-317:34 -> 1249 module ioerror
+  <root>/std/fd.ei:317:35-317:40 -> 1293 fn about
+  <root>/std/fd.ei:317:56-317:60 -> 1535 param path
+  <root>/std/fd.ei:317:62-317:63 -> 1537 local n
+  <root>/std/fd.ei:318:5-318:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:318:8-318:17 -> 1528 fn take_info
+  <root>/std/fd.ei:322:66-322:72 -> <prelude> type Result
+  <root>/std/fd.ei:322:79-322:86 -> 1249 module ioerror
+  <root>/std/fd.ei:322:87-322:92 -> 1279 type Error
+  <root>/std/fd.ei:323:8-323:10 -> 1539 param fd
+  <root>/std/fd.ei:323:24-323:27 -> <prelude> variant Err
+  <root>/std/fd.ei:323:28-323:35 -> 1249 module ioerror
+  <root>/std/fd.ei:323:36-323:39 -> 1298 fn new
+  <root>/std/fd.ei:323:40-323:47 -> 1249 module ioerror
+  <root>/std/fd.ei:323:48-323:60 -> 1265 variant InvalidInput
+  <root>/std/fd.ei:324:13-324:15 -> 567 module os
+  <root>/std/fd.ei:324:16-324:25 -> 840 fn set_times
+  <root>/std/fd.ei:324:26-324:28 -> 1539 param fd
+  <root>/std/fd.ei:324:36-324:47 -> 1540 param accessed_ns
+  <root>/std/fd.ei:324:49-324:60 -> 1541 param modified_ns
+  <root>/std/fd.ei:325:8-325:9 -> 1542 local n
+  <root>/std/fd.ei:325:23-325:26 -> <prelude> variant Err
+  <root>/std/fd.ei:325:27-325:32 -> 1419 fn error
+  <root>/std/fd.ei:325:46-325:47 -> 1542 local n
+  <root>/std/fd.ei:326:5-326:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:329:10-329:16 -> <prelude> type Option
+  <root>/std/fd.ei:329:38-329:39 -> 1544 param n
+  <root>/std/fd.ei:329:42-329:46 -> <prelude> variant Some
+  <root>/std/fd.ei:329:53-329:54 -> 1545 local x
+  <root>/std/fd.ei:329:63-329:67 -> <prelude> variant None
+  <root>/std/fd.ei:333:28-333:34 -> <prelude> type Option
+  <root>/std/fd.ei:333:46-333:52 -> <prelude> type Option
+  <root>/std/fd.ei:333:62-333:68 -> <prelude> type Result
+  <root>/std/fd.ei:333:75-333:82 -> 1249 module ioerror
+  <root>/std/fd.ei:333:83-333:88 -> 1279 type Error
+  <root>/std/fd.ei:334:8-334:10 -> 1547 param fd
+  <root>/std/fd.ei:334:24-334:27 -> <prelude> variant Err
+  <root>/std/fd.ei:334:28-334:35 -> 1249 module ioerror
+  <root>/std/fd.ei:334:36-334:39 -> 1298 fn new
+  <root>/std/fd.ei:334:40-334:47 -> 1249 module ioerror
+  <root>/std/fd.ei:334:48-334:60 -> 1265 variant InvalidInput
+  <root>/std/fd.ei:335:13-335:15 -> 567 module os
+  <root>/std/fd.ei:335:16-335:21 -> 846 fn chown
+  <root>/std/fd.ei:335:22-335:24 -> 1547 param fd
+  <root>/std/fd.ei:335:32-335:34 -> 1543 fn id
+  <root>/std/fd.ei:335:35-335:38 -> 1548 param uid
+  <root>/std/fd.ei:335:41-335:43 -> 1543 fn id
+  <root>/std/fd.ei:335:44-335:47 -> 1549 param gid
+  <root>/std/fd.ei:336:8-336:9 -> 1550 local n
+  <root>/std/fd.ei:336:23-336:26 -> <prelude> variant Err
+  <root>/std/fd.ei:336:27-336:32 -> 1419 fn error
+  <root>/std/fd.ei:336:42-336:43 -> 1550 local n
+  <root>/std/fd.ei:337:5-337:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:341:33-341:39 -> <prelude> type Result
+  <root>/std/fd.ei:341:46-341:53 -> 1249 module ioerror
+  <root>/std/fd.ei:341:54-341:59 -> 1279 type Error
+  <root>/std/fd.ei:342:5-342:13 -> 1424 fn path_arg
+  <root>/std/fd.ei:342:14-342:18 -> 1552 param path
+  <root>/std/fd.ei:343:13-343:15 -> 567 module os
+  <root>/std/fd.ei:343:16-343:21 -> 835 fn touch
+  <root>/std/fd.ei:344:8-344:9 -> 1553 local n
+  <root>/std/fd.ei:344:23-344:26 -> <prelude> variant Err
+  <root>/std/fd.ei:344:27-344:34 -> 1249 module ioerror
+  <root>/std/fd.ei:344:35-344:40 -> 1293 fn about
+  <root>/std/fd.ei:344:57-344:61 -> 1552 param path
+  <root>/std/fd.ei:344:63-344:64 -> 1553 local n
+  <root>/std/fd.ei:345:5-345:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:349:51-349:57 -> <prelude> type Result
+  <root>/std/fd.ei:349:58-349:62 -> 1396 type Stat
+  <root>/std/fd.ei:349:64-349:71 -> 1249 module ioerror
+  <root>/std/fd.ei:349:72-349:77 -> 1279 type Error
+  <root>/std/fd.ei:350:5-350:13 -> 1424 fn path_arg
+  <root>/std/fd.ei:350:14-350:18 -> 1555 param path
+  <root>/std/fd.ei:351:13-351:15 -> 567 module os
+  <root>/std/fd.ei:351:16-351:20 -> 832 fn stat
+  <root>/std/fd.ei:351:21-351:27 -> 1556 param follow
+  <root>/std/fd.ei:352:8-352:9 -> 1557 local n
+  <root>/std/fd.ei:352:23-352:26 -> <prelude> variant Err
+  <root>/std/fd.ei:352:27-352:34 -> 1249 module ioerror
+  <root>/std/fd.ei:352:35-352:40 -> 1293 fn about
+  <root>/std/fd.ei:352:56-352:60 -> 1555 param path
+  <root>/std/fd.ei:352:62-352:63 -> 1557 local n
+  <root>/std/fd.ei:353:5-353:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:353:8-353:17 -> 1523 fn take_stat
+  <root>/std/fd.ei:356:37-356:43 -> <prelude> type Result
+  <root>/std/fd.ei:356:50-356:57 -> 1249 module ioerror
+  <root>/std/fd.ei:356:58-356:63 -> 1279 type Error
+  <root>/std/fd.ei:357:13-357:15 -> 567 module os
+  <root>/std/fd.ei:357:16-357:24 -> 856 fn fd_chmod
+  <root>/std/fd.ei:357:25-357:27 -> 1559 param fd
+  <root>/std/fd.ei:357:29-357:33 -> 1560 param mode
+  <root>/std/fd.ei:358:8-358:9 -> 1561 local n
+  <root>/std/fd.ei:358:23-358:26 -> <prelude> variant Err
+  <root>/std/fd.ei:358:27-358:32 -> 1419 fn error
+  <root>/std/fd.ei:358:42-358:43 -> 1561 local n
+  <root>/std/fd.ei:359:5-359:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:364:54-364:60 -> <prelude> type Result
+  <root>/std/fd.ei:364:67-364:74 -> 1249 module ioerror
+  <root>/std/fd.ei:364:75-364:80 -> 1279 type Error
+  <root>/std/fd.ei:366:8-366:17 -> 1564 param exclusive
+  <root>/std/fd.ei:366:20-366:22 -> 1566 local op
+  <root>/std/fd.ei:367:9-367:13 -> 1565 param wait
+  <root>/std/fd.ei:367:16-367:18 -> 1566 local op
+  <root>/std/fd.ei:367:21-367:23 -> 1566 local op
+  <root>/std/fd.ei:368:13-368:15 -> 567 module os
+  <root>/std/fd.ei:368:16-368:23 -> 869 fn fd_lock
+  <root>/std/fd.ei:368:24-368:26 -> 1563 param fd
+  <root>/std/fd.ei:368:28-368:30 -> 1566 local op
+  <root>/std/fd.ei:369:8-369:9 -> 1567 local n
+  <root>/std/fd.ei:370:13-370:17 -> 1565 param wait
+  <root>/std/fd.ei:370:21-370:32 -> 1422 fn would_block
+  <root>/std/fd.ei:370:33-370:34 -> 1567 local n
+  <root>/std/fd.ei:370:45-370:47 -> <prelude> variant Ok
+  <root>/std/fd.ei:371:16-371:19 -> <prelude> variant Err
+  <root>/std/fd.ei:371:20-371:25 -> 1419 fn error
+  <root>/std/fd.ei:371:34-371:35 -> 1567 local n
+  <root>/std/fd.ei:373:5-373:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:376:27-376:33 -> <prelude> type Result
+  <root>/std/fd.ei:376:40-376:47 -> 1249 module ioerror
+  <root>/std/fd.ei:376:48-376:53 -> 1279 type Error
+  <root>/std/fd.ei:377:13-377:15 -> 567 module os
+  <root>/std/fd.ei:377:16-377:23 -> 869 fn fd_lock
+  <root>/std/fd.ei:377:24-377:26 -> 1569 param fd
+  <root>/std/fd.ei:378:8-378:9 -> 1570 local n
+  <root>/std/fd.ei:378:23-378:26 -> <prelude> variant Err
+  <root>/std/fd.ei:378:27-378:32 -> 1419 fn error
+  <root>/std/fd.ei:378:43-378:44 -> 1570 local n
+  <root>/std/fd.ei:379:5-379:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:382:46-382:52 -> <prelude> type Result
+  <root>/std/fd.ei:382:59-382:66 -> 1249 module ioerror
+  <root>/std/fd.ei:382:67-382:72 -> 1279 type Error
+  <root>/std/fd.ei:383:13-383:15 -> 567 module os
+  <root>/std/fd.ei:383:16-383:27 -> 872 fn fd_nonblock
+  <root>/std/fd.ei:383:28-383:30 -> 1572 param fd
+  <root>/std/fd.ei:383:32-383:34 -> 1573 param on
+  <root>/std/fd.ei:384:8-384:9 -> 1574 local n
+  <root>/std/fd.ei:384:23-384:26 -> <prelude> variant Err
+  <root>/std/fd.ei:384:27-384:32 -> 1419 fn error
+  <root>/std/fd.ei:384:53-384:54 -> 1574 local n
+  <root>/std/fd.ei:385:5-385:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:389:24-389:30 -> <prelude> type Result
+  <root>/std/fd.ei:389:36-389:43 -> 1249 module ioerror
+  <root>/std/fd.ei:389:44-389:49 -> 1279 type Error
+  <root>/std/fd.ei:390:13-390:15 -> 567 module os
+  <root>/std/fd.ei:390:16-390:22 -> 876 fn fd_dup
+  <root>/std/fd.ei:390:23-390:25 -> 1576 param fd
+  <root>/std/fd.ei:391:8-391:9 -> 1577 local n
+  <root>/std/fd.ei:391:23-391:26 -> <prelude> variant Err
+  <root>/std/fd.ei:391:27-391:32 -> 1419 fn error
+  <root>/std/fd.ei:391:40-391:41 -> 1577 local n
+  <root>/std/fd.ei:392:5-392:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:392:8-392:9 -> 1577 local n
+  <root>/std/fd.ei:396:23-396:27 -> 1416 type Pair
+  <root>/std/fd.ei:397:13-397:16 -> 455 module sys
+  <root>/std/fd.ei:397:17-397:21 -> 519 fn take
+  <root>/std/fd.ei:398:5-398:9 -> 1416 type Pair
+  <root>/std/fd.ei:398:10-398:12 -> 567 module os
+  <root>/std/fd.ei:398:13-398:18 -> 787 fn le_fd
+  <root>/std/fd.ei:398:19-398:20 -> 1579 local r
+  <root>/std/fd.ei:398:26-398:28 -> 567 module os
+  <root>/std/fd.ei:398:29-398:34 -> 787 fn le_fd
+  <root>/std/fd.ei:398:35-398:36 -> 1579 local r
+  <root>/std/fd.ei:402:18-402:24 -> <prelude> type Result
+  <root>/std/fd.ei:402:25-402:29 -> 1416 type Pair
+  <root>/std/fd.ei:402:31-402:38 -> 1249 module ioerror
+  <root>/std/fd.ei:402:39-402:44 -> 1279 type Error
+  <root>/std/fd.ei:403:13-403:15 -> 567 module os
+  <root>/std/fd.ei:403:16-403:20 -> 878 fn pipe
+  <root>/std/fd.ei:404:8-404:9 -> 1581 local n
+  <root>/std/fd.ei:404:23-404:26 -> <prelude> variant Err
+  <root>/std/fd.ei:404:27-404:32 -> 1419 fn error
+  <root>/std/fd.ei:404:41-404:42 -> 1581 local n
+  <root>/std/fd.ei:405:5-405:7 -> <prelude> variant Ok
+  <root>/std/fd.ei:405:8-405:17 -> 1578 fn take_pair
   <root>/std/time.ei:6:13-6:15 -> 567 module os
   <root>/std/time.ei:9:38-9:40 -> 567 module os
   <root>/std/time.ei:9:41-9:53 -> 986 fn time_mono_ns
@@ -10033,500 +10033,500 @@ types
   <root>/std/fd.ei:109:30-109:40 : ()
   <root>/std/fd.ei:109:41-109:45 : fd.Closer
   <root>/std/fd.ei:109:46-109:48 : i32
-  <root>/std/fd.ei:115:13-115:17 : fd.Owned
-  <root>/std/fd.ei:115:30-115:35 : fd.Owned
-  <root>/std/fd.ei:115:36-115:40 : fd.Owned
-  <root>/std/fd.ei:115:41-115:43 : i32
-  <root>/std/fd.ei:115:45-115:49 : fd.Owned
-  <root>/std/fd.ei:115:50-115:53 : Mutex[fd.Closer]
-  <root>/std/fd.ei:119:12-119:13 : i32
-  <root>/std/fd.ei:119:31-119:36 : fd.Owned
-  <root>/std/fd.ei:119:37-119:38 : i32
-  <root>/std/fd.ei:119:46-119:49 : Mutex[fd.Closer]
-  <root>/std/fd.ei:119:50-119:56 : fd.Closer
-  <root>/std/fd.ei:119:57-119:58 : i32
-  <root>/std/fd.ei:122:19-122:23 : List[u8]
-  <root>/std/fd.ei:122:35-122:40 : i32
-  <root>/std/fd.ei:122:47-122:51 : i32
-  <root>/std/fd.ei:123:9-123:10 : i32
-  <root>/std/fd.ei:123:13-123:17 : Result[i32, ioerror.Error]
-  <root>/std/fd.ei:123:18-123:22 : List[u8]
-  <root>/std/fd.ei:123:24-123:29 : i32
-  <root>/std/fd.ei:123:31-123:35 : i32
-  <root>/std/fd.ei:124:5-124:7 : Result[fd.Owned, ioerror.Error]
-  <root>/std/fd.ei:124:8-124:11 : fd.Owned
-  <root>/std/fd.ei:124:12-124:13 : i32
-  <root>/std/fd.ei:129:12-129:16 : fd.Owned
-  <root>/std/fd.ei:129:27-129:31 : fd.Owned
-  <root>/std/fd.ei:129:32-129:34 : i32
-  <root>/std/fd.ei:133:13-133:15 : i32
-  <root>/std/fd.ei:133:22-133:25 : i64
-  <root>/std/fd.ei:134:9-134:10 : i64
-  <root>/std/fd.ei:134:17-134:24 : i64
-  <root>/std/fd.ei:134:25-134:27 : i32
-  <root>/std/fd.ei:134:29-134:32 : i64
-  <root>/std/fd.ei:135:8-135:9 : i64
-  <root>/std/fd.ei:135:23-135:26 : Result[List[u8], ioerror.Error]
-  <root>/std/fd.ei:135:27-135:32 : ioerror.Error
-  <root>/std/fd.ei:135:41-135:42 : i64
-  <root>/std/fd.ei:136:5-136:7 : Result[List[u8], ioerror.Error]
-  <root>/std/fd.ei:136:12-136:16 : List[u8]
-  <root>/std/fd.ei:140:17-140:19 : i32
-  <root>/std/fd.ei:140:26-140:29 : i64
-  <root>/std/fd.ei:141:9-141:10 : i64
-  <root>/std/fd.ei:141:17-141:24 : i64
-  <root>/std/fd.ei:141:25-141:27 : i32
-  <root>/std/fd.ei:141:29-141:32 : i64
-  <root>/std/fd.ei:142:8-142:9 : i64
-  <root>/std/fd.ei:143:12-143:23 : bool
-  <root>/std/fd.ei:143:24-143:25 : i64
-  <root>/std/fd.ei:143:36-143:38 : Result[Option[List[u8]], ioerror.Error]
-  <root>/std/fd.ei:143:39-143:43 : Option[List[u8]]
-  <root>/std/fd.ei:144:16-144:19 : Result[Option[List[u8]], ioerror.Error]
-  <root>/std/fd.ei:144:20-144:25 : ioerror.Error
-  <root>/std/fd.ei:144:34-144:35 : i64
-  <root>/std/fd.ei:146:5-146:7 : Result[Option[List[u8]], ioerror.Error]
-  <root>/std/fd.ei:146:8-146:12 : Option[List[u8]]
-  <root>/std/fd.ei:146:17-146:21 : List[u8]
-  <root>/std/fd.ei:157:19-157:21 : i32
-  <root>/std/fd.ei:157:28-157:36 : i32
-  <root>/std/fd.ei:157:43-157:45 : time.Deadline
-  <root>/std/fd.ei:159:13-159:14 : i64
-  <root>/std/fd.ei:159:20-159:30 : i64
-  <root>/std/fd.ei:159:31-159:33 : i32
-  <root>/std/fd.ei:159:35-159:43 : i32
-  <root>/std/fd.ei:159:45-159:47 : time.Deadline
-  <root>/std/fd.ei:159:48-159:58 : i64
-  <root>/std/fd.ei:160:12-160:13 : i64
-  <root>/std/fd.ei:160:27-160:30 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:160:31-160:36 : ioerror.Error
-  <root>/std/fd.ei:160:45-160:46 : i64
-  <root>/std/fd.ei:161:12-161:13 : i64
-  <root>/std/fd.ei:161:27-161:29 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:162:12-162:14 : time.Deadline
-  <root>/std/fd.ei:162:15-162:22 : bool
-  <root>/std/fd.ei:162:34-162:36 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:164:5-164:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:175:29-175:31 : i32
-  <root>/std/fd.ei:175:38-175:46 : i32
-  <root>/std/fd.ei:175:53-175:54 : sync.Parker
-  <root>/std/fd.ei:175:69-175:71 : time.Deadline
-  <root>/std/fd.ei:177:13-177:14 : i64
-  <root>/std/fd.ei:177:20-177:33 : i64
-  <root>/std/fd.ei:177:34-177:36 : i32
+  <root>/std/fd.ei:116:13-116:17 : fd.Owned
+  <root>/std/fd.ei:116:30-116:35 : fd.Owned
+  <root>/std/fd.ei:116:36-116:40 : fd.Owned
+  <root>/std/fd.ei:116:41-116:43 : i32
+  <root>/std/fd.ei:116:45-116:49 : fd.Owned
+  <root>/std/fd.ei:116:50-116:53 : Mutex[fd.Closer]
+  <root>/std/fd.ei:120:12-120:13 : i32
+  <root>/std/fd.ei:120:31-120:36 : fd.Owned
+  <root>/std/fd.ei:120:37-120:38 : i32
+  <root>/std/fd.ei:120:46-120:49 : Mutex[fd.Closer]
+  <root>/std/fd.ei:120:50-120:56 : fd.Closer
+  <root>/std/fd.ei:120:57-120:58 : i32
+  <root>/std/fd.ei:123:19-123:23 : List[u8]
+  <root>/std/fd.ei:123:35-123:40 : i32
+  <root>/std/fd.ei:123:47-123:51 : i32
+  <root>/std/fd.ei:124:9-124:10 : i32
+  <root>/std/fd.ei:124:13-124:17 : Result[i32, ioerror.Error]
+  <root>/std/fd.ei:124:18-124:22 : List[u8]
+  <root>/std/fd.ei:124:24-124:29 : i32
+  <root>/std/fd.ei:124:31-124:35 : i32
+  <root>/std/fd.ei:125:5-125:7 : Result[fd.Owned, ioerror.Error]
+  <root>/std/fd.ei:125:8-125:11 : fd.Owned
+  <root>/std/fd.ei:125:12-125:13 : i32
+  <root>/std/fd.ei:131:12-131:16 : fd.Owned
+  <root>/std/fd.ei:131:27-131:31 : fd.Owned
+  <root>/std/fd.ei:131:32-131:34 : i32
+  <root>/std/fd.ei:135:13-135:15 : i32
+  <root>/std/fd.ei:135:22-135:25 : i64
+  <root>/std/fd.ei:136:9-136:10 : i64
+  <root>/std/fd.ei:136:17-136:24 : i64
+  <root>/std/fd.ei:136:25-136:27 : i32
+  <root>/std/fd.ei:136:29-136:32 : i64
+  <root>/std/fd.ei:137:8-137:9 : i64
+  <root>/std/fd.ei:137:23-137:26 : Result[List[u8], ioerror.Error]
+  <root>/std/fd.ei:137:27-137:32 : ioerror.Error
+  <root>/std/fd.ei:137:41-137:42 : i64
+  <root>/std/fd.ei:138:5-138:7 : Result[List[u8], ioerror.Error]
+  <root>/std/fd.ei:138:12-138:16 : List[u8]
+  <root>/std/fd.ei:142:17-142:19 : i32
+  <root>/std/fd.ei:142:26-142:29 : i64
+  <root>/std/fd.ei:143:9-143:10 : i64
+  <root>/std/fd.ei:143:17-143:24 : i64
+  <root>/std/fd.ei:143:25-143:27 : i32
+  <root>/std/fd.ei:143:29-143:32 : i64
+  <root>/std/fd.ei:144:8-144:9 : i64
+  <root>/std/fd.ei:145:12-145:23 : bool
+  <root>/std/fd.ei:145:24-145:25 : i64
+  <root>/std/fd.ei:145:36-145:38 : Result[Option[List[u8]], ioerror.Error]
+  <root>/std/fd.ei:145:39-145:43 : Option[List[u8]]
+  <root>/std/fd.ei:146:16-146:19 : Result[Option[List[u8]], ioerror.Error]
+  <root>/std/fd.ei:146:20-146:25 : ioerror.Error
+  <root>/std/fd.ei:146:34-146:35 : i64
+  <root>/std/fd.ei:148:5-148:7 : Result[Option[List[u8]], ioerror.Error]
+  <root>/std/fd.ei:148:8-148:12 : Option[List[u8]]
+  <root>/std/fd.ei:148:17-148:21 : List[u8]
+  <root>/std/fd.ei:159:19-159:21 : i32
+  <root>/std/fd.ei:159:28-159:36 : i32
+  <root>/std/fd.ei:159:43-159:45 : time.Deadline
+  <root>/std/fd.ei:161:13-161:14 : i64
+  <root>/std/fd.ei:161:20-161:30 : i64
+  <root>/std/fd.ei:161:31-161:33 : i32
+  <root>/std/fd.ei:161:35-161:43 : i32
+  <root>/std/fd.ei:161:45-161:47 : time.Deadline
+  <root>/std/fd.ei:161:48-161:58 : i64
+  <root>/std/fd.ei:162:12-162:13 : i64
+  <root>/std/fd.ei:162:27-162:30 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:162:31-162:36 : ioerror.Error
+  <root>/std/fd.ei:162:45-162:46 : i64
+  <root>/std/fd.ei:163:12-163:13 : i64
+  <root>/std/fd.ei:163:27-163:29 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:164:12-164:14 : time.Deadline
+  <root>/std/fd.ei:164:15-164:22 : bool
+  <root>/std/fd.ei:164:34-164:36 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:166:5-166:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:177:29-177:31 : i32
   <root>/std/fd.ei:177:38-177:46 : i32
-  <root>/std/fd.ei:177:48-177:49 : sync.Parker
-  <root>/std/fd.ei:177:50-177:51 : i64
-  <root>/std/fd.ei:177:53-177:55 : time.Deadline
-  <root>/std/fd.ei:177:56-177:66 : i64
-  <root>/std/fd.ei:178:12-178:13 : i64
-  <root>/std/fd.ei:178:27-178:30 : Result[fd.Woke, ioerror.Error]
-  <root>/std/fd.ei:178:31-178:36 : ioerror.Error
-  <root>/std/fd.ei:178:45-178:46 : i64
+  <root>/std/fd.ei:177:53-177:54 : sync.Parker
+  <root>/std/fd.ei:177:69-177:71 : time.Deadline
   <root>/std/fd.ei:179:13-179:14 : i64
-  <root>/std/fd.ei:179:36-179:38 : Result[fd.Woke, ioerror.Error]
-  <root>/std/fd.ei:179:39-179:46 : fd.Woke
+  <root>/std/fd.ei:179:20-179:33 : i64
+  <root>/std/fd.ei:179:34-179:36 : i32
+  <root>/std/fd.ei:179:38-179:46 : i32
+  <root>/std/fd.ei:179:48-179:49 : sync.Parker
+  <root>/std/fd.ei:179:50-179:51 : i64
+  <root>/std/fd.ei:179:53-179:55 : time.Deadline
+  <root>/std/fd.ei:179:56-179:66 : i64
   <root>/std/fd.ei:180:12-180:13 : i64
-  <root>/std/fd.ei:180:28-180:30 : Result[fd.Woke, ioerror.Error]
-  <root>/std/fd.ei:180:31-180:39 : fd.Woke
-  <root>/std/fd.ei:181:12-181:14 : time.Deadline
-  <root>/std/fd.ei:181:15-181:22 : bool
-  <root>/std/fd.ei:181:34-181:36 : Result[fd.Woke, ioerror.Error]
-  <root>/std/fd.ei:181:37-181:51 : fd.Woke
-  <root>/std/fd.ei:183:5-183:7 : Result[fd.Woke, ioerror.Error]
-  <root>/std/fd.ei:183:8-183:22 : fd.Woke
-  <root>/std/fd.ei:194:20-194:22 : i32
-  <root>/std/fd.ei:194:29-194:37 : i32
-  <root>/std/fd.ei:194:44-194:47 : i32
-  <root>/std/fd.ei:194:54-194:63 : i32
-  <root>/std/fd.ei:194:70-194:72 : time.Deadline
-  <root>/std/fd.ei:196:13-196:14 : i64
-  <root>/std/fd.ei:196:20-196:31 : i64
-  <root>/std/fd.ei:196:32-196:34 : i32
-  <root>/std/fd.ei:196:36-196:44 : i32
-  <root>/std/fd.ei:196:46-196:49 : i32
-  <root>/std/fd.ei:196:51-196:60 : i32
-  <root>/std/fd.ei:196:62-196:64 : time.Deadline
-  <root>/std/fd.ei:196:65-196:75 : i64
-  <root>/std/fd.ei:197:12-197:13 : i64
-  <root>/std/fd.ei:197:27-197:30 : Result[fd.Ready2, ioerror.Error]
-  <root>/std/fd.ei:197:31-197:36 : ioerror.Error
-  <root>/std/fd.ei:197:45-197:46 : i64
-  <root>/std/fd.ei:198:12-198:13 : i64
-  <root>/std/fd.ei:198:27-198:29 : Result[fd.Ready2, ioerror.Error]
-  <root>/std/fd.ei:198:30-198:36 : fd.Ready2
-  <root>/std/fd.ei:198:38-198:39 : i64
-  <root>/std/fd.ei:198:56-198:57 : i64
-  <root>/std/fd.ei:199:12-199:14 : time.Deadline
-  <root>/std/fd.ei:199:15-199:22 : bool
-  <root>/std/fd.ei:199:34-199:36 : Result[fd.Ready2, ioerror.Error]
-  <root>/std/fd.ei:199:37-199:43 : fd.Ready2
-  <root>/std/fd.ei:201:5-201:7 : Result[fd.Ready2, ioerror.Error]
-  <root>/std/fd.ei:201:8-201:14 : fd.Ready2
-  <root>/std/fd.ei:207:16-207:18 : i32
-  <root>/std/fd.ei:207:25-207:28 : i64
-  <root>/std/fd.ei:207:35-207:37 : time.Deadline
-  <root>/std/fd.ei:208:9-208:19 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:208:20-208:22 : i32
-  <root>/std/fd.ei:208:24-208:34 : i32
-  <root>/std/fd.ei:208:36-208:38 : time.Deadline
-  <root>/std/fd.ei:208:50-208:52 : Result[Option[List[u8]], ioerror.Error]
-  <root>/std/fd.ei:208:53-208:57 : Option[List[u8]]
-  <root>/std/fd.ei:209:9-209:10 : i64
-  <root>/std/fd.ei:209:17-209:24 : i64
-  <root>/std/fd.ei:209:25-209:27 : i32
-  <root>/std/fd.ei:209:29-209:32 : i64
-  <root>/std/fd.ei:210:8-210:9 : i64
-  <root>/std/fd.ei:211:12-211:23 : bool
-  <root>/std/fd.ei:211:24-211:25 : i64
-  <root>/std/fd.ei:211:36-211:38 : Result[Option[List[u8]], ioerror.Error]
-  <root>/std/fd.ei:211:39-211:43 : Option[List[u8]]
-  <root>/std/fd.ei:212:16-212:19 : Result[Option[List[u8]], ioerror.Error]
-  <root>/std/fd.ei:212:20-212:25 : ioerror.Error
-  <root>/std/fd.ei:212:34-212:35 : i64
-  <root>/std/fd.ei:214:5-214:7 : Result[Option[List[u8]], ioerror.Error]
-  <root>/std/fd.ei:214:8-214:12 : Option[List[u8]]
-  <root>/std/fd.ei:214:17-214:21 : List[u8]
-  <root>/std/fd.ei:218:14-218:16 : i32
-  <root>/std/fd.ei:218:23-218:27 : List[u8]
-  <root>/std/fd.ei:219:9-219:13 : ()
-  <root>/std/fd.ei:219:14-219:18 : List[u8]
-  <root>/std/fd.ei:220:9-220:10 : i64
-  <root>/std/fd.ei:220:16-220:24 : i64
-  <root>/std/fd.ei:220:25-220:27 : i32
-  <root>/std/fd.ei:221:8-221:9 : i64
-  <root>/std/fd.ei:221:23-221:26 : Result[i64, ioerror.Error]
-  <root>/std/fd.ei:221:27-221:32 : ioerror.Error
-  <root>/std/fd.ei:221:42-221:43 : i64
-  <root>/std/fd.ei:222:5-222:7 : Result[i64, ioerror.Error]
-  <root>/std/fd.ei:222:8-222:9 : i64
-  <root>/std/fd.ei:226:18-226:20 : i32
-  <root>/std/fd.ei:226:27-226:31 : List[u8]
-  <root>/std/fd.ei:227:13-227:17 : List[u8]
-  <root>/std/fd.ei:227:20-227:24 : List[u8]
-  <root>/std/fd.ei:227:25-227:29 : List[u8]
-  <root>/std/fd.ei:228:11-228:15 : List[u8]
-  <root>/std/fd.ei:228:16-228:19 : usize
-  <root>/std/fd.ei:229:13-229:14 : i64
-  <root>/std/fd.ei:229:17-229:22 : Result[i64, ioerror.Error]
-  <root>/std/fd.ei:229:23-229:25 : i32
-  <root>/std/fd.ei:229:27-229:31 : List[u8]
-  <root>/std/fd.ei:230:17-230:21 : List[u8]
-  <root>/std/fd.ei:230:39-230:42 : List[u8]
-  <root>/std/fd.ei:231:17-231:18 : usize
-  <root>/std/fd.ei:231:21-231:22 : i64
-  <root>/std/fd.ei:232:15-232:16 : usize
-  <root>/std/fd.ei:232:19-232:23 : List[u8]
-  <root>/std/fd.ei:232:24-232:27 : usize
-  <root>/std/fd.ei:233:13-233:17 : List[u8]
-  <root>/std/fd.ei:233:18-233:22 : ()
-  <root>/std/fd.ei:233:23-233:27 : List[u8]
-  <root>/std/fd.ei:233:28-233:29 : usize
-  <root>/std/fd.ei:234:13-234:14 : usize
-  <root>/std/fd.ei:236:9-236:13 : List[u8]
-  <root>/std/fd.ei:236:16-236:20 : List[u8]
-  <root>/std/fd.ei:238:5-238:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:242:16-242:18 : i32
-  <root>/std/fd.ei:242:25-242:28 : i64
-  <root>/std/fd.ei:242:35-242:38 : i64
-  <root>/std/fd.ei:243:9-243:10 : i64
-  <root>/std/fd.ei:243:16-243:24 : i64
-  <root>/std/fd.ei:243:25-243:27 : i32
-  <root>/std/fd.ei:243:29-243:32 : i64
-  <root>/std/fd.ei:243:34-243:37 : i64
-  <root>/std/fd.ei:244:8-244:9 : i64
-  <root>/std/fd.ei:244:23-244:26 : Result[List[u8], ioerror.Error]
-  <root>/std/fd.ei:244:27-244:32 : ioerror.Error
-  <root>/std/fd.ei:244:41-244:42 : i64
-  <root>/std/fd.ei:245:5-245:7 : Result[List[u8], ioerror.Error]
-  <root>/std/fd.ei:245:12-245:16 : List[u8]
-  <root>/std/fd.ei:249:17-249:19 : i32
-  <root>/std/fd.ei:249:26-249:30 : List[u8]
-  <root>/std/fd.ei:249:42-249:45 : i64
-  <root>/std/fd.ei:250:9-250:13 : ()
-  <root>/std/fd.ei:250:14-250:18 : List[u8]
-  <root>/std/fd.ei:251:9-251:10 : i64
-  <root>/std/fd.ei:251:16-251:25 : i64
-  <root>/std/fd.ei:251:26-251:28 : i32
-  <root>/std/fd.ei:251:30-251:33 : i64
-  <root>/std/fd.ei:252:8-252:9 : i64
-  <root>/std/fd.ei:252:23-252:26 : Result[i64, ioerror.Error]
-  <root>/std/fd.ei:252:27-252:32 : ioerror.Error
-  <root>/std/fd.ei:252:42-252:43 : i64
-  <root>/std/fd.ei:253:5-253:7 : Result[i64, ioerror.Error]
-  <root>/std/fd.ei:253:8-253:9 : i64
-  <root>/std/fd.ei:257:13-257:15 : i32
-  <root>/std/fd.ei:257:22-257:25 : i64
-  <root>/std/fd.ei:257:32-257:38 : i32
-  <root>/std/fd.ei:258:9-258:10 : i64
-  <root>/std/fd.ei:258:16-258:23 : i64
-  <root>/std/fd.ei:258:24-258:26 : i32
-  <root>/std/fd.ei:258:28-258:31 : i64
-  <root>/std/fd.ei:258:33-258:39 : i32
-  <root>/std/fd.ei:259:8-259:9 : i64
-  <root>/std/fd.ei:259:23-259:26 : Result[i64, ioerror.Error]
-  <root>/std/fd.ei:259:27-259:32 : ioerror.Error
-  <root>/std/fd.ei:259:41-259:42 : i64
-  <root>/std/fd.ei:260:5-260:7 : Result[i64, ioerror.Error]
-  <root>/std/fd.ei:260:8-260:9 : i64
-  <root>/std/fd.ei:264:13-264:15 : i32
-  <root>/std/fd.ei:265:9-265:10 : i64
-  <root>/std/fd.ei:265:16-265:23 : i64
-  <root>/std/fd.ei:265:24-265:26 : i32
-  <root>/std/fd.ei:266:8-266:9 : i64
-  <root>/std/fd.ei:266:23-266:26 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:266:27-266:32 : ioerror.Error
-  <root>/std/fd.ei:266:41-266:42 : i64
-  <root>/std/fd.ei:267:5-267:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:271:18-271:20 : i32
-  <root>/std/fd.ei:272:9-272:10 : i64
-  <root>/std/fd.ei:272:16-272:23 : i64
-  <root>/std/fd.ei:272:24-272:26 : i32
-  <root>/std/fd.ei:273:8-273:9 : i64
-  <root>/std/fd.ei:273:23-273:26 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:273:27-273:32 : ioerror.Error
-  <root>/std/fd.ei:273:41-273:42 : i64
-  <root>/std/fd.ei:274:5-274:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:277:17-277:19 : i32
-  <root>/std/fd.ei:277:26-277:29 : i64
-  <root>/std/fd.ei:278:9-278:10 : i64
-  <root>/std/fd.ei:278:16-278:27 : i64
-  <root>/std/fd.ei:278:28-278:30 : i32
-  <root>/std/fd.ei:278:32-278:35 : i64
-  <root>/std/fd.ei:279:8-279:9 : i64
-  <root>/std/fd.ei:279:23-279:26 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:279:27-279:32 : ioerror.Error
-  <root>/std/fd.ei:279:45-279:46 : i64
-  <root>/std/fd.ei:280:5-280:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:284:9-284:10 : List[u8]
-  <root>/std/fd.ei:284:17-284:21 : List[u8]
-  <root>/std/fd.ei:285:5-285:9 : fd.Stat
-  <root>/std/fd.ei:285:13-285:19 : i64
-  <root>/std/fd.ei:285:20-285:21 : List[u8]
-  <root>/std/fd.ei:285:30-285:36 : u64
-  <root>/std/fd.ei:285:37-285:38 : List[u8]
-  <root>/std/fd.ei:285:54-285:60 : u64
-  <root>/std/fd.ei:285:61-285:62 : List[u8]
-  <root>/std/fd.ei:285:79-285:85 : i64
-  <root>/std/fd.ei:285:86-285:87 : List[u8]
-  <root>/std/fd.ei:285:97-285:103 : i64
-  <root>/std/fd.ei:285:104-285:105 : List[u8]
-  <root>/std/fd.ei:288:13-288:15 : i32
-  <root>/std/fd.ei:289:9-289:10 : i64
-  <root>/std/fd.ei:289:16-289:23 : i64
-  <root>/std/fd.ei:289:24-289:26 : i32
-  <root>/std/fd.ei:290:8-290:9 : i64
-  <root>/std/fd.ei:290:23-290:26 : Result[fd.Stat, ioerror.Error]
-  <root>/std/fd.ei:290:27-290:32 : ioerror.Error
-  <root>/std/fd.ei:290:41-290:42 : i64
-  <root>/std/fd.ei:291:5-291:7 : Result[fd.Stat, ioerror.Error]
-  <root>/std/fd.ei:291:8-291:17 : fd.Stat
-  <root>/std/fd.ei:295:9-295:10 : List[u8]
-  <root>/std/fd.ei:295:17-295:21 : List[u8]
-  <root>/std/fd.ei:296:9-296:16 : Option[i64]
-  <root>/std/fd.ei:296:25-296:31 : u64
-  <root>/std/fd.ei:296:32-296:33 : List[u8]
-  <root>/std/fd.ei:296:47-296:51 : Option[i64]
-  <root>/std/fd.ei:296:55-296:61 : i64
-  <root>/std/fd.ei:296:62-296:63 : List[u8]
-  <root>/std/fd.ei:296:79-296:83 : Option[i64]
-  <root>/std/fd.ei:297:5-297:9 : fd.Info
-  <root>/std/fd.ei:297:20-297:26 : i64
-  <root>/std/fd.ei:297:27-297:28 : List[u8]
-  <root>/std/fd.ei:297:44-297:50 : u64
-  <root>/std/fd.ei:297:51-297:52 : List[u8]
-  <root>/std/fd.ei:297:75-297:81 : u64
-  <root>/std/fd.ei:297:82-297:83 : List[u8]
-  <root>/std/fd.ei:297:112-297:118 : i64
-  <root>/std/fd.ei:297:119-297:120 : List[u8]
-  <root>/std/fd.ei:298:18-298:24 : u64
-  <root>/std/fd.ei:298:25-298:26 : List[u8]
-  <root>/std/fd.ei:298:49-298:55 : u64
-  <root>/std/fd.ei:298:56-298:57 : List[u8]
-  <root>/std/fd.ei:298:83-298:89 : u64
-  <root>/std/fd.ei:298:90-298:91 : List[u8]
-  <root>/std/fd.ei:298:109-298:115 : u64
-  <root>/std/fd.ei:298:116-298:117 : List[u8]
+  <root>/std/fd.ei:180:27-180:30 : Result[fd.Woke, ioerror.Error]
+  <root>/std/fd.ei:180:31-180:36 : ioerror.Error
+  <root>/std/fd.ei:180:45-180:46 : i64
+  <root>/std/fd.ei:181:13-181:14 : i64
+  <root>/std/fd.ei:181:36-181:38 : Result[fd.Woke, ioerror.Error]
+  <root>/std/fd.ei:181:39-181:46 : fd.Woke
+  <root>/std/fd.ei:182:12-182:13 : i64
+  <root>/std/fd.ei:182:28-182:30 : Result[fd.Woke, ioerror.Error]
+  <root>/std/fd.ei:182:31-182:39 : fd.Woke
+  <root>/std/fd.ei:183:12-183:14 : time.Deadline
+  <root>/std/fd.ei:183:15-183:22 : bool
+  <root>/std/fd.ei:183:34-183:36 : Result[fd.Woke, ioerror.Error]
+  <root>/std/fd.ei:183:37-183:51 : fd.Woke
+  <root>/std/fd.ei:185:5-185:7 : Result[fd.Woke, ioerror.Error]
+  <root>/std/fd.ei:185:8-185:22 : fd.Woke
+  <root>/std/fd.ei:196:20-196:22 : i32
+  <root>/std/fd.ei:196:29-196:37 : i32
+  <root>/std/fd.ei:196:44-196:47 : i32
+  <root>/std/fd.ei:196:54-196:63 : i32
+  <root>/std/fd.ei:196:70-196:72 : time.Deadline
+  <root>/std/fd.ei:198:13-198:14 : i64
+  <root>/std/fd.ei:198:20-198:31 : i64
+  <root>/std/fd.ei:198:32-198:34 : i32
+  <root>/std/fd.ei:198:36-198:44 : i32
+  <root>/std/fd.ei:198:46-198:49 : i32
+  <root>/std/fd.ei:198:51-198:60 : i32
+  <root>/std/fd.ei:198:62-198:64 : time.Deadline
+  <root>/std/fd.ei:198:65-198:75 : i64
+  <root>/std/fd.ei:199:12-199:13 : i64
+  <root>/std/fd.ei:199:27-199:30 : Result[fd.Ready2, ioerror.Error]
+  <root>/std/fd.ei:199:31-199:36 : ioerror.Error
+  <root>/std/fd.ei:199:45-199:46 : i64
+  <root>/std/fd.ei:200:12-200:13 : i64
+  <root>/std/fd.ei:200:27-200:29 : Result[fd.Ready2, ioerror.Error]
+  <root>/std/fd.ei:200:30-200:36 : fd.Ready2
+  <root>/std/fd.ei:200:38-200:39 : i64
+  <root>/std/fd.ei:200:56-200:57 : i64
+  <root>/std/fd.ei:201:12-201:14 : time.Deadline
+  <root>/std/fd.ei:201:15-201:22 : bool
+  <root>/std/fd.ei:201:34-201:36 : Result[fd.Ready2, ioerror.Error]
+  <root>/std/fd.ei:201:37-201:43 : fd.Ready2
+  <root>/std/fd.ei:203:5-203:7 : Result[fd.Ready2, ioerror.Error]
+  <root>/std/fd.ei:203:8-203:14 : fd.Ready2
+  <root>/std/fd.ei:209:16-209:18 : i32
+  <root>/std/fd.ei:209:25-209:28 : i64
+  <root>/std/fd.ei:209:35-209:37 : time.Deadline
+  <root>/std/fd.ei:210:9-210:19 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:210:20-210:22 : i32
+  <root>/std/fd.ei:210:24-210:34 : i32
+  <root>/std/fd.ei:210:36-210:38 : time.Deadline
+  <root>/std/fd.ei:210:50-210:52 : Result[Option[List[u8]], ioerror.Error]
+  <root>/std/fd.ei:210:53-210:57 : Option[List[u8]]
+  <root>/std/fd.ei:211:9-211:10 : i64
+  <root>/std/fd.ei:211:17-211:24 : i64
+  <root>/std/fd.ei:211:25-211:27 : i32
+  <root>/std/fd.ei:211:29-211:32 : i64
+  <root>/std/fd.ei:212:8-212:9 : i64
+  <root>/std/fd.ei:213:12-213:23 : bool
+  <root>/std/fd.ei:213:24-213:25 : i64
+  <root>/std/fd.ei:213:36-213:38 : Result[Option[List[u8]], ioerror.Error]
+  <root>/std/fd.ei:213:39-213:43 : Option[List[u8]]
+  <root>/std/fd.ei:214:16-214:19 : Result[Option[List[u8]], ioerror.Error]
+  <root>/std/fd.ei:214:20-214:25 : ioerror.Error
+  <root>/std/fd.ei:214:34-214:35 : i64
+  <root>/std/fd.ei:216:5-216:7 : Result[Option[List[u8]], ioerror.Error]
+  <root>/std/fd.ei:216:8-216:12 : Option[List[u8]]
+  <root>/std/fd.ei:216:17-216:21 : List[u8]
+  <root>/std/fd.ei:220:14-220:16 : i32
+  <root>/std/fd.ei:220:23-220:27 : List[u8]
+  <root>/std/fd.ei:221:9-221:13 : ()
+  <root>/std/fd.ei:221:14-221:18 : List[u8]
+  <root>/std/fd.ei:222:9-222:10 : i64
+  <root>/std/fd.ei:222:16-222:24 : i64
+  <root>/std/fd.ei:222:25-222:27 : i32
+  <root>/std/fd.ei:223:8-223:9 : i64
+  <root>/std/fd.ei:223:23-223:26 : Result[i64, ioerror.Error]
+  <root>/std/fd.ei:223:27-223:32 : ioerror.Error
+  <root>/std/fd.ei:223:42-223:43 : i64
+  <root>/std/fd.ei:224:5-224:7 : Result[i64, ioerror.Error]
+  <root>/std/fd.ei:224:8-224:9 : i64
+  <root>/std/fd.ei:228:18-228:20 : i32
+  <root>/std/fd.ei:228:27-228:31 : List[u8]
+  <root>/std/fd.ei:229:13-229:17 : List[u8]
+  <root>/std/fd.ei:229:20-229:24 : List[u8]
+  <root>/std/fd.ei:229:25-229:29 : List[u8]
+  <root>/std/fd.ei:230:11-230:15 : List[u8]
+  <root>/std/fd.ei:230:16-230:19 : usize
+  <root>/std/fd.ei:231:13-231:14 : i64
+  <root>/std/fd.ei:231:17-231:22 : Result[i64, ioerror.Error]
+  <root>/std/fd.ei:231:23-231:25 : i32
+  <root>/std/fd.ei:231:27-231:31 : List[u8]
+  <root>/std/fd.ei:232:17-232:21 : List[u8]
+  <root>/std/fd.ei:232:39-232:42 : List[u8]
+  <root>/std/fd.ei:233:17-233:18 : usize
+  <root>/std/fd.ei:233:21-233:22 : i64
+  <root>/std/fd.ei:234:15-234:16 : usize
+  <root>/std/fd.ei:234:19-234:23 : List[u8]
+  <root>/std/fd.ei:234:24-234:27 : usize
+  <root>/std/fd.ei:235:13-235:17 : List[u8]
+  <root>/std/fd.ei:235:18-235:22 : ()
+  <root>/std/fd.ei:235:23-235:27 : List[u8]
+  <root>/std/fd.ei:235:28-235:29 : usize
+  <root>/std/fd.ei:236:13-236:14 : usize
+  <root>/std/fd.ei:238:9-238:13 : List[u8]
+  <root>/std/fd.ei:238:16-238:20 : List[u8]
+  <root>/std/fd.ei:240:5-240:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:244:16-244:18 : i32
+  <root>/std/fd.ei:244:25-244:28 : i64
+  <root>/std/fd.ei:244:35-244:38 : i64
+  <root>/std/fd.ei:245:9-245:10 : i64
+  <root>/std/fd.ei:245:16-245:24 : i64
+  <root>/std/fd.ei:245:25-245:27 : i32
+  <root>/std/fd.ei:245:29-245:32 : i64
+  <root>/std/fd.ei:245:34-245:37 : i64
+  <root>/std/fd.ei:246:8-246:9 : i64
+  <root>/std/fd.ei:246:23-246:26 : Result[List[u8], ioerror.Error]
+  <root>/std/fd.ei:246:27-246:32 : ioerror.Error
+  <root>/std/fd.ei:246:41-246:42 : i64
+  <root>/std/fd.ei:247:5-247:7 : Result[List[u8], ioerror.Error]
+  <root>/std/fd.ei:247:12-247:16 : List[u8]
+  <root>/std/fd.ei:251:17-251:19 : i32
+  <root>/std/fd.ei:251:26-251:30 : List[u8]
+  <root>/std/fd.ei:251:42-251:45 : i64
+  <root>/std/fd.ei:252:9-252:13 : ()
+  <root>/std/fd.ei:252:14-252:18 : List[u8]
+  <root>/std/fd.ei:253:9-253:10 : i64
+  <root>/std/fd.ei:253:16-253:25 : i64
+  <root>/std/fd.ei:253:26-253:28 : i32
+  <root>/std/fd.ei:253:30-253:33 : i64
+  <root>/std/fd.ei:254:8-254:9 : i64
+  <root>/std/fd.ei:254:23-254:26 : Result[i64, ioerror.Error]
+  <root>/std/fd.ei:254:27-254:32 : ioerror.Error
+  <root>/std/fd.ei:254:42-254:43 : i64
+  <root>/std/fd.ei:255:5-255:7 : Result[i64, ioerror.Error]
+  <root>/std/fd.ei:255:8-255:9 : i64
+  <root>/std/fd.ei:259:13-259:15 : i32
+  <root>/std/fd.ei:259:22-259:25 : i64
+  <root>/std/fd.ei:259:32-259:38 : i32
+  <root>/std/fd.ei:260:9-260:10 : i64
+  <root>/std/fd.ei:260:16-260:23 : i64
+  <root>/std/fd.ei:260:24-260:26 : i32
+  <root>/std/fd.ei:260:28-260:31 : i64
+  <root>/std/fd.ei:260:33-260:39 : i32
+  <root>/std/fd.ei:261:8-261:9 : i64
+  <root>/std/fd.ei:261:23-261:26 : Result[i64, ioerror.Error]
+  <root>/std/fd.ei:261:27-261:32 : ioerror.Error
+  <root>/std/fd.ei:261:41-261:42 : i64
+  <root>/std/fd.ei:262:5-262:7 : Result[i64, ioerror.Error]
+  <root>/std/fd.ei:262:8-262:9 : i64
+  <root>/std/fd.ei:266:13-266:15 : i32
+  <root>/std/fd.ei:267:9-267:10 : i64
+  <root>/std/fd.ei:267:16-267:23 : i64
+  <root>/std/fd.ei:267:24-267:26 : i32
+  <root>/std/fd.ei:268:8-268:9 : i64
+  <root>/std/fd.ei:268:23-268:26 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:268:27-268:32 : ioerror.Error
+  <root>/std/fd.ei:268:41-268:42 : i64
+  <root>/std/fd.ei:269:5-269:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:273:18-273:20 : i32
+  <root>/std/fd.ei:274:9-274:10 : i64
+  <root>/std/fd.ei:274:16-274:23 : i64
+  <root>/std/fd.ei:274:24-274:26 : i32
+  <root>/std/fd.ei:275:8-275:9 : i64
+  <root>/std/fd.ei:275:23-275:26 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:275:27-275:32 : ioerror.Error
+  <root>/std/fd.ei:275:41-275:42 : i64
+  <root>/std/fd.ei:276:5-276:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:279:17-279:19 : i32
+  <root>/std/fd.ei:279:26-279:29 : i64
+  <root>/std/fd.ei:280:9-280:10 : i64
+  <root>/std/fd.ei:280:16-280:27 : i64
+  <root>/std/fd.ei:280:28-280:30 : i32
+  <root>/std/fd.ei:280:32-280:35 : i64
+  <root>/std/fd.ei:281:8-281:9 : i64
+  <root>/std/fd.ei:281:23-281:26 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:281:27-281:32 : ioerror.Error
+  <root>/std/fd.ei:281:45-281:46 : i64
+  <root>/std/fd.ei:282:5-282:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:286:9-286:10 : List[u8]
+  <root>/std/fd.ei:286:17-286:21 : List[u8]
+  <root>/std/fd.ei:287:5-287:9 : fd.Stat
+  <root>/std/fd.ei:287:13-287:19 : i64
+  <root>/std/fd.ei:287:20-287:21 : List[u8]
+  <root>/std/fd.ei:287:30-287:36 : u64
+  <root>/std/fd.ei:287:37-287:38 : List[u8]
+  <root>/std/fd.ei:287:54-287:60 : u64
+  <root>/std/fd.ei:287:61-287:62 : List[u8]
+  <root>/std/fd.ei:287:79-287:85 : i64
+  <root>/std/fd.ei:287:86-287:87 : List[u8]
+  <root>/std/fd.ei:287:97-287:103 : i64
+  <root>/std/fd.ei:287:104-287:105 : List[u8]
+  <root>/std/fd.ei:290:13-290:15 : i32
+  <root>/std/fd.ei:291:9-291:10 : i64
+  <root>/std/fd.ei:291:16-291:23 : i64
+  <root>/std/fd.ei:291:24-291:26 : i32
+  <root>/std/fd.ei:292:8-292:9 : i64
+  <root>/std/fd.ei:292:23-292:26 : Result[fd.Stat, ioerror.Error]
+  <root>/std/fd.ei:292:27-292:32 : ioerror.Error
+  <root>/std/fd.ei:292:41-292:42 : i64
+  <root>/std/fd.ei:293:5-293:7 : Result[fd.Stat, ioerror.Error]
+  <root>/std/fd.ei:293:8-293:17 : fd.Stat
+  <root>/std/fd.ei:297:9-297:10 : List[u8]
+  <root>/std/fd.ei:297:17-297:21 : List[u8]
+  <root>/std/fd.ei:298:9-298:16 : Option[i64]
+  <root>/std/fd.ei:298:25-298:31 : u64
+  <root>/std/fd.ei:298:32-298:33 : List[u8]
+  <root>/std/fd.ei:298:47-298:51 : Option[i64]
+  <root>/std/fd.ei:298:55-298:61 : i64
+  <root>/std/fd.ei:298:62-298:63 : List[u8]
+  <root>/std/fd.ei:298:79-298:83 : Option[i64]
+  <root>/std/fd.ei:299:5-299:9 : fd.Info
   <root>/std/fd.ei:299:20-299:26 : i64
   <root>/std/fd.ei:299:27-299:28 : List[u8]
-  <root>/std/fd.ei:299:52-299:58 : i64
-  <root>/std/fd.ei:299:59-299:60 : List[u8]
-  <root>/std/fd.ei:299:84-299:90 : i64
-  <root>/std/fd.ei:299:91-299:92 : List[u8]
-  <root>/std/fd.ei:300:25-300:31 : i64
-  <root>/std/fd.ei:300:32-300:33 : List[u8]
-  <root>/std/fd.ei:300:53-300:60 : Option[i64]
-  <root>/std/fd.ei:304:13-304:15 : i32
-  <root>/std/fd.ei:305:8-305:10 : i32
-  <root>/std/fd.ei:305:24-305:27 : Result[fd.Info, ioerror.Error]
-  <root>/std/fd.ei:305:36-305:39 : ioerror.Error
-  <root>/std/fd.ei:305:48-305:60 : ioerror.Kind
-  <root>/std/fd.ei:306:9-306:10 : i64
-  <root>/std/fd.ei:306:16-306:20 : i64
-  <root>/std/fd.ei:306:21-306:23 : i32
-  <root>/std/fd.ei:307:8-307:9 : i64
-  <root>/std/fd.ei:307:23-307:26 : Result[fd.Info, ioerror.Error]
-  <root>/std/fd.ei:307:27-307:32 : ioerror.Error
-  <root>/std/fd.ei:307:41-307:42 : i64
-  <root>/std/fd.ei:308:5-308:7 : Result[fd.Info, ioerror.Error]
-  <root>/std/fd.ei:308:8-308:17 : fd.Info
-  <root>/std/fd.ei:312:18-312:22 : List[u8]
-  <root>/std/fd.ei:312:34-312:40 : bool
-  <root>/std/fd.ei:313:5-313:13 : ()
-  <root>/std/fd.ei:313:14-313:18 : List[u8]
-  <root>/std/fd.ei:314:9-314:10 : i64
-  <root>/std/fd.ei:314:16-314:20 : i64
-  <root>/std/fd.ei:314:25-314:31 : bool
-  <root>/std/fd.ei:315:8-315:9 : i64
-  <root>/std/fd.ei:315:23-315:26 : Result[fd.Info, ioerror.Error]
-  <root>/std/fd.ei:315:35-315:40 : ioerror.Error
-  <root>/std/fd.ei:315:56-315:60 : List[u8]
-  <root>/std/fd.ei:315:62-315:63 : i64
-  <root>/std/fd.ei:316:5-316:7 : Result[fd.Info, ioerror.Error]
-  <root>/std/fd.ei:316:8-316:17 : fd.Info
-  <root>/std/fd.ei:320:18-320:20 : i32
-  <root>/std/fd.ei:320:27-320:38 : i64
-  <root>/std/fd.ei:320:45-320:56 : i64
-  <root>/std/fd.ei:321:8-321:10 : i32
-  <root>/std/fd.ei:321:24-321:27 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:321:36-321:39 : ioerror.Error
-  <root>/std/fd.ei:321:48-321:60 : ioerror.Kind
-  <root>/std/fd.ei:322:9-322:10 : i64
-  <root>/std/fd.ei:322:16-322:25 : i64
-  <root>/std/fd.ei:322:26-322:28 : i32
-  <root>/std/fd.ei:322:36-322:47 : i64
-  <root>/std/fd.ei:322:49-322:60 : i64
-  <root>/std/fd.ei:323:8-323:9 : i64
-  <root>/std/fd.ei:323:23-323:26 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:323:27-323:32 : ioerror.Error
-  <root>/std/fd.ei:323:46-323:47 : i64
-  <root>/std/fd.ei:324:5-324:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:327:7-327:8 : Option[u32]
-  <root>/std/fd.ei:327:38-327:39 : Option[u32]
-  <root>/std/fd.ei:327:47-327:48 : u32
-  <root>/std/fd.ei:327:53-327:54 : u32
-  <root>/std/fd.ei:331:14-331:16 : i32
-  <root>/std/fd.ei:331:23-331:26 : Option[u32]
-  <root>/std/fd.ei:331:41-331:44 : Option[u32]
-  <root>/std/fd.ei:332:8-332:10 : i32
-  <root>/std/fd.ei:332:24-332:27 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:332:36-332:39 : ioerror.Error
-  <root>/std/fd.ei:332:48-332:60 : ioerror.Kind
-  <root>/std/fd.ei:333:9-333:10 : i64
-  <root>/std/fd.ei:333:16-333:21 : i64
-  <root>/std/fd.ei:333:22-333:24 : i32
-  <root>/std/fd.ei:333:32-333:34 : i64
-  <root>/std/fd.ei:333:35-333:38 : Option[u32]
-  <root>/std/fd.ei:333:41-333:43 : i64
-  <root>/std/fd.ei:333:44-333:47 : Option[u32]
-  <root>/std/fd.ei:334:8-334:9 : i64
-  <root>/std/fd.ei:334:23-334:26 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:334:27-334:32 : ioerror.Error
-  <root>/std/fd.ei:334:42-334:43 : i64
-  <root>/std/fd.ei:335:5-335:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:339:14-339:18 : List[u8]
-  <root>/std/fd.ei:340:5-340:13 : ()
-  <root>/std/fd.ei:340:14-340:18 : List[u8]
-  <root>/std/fd.ei:341:9-341:10 : i64
-  <root>/std/fd.ei:341:16-341:21 : i64
-  <root>/std/fd.ei:342:8-342:9 : i64
-  <root>/std/fd.ei:342:23-342:26 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:342:35-342:40 : ioerror.Error
-  <root>/std/fd.ei:342:57-342:61 : List[u8]
-  <root>/std/fd.ei:342:63-342:64 : i64
-  <root>/std/fd.ei:343:5-343:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:347:18-347:22 : List[u8]
-  <root>/std/fd.ei:347:34-347:40 : bool
-  <root>/std/fd.ei:348:5-348:13 : ()
-  <root>/std/fd.ei:348:14-348:18 : List[u8]
-  <root>/std/fd.ei:349:9-349:10 : i64
-  <root>/std/fd.ei:349:16-349:20 : i64
-  <root>/std/fd.ei:349:21-349:27 : bool
-  <root>/std/fd.ei:350:8-350:9 : i64
-  <root>/std/fd.ei:350:23-350:26 : Result[fd.Stat, ioerror.Error]
-  <root>/std/fd.ei:350:35-350:40 : ioerror.Error
-  <root>/std/fd.ei:350:56-350:60 : List[u8]
-  <root>/std/fd.ei:350:62-350:63 : i64
-  <root>/std/fd.ei:351:5-351:7 : Result[fd.Stat, ioerror.Error]
-  <root>/std/fd.ei:351:8-351:17 : fd.Stat
-  <root>/std/fd.ei:354:14-354:16 : i32
-  <root>/std/fd.ei:354:23-354:27 : i32
-  <root>/std/fd.ei:355:9-355:10 : i64
-  <root>/std/fd.ei:355:16-355:24 : i64
-  <root>/std/fd.ei:355:25-355:27 : i32
-  <root>/std/fd.ei:355:29-355:33 : i32
-  <root>/std/fd.ei:356:8-356:9 : i64
-  <root>/std/fd.ei:356:23-356:26 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:356:27-356:32 : ioerror.Error
-  <root>/std/fd.ei:356:42-356:43 : i64
-  <root>/std/fd.ei:357:5-357:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:362:13-362:15 : i32
-  <root>/std/fd.ei:362:22-362:31 : bool
-  <root>/std/fd.ei:362:39-362:43 : bool
-  <root>/std/fd.ei:363:13-363:15 : i32
-  <root>/std/fd.ei:364:8-364:17 : bool
-  <root>/std/fd.ei:364:20-364:22 : i32
-  <root>/std/fd.ei:365:9-365:13 : bool
-  <root>/std/fd.ei:365:16-365:18 : i32
-  <root>/std/fd.ei:365:21-365:23 : i32
-  <root>/std/fd.ei:366:9-366:10 : i64
-  <root>/std/fd.ei:366:16-366:23 : i64
-  <root>/std/fd.ei:366:24-366:26 : i32
-  <root>/std/fd.ei:366:28-366:30 : i32
-  <root>/std/fd.ei:367:8-367:9 : i64
-  <root>/std/fd.ei:368:13-368:17 : bool
-  <root>/std/fd.ei:368:21-368:32 : bool
-  <root>/std/fd.ei:368:33-368:34 : i64
-  <root>/std/fd.ei:368:45-368:47 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:369:16-369:19 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:369:20-369:25 : ioerror.Error
-  <root>/std/fd.ei:369:34-369:35 : i64
-  <root>/std/fd.ei:371:5-371:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:374:15-374:17 : i32
-  <root>/std/fd.ei:375:9-375:10 : i64
-  <root>/std/fd.ei:375:16-375:23 : i64
-  <root>/std/fd.ei:375:24-375:26 : i32
-  <root>/std/fd.ei:376:8-376:9 : i64
-  <root>/std/fd.ei:376:23-376:26 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:376:27-376:32 : ioerror.Error
-  <root>/std/fd.ei:376:43-376:44 : i64
-  <root>/std/fd.ei:377:5-377:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:380:24-380:26 : i32
-  <root>/std/fd.ei:380:33-380:35 : bool
-  <root>/std/fd.ei:381:9-381:10 : i64
-  <root>/std/fd.ei:381:16-381:27 : i64
-  <root>/std/fd.ei:381:28-381:30 : i32
-  <root>/std/fd.ei:381:32-381:34 : bool
-  <root>/std/fd.ei:382:8-382:9 : i64
-  <root>/std/fd.ei:382:23-382:26 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:382:27-382:32 : ioerror.Error
-  <root>/std/fd.ei:382:53-382:54 : i64
-  <root>/std/fd.ei:383:5-383:7 : Result[bool, ioerror.Error]
-  <root>/std/fd.ei:387:12-387:14 : i32
-  <root>/std/fd.ei:388:9-388:10 : i64
-  <root>/std/fd.ei:388:16-388:22 : i64
-  <root>/std/fd.ei:388:23-388:25 : i32
-  <root>/std/fd.ei:389:8-389:9 : i64
-  <root>/std/fd.ei:389:23-389:26 : Result[i32, ioerror.Error]
-  <root>/std/fd.ei:389:27-389:32 : ioerror.Error
-  <root>/std/fd.ei:389:40-389:41 : i64
-  <root>/std/fd.ei:390:5-390:7 : Result[i32, ioerror.Error]
-  <root>/std/fd.ei:390:8-390:9 : i64
-  <root>/std/fd.ei:395:9-395:10 : List[u8]
-  <root>/std/fd.ei:395:17-395:21 : List[u8]
-  <root>/std/fd.ei:396:5-396:9 : fd.Pair
-  <root>/std/fd.ei:396:13-396:18 : i32
-  <root>/std/fd.ei:396:19-396:20 : List[u8]
-  <root>/std/fd.ei:396:29-396:34 : i32
-  <root>/std/fd.ei:396:35-396:36 : List[u8]
-  <root>/std/fd.ei:401:9-401:10 : i64
-  <root>/std/fd.ei:401:16-401:20 : i64
-  <root>/std/fd.ei:402:8-402:9 : i64
-  <root>/std/fd.ei:402:23-402:26 : Result[fd.Pair, ioerror.Error]
-  <root>/std/fd.ei:402:27-402:32 : ioerror.Error
-  <root>/std/fd.ei:402:41-402:42 : i64
-  <root>/std/fd.ei:403:5-403:7 : Result[fd.Pair, ioerror.Error]
-  <root>/std/fd.ei:403:8-403:17 : fd.Pair
+  <root>/std/fd.ei:299:44-299:50 : u64
+  <root>/std/fd.ei:299:51-299:52 : List[u8]
+  <root>/std/fd.ei:299:75-299:81 : u64
+  <root>/std/fd.ei:299:82-299:83 : List[u8]
+  <root>/std/fd.ei:299:112-299:118 : i64
+  <root>/std/fd.ei:299:119-299:120 : List[u8]
+  <root>/std/fd.ei:300:18-300:24 : u64
+  <root>/std/fd.ei:300:25-300:26 : List[u8]
+  <root>/std/fd.ei:300:49-300:55 : u64
+  <root>/std/fd.ei:300:56-300:57 : List[u8]
+  <root>/std/fd.ei:300:83-300:89 : u64
+  <root>/std/fd.ei:300:90-300:91 : List[u8]
+  <root>/std/fd.ei:300:109-300:115 : u64
+  <root>/std/fd.ei:300:116-300:117 : List[u8]
+  <root>/std/fd.ei:301:20-301:26 : i64
+  <root>/std/fd.ei:301:27-301:28 : List[u8]
+  <root>/std/fd.ei:301:52-301:58 : i64
+  <root>/std/fd.ei:301:59-301:60 : List[u8]
+  <root>/std/fd.ei:301:84-301:90 : i64
+  <root>/std/fd.ei:301:91-301:92 : List[u8]
+  <root>/std/fd.ei:302:25-302:31 : i64
+  <root>/std/fd.ei:302:32-302:33 : List[u8]
+  <root>/std/fd.ei:302:53-302:60 : Option[i64]
+  <root>/std/fd.ei:306:13-306:15 : i32
+  <root>/std/fd.ei:307:8-307:10 : i32
+  <root>/std/fd.ei:307:24-307:27 : Result[fd.Info, ioerror.Error]
+  <root>/std/fd.ei:307:36-307:39 : ioerror.Error
+  <root>/std/fd.ei:307:48-307:60 : ioerror.Kind
+  <root>/std/fd.ei:308:9-308:10 : i64
+  <root>/std/fd.ei:308:16-308:20 : i64
+  <root>/std/fd.ei:308:21-308:23 : i32
+  <root>/std/fd.ei:309:8-309:9 : i64
+  <root>/std/fd.ei:309:23-309:26 : Result[fd.Info, ioerror.Error]
+  <root>/std/fd.ei:309:27-309:32 : ioerror.Error
+  <root>/std/fd.ei:309:41-309:42 : i64
+  <root>/std/fd.ei:310:5-310:7 : Result[fd.Info, ioerror.Error]
+  <root>/std/fd.ei:310:8-310:17 : fd.Info
+  <root>/std/fd.ei:314:18-314:22 : List[u8]
+  <root>/std/fd.ei:314:34-314:40 : bool
+  <root>/std/fd.ei:315:5-315:13 : ()
+  <root>/std/fd.ei:315:14-315:18 : List[u8]
+  <root>/std/fd.ei:316:9-316:10 : i64
+  <root>/std/fd.ei:316:16-316:20 : i64
+  <root>/std/fd.ei:316:25-316:31 : bool
+  <root>/std/fd.ei:317:8-317:9 : i64
+  <root>/std/fd.ei:317:23-317:26 : Result[fd.Info, ioerror.Error]
+  <root>/std/fd.ei:317:35-317:40 : ioerror.Error
+  <root>/std/fd.ei:317:56-317:60 : List[u8]
+  <root>/std/fd.ei:317:62-317:63 : i64
+  <root>/std/fd.ei:318:5-318:7 : Result[fd.Info, ioerror.Error]
+  <root>/std/fd.ei:318:8-318:17 : fd.Info
+  <root>/std/fd.ei:322:18-322:20 : i32
+  <root>/std/fd.ei:322:27-322:38 : i64
+  <root>/std/fd.ei:322:45-322:56 : i64
+  <root>/std/fd.ei:323:8-323:10 : i32
+  <root>/std/fd.ei:323:24-323:27 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:323:36-323:39 : ioerror.Error
+  <root>/std/fd.ei:323:48-323:60 : ioerror.Kind
+  <root>/std/fd.ei:324:9-324:10 : i64
+  <root>/std/fd.ei:324:16-324:25 : i64
+  <root>/std/fd.ei:324:26-324:28 : i32
+  <root>/std/fd.ei:324:36-324:47 : i64
+  <root>/std/fd.ei:324:49-324:60 : i64
+  <root>/std/fd.ei:325:8-325:9 : i64
+  <root>/std/fd.ei:325:23-325:26 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:325:27-325:32 : ioerror.Error
+  <root>/std/fd.ei:325:46-325:47 : i64
+  <root>/std/fd.ei:326:5-326:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:329:7-329:8 : Option[u32]
+  <root>/std/fd.ei:329:38-329:39 : Option[u32]
+  <root>/std/fd.ei:329:47-329:48 : u32
+  <root>/std/fd.ei:329:53-329:54 : u32
+  <root>/std/fd.ei:333:14-333:16 : i32
+  <root>/std/fd.ei:333:23-333:26 : Option[u32]
+  <root>/std/fd.ei:333:41-333:44 : Option[u32]
+  <root>/std/fd.ei:334:8-334:10 : i32
+  <root>/std/fd.ei:334:24-334:27 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:334:36-334:39 : ioerror.Error
+  <root>/std/fd.ei:334:48-334:60 : ioerror.Kind
+  <root>/std/fd.ei:335:9-335:10 : i64
+  <root>/std/fd.ei:335:16-335:21 : i64
+  <root>/std/fd.ei:335:22-335:24 : i32
+  <root>/std/fd.ei:335:32-335:34 : i64
+  <root>/std/fd.ei:335:35-335:38 : Option[u32]
+  <root>/std/fd.ei:335:41-335:43 : i64
+  <root>/std/fd.ei:335:44-335:47 : Option[u32]
+  <root>/std/fd.ei:336:8-336:9 : i64
+  <root>/std/fd.ei:336:23-336:26 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:336:27-336:32 : ioerror.Error
+  <root>/std/fd.ei:336:42-336:43 : i64
+  <root>/std/fd.ei:337:5-337:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:341:14-341:18 : List[u8]
+  <root>/std/fd.ei:342:5-342:13 : ()
+  <root>/std/fd.ei:342:14-342:18 : List[u8]
+  <root>/std/fd.ei:343:9-343:10 : i64
+  <root>/std/fd.ei:343:16-343:21 : i64
+  <root>/std/fd.ei:344:8-344:9 : i64
+  <root>/std/fd.ei:344:23-344:26 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:344:35-344:40 : ioerror.Error
+  <root>/std/fd.ei:344:57-344:61 : List[u8]
+  <root>/std/fd.ei:344:63-344:64 : i64
+  <root>/std/fd.ei:345:5-345:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:349:18-349:22 : List[u8]
+  <root>/std/fd.ei:349:34-349:40 : bool
+  <root>/std/fd.ei:350:5-350:13 : ()
+  <root>/std/fd.ei:350:14-350:18 : List[u8]
+  <root>/std/fd.ei:351:9-351:10 : i64
+  <root>/std/fd.ei:351:16-351:20 : i64
+  <root>/std/fd.ei:351:21-351:27 : bool
+  <root>/std/fd.ei:352:8-352:9 : i64
+  <root>/std/fd.ei:352:23-352:26 : Result[fd.Stat, ioerror.Error]
+  <root>/std/fd.ei:352:35-352:40 : ioerror.Error
+  <root>/std/fd.ei:352:56-352:60 : List[u8]
+  <root>/std/fd.ei:352:62-352:63 : i64
+  <root>/std/fd.ei:353:5-353:7 : Result[fd.Stat, ioerror.Error]
+  <root>/std/fd.ei:353:8-353:17 : fd.Stat
+  <root>/std/fd.ei:356:14-356:16 : i32
+  <root>/std/fd.ei:356:23-356:27 : i32
+  <root>/std/fd.ei:357:9-357:10 : i64
+  <root>/std/fd.ei:357:16-357:24 : i64
+  <root>/std/fd.ei:357:25-357:27 : i32
+  <root>/std/fd.ei:357:29-357:33 : i32
+  <root>/std/fd.ei:358:8-358:9 : i64
+  <root>/std/fd.ei:358:23-358:26 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:358:27-358:32 : ioerror.Error
+  <root>/std/fd.ei:358:42-358:43 : i64
+  <root>/std/fd.ei:359:5-359:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:364:13-364:15 : i32
+  <root>/std/fd.ei:364:22-364:31 : bool
+  <root>/std/fd.ei:364:39-364:43 : bool
+  <root>/std/fd.ei:365:13-365:15 : i32
+  <root>/std/fd.ei:366:8-366:17 : bool
+  <root>/std/fd.ei:366:20-366:22 : i32
+  <root>/std/fd.ei:367:9-367:13 : bool
+  <root>/std/fd.ei:367:16-367:18 : i32
+  <root>/std/fd.ei:367:21-367:23 : i32
+  <root>/std/fd.ei:368:9-368:10 : i64
+  <root>/std/fd.ei:368:16-368:23 : i64
+  <root>/std/fd.ei:368:24-368:26 : i32
+  <root>/std/fd.ei:368:28-368:30 : i32
+  <root>/std/fd.ei:369:8-369:9 : i64
+  <root>/std/fd.ei:370:13-370:17 : bool
+  <root>/std/fd.ei:370:21-370:32 : bool
+  <root>/std/fd.ei:370:33-370:34 : i64
+  <root>/std/fd.ei:370:45-370:47 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:371:16-371:19 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:371:20-371:25 : ioerror.Error
+  <root>/std/fd.ei:371:34-371:35 : i64
+  <root>/std/fd.ei:373:5-373:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:376:15-376:17 : i32
+  <root>/std/fd.ei:377:9-377:10 : i64
+  <root>/std/fd.ei:377:16-377:23 : i64
+  <root>/std/fd.ei:377:24-377:26 : i32
+  <root>/std/fd.ei:378:8-378:9 : i64
+  <root>/std/fd.ei:378:23-378:26 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:378:27-378:32 : ioerror.Error
+  <root>/std/fd.ei:378:43-378:44 : i64
+  <root>/std/fd.ei:379:5-379:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:382:24-382:26 : i32
+  <root>/std/fd.ei:382:33-382:35 : bool
+  <root>/std/fd.ei:383:9-383:10 : i64
+  <root>/std/fd.ei:383:16-383:27 : i64
+  <root>/std/fd.ei:383:28-383:30 : i32
+  <root>/std/fd.ei:383:32-383:34 : bool
+  <root>/std/fd.ei:384:8-384:9 : i64
+  <root>/std/fd.ei:384:23-384:26 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:384:27-384:32 : ioerror.Error
+  <root>/std/fd.ei:384:53-384:54 : i64
+  <root>/std/fd.ei:385:5-385:7 : Result[bool, ioerror.Error]
+  <root>/std/fd.ei:389:12-389:14 : i32
+  <root>/std/fd.ei:390:9-390:10 : i64
+  <root>/std/fd.ei:390:16-390:22 : i64
+  <root>/std/fd.ei:390:23-390:25 : i32
+  <root>/std/fd.ei:391:8-391:9 : i64
+  <root>/std/fd.ei:391:23-391:26 : Result[i32, ioerror.Error]
+  <root>/std/fd.ei:391:27-391:32 : ioerror.Error
+  <root>/std/fd.ei:391:40-391:41 : i64
+  <root>/std/fd.ei:392:5-392:7 : Result[i32, ioerror.Error]
+  <root>/std/fd.ei:392:8-392:9 : i64
+  <root>/std/fd.ei:397:9-397:10 : List[u8]
+  <root>/std/fd.ei:397:17-397:21 : List[u8]
+  <root>/std/fd.ei:398:5-398:9 : fd.Pair
+  <root>/std/fd.ei:398:13-398:18 : i32
+  <root>/std/fd.ei:398:19-398:20 : List[u8]
+  <root>/std/fd.ei:398:29-398:34 : i32
+  <root>/std/fd.ei:398:35-398:36 : List[u8]
+  <root>/std/fd.ei:403:9-403:10 : i64
+  <root>/std/fd.ei:403:16-403:20 : i64
+  <root>/std/fd.ei:404:8-404:9 : i64
+  <root>/std/fd.ei:404:23-404:26 : Result[fd.Pair, ioerror.Error]
+  <root>/std/fd.ei:404:27-404:32 : ioerror.Error
+  <root>/std/fd.ei:404:41-404:42 : i64
+  <root>/std/fd.ei:405:5-405:7 : Result[fd.Pair, ioerror.Error]
+  <root>/std/fd.ei:405:8-405:17 : fd.Pair
   <root>/std/time.ei:9:41-9:53 : i64
   <root>/std/time.ei:12:41-12:53 : i64
   <root>/std/time.ei:16:41-16:53 : i64

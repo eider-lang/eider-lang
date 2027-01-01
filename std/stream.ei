@@ -237,7 +237,7 @@ fn part(data: List[u8], a: usize, b: usize) -> List[u8] {
 /// non-blocking, as `connect_by` and `accept_by` do, when that matters). Writes to stdout and
 /// stderr flush `print`'s buffer first, so the two stay in order. A copy of an Fd is the same
 /// descriptor; close it once.
-pub type Fd = { fd: i32 }
+pub type Fd = { @[deprecated("the field will be private: use `raw()`", since = "0.13.1")] fd: i32 }
 
 /// Descriptor `n` as a stream.
 pub fn fd(n: i32) -> Fd { Fd(n) }
@@ -285,6 +285,7 @@ const READY_READ: i32 = 1
 const READY_WRITE: i32 = 2
 const NO_DEADLINE: i64 = 9223372036854775807
 
+@[allow(deprecated)]
 impl Fd {
     /// The descriptor number (for std/fd, std/net, std/poll).
     fn raw(self) -> i32 { self.fd }
@@ -322,6 +323,7 @@ impl Fd {
     }
 }
 
+@[allow(deprecated)]
 impl Fd {
     /// `wait` that also ends when `tok` is cancelled or expires (decision C841): Err of kind
     /// `Interrupted` ("<what>: cancelled") for a cancelled token, `TimedOut` for an expired
@@ -369,6 +371,7 @@ impl Fd {
     fn write_tok(inout self, data: List[u8], tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock { self.write_cancellable(data, tok) }
 }
 
+@[allow(deprecated)]
 impl Reader for Fd {
     fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io {
         if max == 0 { return Err(bad_max()) }
@@ -395,6 +398,7 @@ impl Reader for Fd {
     }
 }
 
+@[allow(deprecated)]
 impl Writer for Fd {
     fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
         if data.len() == 0 { return Ok(0) }
@@ -447,7 +451,7 @@ pub fn connect_by(a: net.Addr, dl: time.Deadline) -> Result[Fd, ioerror.Error] u
     if n < 0 { return Err(ioerror.from_status("socket", n)) }
     let s = Fd(n as i32)
     sys.send(net.encode(a))
-    let c = os.sock_connect(s.fd)
+    let c = os.sock_connect(s.raw())
     if c < 0 {
         if os.err_kind(c) != 2 {
             let _ = s.close()
@@ -464,7 +468,7 @@ pub fn connect_by(a: net.Addr, dl: time.Deadline) -> Result[Fd, ioerror.Error] u
                 return Err(e)
             }
         }
-        let r = os.sock_error(s.fd)
+        let r = os.sock_error(s.raw())
         if r < 0 {
             let _ = s.close()
             let mut m = String.from("cannot connect to ")
@@ -501,7 +505,7 @@ pub fn accept_by(listener: i32, dl: time.Deadline) -> Result[Conn, ioerror.Error
 
 /// No more writing on socket `s`: the peer reads end of stream (reading goes on).
 pub fn shutdown_write(s: Fd) -> Result[(), ioerror.Error] uses net {
-    let n = os.sock_shutdown(s.fd, 1)
+    let n = os.sock_shutdown(s.raw(), 1)
     if n < 0 { return Err(ioerror.from_status("shutdown", n)) }
     Ok(())
 }

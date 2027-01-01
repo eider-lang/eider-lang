@@ -118,7 +118,7 @@ fn streams() uses io, threads, clock {
     let r = p.r
     let tok = task.root()
     let reader = spawn(|| -> String {
-        let mut s = stream.Fd(r)
+        let mut s = stream.fd(r)
         match s.read_cancellable(16, tok) {
             Ok(b) => "read {b.len()}"
             Err(e) => "{e.kind}: {e.message}"
@@ -129,13 +129,13 @@ fn streams() uses io, threads, clock {
     print(reader.join())
     // the same descriptor still reads what arrives, with another token
     let w = fd.write(p.w, sys.lit("abc"))
-    let mut s = stream.Fd(r)
+    let mut s = stream.fd(r)
     match s.read_cancellable(16, task.root()) {
         Ok(b) => print("read {b.len()}")
         Err(e) => print("{e.kind}")
     }
     // a token that expired: TimedOut
-    let mut s2 = stream.Fd(r)
+    let mut s2 = stream.fd(r)
     match s2.read_cancellable(16, task.root_until(time.after_ms(30))) {
         Ok(b) => print("read {b.len()}")
         Err(e) => print("{e.kind}")
