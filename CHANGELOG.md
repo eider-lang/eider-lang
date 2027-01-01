@@ -7,6 +7,10 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 ## 0.13.1
 
+- New: `task.map(urls, |u| fetch(u))` runs a function for every item of a list, up to 64 at a time (`at_once`), and gives the results in order or
+  the first error. `task.first(mirrors, |m| fetch(m))` gives the first result that succeeds. Both stop what is no longer needed and return
+  when all tasks have ended (#322).
+- New: `task.Group.new()` makes a group without a cancellation token (#322). `task.group(token)` is for a group that you stop from outside.
 - Deprecated: reading the number in `stream.Fd`, `fd.Owned` and `netlink.Socket` as a field (`s.fd`). Use `s.raw()`, which gives the same. The
   field will be private in 0.14 (#389), so that nothing but the type itself can change or close what is behind it. Make a stream from a number with
   `stream.fd(n)`, not with `stream.Fd(n)`.

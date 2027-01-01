@@ -7,6 +7,7 @@
 //!   token's deadline, a `cancel_case` in a select, or `wait_fd`; no computation is interrupted.
 //! - `within(d, f)`: `f` and the tasks it starts have to be done within `d`; what they wait for ends then (C1034).
 //! - `cleanup(d, f)`: `f` can still wait, for at most `d`, in code that was stopped or whose time is up (C1036).
+//! - `map(items, f)`: `f` for every item, several at a time; `first(items, f)`: the first that succeeds (C1037).
 //! - `Group[T]`: a parent that starts children (each gets the group's token) and waits for
 //!   all of them. The first child that fails cancels the others; `wait` always waits for
 //!   every child (no child outlives its group), then gives every result in start order or
@@ -400,6 +401,10 @@ fn run_child[T](f: fn(CancellationToken) -> Result[T, error.Failure], tok: Cance
 }
 
 impl[T] Group[T] {
+    /// A group without a token of your own. It is stopped when one of its tasks fails, when the code that made it is stopped, and
+    /// when that code's time is up (`within`).
+    fn new() -> Group[T] { group(root()) }
+
     /// The group's token (what every child gets).
     fn token(self) -> CancellationToken { self.tok }
 
@@ -466,6 +471,123 @@ impl[T] Group[T] {
         if errs.len() > 0 { return Err(errs[0]) }
         Ok(vals)
     }
+}
+
+// ---- one function over a list
+
+// What the tasks of a `map` or a `first` share.
+type Share[B, E] = {
+    next: usize, // the first item that nobody has taken
+    done: List[Option[B]], // (`map`: a place for each item; `first`: the one result)
+    err: Option[E], // the first error
+    trap: Option[String],
+    over: bool,
+}
+
+/// Runs `f` for every item, up to `at_once` of them at the same time, and gives the results in the order of the items. When one
+/// fails, the others are stopped, those that haven't started don't start, and `map` gives that error. It returns when all have
+/// ended.
+///
+/// It behaves like a loop over the items: a panic in `f` is a panic of `map`, and a `within` around it, or a stop of the group that
+/// it is called in, ends what `f` waits for.
+pub fn map[A, B, E](items: List[A], f: fn(A) -> Result[B, E], at_once: usize = 64) -> Result[List[B], E] uses threads {
+    if at_once == 0 { panic("task.map: at_once must be at least 1") }
+    let s = share(items, f, at_once, false)
+    match s.err {
+        Some(e) => Err(e)
+        None => {
+            let mut out: List[B] = List.new()
+            for d in s.done {
+                match d {
+                    Some(v) => out.push(v)
+                    None => {}
+                }
+            }
+            Ok(out)
+        }
+    }
+}
+
+/// Runs `f` for all items at the same time and gives the first result that is `Ok`; the others are stopped. One that fails doesn't
+/// end the rest: only when all have failed, `first` gives the error that came first. It returns when all have ended. There must be
+/// at least one item.
+///
+/// For one file from several servers: `task.first(servers, |s| fetch(s))`.
+pub fn first[A, B, E](items: List[A], f: fn(A) -> Result[B, E]) -> Result[B, E] uses threads {
+    if items.len() == 0 { panic("task.first: needs at least one item") }
+    let s = share(items, f, items.len(), true)
+    for d in s.done {
+        match d {
+            Some(v) => { return Ok(v) }
+            None => {}
+        }
+    }
+    match s.err {
+        Some(e) => Err(e)
+        None => panic("task.first: no result")
+    }
+}
+
+// Runs `f` over the items in tasks that take one after another, until all are done, or one has ended it: with `race` the first
+// result, else the first error.
+fn share[A, B, E](items: List[A], f: fn(A) -> Result[B, E], at_once: usize, race: bool) -> Share[B, E] uses threads {
+    let n = items.len()
+    let mut places: List[Option[B]] = List.new()
+    if !race { for i in 0..n { places.push(None) } }
+    let st: sync.Lock[Share[B, E]] = sync.lock(Share(0, places, None, None, false))
+    let scope = Scope(os.scope_new())
+    let h = scope.h
+    let mut tasks: List[Task[()]] = List.new()
+    let workers = if n < at_once { n } else { at_once }
+    for w in 0..workers {
+        tasks.push(spawn(|| -> () {
+            let _in = Inside(os.scope_enter(h))
+            let mut going = true
+            while going {
+                let i = st.modify(|inout s: Share[B, E]| -> usize {
+                    if s.over { return n }
+                    s.next += 1
+                    s.next - 1
+                })
+                if i >= n { break }
+                let r = Task.catch(|| -> Result[B, E] f(items[i]))
+                let end = st.modify(|inout s: Share[B, E]| -> bool {
+                    // (what comes after the end is only the stop's doing)
+                    if s.over { return false }
+                    match r {
+                        Ok(x) => {
+                            match x {
+                                Ok(v) => {
+                                    if race { s.done.push(Some(v)) } else { s.done[i] = Some(v) }
+                                    s.over = race
+                                }
+                                Err(e) => {
+                                    if s.err.is_none() { s.err = Some(e) }
+                                    s.over = !race
+                                }
+                            }
+                        }
+                        Err(why) => {
+                            s.trap = Some(why)
+                            s.over = true
+                        }
+                    }
+                    s.over
+                })
+                if end {
+                    os.scope_stop(h)
+                    going = false
+                }
+            }
+        }))
+    }
+    for t in tasks { t.join() }
+    let s = st.get()
+    match s.trap {
+        Some(why) => panic(why)
+        None => {}
+    }
+    s
 }
 
 // ---- the pool

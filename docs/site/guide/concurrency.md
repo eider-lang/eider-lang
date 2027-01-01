@@ -289,41 +289,95 @@ Tick
 
 A case gets `None` when its channel is closed. When several cases are ready, they take turns.
 
-## Run a group of tasks, and stop it when one fails
+## Do the same for every item
 
-Often you start several tasks for one purpose, and if one fails, the others are no longer needed. A group does this. `wait()` gives all
-results in the order in which you started the tasks, or the first error:
+`task.map` runs a function for every item of a list, several at the same time, and gives you the results in the order of the list:
+
+```eider
+import std.task
+import std.time
+
+fn lookup(id: i64) -> Result[String, String] uses clock {
+    if id == 3 { return Err(String.from("backend 3 is down")) }
+    time.sleep(time.millis(20))         // here you would ask a server
+    Ok("reply {id}")
+}
+
+fn main() uses io, clock, threads {
+    print(task.map(List[1 as i64, 2], |id| lookup(id)))
+    print(task.map(List[1 as i64, 2, 3], |id| lookup(id)))
+}
+```
+
+```output
+Ok(["reply 1", "reply 2"])
+Err("backend 3 is down")
+```
+
+When one fails, you get its error, and the others are stopped: whatever they wait for ends at once. `task.map` returns when all of them have
+ended, so nothing goes on in the background.
+
+At most 64 run at the same time. If that is too many for the other side, say how many: `task.map(ids, |id| lookup(id), at_once = 4)`.
+
+## Take the first answer
+
+Sometimes several places can give you the same thing, and you want it from the fastest one. `task.first` asks all of them and stops the
+rest when one has answered:
+
+```eider
+import std.task
+import std.time
+
+type Mirror = { name: str, ms: i64 }
+
+fn fetch(m: Mirror) -> Result[String, String] uses clock {
+    if m.ms == 0 { return Err("{m.name} is down") }
+    time.sleep(time.millis(m.ms))
+    Ok("the file from {m.name}")
+}
+
+fn main() uses io, clock, threads {
+    let mirrors = List[Mirror("Oslo", 60000), Mirror("Lima", 20), Mirror("Cairo", 0)]
+    print(task.first(mirrors, |m| fetch(m)))
+}
+```
+
+```output
+Ok("the file from Lima")
+```
+
+One that fails doesn't end the others. You only get an error when all of them have failed.
+
+## Run different tasks as a group
+
+When the tasks are not all the same, put them in a group. It follows the same rules as `task.map`: if one fails, the others are stopped,
+and `wait()` gives all results in the order in which you started them, or the first error:
 
 ```eider
 import std.error
 import std.task
 import std.time
 
-fn lookup(id: i64) -> Result[String, error.Failure] uses clock {
-    if id == 3 { return error.fail("backend 3 is down") }
-    time.sleep(time.millis(20))         // here you would ask a server
-    Ok("reply {id}")
+fn user() -> Result[String, error.Failure] uses clock {
+    time.sleep(time.millis(10))
+    Ok(String.from("Ada"))
 }
 
-fn ask_all(ids: List[i64]) -> Result[List[String], error.Failure] uses io, clock, threads {
-    let mut g: task.Group[String] = task.group(task.root())
-    for id in ids { g.spawn(|_| lookup(id)) }
-    g.wait()
-}
+fn orders() -> Result[String, error.Failure] { Ok(String.from("3 orders")) }
 
 fn main() uses io, clock, threads {
-    print(ask_all(List[1, 2]))
-    print(ask_all(List[1, 2, 3]))
+    let mut page: task.Group[String] = task.Group.new()
+    page.spawn(|_| user())
+    page.spawn(|_| orders())
+    print(page.wait())
 }
 ```
 
 ```output
-Ok(["reply 1", "reply 2"])
-Err(backend 3 is down)
+Ok(["Ada", "3 orders"])
 ```
 
-When one fails, the others are stopped: whatever they wait for ends at once. `wait()` returns when every task of the group has ended, so
-nothing goes on in the background. To give a group a time limit, put it in `task.within`.
+`wait()` returns when every task of the group has ended. To give a group a time limit, put it in `task.within`.
 
 ## What a stopped task does
 

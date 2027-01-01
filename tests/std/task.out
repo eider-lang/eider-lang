@@ -61,4 +61,15 @@ true
 stopped; 7; read: timed out (true); stopped
 true
 true
+[1, 2, 3, 4]
+40 true
+0
+no 0
+2
+true
+read: timed out (true)
+read: Interrupted system call (false)
+2
+no 0
+true
 exit 0

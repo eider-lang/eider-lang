@@ -13,6 +13,7 @@ import std.chan
 import std.atomic
 import std.ioerror
 import std.stream
+import std.strings
 import std.sync
 
 fn err_of[T, E: Show](r: Result[T, E]) -> String {
@@ -219,6 +220,68 @@ fn stops() uses io, clock, threads {
     print(soon(t0))
 }
 
+// One function over a list: every result in order, or the first.
+fn lists() uses io, clock, threads {
+    let n = fd.pipe().unwrap()
+    let t0 = time.mono_ns()
+    let names = List["a", "bb", "ccc", "dddd"]
+    print(task.map(names, |s: str| -> Result[usize, String] {
+        time.sleep(time.millis(4 - s.len() as i64))
+        Ok(s.len())
+    }).unwrap())
+    // never more at once than asked for
+    let busy = sync.lock(List[0 as i64, 0])
+    let many: List[i64] = List.filled(0, 40)
+    let all = task.map(many, |x: i64| -> Result[i64, String] {
+        busy.modify(|inout b: List[i64]| -> () {
+            b[0] += 1
+            if b[0] > b[1] { b[1] = b[0] }
+        })
+        time.sleep(time.micros(200))
+        busy.modify(|inout b: List[i64]| -> () { b[0] -= 1 })
+        Ok(1)
+    }, at_once = 3).unwrap()
+    print("{all.len()} {busy.get()[1] <= 3}")
+    let none: List[i64] = List.new()
+    print(task.map(none, |x: i64| -> Result[i64, String] Ok(x)).unwrap().len())
+    // the first error stops what the others wait for, and what has not started doesn't start
+    let ran = sync.lock(0 as i64)
+    let secs: List[i64] = List[600, 0, 600, 600, 600]
+    print(err_of(task.map(secs, |x: i64| -> Result[i64, String] {
+        ran.modify(|inout r: i64| -> () { r += 1 })
+        if x == 0 { return Err("no {x}") }
+        Err(silent(n.r))
+    }, at_once = 2)))
+    print(ran.get())
+    // a panic is the caller's
+    print(strings.contains(err_of(task.catch(|| -> bool task.map(secs, |x: i64| -> Result[i64, String] {
+        if x == 0 { panic("oh") }
+        Err(silent(n.r))
+    }).is_ok())), "oh"))
+    // from outside: the time is up, or the group is stopped
+    print(task.within(time.millis(5), || -> String err_of(task.map(secs, |x: i64| -> Result[i64, String] Err(silent(n.r))))))
+    let mut g: task.Group[String] = task.Group.new()
+    let began: Chan[bool] = Chan.new()
+    g.spawn(|_| -> Result[String, error.Failure] Ok(err_of(task.first(secs, |x: i64| -> Result[i64, String] {
+        began.send(true)
+        Err(silent(n.r))
+    }))))
+    for i in 0..secs.len() { began.recv() }
+    g.cancel()
+    print(g.wait().unwrap()[0])
+    // the first that succeeds; one that fails doesn't end it
+    print(task.first(List[600 as i64, 2, 0], |x: i64| -> Result[i64, String] {
+        if x == 0 { return Err(String.from("no")) }
+        time.sleep(time.millis(x * 2))
+        if x == 600 { Err(silent(n.r)) } else { Ok(x) }
+    }).unwrap())
+    print(err_of(task.first(List[1 as i64, 0], |x: i64| -> Result[i64, String] {
+        time.sleep(time.millis(x * 20))
+        Err("no {x}")
+    })))
+    print(soon(t0))
+}
+
 fn main() uses io, clock, threads {
     // tokens: a tree, cancelled from any node downwards, never upwards
     let root = task.root()
@@ -414,4 +477,5 @@ fn main() uses io, clock, threads {
     print(j.stop.is_cancelled())
     within()
     stops()
+    lists()
 }
