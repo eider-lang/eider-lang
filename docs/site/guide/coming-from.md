@@ -78,7 +78,7 @@ You keep blocking code without `async`, tasks that are cheap, channels, errors a
 | `make(chan T, 8)` | `chan.bounded(8)` from `std/chan` |
 | `select { ... }` | `chan.select(cases, deadline)` |
 | `context.Context` | `task.CancellationToken` from `std/task` |
-| `errgroup.Group` | `task.group(token)` |
+| `errgroup.Group` | `task.map(items, f)`, or a `task.Group` for different tasks |
 | `if err != nil { return err }` | `?` |
 | `fmt.Errorf("loading: %w", err)` | `.context("loading")` from `std/error` |
 | `nil` | `None`, and the type says where it can be |
@@ -161,7 +161,8 @@ You keep closures, generics, unions that the compiler checks, and modules with e
 | `xs.map(x => x * 2)` | `xs.map(\|x\| x * 2)` |
 | `new Map<string, number>()` | `let mut m: Map[String, i32] = Map.new()` |
 | `await f()` | `f()` |
-| `Promise.all([...])` | a group of tasks ([Concurrency](concurrency.md#run-a-group-of-tasks-and-stop-it-when-one-fails)) |
+| `Promise.all([...])` | `task.map(items, f)` ([Concurrency](concurrency.md#do-the-same-for-every-item)) |
+| `Promise.any([...])` | `task.first(items, f)` |
 | `export`, `npm install` | `pub`, `eider add` |
 
 What will surprise you:

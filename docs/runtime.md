@@ -227,6 +227,11 @@ for b in backends { g.spawn(|t: task.CancellationToken| -> Result[Reply, error.F
 let replies = g.wait()?          // every result in start order, or the first error
 ```
 
+`task.Group.new()` is a group without a token of one's own. `task.map(items, f, at_once = 64)` and `task.first(items, f)` are `f` over a
+list (C1037): tasks that take one item after another inside a scope of their own, stopped at the first error or the first
+result; the error type is the caller's, and a trap in `f` is raised again in the caller. `task.cleanup(d, f)` runs `f` outside the stop and the
+deadlines around it, for at most `d` (C1036).
+
 `spawn` starts a thread per child, `spawn_on(pool, f)` a pool job. Each child gets the group's
 token; a child that is cancelled before it starts doesn't run (its result is the reason); the
 first child to fail records its error and cancels the group, so its siblings see it. `wait`

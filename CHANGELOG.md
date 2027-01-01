@@ -28,6 +28,10 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   `task.cleanup`.
 - New: `task.cleanup(time.seconds(1), || conn.close())` lets code that was stopped, or whose time is up, still wait for what has to be done
   (#322). It has a limit of its own, and the group waits for it.
+- New: `task.map(urls, |u| fetch(u))` runs a function for every item of a list, up to 64 at a time (`at_once`), and gives the results in order or
+  the first error. `task.first(mirrors, |m| fetch(m))` gives the first result that succeeds. Both stop what is no longer needed and return
+  when all tasks have ended (#322).
+- New: `task.Group.new()` makes a group without a cancellation token (#322). `task.group(token)` is for a group that you stop from outside.
 - New: `child.options().unquoted()` gives a program on Windows its arguments exactly as you write them, for `cmd.exe /s /c` and others that have
   their own rules for quotes (#380). `child.Spawn` has a new field for it; code that uses `child.options()` needs no change.
 - A shared library made with `eider build --lib` shows only its `export fn`s and what its header declares (#385). It showed every function that is
