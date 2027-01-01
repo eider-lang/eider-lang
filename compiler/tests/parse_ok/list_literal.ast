@@ -1,9 +1,9 @@
-(IFn 1:4 name=f end=1:26
-  param (Param 1:6 name=x
-    type (TName 1:9 name=i32))
-  ret (TGeneric 1:17 name=List
-    arg (TName 1:22 name=i32))
-  body (Block 1:27 end=10:1
+(IFn 1:12 name=f private end=1:34
+  param (Param 1:14 name=x
+    type (TName 1:17 name=i32))
+  ret (TGeneric 1:25 name=List
+    arg (TName 1:30 name=i32))
+  body (Block 1:35 end=10:1
     stmt (SLet 2:5 name=a
       init (EArray 2:13 list
         elem (EInt 2:18 value=1)

@@ -1,8 +1,14 @@
 // pkgtest: check
-// pub(pkg) items of a dependency are not visible here: E0801 says they are `pub(pkg)` (#112)
+// `internal` items and members of a dependency are not visible here, and `private` members are the type's (#112, #393)
 import geo.util
 
 fn main() uses io {
     print(util.scaled(util.Scale(3), 4))
     print(util.BASE)
+    let b = util.Box.new(3)
+    print(b.shown + b.shared + b.hidden)
+    print(b.look() + b.peek() + b.secret())
+    print(util.Box.TOP + util.Box.LOW)
+    print(util.Box(1, 2, 3))
+    let util.Box { hidden, shared: _, .. } = b
 }

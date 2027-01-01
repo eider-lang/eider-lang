@@ -19,25 +19,25 @@ import pkg.grants
 
 /// `toolchain` is the running toolchain's root (EIDER_ROOT): where the packages it ships
 /// (`toolchain = true` dependencies) are.
-pub type Opts = { home: List[u8], offline: bool, use_lock: bool, locked: List[lockfile.Pkg], vendor: List[u8], overrides: List[override.Override], toolchain: List[u8] }
+type Opts = { home: List[u8], offline: bool, use_lock: bool, locked: List[lockfile.Pkg], vendor: List[u8], overrides: List[override.Override], toolchain: List[u8] }
 
-type Req = { name: List[u8], git: bool, tool: bool, loc: List[u8], want: List[u8], is_rev: bool, grants: List[List[u8]], by: List[u8] }
+private type Req = { name: List[u8], git: bool, tool: bool, loc: List[u8], want: List[u8], is_rev: bool, grants: List[List[u8]], by: List[u8] }
 
-pub type Edge = { from: List[u8], to: List[u8], grants: List[List[u8]] }
+type Edge = { from: List[u8], to: List[u8], grants: List[List[u8]] }
 
 /// Identity of one visited (package, version) node; the root is "".
-fn key(name: List[u8], want: List[u8]) -> List[u8] {
+private fn key(name: List[u8], want: List[u8]) -> List[u8] {
     let mut k = name.copy()
     k.push(64)
     bytes.append(inout k, want)
     k
 }
 
-fn pkg_key(p: lockfile.Pkg) -> List[u8] { key(p.name, p.want) }
+private fn pkg_key(p: lockfile.Pkg) -> List[u8] { key(p.name, p.want) }
 
-fn text(b: List[u8]) -> String { sys.to_string(b) }
+private fn text(b: List[u8]) -> String { sys.to_string(b) }
 
-fn req_of(d: manifest.Dep, base: List[u8], by: List[u8], by_git: bool) -> Result[Req, error.Failure] {
+private fn req_of(d: manifest.Dep, base: List[u8], by: List[u8], by_git: bool) -> Result[Req, error.Failure] {
     let none: List[u8] = List.new()
     match d.source {
         manifest.Path(p) => {
@@ -69,7 +69,7 @@ fn req_of(d: manifest.Dep, base: List[u8], by: List[u8], by_git: bool) -> Result
     }
 }
 
-fn locked_commit(o: Opts, r: Req) -> Option[lockfile.Pkg] {
+private fn locked_commit(o: Opts, r: Req) -> Option[lockfile.Pkg] {
     if !o.use_lock { return None }
     for p in o.locked {
         if p.git && bytes.eq(p.name, r.name) && bytes.eq(p.loc, r.loc) && bytes.eq(p.want, r.want) && p.is_rev == r.is_rev {
@@ -84,7 +84,7 @@ fn locked_commit(o: Opts, r: Req) -> Option[lockfile.Pkg] {
 /// that version anyway, and the lower version's manifest may only exist in a mirror we can't
 /// reach. This is what lets `fetch --offline` work from .vendor/, which holds only the
 /// selected versions.
-fn settle(o: Opts, r: Req) -> Req {
+private fn settle(o: Opts, r: Req) -> Req {
     if !(o.use_lock && o.offline && r.git && !r.is_rev) { return r }
     // an overridden package is whatever its checkout holds
     if override.find(o.overrides, r.name).is_some() { return r }
@@ -106,7 +106,7 @@ fn settle(o: Opts, r: Req) -> Req {
     r
 }
 
-fn mismatch(what: str, name: List[u8], a: List[u8], b: List[u8]) -> String {
+private fn mismatch(what: str, name: List[u8], a: List[u8], b: List[u8]) -> String {
     let mut m = String.from(what)
     m.push_str(" `")
     m.append(text(name))
@@ -118,7 +118,7 @@ fn mismatch(what: str, name: List[u8], a: List[u8], b: List[u8]) -> String {
 }
 
 /// Fetch (if needed) and read one requirement's package.
-fn visit(o: Opts, r: Req) -> Result[lockfile.Pkg, error.Failure] uses io, fs, net {
+private fn visit(o: Opts, r: Req) -> Result[lockfile.Pkg, error.Failure] uses io, fs, net {
     let none: List[u8] = List.new()
     let mut dir = if r.tool { fs.join(o.toolchain, r.loc) } else { r.loc.copy() }
     let mut commit = none.copy()
@@ -211,14 +211,14 @@ fn visit(o: Opts, r: Req) -> Result[lockfile.Pkg, error.Failure] uses io, fs, ne
     Ok(lockfile.Pkg(r.name, m.version, r.git, r.tool, r.loc, r.want, r.is_rev, commit, hash, dir, deps, grants))
 }
 
-fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
+private fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
     for y in xs {
         if bytes.eq(x, y) { return true }
     }
     false
 }
 
-fn intersect(a: List[List[u8]], b: List[List[u8]]) -> List[List[u8]] {
+private fn intersect(a: List[List[u8]], b: List[List[u8]]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for x in a {
         if contains(b, x) { out.push(x) }
@@ -227,13 +227,13 @@ fn intersect(a: List[List[u8]], b: List[List[u8]]) -> List[List[u8]] {
 }
 
 /// What follows the last `/`: a repository's own name in its URL.
-fn last_part(url: List[u8]) -> List[u8] {
+private fn last_part(url: List[u8]) -> List[u8] {
     let parts = bytes.split(url, 47)
     parts[parts.len() - 1]
 }
 
 /// Pick, for `name`, the node to use: the highest version (or the one rev) among visited nodes.
-fn select(nodes: List[lockfile.Pkg], name: List[u8]) -> Result[lockfile.Pkg, error.Failure] {
+private fn select(nodes: List[lockfile.Pkg], name: List[u8]) -> Result[lockfile.Pkg, error.Failure] {
     let mut best: Option[lockfile.Pkg] = None
     for n in nodes {
         if bytes.eq(n.name, name) {
@@ -275,10 +275,10 @@ fn select(nodes: List[lockfile.Pkg], name: List[u8]) -> Result[lockfile.Pkg, err
 /// The resolved graph: the packages to install (root itself excluded), with their grants, and
 /// the requirement edges the grants come from (the root's have `from` "").
 /// `visited` holds every package whose manifest was read, those not selected included.
-pub type Graph = { pkgs: List[lockfile.Pkg], edges: List[Edge], visited: List[lockfile.Pkg] }
+type Graph = { pkgs: List[lockfile.Pkg], edges: List[Edge], visited: List[lockfile.Pkg] }
 
 /// Resolve `root` into its graph.
-pub fn resolve(root: manifest.Manifest, o: Opts) -> Result[Graph, error.Failure] uses io, fs, net {
+fn resolve(root: manifest.Manifest, o: Opts) -> Result[Graph, error.Failure] uses io, fs, net {
     let none: List[u8] = List.new()
     let mut queue: List[Req] = List.new()
     for d in root.deps { queue.push(req_of(d, root.dir, none, false)?) }
@@ -335,7 +335,7 @@ pub fn resolve(root: manifest.Manifest, o: Opts) -> Result[Graph, error.Failure]
 
 /// The packages of `g` whose content only their repository vouches for so far: a tagged version that
 /// eider.lock does not hold with this content, and that no override stands in for.
-pub fn unproven(g: Graph, o: Opts) -> List[lockfile.Pkg] {
+fn unproven(g: Graph, o: Opts) -> List[lockfile.Pkg] {
     let mut out: List[lockfile.Pkg] = List.new()
     for p in g.visited {
         if !p.git || p.is_rev || override.find(o.overrides, p.name).is_some() { continue }
@@ -350,7 +350,7 @@ pub fn unproven(g: Graph, o: Opts) -> List[lockfile.Pkg] {
 
 /// Each picked package's grant: the intersection over the edges to it that come from the
 /// root or a picked node.
-fn with_grants(picked: List[lockfile.Pkg], edges: List[Edge]) -> List[lockfile.Pkg] {
+private fn with_grants(picked: List[lockfile.Pkg], edges: List[Edge]) -> List[lockfile.Pkg] {
     let mut out: List[lockfile.Pkg] = List.new()
     for p in picked {
         let mut g: Option[List[List[u8]]] = None
@@ -379,7 +379,7 @@ fn with_grants(picked: List[lockfile.Pkg], edges: List[Edge]) -> List[lockfile.P
 }
 
 /// The graph with the root's grant to `name` replaced by `grants` (eider-pkg rewrote it).
-pub fn regrant(g: Graph, name: List[u8], grants: List[List[u8]]) -> Graph {
+fn regrant(g: Graph, name: List[u8], grants: List[List[u8]]) -> Graph {
     let mut edges: List[Edge] = List.new()
     for e in g.edges {
         let mut x = e.copy()
@@ -393,12 +393,12 @@ pub fn regrant(g: Graph, name: List[u8], grants: List[List[u8]]) -> Graph {
 /// entry module reaches (what a depending library's program loads, held to the intersection
 /// of the grants), and `every`, over all of its modules (what the root can import, and what
 /// eider-pkg grants a direct dependency; `reach` for the others).
-pub type PkgCaps = { name: List[u8], reach: List[caps.Use], every: List[caps.Use] }
+type PkgCaps = { name: List[u8], reach: List[caps.Use], every: List[caps.Use] }
 
 /// The content hashes of `p` and of every package it depends on, directly or not, sorted by
 /// name: what its capability use is a function of, with the compiler (caps.key). None when one
 /// of them has no checked hash (a path package) or holds files its hash leaves out.
-fn ids_of(pkgs: List[lockfile.Pkg], hashes: List[Option[List[u8]]], p: lockfile.Pkg) -> Option[List[caps.Id]] {
+private fn ids_of(pkgs: List[lockfile.Pkg], hashes: List[Option[List[u8]]], p: lockfile.Pkg) -> Option[List[caps.Id]] {
     let mut names: List[List[u8]] = List.new()
     names.push(p.name)
     let mut i: usize = 0
@@ -432,12 +432,12 @@ fn ids_of(pkgs: List[lockfile.Pkg], hashes: List[Option[List[u8]]], p: lockfile.
 
 /// What every package of the graph uses (`all_caps`), and whether any of it is an answer kept
 /// from an earlier run (caps.kept) rather than the compiler's now.
-pub type Found = { cs: List[PkgCaps], kept: bool }
+type Found = { cs: List[PkgCaps], kept: bool }
 
 /// What every package of the graph uses, as the compiler `eiderc` reports (caps.ei); the
 /// root's dependencies (`direct`) get `every` too; `home` is the store, whose tmp/ holds the
 /// probe programs and whose caps/ the answers, read back only when `use_kept`.
-pub fn all_caps(pkgs: List[lockfile.Pkg], direct: List[List[u8]], eiderc: List[u8], home: List[u8], use_kept: bool) -> Result[Found, error.Failure] uses io, fs, net {
+fn all_caps(pkgs: List[lockfile.Pkg], direct: List[List[u8]], eiderc: List[u8], home: List[u8], use_kept: bool) -> Result[Found, error.Failure] uses io, fs, net {
     let tmp = store.staging(home, sys.lit("caps"))?
     store.sweep(home, tmp)
     let r = caps_in(tmp, pkgs, direct, eiderc, home, use_kept)
@@ -446,7 +446,7 @@ pub fn all_caps(pkgs: List[lockfile.Pkg], direct: List[List[u8]], eiderc: List[u
 }
 
 /// `all_caps`, with the probe programs in `tmp`.
-fn caps_in(tmp: List[u8], pkgs: List[lockfile.Pkg], direct: List[List[u8]], eiderc: List[u8], home: List[u8], use_kept: bool) -> Result[Found, error.Failure] uses io, fs, net {
+private fn caps_in(tmp: List[u8], pkgs: List[lockfile.Pkg], direct: List[List[u8]], eiderc: List[u8], home: List[u8], use_kept: bool) -> Result[Found, error.Failure] uses io, fs, net {
     let mut out: List[PkgCaps] = List.new()
     // where each package is: the eider.lock of every probe
     let mut graph: List[caps.Where] = List.new()
@@ -495,14 +495,14 @@ fn caps_in(tmp: List[u8], pkgs: List[lockfile.Pkg], direct: List[List[u8]], eide
 }
 
 /// Everything package `name` could use (`every`).
-pub fn uses_of(cs: List[PkgCaps], name: List[u8]) -> List[caps.Use] {
+fn uses_of(cs: List[PkgCaps], name: List[u8]) -> List[caps.Use] {
     for c in cs {
         if bytes.eq(c.name, name) { return c.every }
     }
     List.new()
 }
 
-fn reach_of(cs: List[PkgCaps], name: List[u8]) -> List[caps.Use] {
+private fn reach_of(cs: List[PkgCaps], name: List[u8]) -> List[caps.Use] {
     for c in cs {
         if bytes.eq(c.name, name) { return c.reach }
     }
@@ -510,7 +510,7 @@ fn reach_of(cs: List[PkgCaps], name: List[u8]) -> List[caps.Use] {
 }
 
 /// The capability names in `uses`, distinct and sorted.
-pub fn names(used: List[caps.Use]) -> List[List[u8]] {
+fn names(used: List[caps.Use]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for u in used { out.push(u.cap) }
     grants.sorted(out)
@@ -518,7 +518,7 @@ pub fn names(used: List[caps.Use]) -> List[List[u8]] {
 
 /// `fs (fsdep.ei:5), ffi (ffidep.ei:1, extern: unmanaged code)`: where the package first
 /// uses each of `wanted`.
-pub fn places(used: List[caps.Use], wanted: List[List[u8]]) -> String {
+fn places(used: List[caps.Use], wanted: List[List[u8]]) -> String {
     let mut parts: List[String] = List.new()
     for w in wanted {
         for u in used {
@@ -547,7 +547,7 @@ pub fn places(used: List[caps.Use], wanted: List[List[u8]]) -> String {
 /// Every package must stay within its grants: what its entry module reaches (`cs`, from
 /// all_caps; a direct dependency's whole use is held to the root's grant by the sync). The
 /// error lists every capability missing from each package that needs more.
-pub fn check_grants(pkgs: List[lockfile.Pkg], cs: List[PkgCaps]) -> Result[bool, error.Failure] {
+fn check_grants(pkgs: List[lockfile.Pkg], cs: List[PkgCaps]) -> Result[bool, error.Failure] {
     let mut m = String.from("")
     for p in pkgs {
         let used = reach_of(cs, p.name)

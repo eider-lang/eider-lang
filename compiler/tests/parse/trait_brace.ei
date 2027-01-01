@@ -1,1 +1,1 @@
-trait T fn f()
+private trait T fn f()

@@ -1,10 +1,10 @@
-(IFn 2:4 name=f end=2:26
-  param (Param 2:6 name=n
-    type (TName 2:9 name=i32))
-  param (Param 2:14 name=p
-    type (TName 2:17 name=P))
-  ret (TName 2:23 name=i32)
-  body (Block 2:27 end=16:1
+(IFn 2:12 name=f private end=2:34
+  param (Param 2:14 name=n
+    type (TName 2:17 name=i32))
+  param (Param 2:22 name=p
+    type (TName 2:25 name=P))
+  ret (TName 2:31 name=i32)
+  body (Block 2:35 end=16:1
     stmt (SExpr 3:5
       expr (EMatch 3:5 end=7:5
         scrutinee (EIdent 3:11 name=n)

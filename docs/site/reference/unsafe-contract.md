@@ -151,7 +151,7 @@ A package writes such a type for its own C library the same way: `drop` may decl
 extern "c" fn lib_open() -> i32
 extern "c" fn lib_close(h: i32) -> i32
 
-pub type Session = { h: i32 }
+type Session = { h: i32 }
 
 impl Drop for Session {
     fn drop(inout self) uses ffi {
@@ -159,7 +159,7 @@ impl Drop for Session {
     }
 }
 
-pub fn open() -> Session uses ffi { Session(unsafe { lib_open() }) }
+fn open() -> Session uses ffi { Session(unsafe { lib_open() }) }
 ```
 
 The code that holds a `Session`, in the package or outside it, needs neither `ffi` nor `unsafe` for the value to

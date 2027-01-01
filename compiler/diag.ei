@@ -4,13 +4,13 @@
 import core.sys
 import std.bytes
 
-pub type Fix = { line: u32, col: u32, delete: u64, insert: List[u8] }
+type Fix = { line: u32, col: u32, delete: u64, insert: List[u8] }
 
 /// `file` is set when the error is in an imported file rather than the entry file. `note`
 /// is a remark about the circumstances, shown after the help (resolve.ei floor_notes).
-pub type Diag = { code: str, line: u32, col: u32, msg: List[u8], help: List[u8], fix: Option[Fix], file: List[u8], note: List[u8] }
+type Diag = { code: str, line: u32, col: u32, msg: List[u8], help: List[u8], fix: Option[Fix], file: List[u8], note: List[u8] }
 
-pub fn new(code: str, line: u32, col: u32, msg: List[u8]) -> Diag {
+fn new(code: str, line: u32, col: u32, msg: List[u8]) -> Diag {
     Diag(code, line, col, msg, List.new(), None, List.new(), List.new())
 }
 
@@ -21,18 +21,18 @@ pub fn new(code: str, line: u32, col: u32, msg: List[u8]) -> Diag {
 // `--max-errors` of them (default 100, 0: all): `capped_note` says so after them.
 
 /// The default `--max-errors`.
-pub const MAX_ERRORS: u64 = 100
+const MAX_ERRORS: u64 = 100
 
 /// Whether two diagnostics report the same error: code, place and message (the help and
 /// the fix can differ: a comptime evaluator reports a missing capability without its fix).
-fn same(a: Diag, b: Diag) -> bool {
+private fn same(a: Diag, b: Diag) -> bool {
     a.line == b.line && a.col == b.col && bytes.eq(sys.lit(a.code), sys.lit(b.code)) && bytes.eq(a.file, b.file) &&
         bytes.eq(a.msg, b.msg)
 }
 
 /// `ds` without repetitions (a later report of an earlier error is dropped; passes can find
 /// one error twice, e.g. a comptime evaluator and the checker).
-pub fn dedup(ds: List[Diag]) -> List[Diag] {
+fn dedup(ds: List[Diag]) -> List[Diag] {
     let mut out: List[Diag] = List.new()
     for d in ds {
         let mut dup = false
@@ -48,7 +48,7 @@ pub fn dedup(ds: List[Diag]) -> List[Diag] {
 }
 
 /// The summary after the diagnostics (human output): `error: 1 error`, `error: 3 errors`.
-pub fn summary(n: u64) -> List[u8] {
+fn summary(n: u64) -> List[u8] {
     let mut s = sys.lit("error: ")
     num(inout s, n)
     if n == 1 { bytes.append(inout s, sys.lit(" error")) } else { bytes.append(inout s, sys.lit(" errors")) }
@@ -56,7 +56,7 @@ pub fn summary(n: u64) -> List[u8] {
 }
 
 /// The note when only `shown` of `total` diagnostics are shown (`--max-errors`).
-pub fn capped_note(shown: u64, total: u64) -> List[u8] {
+fn capped_note(shown: u64, total: u64) -> List[u8] {
     let mut s = sys.lit("only the first ")
     num(inout s, shown)
     bytes.append(inout s, sys.lit(" of "))
@@ -66,7 +66,7 @@ pub fn capped_note(shown: u64, total: u64) -> List[u8] {
 }
 
 /// capped_note as a JSON line (`--json`).
-pub fn capped_json(shown: u64, total: u64) -> List[u8] {
+fn capped_json(shown: u64, total: u64) -> List[u8] {
     let mut s = sys.lit("\x7b\"note\":")
     jstr(inout s, capped_note(shown, total))
     s.push(125)
@@ -77,7 +77,7 @@ pub fn capped_json(shown: u64, total: u64) -> List[u8] {
 /// one list: `eiderc test --compile-fail` measures its coverage line against it, so a new
 /// code is added here together with its compile-fail test. (`unsupported` is eiderc's
 /// marker for a feature it doesn't implement yet, not a code of the language.)
-pub fn all_codes() -> List[List[u8]] {
+fn all_codes() -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for c in [
         "E0001", "E0002", "E0101", "E0102", "E0103", "E0107", "E0108", "E0110", "E0111", "E0112", "E0113",
@@ -93,7 +93,7 @@ pub fn all_codes() -> List[List[u8]] {
 /// `src` with fix `f` applied: at line:col (columns count
 /// Unicode scalar values; past the end means the end), delete `f.delete` bytes and insert
 /// `f.insert`.
-pub fn apply_fix(src: List[u8], f: Fix) -> List[u8] {
+fn apply_fix(src: List[u8], f: Fix) -> List[u8] {
     let mut line: u32 = 1
     let mut col: u32 = 1
     let mut idx = src.len()
@@ -123,14 +123,14 @@ pub fn apply_fix(src: List[u8], f: Fix) -> List[u8] {
     out
 }
 
-fn alnum(c: u8) -> bool { (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
-fn alpha(c: u8) -> bool { (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
+private fn alnum(c: u8) -> bool { (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
+private fn alpha(c: u8) -> bool { (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
 
 /// `a__B` -> `a.B` (module-prefixed names in messages, shown as `module.Name`): a
 /// double underscore between an alphanumeric and a letter. A package module's name
 /// `util__0json` shows as its stem `util` (resolve.ei module_name): from `__0` to the
 /// next `__` is dropped.
-pub fn demangle(s: List[u8]) -> List[u8] {
+fn demangle(s: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut i: usize = 0
     while i < s.len() {
@@ -148,10 +148,10 @@ pub fn demangle(s: List[u8]) -> List[u8] {
     out
 }
 
-fn num(inout out: List[u8], n: u64) { bytes.append(inout out, bytes.from_u64(n)) }
+private fn num(inout out: List[u8], n: u64) { bytes.append(inout out, bytes.from_u64(n)) }
 
 /// Debug-style quoting of a string (used for fixes, and by dumps): quotes plus \" \\ \n \t \r and \u{..} for other controls.
-pub fn debug_str(inout out: List[u8], s: List[u8]) {
+fn debug_str(inout out: List[u8], s: List[u8]) {
     out.push(34)
     for c in s {
         if c == 34 || c == 92 {
@@ -174,7 +174,7 @@ pub fn debug_str(inout out: List[u8], s: List[u8]) {
     out.push(34)
 }
 
-fn hex_min(c: u8) -> List[u8] {
+private fn hex_min(c: u8) -> List[u8] {
     let mut out: List[u8] = List.new()
     let hi = c / 16
     let lo = c % 16
@@ -183,12 +183,12 @@ fn hex_min(c: u8) -> List[u8] {
     out
 }
 
-fn hex_digit(n: u8) -> u8 {
+private fn hex_digit(n: u8) -> u8 {
     if n < 10 { return 48 + n }
     87 + n
 }
 
-fn line_of(src: List[u8], n: u32) -> Option[List[u8]] {
+private fn line_of(src: List[u8], n: u32) -> Option[List[u8]] {
     let mut line: u32 = 1
     let mut start: usize = 0
     let mut i: usize = 0
@@ -210,7 +210,7 @@ fn line_of(src: List[u8], n: u32) -> Option[List[u8]] {
 }
 
 /// error[CODE]: msg / --> file:L:C / source line with a caret / help / fix
-pub fn render(d: Diag, file: List[u8], src: List[u8]) -> List[u8] {
+fn render(d: Diag, file: List[u8], src: List[u8]) -> List[u8] {
     let mut s = sys.lit("error[")
     bytes.append(inout s, sys.lit(d.code))
     bytes.append(inout s, sys.lit("]: "))
@@ -273,7 +273,7 @@ pub fn render(d: Diag, file: List[u8], src: List[u8]) -> List[u8] {
 }
 
 /// A JSON string literal.
-pub fn jstr(inout out: List[u8], s: List[u8]) {
+fn jstr(inout out: List[u8], s: List[u8]) {
     out.push(34)
     for c in s {
         if c == 34 {
@@ -295,7 +295,7 @@ pub fn jstr(inout out: List[u8], s: List[u8]) {
     out.push(34)
 }
 
-pub fn json(d: Diag, file: List[u8]) -> List[u8] {
+fn json(d: Diag, file: List[u8]) -> List[u8] {
     let f = if d.file.len() > 0 { d.file } else { file }
     let mut s = sys.lit("\x7b\"error\":\"")
     bytes.append(inout s, sys.lit(d.code))
@@ -334,7 +334,7 @@ pub fn json(d: Diag, file: List[u8]) -> List[u8] {
 }
 
 /// Levenshtein distance (small names only).
-fn edit_dist(a: List[u8], b: List[u8]) -> u32 {
+private fn edit_dist(a: List[u8], b: List[u8]) -> u32 {
     let mut prev: List[u32] = List.new()
     for j in 0..(b.len() + 1) { prev.push(j as u32) }
     for i in 0..a.len() {
@@ -356,7 +356,7 @@ fn edit_dist(a: List[u8], b: List[u8]) -> u32 {
 }
 
 /// The closest of `cands` to `w` within a third of its length (rounded up), or empty.
-pub fn closest(w: List[u8], cands: List[List[u8]]) -> List[u8] {
+fn closest(w: List[u8], cands: List[List[u8]]) -> List[u8] {
     let mut lim = ((w.len() + 2) / 3) as u32
     if lim < 1 { lim = 1 }
     let mut best: List[u8] = List.new()

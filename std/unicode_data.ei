@@ -40,119 +40,119 @@
 //!     Files or Software without prior written authorization of the copyright holder.
 
 /// The version of the Unicode Character Database the tables were generated from.
-pub const VERSION: str = "16.0.0"
+const VERSION: str = "16.0.0"
 
 // ---- info()
 
 /// The general categories, in the order of info()'s index.
-pub const CATEGORIES: str = "Cn Lu Ll Lt Lm Lo Mn Mc Me Nd Nl No Pc Pd Ps Pe Pi Pf Po Sm Sc Sk So Zs Zl Zp Cc Cf Cs Co"
+const CATEGORIES: str = "Cn Lu Ll Lt Lm Lo Mn Mc Me Nd Nl No Pc Pd Ps Pe Pi Pf Po Sm Sc Sk So Zs Zl Zp Cc Cf Cs Co"
 
-pub const GC_CN: u32 = 0
-pub const GC_LU: u32 = 1
-pub const GC_LL: u32 = 2
-pub const GC_LT: u32 = 3
-pub const GC_LM: u32 = 4
-pub const GC_LO: u32 = 5
-pub const GC_MN: u32 = 6
-pub const GC_MC: u32 = 7
-pub const GC_ME: u32 = 8
-pub const GC_ND: u32 = 9
-pub const GC_NL: u32 = 10
-pub const GC_NO: u32 = 11
-pub const GC_PC: u32 = 12
-pub const GC_PD: u32 = 13
-pub const GC_PS: u32 = 14
-pub const GC_PE: u32 = 15
-pub const GC_PI: u32 = 16
-pub const GC_PF: u32 = 17
-pub const GC_PO: u32 = 18
-pub const GC_SM: u32 = 19
-pub const GC_SC: u32 = 20
-pub const GC_SK: u32 = 21
-pub const GC_SO: u32 = 22
-pub const GC_ZS: u32 = 23
-pub const GC_ZL: u32 = 24
-pub const GC_ZP: u32 = 25
-pub const GC_CC: u32 = 26
-pub const GC_CF: u32 = 27
-pub const GC_CS: u32 = 28
-pub const GC_CO: u32 = 29
+const GC_CN: u32 = 0
+const GC_LU: u32 = 1
+const GC_LL: u32 = 2
+const GC_LT: u32 = 3
+const GC_LM: u32 = 4
+const GC_LO: u32 = 5
+const GC_MN: u32 = 6
+const GC_MC: u32 = 7
+const GC_ME: u32 = 8
+const GC_ND: u32 = 9
+const GC_NL: u32 = 10
+const GC_NO: u32 = 11
+const GC_PC: u32 = 12
+const GC_PD: u32 = 13
+const GC_PS: u32 = 14
+const GC_PE: u32 = 15
+const GC_PI: u32 = 16
+const GC_PF: u32 = 17
+const GC_PO: u32 = 18
+const GC_SM: u32 = 19
+const GC_SC: u32 = 20
+const GC_SK: u32 = 21
+const GC_SO: u32 = 22
+const GC_ZS: u32 = 23
+const GC_ZL: u32 = 24
+const GC_ZP: u32 = 25
+const GC_CC: u32 = 26
+const GC_CF: u32 = 27
+const GC_CS: u32 = 28
+const GC_CO: u32 = 29
 
-pub const INFO_CATEGORY: u32 = 31
-pub const INFO_ALPHABETIC: u32 = 32
-pub const INFO_UPPERCASE: u32 = 64
-pub const INFO_LOWERCASE: u32 = 128
-pub const INFO_WHITE_SPACE: u32 = 256
+const INFO_CATEGORY: u32 = 31
+const INFO_ALPHABETIC: u32 = 32
+const INFO_UPPERCASE: u32 = 64
+const INFO_LOWERCASE: u32 = 128
+const INFO_WHITE_SPACE: u32 = 256
 
 // ---- grapheme_class()
 
-pub const GB_OTHER: u32 = 0
-pub const GB_CR: u32 = 1
-pub const GB_LF: u32 = 2
-pub const GB_CONTROL: u32 = 3
-pub const GB_EXTEND: u32 = 4
-pub const GB_ZWJ: u32 = 5
-pub const GB_REGIONAL_INDICATOR: u32 = 6
-pub const GB_PREPEND: u32 = 7
-pub const GB_SPACINGMARK: u32 = 8
-pub const GB_L: u32 = 9
-pub const GB_V: u32 = 10
-pub const GB_T: u32 = 11
-pub const GB_LV: u32 = 12
-pub const GB_LVT: u32 = 13
-pub const GB_SYLLABLE: u32 = 15
-pub const GB_CLASS: u32 = 15
-pub const GB_PICTOGRAPHIC: u32 = 16
-pub const GB_INCB_SHIFT: u32 = 5
-pub const INCB_NONE: u32 = 0
-pub const INCB_CONSONANT: u32 = 1
-pub const INCB_EXTEND: u32 = 2
-pub const INCB_LINKER: u32 = 3
+const GB_OTHER: u32 = 0
+const GB_CR: u32 = 1
+const GB_LF: u32 = 2
+const GB_CONTROL: u32 = 3
+const GB_EXTEND: u32 = 4
+const GB_ZWJ: u32 = 5
+const GB_REGIONAL_INDICATOR: u32 = 6
+const GB_PREPEND: u32 = 7
+const GB_SPACINGMARK: u32 = 8
+const GB_L: u32 = 9
+const GB_V: u32 = 10
+const GB_T: u32 = 11
+const GB_LV: u32 = 12
+const GB_LVT: u32 = 13
+const GB_SYLLABLE: u32 = 15
+const GB_CLASS: u32 = 15
+const GB_PICTOGRAPHIC: u32 = 16
+const GB_INCB_SHIFT: u32 = 5
+const INCB_NONE: u32 = 0
+const INCB_CONSONANT: u32 = 1
+const INCB_EXTEND: u32 = 2
+const INCB_LINKER: u32 = 3
 
 // ---- word_class()
 
-pub const WB_OTHER: u32 = 0
-pub const WB_CR: u32 = 1
-pub const WB_LF: u32 = 2
-pub const WB_NEWLINE: u32 = 3
-pub const WB_EXTEND: u32 = 4
-pub const WB_ZWJ: u32 = 5
-pub const WB_REGIONAL_INDICATOR: u32 = 6
-pub const WB_FORMAT: u32 = 7
-pub const WB_KATAKANA: u32 = 8
-pub const WB_HEBREW_LETTER: u32 = 9
-pub const WB_ALETTER: u32 = 10
-pub const WB_SINGLE_QUOTE: u32 = 11
-pub const WB_DOUBLE_QUOTE: u32 = 12
-pub const WB_MIDNUMLET: u32 = 13
-pub const WB_MIDLETTER: u32 = 14
-pub const WB_MIDNUM: u32 = 15
-pub const WB_NUMERIC: u32 = 16
-pub const WB_EXTENDNUMLET: u32 = 17
-pub const WB_WSEGSPACE: u32 = 18
-pub const WB_CLASS: u32 = 31
-pub const WB_PICTOGRAPHIC: u32 = 32
+const WB_OTHER: u32 = 0
+const WB_CR: u32 = 1
+const WB_LF: u32 = 2
+const WB_NEWLINE: u32 = 3
+const WB_EXTEND: u32 = 4
+const WB_ZWJ: u32 = 5
+const WB_REGIONAL_INDICATOR: u32 = 6
+const WB_FORMAT: u32 = 7
+const WB_KATAKANA: u32 = 8
+const WB_HEBREW_LETTER: u32 = 9
+const WB_ALETTER: u32 = 10
+const WB_SINGLE_QUOTE: u32 = 11
+const WB_DOUBLE_QUOTE: u32 = 12
+const WB_MIDNUMLET: u32 = 13
+const WB_MIDLETTER: u32 = 14
+const WB_MIDNUM: u32 = 15
+const WB_NUMERIC: u32 = 16
+const WB_EXTENDNUMLET: u32 = 17
+const WB_WSEGSPACE: u32 = 18
+const WB_CLASS: u32 = 31
+const WB_PICTOGRAPHIC: u32 = 32
 
 // ---- norm_props()
 
-pub const CCC: u32 = 255
-pub const NFD_NO: u32 = 256
-pub const NFKD_NO: u32 = 512
-pub const NFC_NO: u32 = 1024
-pub const NFC_MAYBE: u32 = 2048
-pub const NFKC_NO: u32 = 4096
-pub const NFKC_MAYBE: u32 = 8192
+const CCC: u32 = 255
+const NFD_NO: u32 = 256
+const NFKD_NO: u32 = 512
+const NFC_NO: u32 = 1024
+const NFC_MAYBE: u32 = 2048
+const NFKC_NO: u32 = 4096
+const NFKC_MAYBE: u32 = 8192
 
 // ---- decomposition()
 
-pub const DECOMP_COMPAT: u64 = 0x8000000000000000
-pub const DECOMP_MASK: u64 = 0x1FFFFF
+const DECOMP_COMPAT: u64 = 0x8000000000000000
+const DECOMP_MASK: u64 = 0x1FFFFF
 
 // ---- lookup
 
 /// The index of the range that holds `c`: the last entry of `starts` that is not above it
 /// (`starts` is sorted and begins with 0).
-fn seg(starts: List[u32], c: u32) -> usize {
+private fn seg(starts: List[u32], c: u32) -> usize {
     let mut lo: usize = 0
     let mut hi = starts.len()
     while hi - lo > 1 {
@@ -163,7 +163,7 @@ fn seg(starts: List[u32], c: u32) -> usize {
 }
 
 /// `seg` for the pairs of `composition`.
-fn seg64(starts: List[u64], c: u64) -> usize {
+private fn seg64(starts: List[u64], c: u64) -> usize {
     let mut lo: usize = 0
     let mut hi = starts.len()
     while hi - lo > 1 {
@@ -177,7 +177,7 @@ fn seg64(starts: List[u64], c: u64) -> usize {
 /// The operation is in bits 0 to 2 and its operand `a` above: 0 is `a` itself, 1 `c + a`,
 /// 2 `c - a`; the others are for runs where every second code point maps to its neighbour:
 /// 3 `c | 1`, 4 `c + (c & 1)`, 5 `c - (c & 1)`, 6 `(c - 1) + (c & 1)`.
-fn seg_apply(e: u32, c: u32) -> u32 {
+private fn seg_apply(e: u32, c: u32) -> u32 {
     let a = e >> 3
     let k = e & 7
     if k == 0 { return a }
@@ -193,11 +193,11 @@ fn seg_apply(e: u32, c: u32) -> u32 {
 
 /// The general category of `c` (bits 0 to 4: an index into CATEGORIES) and its
 /// binary properties: INFO_ALPHABETIC, INFO_UPPERCASE, INFO_LOWERCASE, INFO_WHITE_SPACE.
-pub fn info(c: u32) -> u32 {
+fn info(c: u32) -> u32 {
     INFO_VALUES[seg(INFO_STARTS, c)] as u32
 }
 
-const INFO_STARTS: List[u32] = comptime List[
+private const INFO_STARTS: List[u32] = comptime List[
     0x0, 0x9, 0xE, 0x20, 0x21, 0x24, 0x25, 0x28, 0x29, 0x2A, 0x2B, 0x2C,
     0x2D, 0x2E, 0x30, 0x3A, 0x3C, 0x3F, 0x41, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F,
     0x60, 0x61, 0x7B, 0x7C, 0x7D, 0x7E, 0x7F, 0x85, 0x86, 0xA0, 0xA1, 0xA2,
@@ -549,7 +549,7 @@ const INFO_STARTS: List[u32] = comptime List[
     0xE0100, 0xE01F0, 0xF0000, 0xFFFFE, 0x100000, 0x10FFFE
 ]
 
-const INFO_VALUES: List[u16] = comptime List[
+private const INFO_VALUES: List[u16] = comptime List[
     26, 282, 26, 279, 18, 20, 18, 14, 15, 18, 19, 18, 13, 18, 9, 18,
     19, 18, 97, 14, 18, 15, 21, 12, 21, 162, 14, 19, 15, 19, 26, 282,
     26, 279, 18, 20, 22, 18, 21, 22, 165, 16, 19, 27, 22, 21, 22, 19,
@@ -818,11 +818,11 @@ const INFO_VALUES: List[u16] = comptime List[
 /// Hangul syllable, which is LV when (c - 0xAC00) % 28 == 0 and LVT otherwise),
 /// GB_PICTOGRAPHIC for Extended_Pictographic, and Indic_Conjunct_Break in bits 5 and 6
 /// (INCB_*).
-pub fn grapheme_class(c: u32) -> u32 {
+fn grapheme_class(c: u32) -> u32 {
     GRAPHEME_CLASS_VALUES[seg(GRAPHEME_CLASS_STARTS, c)] as u32
 }
 
-const GRAPHEME_CLASS_STARTS: List[u32] = comptime List[
+private const GRAPHEME_CLASS_STARTS: List[u32] = comptime List[
     0x0, 0xA, 0xB, 0xD, 0xE, 0x20, 0x7F, 0xA0, 0xA9, 0xAA, 0xAD, 0xAE,
     0xAF, 0x300, 0x370, 0x483, 0x48A, 0x591, 0x5BE, 0x5BF, 0x5C0, 0x5C1, 0x5C3, 0x5C4,
     0x5C6, 0x5C7, 0x5C8, 0x600, 0x606, 0x610, 0x61B, 0x61C, 0x61D, 0x64B, 0x660, 0x670,
@@ -919,7 +919,7 @@ const GRAPHEME_CLASS_STARTS: List[u32] = comptime List[
     0xE0080, 0xE0100, 0xE01F0, 0xE1000
 ]
 
-const GRAPHEME_CLASS_VALUES: List[u8] = comptime List[
+private const GRAPHEME_CLASS_VALUES: List[u8] = comptime List[
     3, 2, 3, 1, 3, 0, 3, 0, 16, 0, 3, 16, 0, 68, 0, 68,
     0, 68, 0, 68, 0, 68, 0, 68, 0, 68, 0, 7, 0, 68, 0, 3,
     0, 68, 0, 68, 0, 68, 7, 0, 68, 0, 68, 0, 68, 0, 7, 0,
@@ -994,11 +994,11 @@ const GRAPHEME_CLASS_VALUES: List[u8] = comptime List[
 
 /// Word_Break of `c` (bits 0 to 4: WB_*) and WB_PICTOGRAPHIC for
 /// Extended_Pictographic.
-pub fn word_class(c: u32) -> u32 {
+fn word_class(c: u32) -> u32 {
     WORD_CLASS_VALUES[seg(WORD_CLASS_STARTS, c)] as u32
 }
 
-const WORD_CLASS_STARTS: List[u32] = comptime List[
+private const WORD_CLASS_STARTS: List[u32] = comptime List[
     0x0, 0xA, 0xB, 0xD, 0xE, 0x20, 0x21, 0x22, 0x23, 0x27, 0x28, 0x2C,
     0x2D, 0x2E, 0x2F, 0x30, 0x3A, 0x3B, 0x3C, 0x41, 0x5B, 0x5F, 0x60, 0x61,
     0x7B, 0x85, 0x86, 0xA9, 0xAA, 0xAB, 0xAD, 0xAE, 0xAF, 0xB5, 0xB6, 0xB7,
@@ -1171,7 +1171,7 @@ const WORD_CLASS_STARTS: List[u32] = comptime List[
     0xE0001, 0xE0002, 0xE0020, 0xE0080, 0xE0100, 0xE01F0
 ]
 
-const WORD_CLASS_VALUES: List[u8] = comptime List[
+private const WORD_CLASS_VALUES: List[u8] = comptime List[
     0, 2, 3, 1, 0, 18, 0, 12, 0, 11, 0, 15, 0, 13, 0, 16,
     14, 15, 0, 10, 0, 17, 0, 10, 0, 3, 0, 32, 10, 0, 7, 32,
     0, 10, 0, 14, 0, 10, 0, 10, 0, 10, 0, 10, 0, 10, 4, 10,
@@ -1304,11 +1304,11 @@ const WORD_CLASS_VALUES: List[u8] = comptime List[
 
 /// Canonical_Combining_Class of `c` (bits 0 to 7) and the quick-check properties:
 /// NFD_NO, NFKD_NO, NFC_NO, NFC_MAYBE, NFKC_NO, NFKC_MAYBE.
-pub fn norm_props(c: u32) -> u32 {
+fn norm_props(c: u32) -> u32 {
     NORM_PROPS_VALUES[seg(NORM_PROPS_STARTS, c)] as u32
 }
 
-const NORM_PROPS_STARTS: List[u32] = comptime List[
+private const NORM_PROPS_STARTS: List[u32] = comptime List[
     0x0, 0xA0, 0xA1, 0xA8, 0xA9, 0xAA, 0xAB, 0xAF, 0xB0, 0xB2, 0xB6, 0xB8,
     0xBB, 0xBC, 0xBF, 0xC0, 0xC6, 0xC7, 0xD0, 0xD1, 0xD7, 0xD9, 0xDE, 0xE0,
     0xE6, 0xE7, 0xF0, 0xF1, 0xF7, 0xF9, 0xFE, 0xFF, 0x110, 0x112, 0x126, 0x128,
@@ -1438,7 +1438,7 @@ const NORM_PROPS_STARTS: List[u32] = comptime List[
     0x1F249, 0x1F250, 0x1F252, 0x1FBF0, 0x1FBFA, 0x2F800, 0x2FA1E
 ]
 
-const NORM_PROPS_VALUES: List[u16] = comptime List[
+private const NORM_PROPS_VALUES: List[u16] = comptime List[
     0, 4608, 0, 4608, 0, 4608, 0, 4608, 0, 4608, 0, 4608, 0, 4608, 0, 768,
     0, 768, 0, 768, 0, 768, 0, 768, 0, 768, 0, 768, 0, 768, 0, 768,
     0, 768, 0, 768, 0, 4608, 768, 0, 768, 4608, 0, 768, 4608, 0, 768, 0,
@@ -1541,7 +1541,7 @@ const NORM_PROPS_VALUES: List[u16] = comptime List[
 /// 21 bits each, the first in the low bits; DECOMP_COMPAT (bit 63) marks a
 /// compatibility mapping. DECOMP_COMPAT alone: the mapping has more than three code
 /// points and is long_decomposition(c).
-pub fn decomposition(c: u32) -> u64 {
+fn decomposition(c: u32) -> u64 {
     let i = seg(DECOMPOSITION_STARTS, c)
     let k = DECOMPOSITION_KINDS[i]
     let v = DECOMPOSITION_VALUES[i]
@@ -1549,7 +1549,7 @@ pub fn decomposition(c: u32) -> u64 {
     (v & DECOMP_COMPAT) | (seg_apply((((v & DECOMP_MASK) as u32) << 3) | (k as u32), c) as u64)
 }
 
-const DECOMPOSITION_STARTS: List[u32] = comptime List[
+private const DECOMPOSITION_STARTS: List[u32] = comptime List[
     0x0, 0xA0, 0xA1, 0xA8, 0xA9, 0xAA, 0xAB, 0xAF, 0xB0, 0xB2, 0xB3, 0xB4,
     0xB5, 0xB6, 0xB8, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xC1,
     0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD,
@@ -1946,7 +1946,7 @@ const DECOMPOSITION_STARTS: List[u32] = comptime List[
     0x2FA17, 0x2FA18, 0x2FA19, 0x2FA1A, 0x2FA1B, 0x2FA1C, 0x2FA1D, 0x2FA1E
 ]
 
-const DECOMPOSITION_KINDS: List[u8] = comptime List[
+private const DECOMPOSITION_KINDS: List[u8] = comptime List[
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -2097,7 +2097,7 @@ const DECOMPOSITION_KINDS: List[u8] = comptime List[
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 ]
 
-const DECOMPOSITION_VALUES: List[u64] = comptime List[
+private const DECOMPOSITION_VALUES: List[u64] = comptime List[
     0x0, 0x8000000000000020, 0x0, 0x8000000061000020, 0x0, 0x8000000000000061,
     0x0, 0x8000000060800020, 0x0, 0x8000000000000032, 0x8000000000000033, 0x8000000060200020,
     0x80000000000003BC, 0x0, 0x8000000064E00020, 0x8000000000000031, 0x800000000000006F, 0x0,
@@ -2890,11 +2890,11 @@ const DECOMPOSITION_VALUES: List[u64] = comptime List[
 
 /// The compatibility mappings of more than three code points, as text; "" for any
 /// other `c`.
-pub fn long_decomposition(c: u32) -> str {
+fn long_decomposition(c: u32) -> str {
     LONG_DECOMPOSITION_VALUES[seg(LONG_DECOMPOSITION_STARTS, c)]
 }
 
-const LONG_DECOMPOSITION_STARTS: List[u32] = comptime List[
+private const LONG_DECOMPOSITION_STARTS: List[u32] = comptime List[
     0x0, 0x2057, 0x2058, 0x2152, 0x2153, 0x2167, 0x2168, 0x2177, 0x2178, 0x247D, 0x247E, 0x247F,
     0x2480, 0x2481, 0x2482, 0x2483, 0x2484, 0x2485, 0x2486, 0x2487, 0x2488, 0x2A0C, 0x2A0D, 0x320E,
     0x320F, 0x3210, 0x3211, 0x3212, 0x3213, 0x3214, 0x3215, 0x3216, 0x3217, 0x3218, 0x3219, 0x321A,
@@ -2908,7 +2908,7 @@ const LONG_DECOMPOSITION_STARTS: List[u32] = comptime List[
     0xFDF7, 0xFDF8, 0xFDF9, 0xFDFA, 0xFDFB, 0xFDFC, 0xFDFD
 ]
 
-const LONG_DECOMPOSITION_VALUES: List[str] = comptime List[
+private const LONG_DECOMPOSITION_VALUES: List[str] = comptime List[
     "",
     "\u{2032}\u{2032}\u{2032}\u{2032}",
     "",
@@ -3041,11 +3041,11 @@ const LONG_DECOMPOSITION_VALUES: List[str] = comptime List[
 /// The primary composite of a pair of code points, or 0: `c` is the first code
 /// point in bits 0 to 20 and the second in bits 21 to 41. Composition exclusions are
 /// left out, and so are Hangul syllables (arithmetic).
-pub fn composition(c: u64) -> u32 {
+fn composition(c: u64) -> u32 {
     COMPOSITION_VALUES[seg64(COMPOSITION_STARTS, c)]
 }
 
-const COMPOSITION_STARTS: List[u64] = comptime List[
+private const COMPOSITION_STARTS: List[u64] = comptime List[
     0x0, 0x60000041, 0x60000042, 0x60000045, 0x60000046, 0x60000049, 0x6000004A, 0x6000004E, 0x6000004F, 0x60000050, 0x60000055, 0x60000056,
     0x60000057, 0x60000058, 0x60000059, 0x6000005A, 0x60000061, 0x60000062, 0x60000065, 0x60000066, 0x60000069, 0x6000006A, 0x6000006E, 0x6000006F,
     0x60000070, 0x60000075, 0x60000076, 0x60000077, 0x60000078, 0x60000079, 0x6000007A, 0x600000A8, 0x600000A9, 0x600000C2, 0x600000C3, 0x600000CA,
@@ -3184,7 +3184,7 @@ const COMPOSITION_STARTS: List[u64] = comptime List[
     0x2C2521611E, 0x2C2521611F, 0x2DACE16D63, 0x2DACE16D64, 0x2DACE16D67, 0x2DACE16D68, 0x2DACE16D69, 0x2DACE16D6A
 ]
 
-const COMPOSITION_VALUES: List[u32] = comptime List[
+private const COMPOSITION_VALUES: List[u32] = comptime List[
     0, 192, 0, 200, 0, 204, 0, 504, 210, 0, 217, 0, 7808, 0, 7922, 0,
     224, 0, 232, 0, 236, 0, 505, 242, 0, 249, 0, 7809, 0, 7923, 0, 8173,
     0, 7846, 0, 7872, 0, 7890, 0, 475, 0, 7847, 0, 7873, 0, 7891, 0, 476,
@@ -3290,11 +3290,11 @@ const COMPOSITION_VALUES: List[u32] = comptime List[
 ]
 
 /// Simple_Uppercase_Mapping of `c` (`c` itself when it has none).
-pub fn upper(c: u32) -> u32 {
+fn upper(c: u32) -> u32 {
     seg_apply(UPPER_OPS[seg(UPPER_STARTS, c)], c)
 }
 
-const UPPER_STARTS: List[u32] = comptime List[
+private const UPPER_STARTS: List[u32] = comptime List[
     0x0, 0x61, 0x7B, 0xB5, 0xB6, 0xE0, 0xF7, 0xF8, 0xFF, 0x100, 0x101, 0x130,
     0x131, 0x132, 0x133, 0x138, 0x13A, 0x149, 0x14B, 0x178, 0x17A, 0x17F, 0x180, 0x181,
     0x183, 0x186, 0x188, 0x189, 0x18C, 0x18D, 0x192, 0x193, 0x195, 0x196, 0x199, 0x19A,
@@ -3328,7 +3328,7 @@ const UPPER_STARTS: List[u32] = comptime List[
     0x118C0, 0x118E0, 0x16E60, 0x16E80, 0x1E922, 0x1E944
 ]
 
-const UPPER_OPS: List[u32] = comptime List[
+private const UPPER_OPS: List[u32] = comptime List[
     0x1, 0x102, 0x1, 0x1CE0, 0x1, 0x102, 0x1, 0x102, 0xBC0, 0x1, 0x5, 0x1,
     0x248, 0x1, 0x5, 0x1, 0x6, 0x1, 0x5, 0x1, 0x6, 0x298, 0x1218, 0x1,
     0x5, 0x1, 0xC38, 0x1, 0xC58, 0x1, 0xC88, 0x1, 0xFB0, 0x1, 0xCC0, 0x11E8,
@@ -3363,11 +3363,11 @@ const UPPER_OPS: List[u32] = comptime List[
 ]
 
 /// Simple_Lowercase_Mapping of `c` (`c` itself when it has none).
-pub fn lower(c: u32) -> u32 {
+fn lower(c: u32) -> u32 {
     seg_apply(LOWER_OPS[seg(LOWER_STARTS, c)], c)
 }
 
-const LOWER_STARTS: List[u32] = comptime List[
+private const LOWER_STARTS: List[u32] = comptime List[
     0x0, 0x41, 0x5B, 0xC0, 0xD7, 0xD8, 0xDF, 0x100, 0x12F, 0x130, 0x131, 0x132,
     0x137, 0x139, 0x148, 0x14A, 0x177, 0x178, 0x179, 0x17E, 0x181, 0x182, 0x185, 0x186,
     0x187, 0x188, 0x189, 0x18A, 0x18B, 0x18C, 0x18E, 0x18F, 0x190, 0x191, 0x192, 0x193,
@@ -3398,7 +3398,7 @@ const LOWER_STARTS: List[u32] = comptime List[
     0x10D50, 0x10D66, 0x118A0, 0x118C0, 0x16E40, 0x16E60, 0x1E900, 0x1E922
 ]
 
-const LOWER_OPS: List[u32] = comptime List[
+private const LOWER_OPS: List[u32] = comptime List[
     0x1, 0x101, 0x1, 0x101, 0x1, 0x101, 0x1, 0x3, 0x1, 0x348, 0x1, 0x3,
     0x1, 0x4, 0x1, 0x3, 0x1, 0x7F8, 0x4, 0x1, 0x1298, 0x3, 0x1, 0x12A0,
     0xC40, 0x1, 0x12B0, 0x12B8, 0xC60, 0x1, 0xEE8, 0x12C8, 0x12D8, 0xC90, 0x1, 0x1300,
@@ -3430,11 +3430,11 @@ const LOWER_OPS: List[u32] = comptime List[
 ]
 
 /// Simple_Case_Folding (CaseFolding.txt, statuses C and S) of `c` (`c` itself when it has none).
-pub fn fold(c: u32) -> u32 {
+fn fold(c: u32) -> u32 {
     seg_apply(FOLD_OPS[seg(FOLD_STARTS, c)], c)
 }
 
-const FOLD_STARTS: List[u32] = comptime List[
+private const FOLD_STARTS: List[u32] = comptime List[
     0x0, 0x41, 0x5B, 0xB5, 0xB6, 0xC0, 0xD7, 0xD8, 0xDF, 0x100, 0x12F, 0x132,
     0x137, 0x139, 0x148, 0x14A, 0x177, 0x178, 0x179, 0x17E, 0x17F, 0x180, 0x181, 0x182,
     0x185, 0x186, 0x187, 0x188, 0x189, 0x18A, 0x18B, 0x18C, 0x18E, 0x18F, 0x190, 0x191,
@@ -3468,7 +3468,7 @@ const FOLD_STARTS: List[u32] = comptime List[
     0x118A0, 0x118C0, 0x16E40, 0x16E60, 0x1E900, 0x1E922
 ]
 
-const FOLD_OPS: List[u32] = comptime List[
+private const FOLD_OPS: List[u32] = comptime List[
     0x1, 0x101, 0x1, 0x1DE0, 0x1, 0x101, 0x1, 0x101, 0x1, 0x3, 0x1, 0x3,
     0x1, 0x4, 0x1, 0x3, 0x1, 0x7F8, 0x4, 0x1, 0x398, 0x1, 0x1298, 0x3,
     0x1, 0x12A0, 0xC40, 0x1, 0x12B0, 0x12B8, 0xC60, 0x1, 0xEE8, 0x12C8, 0x12D8, 0xC90,
@@ -3503,24 +3503,24 @@ const FOLD_OPS: List[u32] = comptime List[
 ]
 
 /// Simple_Titlecase_Mapping of `c` where it differs from upper(c), else 0.
-pub fn title_special(c: u32) -> u32 {
+fn title_special(c: u32) -> u32 {
     seg_apply(TITLE_SPECIAL_OPS[seg(TITLE_SPECIAL_STARTS, c)], c)
 }
 
-const TITLE_SPECIAL_STARTS: List[u32] = comptime List[
+private const TITLE_SPECIAL_STARTS: List[u32] = comptime List[
     0x0, 0x1C4, 0x1C7, 0x1CA, 0x1CD, 0x1F1, 0x1F4, 0x10D0, 0x10FB, 0x10FD, 0x1100
 ]
 
-const TITLE_SPECIAL_OPS: List[u32] = comptime List[
+private const TITLE_SPECIAL_OPS: List[u32] = comptime List[
     0x0, 0xE28, 0xE40, 0xE58, 0x0, 0xF90, 0x0, 0x1, 0x0, 0x1, 0x0
 ]
 
 // ---- full case mapping
 
-pub const FULL_LOWER: usize = 0
-pub const FULL_TITLE: usize = 1
-pub const FULL_UPPER: usize = 2
-pub const FULL_FOLD: usize = 3
+const FULL_LOWER: usize = 0
+const FULL_TITLE: usize = 1
+const FULL_UPPER: usize = 2
+const FULL_FOLD: usize = 3
 
 /// A full case mapping of `c`: `column` is FULL_LOWER, FULL_TITLE or FULL_UPPER for the
 /// unconditional mappings of SpecialCasing.txt, FULL_FOLD for the full case folding (the F
@@ -3529,7 +3529,7 @@ pub const FULL_FOLD: usize = 3
 /// lower, title_special, fold). The conditional mappings of SpecialCasing.txt (Final_Sigma,
 /// and the ones for Lithuanian, Turkish and Azerbaijani) are not here: std/unicode has them as
 /// code.
-pub fn full_case(c: u32, column: usize) -> u64 {
+fn full_case(c: u32, column: usize) -> u64 {
     if c < 0xDF || c > 0xFB17 { return 0 }
     let mut lo: usize = 0
     let mut hi: usize = 104
@@ -3549,7 +3549,7 @@ pub fn full_case(c: u32, column: usize) -> u64 {
 // One row for each code point with a full mapping, in code point order: the code point, then
 // three places (0: unused) for each of lower, title, upper and fold; a column that is all 0 has
 // no line in its file.
-const FULL_CASE: List[u16] = comptime List[
+private const FULL_CASE: List[u16] = comptime List[
     0xDF, 0xDF, 0x0, 0x0, 0x53, 0x73, 0x0, 0x53, 0x53, 0x0, 0x73, 0x73, 0x0,
     0x130, 0x69, 0x307, 0x0, 0x130, 0x0, 0x0, 0x130, 0x0, 0x0, 0x69, 0x307, 0x0,
     0x149, 0x149, 0x0, 0x0, 0x2BC, 0x4E, 0x0, 0x2BC, 0x4E, 0x0, 0x2BC, 0x6E, 0x0,
@@ -3658,9 +3658,9 @@ const FULL_CASE: List[u16] = comptime List[
 
 /// The Soft_Dotted property (PropList.txt): the letters whose dot goes away under an accent
 /// above (i, j and their relatives).
-pub fn soft_dotted(c: u32) -> bool { seg(SOFT_DOTTED_CUTS, c) % 2 == 1 }
+fn soft_dotted(c: u32) -> bool { seg(SOFT_DOTTED_CUTS, c) % 2 == 1 }
 
-const SOFT_DOTTED_CUTS: List[u32] = comptime List[
+private const SOFT_DOTTED_CUTS: List[u32] = comptime List[
     0x0, 0x69, 0x6B, 0x12F, 0x130, 0x249, 0x24A, 0x268, 0x269, 0x29D, 0x29E, 0x2B2,
     0x2B3, 0x3F3, 0x3F4, 0x456, 0x457, 0x458, 0x459, 0x1D62, 0x1D63, 0x1D96, 0x1D97, 0x1DA4,
     0x1DA5, 0x1DA8, 0x1DA9, 0x1E2D, 0x1E2E, 0x1ECB, 0x1ECC, 0x2071, 0x2072, 0x2148, 0x214A, 0x2C7C,

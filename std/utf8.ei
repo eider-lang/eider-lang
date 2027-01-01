@@ -8,16 +8,16 @@
 //! decoder that follows them agrees on the count.
 
 /// U+FFFD, what invalid input decodes to.
-pub const REPLACEMENT: u32 = 65533
+const REPLACEMENT: u32 = 65533
 
 /// One decoded scalar value: `cp`, the `len` bytes it took, and whether they were valid
 /// (`cp` is REPLACEMENT when not). `len` is 0 only at the end of the input.
-pub type Decoded = { cp: u32, len: usize, ok: bool }
+type Decoded = { cp: u32, len: usize, ok: bool }
 
-fn cont(b: u8) -> bool { b >= 128 && b <= 191 }
+private fn cont(b: u8) -> bool { b >= 128 && b <= 191 }
 
 /// The scalar value starting at byte `at`.
-pub fn decode(s: List[u8], at: usize) -> Decoded {
+fn decode(s: List[u8], at: usize) -> Decoded {
     if at >= s.len() { return Decoded(0, 0, false) }
     let b0 = s[at]
     if b0 < 128 { return Decoded(b0 as u32, 1, true) }
@@ -63,7 +63,7 @@ pub fn decode(s: List[u8], at: usize) -> Decoded {
 }
 
 /// The offset of the first byte that isn't part of valid UTF-8, or None when all of `s` is.
-pub fn first_invalid(s: List[u8]) -> Option[usize] {
+fn first_invalid(s: List[u8]) -> Option[usize] {
     let mut i: usize = 0
     while i < s.len() {
         if s[i] < 128 {
@@ -77,7 +77,7 @@ pub fn first_invalid(s: List[u8]) -> Option[usize] {
     None
 }
 
-pub fn valid(s: List[u8]) -> bool {
+fn valid(s: List[u8]) -> bool {
     match first_invalid(s) {
         Some(_) => false
         None => true
@@ -85,7 +85,7 @@ pub fn valid(s: List[u8]) -> bool {
 }
 
 /// The number of scalar values (each invalid subpart counts as one, as it decodes).
-pub fn count(s: List[u8]) -> usize {
+fn count(s: List[u8]) -> usize {
     let mut n: usize = 0
     let mut i: usize = 0
     while i < s.len() {
@@ -98,16 +98,16 @@ pub fn count(s: List[u8]) -> usize {
 
 /// Whether a scalar value can start at byte `i` (it isn't a continuation byte); true at
 /// the end.
-pub fn is_boundary(s: List[u8], i: usize) -> bool {
+fn is_boundary(s: List[u8], i: usize) -> bool {
     if i >= s.len() { return i == s.len() }
     !cont(s[i])
 }
 
 /// Whether `cp` is a Unicode scalar value (not a surrogate, at most U+10FFFF).
-pub fn is_scalar(cp: u32) -> bool { cp < 55296 || (cp > 57343 && cp <= 1114111) }
+fn is_scalar(cp: u32) -> bool { cp < 55296 || (cp > 57343 && cp <= 1114111) }
 
 /// Appends `cp`'s encoding (REPLACEMENT's for a value that isn't a scalar value).
-pub fn push(inout out: List[u8], cp: u32) {
+fn push(inout out: List[u8], cp: u32) {
     let c = if is_scalar(cp) { cp } else { REPLACEMENT }
     if c < 128 {
         out.push(c as u8)
@@ -127,14 +127,14 @@ pub fn push(inout out: List[u8], cp: u32) {
 }
 
 /// `cp`'s encoding.
-pub fn encode(cp: u32) -> List[u8] {
+fn encode(cp: u32) -> List[u8] {
     let mut out: List[u8] = List.new()
     push(inout out, cp)
     out
 }
 
 /// The scalar values, in order (invalid input as REPLACEMENT).
-pub fn decode_all(s: List[u8]) -> List[u32] {
+fn decode_all(s: List[u8]) -> List[u32] {
     let mut out: List[u32] = List.new()
     let mut i: usize = 0
     while i < s.len() {
@@ -146,9 +146,9 @@ pub fn decode_all(s: List[u8]) -> List[u32] {
 }
 
 /// An iterator over the scalar values of bytes: `for cp in utf8.chars(b)`.
-pub type Chars = { s: List[u8], at: usize }
+type Chars = { s: List[u8], at: usize }
 
-pub fn chars(s: List[u8]) -> Chars { Chars(s, 0) }
+fn chars(s: List[u8]) -> Chars { Chars(s, 0) }
 
 impl Iter for Chars {
     fn next(inout self) -> Option[u32] {
@@ -162,7 +162,7 @@ impl Iter for Chars {
 
 /// A String from any bytes: invalid subparts become U+FFFD, and so do NUL bytes, which a
 /// String can't hold.
-pub fn lossy(s: List[u8]) -> String {
+fn lossy(s: List[u8]) -> String {
     let mut out: List[u8] = List.new()
     let mut i: usize = 0
     while i < s.len() {

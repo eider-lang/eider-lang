@@ -235,13 +235,6 @@ error[E0001]: expected `fn`, `type`, `const`, `trait`, `impl`, `import` or `test
 73 | let g = 5
    | ^
   help: outside a function there are only constants: `const N: i32 = 5`
-error[E0001]: a method has no `pub`: it is as visible as its type
-  --> compiler/tests/check/multi/syntax.ei:78:5
-   |
-78 |     pub fn new() -> Q { Q(1) }
-   |     ^
-  help: write `fn`
-  fix: at 78:5 delete 4 insert ""
 error[E0001]: expected a parameter's name
   --> compiler/tests/check/multi/syntax.ei:79:10
    |
@@ -269,4 +262,4 @@ error[E0501]: literal 300 doesn't fit in u8 (max 255)
   |
 7 |     let t: u8 = 300
   |                 ^
-error: 46 errors
+error: 45 errors

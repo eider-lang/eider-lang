@@ -34,7 +34,7 @@ impl Sq3 { fn a(self) -> u32 { 1 }
 
 // e0107_type_const_builtin
 impl u32 {
-    pub const MAX: u32 = 9
+    const MAX: u32 = 9
 }
 
 // e0107_type_const_method
@@ -43,7 +43,7 @@ impl D {
     fn ZERO(self) -> bool { true }
 }
 impl D {
-    pub const ZERO: D = 0
+    const ZERO: D = 0
 }
 
 // e0107_type_const_twice

@@ -31,34 +31,34 @@ import eiderc.parse
 import eiderc.resolve
 import eiderc.driver
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
 /// The `[watch]` line on stderr.
-fn say(msg: List[u8]) uses io {
+private fn say(msg: List[u8]) uses io {
     io.errln(bytes.concat(s("[watch] "), msg))
 }
 
-fn stamp(path: List[u8]) -> i64 uses fs {
+private fn stamp(path: List[u8]) -> i64 uses fs {
     match fd.stat_path(path, true) {
         Ok(st) => st.mtime_ns
         Err(_) => -1
     }
 }
 
-fn stamps_of(paths: List[List[u8]]) -> List[i64] uses fs {
+private fn stamps_of(paths: List[List[u8]]) -> List[i64] uses fs {
     let mut out: List[i64] = List.new()
     for p in paths { out.push(stamp(p)) }
     out
 }
 
-fn changed(paths: List[List[u8]], before: List[i64]) -> Option[List[u8]] uses fs {
+private fn changed(paths: List[List[u8]], before: List[i64]) -> Option[List[u8]] uses fs {
     for i in 0..paths.len() {
         if stamp(paths[i]) != before[i] { return Some(paths[i].copy()) }
     }
     None
 }
 
-fn add_unique(inout out: List[List[u8]], p: List[u8]) {
+private fn add_unique(inout out: List[List[u8]], p: List[u8]) {
     for q in out {
         if bytes.eq(q, p) { return }
     }
@@ -66,7 +66,7 @@ fn add_unique(inout out: List[List[u8]], p: List[u8]) {
 }
 
 /// The files and directories the program rooted at `file` depends on.
-fn loaded(file: List[u8]) -> List[List[u8]] uses io, fs {
+private fn loaded(file: List[u8]) -> List[List[u8]] uses io, fs {
     let mut out: List[List[u8]] = List.new()
     out.push(file.copy())
     let src: List[u8] = match fs.read(file) {
@@ -89,7 +89,7 @@ fn loaded(file: List[u8]) -> List[List[u8]] uses io, fs {
 }
 
 /// Every `.ei` file under the current directory, and its directories (`test` with no file).
-fn package_files() -> List[List[u8]] uses fs {
+private fn package_files() -> List[List[u8]] uses fs {
     let mut skip: List[List[u8]] = List.new()
     skip.push(s("target"))
     skip.push(s(".git"))
@@ -113,7 +113,7 @@ fn package_files() -> List[List[u8]] uses fs {
 }
 
 /// A stop request (SIGINT or SIGTERM) has arrived: its exit code, else 0.
-fn stop_code() -> i32 uses io {
+private fn stop_code() -> i32 uses io {
     match signal.pending() {
         Ok(xs) => {
             for x in xs {
@@ -127,7 +127,7 @@ fn stop_code() -> i32 uses io {
 }
 
 /// Wait for a change in `paths` since `before` (None if a stop request came first: its code).
-fn wait_change(paths: List[List[u8]], before: List[i64]) -> Result[List[u8], i32] uses io, fs, clock {
+private fn wait_change(paths: List[List[u8]], before: List[i64]) -> Result[List[u8], i32] uses io, fs, clock {
     while true {
         let c = stop_code()
         if c != 0 { return Err(c) }
@@ -145,7 +145,7 @@ fn wait_change(paths: List[List[u8]], before: List[i64]) -> Result[List[u8], i32
 }
 
 /// SIGTERM, then SIGKILL after three seconds; reaps the child.
-fn stop_child(c: child.Child) uses io, fs, net, clock {
+private fn stop_child(c: child.Child) uses io, fs, net, clock {
     let _t1 = child.kill(c.pid, signal.TERM)
     let mut waited: i64 = 0
     while waited < 3000 {
@@ -161,13 +161,13 @@ fn stop_child(c: child.Child) uses io, fs, net, clock {
     let _w = child.wait(c.pid)
 }
 
-fn exit_text(e: child.Exit) -> List[u8] {
+private fn exit_text(e: child.Exit) -> List[u8] {
     if e.signal != 0 { return bytes.concat(s("killed by signal "), bytes.from_u64(e.signal as u64)) }
     bytes.concat(s("exited with code "), bytes.from_u64(e.code as u64))
 }
 
 /// `eiderc run --watch`: `flags` are passed to `build` (`-l lib`, `-g`, `--crypto`, `-j`), `pargs` to the program.
-pub fn run_program(me: List[u8], file: List[u8], release: bool, flags: List[List[u8]], pargs: List[List[u8]]) -> i32 uses io, fs, net, clock {
+fn run_program(me: List[u8], file: List[u8], release: bool, flags: List[List[u8]], pargs: List[List[u8]]) -> i32 uses io, fs, net, clock {
     let dir = driver.try_work_dir()
     if dir.len() == 0 {
         io.errln(s("eiderc: watch: cannot create a work directory"))
@@ -252,7 +252,7 @@ pub fn run_program(me: List[u8], file: List[u8], release: bool, flags: List[List
 
 /// `eiderc test --watch`: run `eiderc test` with `args` (the file, if any, and the options) whenever a
 /// file changes. `file` empty: the package in this directory.
-pub fn run_tests(me: List[u8], file: List[u8], args: List[List[u8]]) -> i32 uses io, fs, net, clock {
+fn run_tests(me: List[u8], file: List[u8], args: List[List[u8]]) -> i32 uses io, fs, net, clock {
     let _w1 = signal.watch(signal.INT)
     let _w2 = signal.watch(signal.TERM)
     while true {

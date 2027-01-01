@@ -24,10 +24,10 @@ Items may appear in any order, with the one exception noted under [Constants](#c
 
 ```text
 item = import | module_line
-     | ["pub"] fn_item | ["pub"] type_item | ["pub"] const_item | ["pub"] trait_item
-     | impl_item | test_item | ["pub"] attr_item
-     | ["pub"] "extern" "\"c\"" fn_signature | "export" fn_item | ["pub"] "unsafe" fn_item
-     | ["pub"] "gen" fn_item
+     | [vis] fn_item | [vis] type_item | [vis] const_item | [vis] trait_item
+     | impl_item | test_item | [vis] attr_item
+     | [vis] "extern" "\"c\"" fn_signature | "export" fn_item | [vis] "unsafe" fn_item
+     | [vis] "gen" fn_item
 ```
 
 `gen fn` declares a [generator](generators.md). The complete syntax is in [Grammar](grammar.md).
@@ -300,7 +300,7 @@ Duplicate field names are E0107.
 ```text
 type_item = "type" name [type_params] "=" (record_body | variants | type)
 record_body = "{" field {sep field} [sep] "}"      (sep = "," | NL)
-field = name ":" type
+field = [vis] name ":" type
 ```
 
 ## Enums
@@ -411,7 +411,7 @@ implements a trait for it. Generic impls declare their type parameters after `im
 instance (`impl W[i32] { ... }`) applies to that instance only.
 
 ```text
-impl_item = "impl" [generics] type "{" {fn_item | ["pub"] const_item} "}"
+impl_item = "impl" [generics] type "{" {fn_item | [vis] const_item} "}"
           | "impl" [generics] trait_name ["[" type "]"] "for" type "{" {fn_item} "}"
 ```
 
@@ -447,7 +447,8 @@ A method that takes `inout self` needs a writable receiver (E0303). Rules for im
   inherent method and a trait's, or two traits' methods, of one name can coexist: a call
   picks the type's own, and `Trait.go(x)` names the trait (see
   [Traits and generics](traits.md#calling-a-method-by-its-trait)); two traits tie in E0119.
-- `pub` doesn't apply to an impl (E0001); methods are visible wherever their type is.
+- An impl has no visibility of its own (E0001). Its methods are visible wherever their type is, unless they are marked `private`
+  (the type's own impls) or `internal` (the package).
 - The impl's type must exist (E0111) and can't be an alias (E0111).
 - Built-in types take impls too: `impl String`, `impl i32`, `impl[T] List[T]`,
   `impl Map[K, V]`, `impl Box[T]`, and so on. A method with the name of a built-in method of
@@ -554,8 +555,8 @@ another module (`time.Span.ZERO`). Inside the impl `Self` names the type here to
 type Span = distinct i64
 
 impl Span {
-    pub const ZERO: Span = 0
-    pub const SECOND: Self = 1000
+    const ZERO: Span = 0
+    const SECOND: Self = 1000
 
     fn describe(self) -> str {
         match self {
@@ -569,7 +570,7 @@ impl Span {
 type Size = { w: u32, h: u32 }
 
 impl Size {
-    pub const DEFAULT: Size = comptime Size(80, 25)
+    const DEFAULT: Size = comptime Size(80, 25)
 }
 
 const WIDTH: u32 = comptime Size.DEFAULT.w
@@ -590,8 +591,7 @@ a second
 - It is a constant of the module in every other respect: the same types and initializers, evaluated
   at the same time, and usable where a module's constant is, in other constants, in `comptime`
   and as a [pattern](patterns.md). An initializer reads only constants declared above it.
-- It is private to the module of the impl unless it is marked `pub` or `pub(pkg)` (E0801). (A method
-  has its type's visibility and takes no `pub`.)
+- It is as visible as its type, unless it is marked `private` or `internal` ([Visibility](modules.md#visibility)), as a method is.
 - Its name must be free in the type: a variant, a method or function, or another constant of that
   name is E0107. A field may have the name: `size.w` is read from a value, `Size.w` from the type.
 - Only a type without type parameters has constants. A `const` in `impl[T] Stack[T]`, in
@@ -610,14 +610,10 @@ impl Level {
 fn main() {}
 ```
 
-## Visibility: `pub`
+## Visibility
 
-Items are private to their module (file). `pub` before `fn`, `type`, `const`, `trait`,
-`extern` or `unsafe fn` makes the item visible to modules that import this one; an `export
-fn` is always public. Using a private item of another module is E0801 ("mark it `pub` in its
-own file to use it from other modules"). Methods have the visibility of their type; `pub`
-doesn't apply to `impl` or `test` (E0001). `pub(pkg)` in the same place makes the item visible to the
-modules of its own package only ([Modules](modules.md#pubpkg-visible-inside-the-package)).
+An item, a field and a method are public. `internal` before one keeps it in the package, `private` in the file or, for a field or a
+method, in the type. Using one from elsewhere is E0801. [Modules](modules.md#visibility) has the rules and examples.
 
 ```eider,compile_fail=E0801
 import std.strings

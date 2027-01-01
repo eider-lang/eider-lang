@@ -55,7 +55,7 @@ unnumbered() {
   if ! echo "$v" | grep -qE '^[0-9]+[.][0-9]+[.][0-9]+$'; then cat "$T/tree"; return; fi
   s=${v%.*}; e=$(echo "$v" | sed 's/[.]/[.]/g')
   grep -vE "^[0-9a-f]+ ${numbered#^}" "$T/tree" ; grep -E "^[0-9a-f]+ ${numbered#^}" "$T/tree" | while read -r h f; do
-    echo "$(sed "s/^$e\$/$s/; s/^version = \"$e\"\$/version = \"$s\"/; s/^pub const VERSION: str = \"$e\"\$/pub const VERSION: str = \"$s\"/; s/^pub const PATCH: u64 = ${v##*.}\$/pub const PATCH: u64/" "$f" | git hash-object --stdin) $f"
+    echo "$(sed "s/^$e\$/$s/; s/^version = \"$e\"\$/version = \"$s\"/; s/^const VERSION: str = \"$e\"\$/const VERSION: str = \"$s\"/; s/^const PATCH: u64 = ${v##*.}\$/const PATCH: u64/" "$f" | git hash-object --stdin) $f"
   done
 }
 # ignored <unit>: an extended regular expression of the paths the unit does not read

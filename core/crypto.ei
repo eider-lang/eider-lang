@@ -12,107 +12,107 @@
 
 import core.sys
 
-extern "c" fn ec_crypto_backend() -> i32
-extern "c" fn ec_crypto_provider() -> i64
-extern "c" fn ec_crypto_supports(alg: i32) -> i32
-extern "c" fn ec_crypto_wipe()
-extern "c" fn ec_crypto_random(n: i64) -> i64
-extern "c" fn ec_crypto_hash(alg: i32) -> i64
-extern "c" fn ec_crypto_hmac(hash: i32, key_len: i64) -> i64
-extern "c" fn ec_crypto_hkdf_extract(hash: i32, salt_len: i64) -> i64
-extern "c" fn ec_crypto_hkdf_expand(hash: i32, prk_len: i64, len: i64) -> i64
-extern "c" fn ec_crypto_aead_seal(alg: i32, key_len: i64, nonce_len: i64, aad_len: i64) -> i64
-extern "c" fn ec_crypto_aead_open(alg: i32, key_len: i64, nonce_len: i64, aad_len: i64) -> i64
-extern "c" fn ec_crypto_x25519_public() -> i64
-extern "c" fn ec_crypto_x25519() -> i64
-extern "c" fn ec_crypto_ed25519_public() -> i64
-extern "c" fn ec_crypto_ed25519_sign() -> i64
-extern "c" fn ec_crypto_ed25519_verify() -> i64
-extern "c" fn ec_crypto_p256_public() -> i64
-extern "c" fn ec_crypto_p256_sign() -> i64
-extern "c" fn ec_crypto_p256_verify(sig_len: i64) -> i64
-extern "c" fn ec_crypto_p256_ecdh() -> i64
-extern "c" fn ec_crypto_ec_public(curve: i32) -> i64
-extern "c" fn ec_crypto_ec_sign(curve: i32, hash: i32) -> i64
-extern "c" fn ec_crypto_ec_verify(curve: i32, hash: i32, sig_len: i64) -> i64
-extern "c" fn ec_crypto_ec_ecdh(curve: i32) -> i64
-extern "c" fn ec_crypto_rsa_verify(scheme: i32, hash: i32, salt_len: i64, key_len: i64, sig_len: i64) -> i64
-extern "c" fn ec_crypto_rsa_sign(scheme: i32, hash: i32, salt_len: i64, key_len: i64) -> i64
-extern "c" fn ec_crypto_spki_parse() -> i64
-extern "c" fn ec_crypto_priv_parse() -> i64
-extern "c" fn ec_crypto_ct_equal(len: i64) -> i64
-extern "c" fn ec_crypto_pbkdf2(hash: i32, password_len: i64, iterations: i64, len: i64) -> i64
-extern "c" fn ec_crypto_scrypt(password_len: i64, n: i64, r: i64, p: i64, len: i64) -> i64
+private extern "c" fn ec_crypto_backend() -> i32
+private extern "c" fn ec_crypto_provider() -> i64
+private extern "c" fn ec_crypto_supports(alg: i32) -> i32
+private extern "c" fn ec_crypto_wipe()
+private extern "c" fn ec_crypto_random(n: i64) -> i64
+private extern "c" fn ec_crypto_hash(alg: i32) -> i64
+private extern "c" fn ec_crypto_hmac(hash: i32, key_len: i64) -> i64
+private extern "c" fn ec_crypto_hkdf_extract(hash: i32, salt_len: i64) -> i64
+private extern "c" fn ec_crypto_hkdf_expand(hash: i32, prk_len: i64, len: i64) -> i64
+private extern "c" fn ec_crypto_aead_seal(alg: i32, key_len: i64, nonce_len: i64, aad_len: i64) -> i64
+private extern "c" fn ec_crypto_aead_open(alg: i32, key_len: i64, nonce_len: i64, aad_len: i64) -> i64
+private extern "c" fn ec_crypto_x25519_public() -> i64
+private extern "c" fn ec_crypto_x25519() -> i64
+private extern "c" fn ec_crypto_ed25519_public() -> i64
+private extern "c" fn ec_crypto_ed25519_sign() -> i64
+private extern "c" fn ec_crypto_ed25519_verify() -> i64
+private extern "c" fn ec_crypto_p256_public() -> i64
+private extern "c" fn ec_crypto_p256_sign() -> i64
+private extern "c" fn ec_crypto_p256_verify(sig_len: i64) -> i64
+private extern "c" fn ec_crypto_p256_ecdh() -> i64
+private extern "c" fn ec_crypto_ec_public(curve: i32) -> i64
+private extern "c" fn ec_crypto_ec_sign(curve: i32, hash: i32) -> i64
+private extern "c" fn ec_crypto_ec_verify(curve: i32, hash: i32, sig_len: i64) -> i64
+private extern "c" fn ec_crypto_ec_ecdh(curve: i32) -> i64
+private extern "c" fn ec_crypto_rsa_verify(scheme: i32, hash: i32, salt_len: i64, key_len: i64, sig_len: i64) -> i64
+private extern "c" fn ec_crypto_rsa_sign(scheme: i32, hash: i32, salt_len: i64, key_len: i64) -> i64
+private extern "c" fn ec_crypto_spki_parse() -> i64
+private extern "c" fn ec_crypto_priv_parse() -> i64
+private extern "c" fn ec_crypto_ct_equal(len: i64) -> i64
+private extern "c" fn ec_crypto_pbkdf2(hash: i32, password_len: i64, iterations: i64, len: i64) -> i64
+private extern "c" fn ec_crypto_scrypt(password_len: i64, n: i64, r: i64, p: i64, len: i64) -> i64
 
 // status codes (eider_crypto.h)
-pub const EUNSUPPORTED: i64 = -5001
-pub const ELENGTH: i64 = -5002
-pub const EKEY: i64 = -5003
-pub const EAUTH: i64 = -5004
-pub const EBACKEND: i64 = -5005
+const EUNSUPPORTED: i64 = -5001
+const ELENGTH: i64 = -5002
+const EKEY: i64 = -5003
+const EAUTH: i64 = -5004
+const EBACKEND: i64 = -5005
 
 // algorithm ids (eider_crypto.h)
-pub const SHA256: i32 = 1
-pub const SHA384: i32 = 2
-pub const SHA512: i32 = 3
-pub const SHA3_256: i32 = 4
-pub const SHA3_384: i32 = 5
-pub const SHA3_512: i32 = 6
-pub const BLAKE2B_256: i32 = 7
-pub const BLAKE2B_512: i32 = 8
-pub const HMAC_SHA256: i32 = 10
-pub const HMAC_SHA384: i32 = 11
-pub const HMAC_SHA512: i32 = 12
-pub const HKDF_SHA256: i32 = 13
-pub const HKDF_SHA384: i32 = 14
-pub const HKDF_SHA512: i32 = 15
-pub const AES_128_GCM: i32 = 20
-pub const AES_256_GCM: i32 = 21
-pub const CHACHA20_POLY1305: i32 = 22
-pub const X25519: i32 = 30
-pub const ED25519: i32 = 31
-pub const ECDSA_P256_SHA256: i32 = 32
-pub const ECDH_P256: i32 = 33
-pub const ECDSA_P256_SHA384: i32 = 34
-pub const ECDSA_P384_SHA384: i32 = 35
-pub const ECDH_P384: i32 = 36
-pub const RSA_PKCS1_SHA256: i32 = 37
-pub const RSA_PSS_SHA256: i32 = 38
-pub const RANDOM: i32 = 40
-pub const PBKDF2_SHA256: i32 = 50
-pub const PBKDF2_SHA384: i32 = 51
-pub const PBKDF2_SHA512: i32 = 52
-pub const SCRYPT: i32 = 53
+const SHA256: i32 = 1
+const SHA384: i32 = 2
+const SHA512: i32 = 3
+const SHA3_256: i32 = 4
+const SHA3_384: i32 = 5
+const SHA3_512: i32 = 6
+const BLAKE2B_256: i32 = 7
+const BLAKE2B_512: i32 = 8
+const HMAC_SHA256: i32 = 10
+const HMAC_SHA384: i32 = 11
+const HMAC_SHA512: i32 = 12
+const HKDF_SHA256: i32 = 13
+const HKDF_SHA384: i32 = 14
+const HKDF_SHA512: i32 = 15
+const AES_128_GCM: i32 = 20
+const AES_256_GCM: i32 = 21
+const CHACHA20_POLY1305: i32 = 22
+const X25519: i32 = 30
+const ED25519: i32 = 31
+const ECDSA_P256_SHA256: i32 = 32
+const ECDH_P256: i32 = 33
+const ECDSA_P256_SHA384: i32 = 34
+const ECDSA_P384_SHA384: i32 = 35
+const ECDH_P384: i32 = 36
+const RSA_PKCS1_SHA256: i32 = 37
+const RSA_PSS_SHA256: i32 = 38
+const RANDOM: i32 = 40
+const PBKDF2_SHA256: i32 = 50
+const PBKDF2_SHA384: i32 = 51
+const PBKDF2_SHA512: i32 = 52
+const SCRYPT: i32 = 53
 
 // curves, RSA schemes and key kinds (eider_crypto.h)
-pub const CURVE_P256: i32 = 1
-pub const CURVE_P384: i32 = 2
-pub const RSA_PKCS1: i32 = 1
-pub const RSA_PSS: i32 = 2
-pub const KEY_RSA: u8 = 1
-pub const KEY_P256: u8 = 2
-pub const KEY_P384: u8 = 3
+const CURVE_P256: i32 = 1
+const CURVE_P384: i32 = 2
+const RSA_PKCS1: i32 = 1
+const RSA_PSS: i32 = 2
+const KEY_RSA: u8 = 1
+const KEY_P256: u8 = 2
+const KEY_P384: u8 = 3
 
 // backend families (ec_crypto_backend)
-pub const OPENSSL: i32 = 1
-pub const AWSLC: i32 = 2
-pub const BORINGSSL: i32 = 3
-pub const LIBRESSL: i32 = 4
+const OPENSSL: i32 = 1
+const AWSLC: i32 = 2
+const BORINGSSL: i32 = 3
+const LIBRESSL: i32 = 4
 
-fn send2(a: List[u8], b: List[u8]) uses ffi {
+private fn send2(a: List[u8], b: List[u8]) uses ffi {
     let mut all = a.copy()
     all.extend(b)
     sys.send(all)
 }
 
-fn send3(a: List[u8], b: List[u8], c: List[u8]) uses ffi {
+private fn send3(a: List[u8], b: List[u8], c: List[u8]) uses ffi {
     let mut all = a.copy()
     all.extend(b)
     all.extend(c)
     sys.send(all)
 }
 
-fn send4(a: List[u8], b: List[u8], c: List[u8], d: List[u8]) uses ffi {
+private fn send4(a: List[u8], b: List[u8], c: List[u8], d: List[u8]) uses ffi {
     let mut all = a.copy()
     all.extend(b)
     all.extend(c)
@@ -121,7 +121,7 @@ fn send4(a: List[u8], b: List[u8], c: List[u8], d: List[u8]) uses ffi {
 }
 
 /// The result of an operation: `out` on success (then both buffers are wiped), else the status.
-fn result(status: i64) -> Result[List[u8], i64] uses ffi {
+private fn result(status: i64) -> Result[List[u8], i64] uses ffi {
     if status < 0 {
         unsafe { ec_crypto_wipe() }
         return Err(status)
@@ -132,52 +132,52 @@ fn result(status: i64) -> Result[List[u8], i64] uses ffi {
 }
 
 /// A check (verify, compare): Ok(true) / Ok(false), or Err(status).
-fn check(status: i64) -> Result[bool, i64] uses ffi {
+private fn check(status: i64) -> Result[bool, i64] uses ffi {
     unsafe { ec_crypto_wipe() }
     if status < 0 { return Err(status) }
     Ok(status == 1)
 }
 
-pub fn backend() -> i32 uses ffi { unsafe { ec_crypto_backend() } }
+fn backend() -> i32 uses ffi { unsafe { ec_crypto_backend() } }
 
 /// The library's name and version, e.g. "aws-lc: OpenSSL 1.1.1 (compatible; AWS-LC 5.12.0)".
-pub fn provider() -> List[u8] uses ffi {
+fn provider() -> List[u8] uses ffi {
     let n = unsafe { ec_crypto_provider() }
     result(n).unwrap_or(List.new())
 }
 
 /// Whether this backend provides `alg` (one of the ids above).
-pub fn supports(alg: i32) -> bool uses ffi {
+fn supports(alg: i32) -> bool uses ffi {
     let r = unsafe { ec_crypto_supports(alg) }
     r == 1
 }
 
-pub fn random(n: i64) -> Result[List[u8], i64] uses io, ffi {
+fn random(n: i64) -> Result[List[u8], i64] uses io, ffi {
     let s = unsafe { ec_crypto_random(n) }
     result(s)
 }
 
-pub fn hash(alg: i32, msg: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn hash(alg: i32, msg: List[u8]) -> Result[List[u8], i64] uses ffi {
     sys.send(msg)
     let s = unsafe { ec_crypto_hash(alg) }
     result(s)
 }
 
-pub fn hmac(hash_alg: i32, key: List[u8], msg: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn hmac(hash_alg: i32, key: List[u8], msg: List[u8]) -> Result[List[u8], i64] uses ffi {
     let kn = key.len() as i64
     send2(key, msg)
     let s = unsafe { ec_crypto_hmac(hash_alg, kn) }
     result(s)
 }
 
-pub fn hkdf_extract(hash_alg: i32, salt: List[u8], ikm: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn hkdf_extract(hash_alg: i32, salt: List[u8], ikm: List[u8]) -> Result[List[u8], i64] uses ffi {
     let sn = salt.len() as i64
     send2(salt, ikm)
     let s = unsafe { ec_crypto_hkdf_extract(hash_alg, sn) }
     result(s)
 }
 
-pub fn hkdf_expand(hash_alg: i32, prk: List[u8], info: List[u8], len: i64) -> Result[List[u8], i64] uses ffi {
+fn hkdf_expand(hash_alg: i32, prk: List[u8], info: List[u8], len: i64) -> Result[List[u8], i64] uses ffi {
     let pn = prk.len() as i64
     send2(prk, info)
     let s = unsafe { ec_crypto_hkdf_expand(hash_alg, pn, len) }
@@ -186,7 +186,7 @@ pub fn hkdf_expand(hash_alg: i32, prk: List[u8], info: List[u8], len: i64) -> Re
 
 /// PBKDF2 with HMAC-`hash_alg` (SHA256, SHA384 or SHA512): `len` bytes (1 to 1024) after
 /// `iterations` rounds (1 to 100,000,000); anything else is Err(ELENGTH).
-pub fn pbkdf2(hash_alg: i32, password: List[u8], salt: List[u8], iterations: i64, len: i64) -> Result[List[u8], i64] uses ffi {
+fn pbkdf2(hash_alg: i32, password: List[u8], salt: List[u8], iterations: i64, len: i64) -> Result[List[u8], i64] uses ffi {
     let pn = password.len() as i64
     send2(password, salt)
     let s = unsafe { ec_crypto_pbkdf2(hash_alg, pn, iterations, len) }
@@ -195,7 +195,7 @@ pub fn pbkdf2(hash_alg: i32, password: List[u8], salt: List[u8], iterations: i64
 
 /// scrypt with the cost parameters `n`, `r`, `p` (the ranges are in eider_crypto.h; outside
 /// them Err(ELENGTH)): `len` bytes (1 to 1024). Err(EUNSUPPORTED) on a backend without scrypt.
-pub fn scrypt(password: List[u8], salt: List[u8], n: i64, r: i64, p: i64, len: i64) -> Result[List[u8], i64] uses ffi {
+fn scrypt(password: List[u8], salt: List[u8], n: i64, r: i64, p: i64, len: i64) -> Result[List[u8], i64] uses ffi {
     let pn = password.len() as i64
     send2(password, salt)
     let s = unsafe { ec_crypto_scrypt(pn, n, r, p, len) }
@@ -203,7 +203,7 @@ pub fn scrypt(password: List[u8], salt: List[u8], n: i64, r: i64, p: i64, len: i
 }
 
 /// ciphertext || 16-byte tag
-pub fn aead_seal(alg: i32, key: List[u8], nonce: List[u8], aad: List[u8], plaintext: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn aead_seal(alg: i32, key: List[u8], nonce: List[u8], aad: List[u8], plaintext: List[u8]) -> Result[List[u8], i64] uses ffi {
     let kn = key.len() as i64
     let nn = nonce.len() as i64
     let an = aad.len() as i64
@@ -214,7 +214,7 @@ pub fn aead_seal(alg: i32, key: List[u8], nonce: List[u8], aad: List[u8], plaint
 
 /// The plaintext, or Err(EAUTH) when the tag doesn't match (the core has then already
 /// zeroed whatever it decrypted).
-pub fn aead_open(alg: i32, key: List[u8], nonce: List[u8], aad: List[u8], sealed: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn aead_open(alg: i32, key: List[u8], nonce: List[u8], aad: List[u8], sealed: List[u8]) -> Result[List[u8], i64] uses ffi {
     let kn = key.len() as i64
     let nn = nonce.len() as i64
     let an = aad.len() as i64
@@ -223,90 +223,90 @@ pub fn aead_open(alg: i32, key: List[u8], nonce: List[u8], aad: List[u8], sealed
     result(s)
 }
 
-pub fn x25519_public(private: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn x25519_public(private: List[u8]) -> Result[List[u8], i64] uses ffi {
     sys.send(private)
     let s = unsafe { ec_crypto_x25519_public() }
     result(s)
 }
 
-pub fn x25519(private: List[u8], peer: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn x25519(private: List[u8], peer: List[u8]) -> Result[List[u8], i64] uses ffi {
     send2(private, peer)
     let s = unsafe { ec_crypto_x25519() }
     result(s)
 }
 
-pub fn ed25519_public(seed: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn ed25519_public(seed: List[u8]) -> Result[List[u8], i64] uses ffi {
     sys.send(seed)
     let s = unsafe { ec_crypto_ed25519_public() }
     result(s)
 }
 
-pub fn ed25519_sign(seed: List[u8], msg: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn ed25519_sign(seed: List[u8], msg: List[u8]) -> Result[List[u8], i64] uses ffi {
     send2(seed, msg)
     let s = unsafe { ec_crypto_ed25519_sign() }
     result(s)
 }
 
-pub fn ed25519_verify(public: List[u8], sig: List[u8], msg: List[u8]) -> Result[bool, i64] uses ffi {
+fn ed25519_verify(public: List[u8], sig: List[u8], msg: List[u8]) -> Result[bool, i64] uses ffi {
     send3(public, sig, msg)
     let s = unsafe { ec_crypto_ed25519_verify() }
     check(s)
 }
 
-pub fn p256_public(private: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn p256_public(private: List[u8]) -> Result[List[u8], i64] uses ffi {
     sys.send(private)
     let s = unsafe { ec_crypto_p256_public() }
     result(s)
 }
 
 /// A DER-encoded ECDSA signature over SHA-256(msg).
-pub fn p256_sign(private: List[u8], msg: List[u8]) -> Result[List[u8], i64] uses io, ffi {
+fn p256_sign(private: List[u8], msg: List[u8]) -> Result[List[u8], i64] uses io, ffi {
     send2(private, msg)
     let s = unsafe { ec_crypto_p256_sign() }
     result(s)
 }
 
-pub fn p256_verify(public: List[u8], der_sig: List[u8], msg: List[u8]) -> Result[bool, i64] uses ffi {
+fn p256_verify(public: List[u8], der_sig: List[u8], msg: List[u8]) -> Result[bool, i64] uses ffi {
     let sn = der_sig.len() as i64
     send3(public, der_sig, msg)
     let s = unsafe { ec_crypto_p256_verify(sn) }
     check(s)
 }
 
-pub fn p256_ecdh(private: List[u8], peer: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn p256_ecdh(private: List[u8], peer: List[u8]) -> Result[List[u8], i64] uses ffi {
     send2(private, peer)
     let s = unsafe { ec_crypto_p256_ecdh() }
     result(s)
 }
 
-pub fn ec_public(curve: i32, private: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn ec_public(curve: i32, private: List[u8]) -> Result[List[u8], i64] uses ffi {
     sys.send(private)
     let s = unsafe { ec_crypto_ec_public(curve) }
     result(s)
 }
 
 /// A DER ECDSA signature over hash(msg) on `curve`; k comes from the backend's CSPRNG.
-pub fn ec_sign(curve: i32, hash_alg: i32, private: List[u8], msg: List[u8]) -> Result[List[u8], i64] uses io, ffi {
+fn ec_sign(curve: i32, hash_alg: i32, private: List[u8], msg: List[u8]) -> Result[List[u8], i64] uses io, ffi {
     send2(private, msg)
     let s = unsafe { ec_crypto_ec_sign(curve, hash_alg) }
     result(s)
 }
 
-pub fn ec_verify(curve: i32, hash_alg: i32, public: List[u8], der_sig: List[u8], msg: List[u8]) -> Result[bool, i64] uses ffi {
+fn ec_verify(curve: i32, hash_alg: i32, public: List[u8], der_sig: List[u8], msg: List[u8]) -> Result[bool, i64] uses ffi {
     let sn = der_sig.len() as i64
     send3(public, der_sig, msg)
     let s = unsafe { ec_crypto_ec_verify(curve, hash_alg, sn) }
     check(s)
 }
 
-pub fn ec_ecdh(curve: i32, private: List[u8], peer: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn ec_ecdh(curve: i32, private: List[u8], peer: List[u8]) -> Result[List[u8], i64] uses ffi {
     send2(private, peer)
     let s = unsafe { ec_crypto_ec_ecdh(curve) }
     result(s)
 }
 
 /// `key` is an RSA public key blob (n_len as 4 bytes big endian, n, e).
-pub fn rsa_verify(scheme: i32, hash_alg: i32, salt_len: i64, key: List[u8], sig: List[u8], msg: List[u8]) -> Result[bool, i64] uses ffi {
+fn rsa_verify(scheme: i32, hash_alg: i32, salt_len: i64, key: List[u8], sig: List[u8], msg: List[u8]) -> Result[bool, i64] uses ffi {
     let kn = key.len() as i64
     let sn = sig.len() as i64
     send3(key, sig, msg)
@@ -315,7 +315,7 @@ pub fn rsa_verify(scheme: i32, hash_alg: i32, salt_len: i64, key: List[u8], sig:
 }
 
 /// `key` is a PKCS#8 or PKCS#1 private key in DER. PSS draws `salt_len` random bytes.
-pub fn rsa_sign(scheme: i32, hash_alg: i32, salt_len: i64, key: List[u8], msg: List[u8]) -> Result[List[u8], i64] uses io, ffi {
+fn rsa_sign(scheme: i32, hash_alg: i32, salt_len: i64, key: List[u8], msg: List[u8]) -> Result[List[u8], i64] uses io, ffi {
     let kn = key.len() as i64
     send2(key, msg)
     let s = unsafe { ec_crypto_rsa_sign(scheme, hash_alg, salt_len, kn) }
@@ -323,14 +323,14 @@ pub fn rsa_sign(scheme: i32, hash_alg: i32, salt_len: i64, key: List[u8], msg: L
 }
 
 /// kind (KEY_*) || RSA public key blob, or kind || uncompressed point, from a DER SubjectPublicKeyInfo.
-pub fn spki_parse(der: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn spki_parse(der: List[u8]) -> Result[List[u8], i64] uses ffi {
     sys.send(der)
     let s = unsafe { ec_crypto_spki_parse() }
     result(s)
 }
 
 /// kind || RSA public key blob, or kind || scalar, from a DER private key (PKCS#8, PKCS#1, SEC1).
-pub fn priv_parse(der: List[u8]) -> Result[List[u8], i64] uses ffi {
+fn priv_parse(der: List[u8]) -> Result[List[u8], i64] uses ffi {
     sys.send(der)
     let s = unsafe { ec_crypto_priv_parse() }
     result(s)
@@ -338,7 +338,7 @@ pub fn priv_parse(der: List[u8]) -> Result[List[u8], i64] uses ffi {
 
 /// Constant-time equality of two byte strings of the same length (different lengths: false,
 /// without looking at the contents; the length is not secret).
-pub fn ct_equal(a: List[u8], b: List[u8]) -> bool uses ffi {
+fn ct_equal(a: List[u8], b: List[u8]) -> bool uses ffi {
     if a.len() != b.len() { return false }
     let n = a.len() as i64
     send2(a, b)

@@ -1,0 +1,41 @@
+// `private` and `internal` (#393): what is the type's own, where the words can't go, and where they are names
+type Fd = { private n: i32, name: String }
+
+impl Fd {
+    private const LOW: i32 = 3
+    fn open(n: i32) -> Fd { Fd(n, "x".to_string()) }
+    fn both(self, other: Fd) -> bool { self.n == other.n && self.odd() }
+    private fn odd(self) -> bool { self.n % 2 == Fd.LOW - 2 }
+    fn each(xs: List[Fd]) -> List[i32] { xs.map(|x| x.n) }
+}
+
+fn outside(inout f: Fd) -> i32 {
+    f.n = 4
+    let g = Fd(1, "y".to_string())
+    let Fd { n, .. } = g
+    let Fd { name: _, .. } = g
+    if f.odd() { Fd.LOW } else { n }
+}
+
+// another type's impl is outside too
+type Other = { fd: Fd }
+impl Other {
+    fn number(self) -> i32 { self.fd.n }
+}
+
+private impl Other {}
+internal test "no" {}
+private export fn out() -> i32 { 1 }
+private internal fn twice() {}
+trait Named { fn named(self) -> i32 }
+impl Named for Other { private fn named(self) -> i32 { 1 } }
+
+private type P = { private: i32, internal: i32 }
+
+fn main() uses io {
+    let private = P(1, 2)
+    let internal = private.private + private.internal
+    print(internal)
+}
+
+test "a test can use everything" { assert(Fd.open(3).odd()) }

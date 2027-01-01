@@ -17,69 +17,69 @@ import eiderc.types
 import eiderc.resolve
 import eiderc.diag
 
-pub const C_VARIANT: u32 = 0
-pub const C_SINGLE: u32 = 1
-pub const C_BOOL: u32 = 2
-pub const C_INT: u32 = 3
-pub const C_STR: u32 = 4
-const C_RANGE: u32 = 5
+const C_VARIANT: u32 = 0
+const C_SINGLE: u32 = 1
+const C_BOOL: u32 = 2
+const C_INT: u32 = 3
+const C_STR: u32 = 4
+private const C_RANGE: u32 = 5
 
-type Pat = { wild: bool, ck: u32, ca: u32, cv: u64, start: u32, len: u32, hi: u64 }
+private type Pat = { wild: bool, ck: u32, ca: u32, cv: u64, start: u32, len: u32, hi: u64 }
 
-pub type Pats = { ps: List[Pat], args: List[u32] }
+type Pats = { ps: List[Pat], args: List[u32] }
 
 /// Rows of `w` pattern ids each (`n` rows; `w` may be 0).
-pub type M = { w: u32, n: u32, cells: List[u32] }
+type M = { w: u32, n: u32, cells: List[u32] }
 
-pub fn new() -> Pats {
+fn new() -> Pats {
     let mut p = Pats(List.new(), List.new())
     p.ps.push(Pat(true, 0, 0, 0, 0, 0, 0))
     p
 }
 
-pub const WILD: u32 = 0
+const WILD: u32 = 0
 
-pub fn ctor(inout p: Pats, ck: u32, ca: u32, cv: u64, subs: List[u32]) -> u32 {
+fn ctor(inout p: Pats, ck: u32, ca: u32, cv: u64, subs: List[u32]) -> u32 {
     let start = p.args.len() as u32
     for s in subs { p.args.push(s) }
     p.ps.push(Pat(false, ck, ca, cv, start, subs.len() as u32, 0))
     (p.ps.len() - 1) as u32
 }
 
-pub fn empty(w: u32) -> M { M(w, 0, List.new()) }
+fn empty(w: u32) -> M { M(w, 0, List.new()) }
 
-pub fn add_row(inout m: M, row: List[u32]) {
+fn add_row(inout m: M, row: List[u32]) {
     for x in row { m.cells.push(x) }
     m.n += 1
 }
 
-fn cell(m: M, r: u32, c: u32) -> u32 { m.cells[(r * m.w + c) as usize] }
+private fn cell(m: M, r: u32, c: u32) -> u32 { m.cells[(r * m.w + c) as usize] }
 
-fn same(p: Pats, a: u32, b: u32) -> bool {
+private fn same(p: Pats, a: u32, b: u32) -> bool {
     let x = p.ps[a as usize]
     let y = p.ps[b as usize]
     x.ck == y.ck && x.ca == y.ca && x.cv == y.cv && x.hi == y.hi
 }
 
 /// An integer range pattern `lo..=hi` (biased bounds: `bias`).
-pub fn range(inout p: Pats, lo: u64, hi: u64) -> u32 {
+fn range(inout p: Pats, lo: u64, hi: u64) -> u32 {
     p.ps.push(Pat(false, C_RANGE, 0, lo, 0, 0, hi))
     (p.ps.len() - 1) as u32
 }
 
-const TOP: u64 = 9223372036854775808
+private const TOP: u64 = 9223372036854775808
 
 /// v (negative: its magnitude, with `neg`) as an unsigned number in the order of int kind ik.
-pub fn bias(ik: u32, neg: bool, mag: u64) -> u64 {
+fn bias(ik: u32, neg: bool, mag: u64) -> u64 {
     let v = if neg { 0 -% mag } else { mag.copy() }
     if types.signed(ik) { return v +% TOP }
     v
 }
 
-type Iv = { lo: u64, hi: u64 }
+private type Iv = { lo: u64, hi: u64 }
 
 /// Every value of int kind ik, biased.
-fn domain(ik: u32) -> Iv {
+private fn domain(ik: u32) -> Iv {
     if ik == types.IK_I32 { return Iv(TOP - 2147483648, TOP + 2147483647) }
     if ik == types.IK_I64 { return Iv(0, 18446744073709551615) }
     if ik == types.IK_U8 { return Iv(0, 255) }
@@ -90,14 +90,14 @@ fn domain(ik: u32) -> Iv {
 }
 
 /// The values integer pattern x (C_INT or C_RANGE) matches.
-fn ival(ik: u32, x: Pat) -> Iv {
+private fn ival(ik: u32, x: Pat) -> Iv {
     if x.ck == C_RANGE { return Iv(x.cv, x.hi) }
     let b = bias(ik, x.ca == 1, x.cv)
     Iv(b, b)
 }
 
 /// Whether the column (or v0, NONE for none) has a range pattern.
-fn has_ranges(p: Pats, m: M, v0: u32) -> bool {
+private fn has_ranges(p: Pats, m: M, v0: u32) -> bool {
     if v0 != NONE && p.ps[v0 as usize].ck == C_RANGE && !p.ps[v0 as usize].wild { return true }
     for r in 0..m.n {
         let x = p.ps[cell(m, r, 0) as usize]
@@ -106,10 +106,10 @@ fn has_ranges(p: Pats, m: M, v0: u32) -> bool {
     false
 }
 
-const NONE: u32 = 4294967295
+private const NONE: u32 = 4294967295
 
 /// The starts of the intervals of `want` that the column's patterns don't split.
-fn cuts(p: Pats, m: M, ik: u32, want: Iv) -> List[u64] {
+private fn cuts(p: Pats, m: M, ik: u32, want: Iv) -> List[u64] {
     let mut pts: List[u64] = List.new()
     pts.push(want.lo)
     for r in 0..m.n {
@@ -141,7 +141,7 @@ fn cuts(p: Pats, m: M, ik: u32, want: Iv) -> List[u64] {
 
 /// The rows whose first pattern matches the interval starting at s (a wildcard, or a range
 /// or literal holding s), without that column.
-fn covering(p: Pats, m: M, ik: u32, s: u64) -> M {
+private fn covering(p: Pats, m: M, ik: u32, s: u64) -> M {
     let mut out = empty(m.w - 1)
     for r in 0..m.n {
         let x = p.ps[cell(m, r, 0) as usize]
@@ -156,7 +156,7 @@ fn covering(p: Pats, m: M, ik: u32, s: u64) -> M {
     out
 }
 
-fn useful_int(p: Pats, t: types.Types, m: M, v: List[u32], tys: List[u32]) -> bool {
+private fn useful_int(p: Pats, t: types.Types, m: M, v: List[u32], tys: List[u32]) -> bool {
     let ik = types.ik(t, tys[0])
     let x = p.ps[v[0] as usize]
     let want = if x.wild { domain(ik) } else { ival(ik, x) }
@@ -167,7 +167,7 @@ fn useful_int(p: Pats, t: types.Types, m: M, v: List[u32], tys: List[u32]) -> bo
 }
 
 /// A value biased by `bias` as text.
-fn unbias_text(ik: u32, b: u64) -> List[u8] {
+private fn unbias_text(ik: u32, b: u64) -> List[u8] {
     if !types.signed(ik) { return bytes.from_u64(b) }
     let v = b -% TOP
     if v >= TOP {
@@ -179,7 +179,7 @@ fn unbias_text(ik: u32, b: u64) -> List[u8] {
     bytes.from_u64(v)
 }
 
-fn missing_int(p: Pats, t: types.Types, names: intern.Interner, m: M, tys: List[u32]) -> Option[List[List[u8]]] {
+private fn missing_int(p: Pats, t: types.Types, names: intern.Interner, m: M, tys: List[u32]) -> Option[List[List[u8]]] {
     let ik = types.ik(t, tys[0])
     for s in cuts(p, m, ik, domain(ik)) {
         match missing(p, t, names, covering(p, m, ik, s), tail(tys)) {
@@ -196,10 +196,10 @@ fn missing_int(p: Pats, t: types.Types, names: intern.Interner, m: M, tys: List[
 }
 
 /// One constructor of a type with finitely many: its kind/argument and field types.
-type Sig = { ck: u32, ca: u32, fields: List[u32] }
+private type Sig = { ck: u32, ca: u32, fields: List[u32] }
 
 /// The constructors of `ty`, or None for types with infinitely many values.
-fn sig(t: types.Types, ty: u32) -> Option[List[Sig]] {
+private fn sig(t: types.Types, ty: u32) -> Option[List[Sig]] {
     let k = types.kind(t, ty)
     let mut out: List[Sig] = List.new()
     if k == types.T_BOOL {
@@ -232,7 +232,7 @@ fn sig(t: types.Types, ty: u32) -> Option[List[Sig]] {
 }
 
 /// Distinct constructors heading the rows, in order of appearance (as pattern ids).
-fn heads(p: Pats, m: M) -> List[u32] {
+private fn heads(p: Pats, m: M) -> List[u32] {
     let mut hs: List[u32] = List.new()
     for r in 0..m.n {
         let x = cell(m, r, 0)
@@ -246,7 +246,7 @@ fn heads(p: Pats, m: M) -> List[u32] {
     hs
 }
 
-fn heads_have(p: Pats, hs: List[u32], ck: u32, ca: u32) -> bool {
+private fn heads_have(p: Pats, hs: List[u32], ck: u32, ca: u32) -> bool {
     for h in hs {
         let x = p.ps[h as usize]
         if x.ck == ck && x.ca == ca && x.cv == 0 { return true }
@@ -256,7 +256,7 @@ fn heads_have(p: Pats, hs: List[u32], ck: u32, ca: u32) -> bool {
 
 /// Rows whose head is constructor `c` (its sub-patterns spliced in) or a wildcard (`arity`
 /// wildcards spliced in).
-fn specialize(p: Pats, m: M, c: Pat, arity: u32) -> M {
+private fn specialize(p: Pats, m: M, c: Pat, arity: u32) -> M {
     let mut out = empty(arity + m.w - 1)
     for r in 0..m.n {
         let x = p.ps[cell(m, r, 0) as usize]
@@ -274,7 +274,7 @@ fn specialize(p: Pats, m: M, c: Pat, arity: u32) -> M {
     out
 }
 
-fn default_rows(p: Pats, m: M) -> M {
+private fn default_rows(p: Pats, m: M) -> M {
     let mut out = empty(m.w - 1)
     for r in 0..m.n {
         if !p.ps[cell(m, r, 0) as usize].wild { continue }
@@ -285,26 +285,26 @@ fn default_rows(p: Pats, m: M) -> M {
     out
 }
 
-fn tail(xs: List[u32]) -> List[u32] {
+private fn tail(xs: List[u32]) -> List[u32] {
     let mut out: List[u32] = List.new()
     for i in 1..xs.len() { out.push(xs[i]) }
     out
 }
 
-fn concat(a: List[u32], b: List[u32]) -> List[u32] {
+private fn concat(a: List[u32], b: List[u32]) -> List[u32] {
     let mut out = a.copy()
     for x in b { out.push(x) }
     out
 }
 
-fn wilds(n: u32) -> List[u32] {
+private fn wilds(n: u32) -> List[u32] {
     let mut out: List[u32] = List.new()
     for i in 0..n { out.push(WILD) }
     out
 }
 
 /// Would `v` match some value that no row of `m` matches? (`tys` are the column types.)
-pub fn useful(p: Pats, t: types.Types, m: M, v: List[u32], tys: List[u32]) -> bool {
+fn useful(p: Pats, t: types.Types, m: M, v: List[u32], tys: List[u32]) -> bool {
     if v.len() == 0 { return m.n == 0 }
     if types.kind(t, tys[0]) == types.T_INT && has_ranges(p, m, v[0]) { return useful_int(p, t, m, v, tys) }
     let x = p.ps[v[0] as usize]
@@ -336,14 +336,14 @@ pub fn useful(p: Pats, t: types.Types, m: M, v: List[u32], tys: List[u32]) -> bo
     useful(p, t, default_rows(p, m), tail(v), tail(tys))
 }
 
-fn complete(p: Pats, hs: List[u32], all: List[Sig]) -> bool {
+private fn complete(p: Pats, hs: List[u32], all: List[Sig]) -> bool {
     for s in all {
         if !heads_have(p, hs, s.ck, s.ca) { return false }
     }
     true
 }
 
-fn field_tys(t: types.Types, ty: u32, c: Pat) -> List[u32] {
+private fn field_tys(t: types.Types, ty: u32, c: Pat) -> List[u32] {
     match sig(t, ty) {
         Some(all) => {
             for s in all {
@@ -356,7 +356,7 @@ fn field_tys(t: types.Types, ty: u32, c: Pat) -> List[u32] {
 }
 
 /// How a constructor prints in a witness.
-fn show(t: types.Types, names: intern.Interner, ty: u32, ck: u32, ca: u32, cv: u64, inner: List[List[u8]]) -> List[u8] {
+private fn show(t: types.Types, names: intern.Interner, ty: u32, ck: u32, ca: u32, cv: u64, inner: List[List[u8]]) -> List[u8] {
     let mut out: List[u8] = List.new()
     if ck == C_BOOL {
         let s = if ca == 1 { "true" } else { "false" }
@@ -398,7 +398,7 @@ fn show(t: types.Types, names: intern.Interner, ty: u32, ck: u32, ca: u32, cv: u
 }
 
 /// A witness (one text per column) of a value no row matches, or None if `m` is exhaustive.
-pub fn missing(p: Pats, t: types.Types, names: intern.Interner, m: M, tys: List[u32]) -> Option[List[List[u8]]] {
+fn missing(p: Pats, t: types.Types, names: intern.Interner, m: M, tys: List[u32]) -> Option[List[List[u8]]] {
     if tys.len() == 0 {
         if m.n == 0 { return Some(List.new()) }
         return None
@@ -457,7 +457,7 @@ pub fn missing(p: Pats, t: types.Types, names: intern.Interner, m: M, tys: List[
 /// column's type: one that some row names is specialized and its witnesses kept; one that no row names gives itself
 /// (with `_` fields) for each witness of the rows that start with a wildcard. `left` bounds the work: it counts down
 /// at every witness found, and nothing more is looked for at 0.
-pub fn missing_all(p: Pats, t: types.Types, names: intern.Interner, m: M, tys: List[u32], inout left: u32) -> List[List[List[u8]]] {
+fn missing_all(p: Pats, t: types.Types, names: intern.Interner, m: M, tys: List[u32], inout left: u32) -> List[List[List[u8]]] {
     let mut out: List[List[List[u8]]] = List.new()
     if left == 0 { return out }
     if tys.len() == 0 {

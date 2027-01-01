@@ -19,11 +19,11 @@ import std.io
 import std.env
 import std.proc
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
-fn is(a: List[u8], x: str) -> bool { bytes.eq(a, s(x)) }
+private fn is(a: List[u8], x: str) -> bool { bytes.eq(a, s(x)) }
 
-fn valid(list: List[u8]) -> bool {
+private fn valid(list: List[u8]) -> bool {
     if list.len() == 0 { return false }
     for part in bytes.split(list, 44) {
         if !(is(part, "address") || is(part, "undefined") || is(part, "thread")) { return false }
@@ -37,7 +37,7 @@ fn valid(list: List[u8]) -> bool {
     !(thread && other)
 }
 
-fn usage(msg: str) uses io {
+private fn usage(msg: str) uses io {
     let mut m = s("eiderc: ")
     bytes.append(inout m, s(msg))
     io.errln(m)
@@ -45,7 +45,7 @@ fn usage(msg: str) uses io {
 }
 
 /// If the arguments ask for a sanitizer, runs eiderc again with it and exits with its code.
-pub fn run_if_asked() uses io, fs, net {
+fn run_if_asked() uses io, fs, net {
     let argv = env.args()
     let mut san: List[u8] = List.new()
     let mut rest: List[List[u8]] = List.new()

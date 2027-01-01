@@ -26,7 +26,7 @@
 /// A lazy sequence: `next` gives the following item, or None when there are no more (and
 /// keeps giving None afterwards). The other methods are built on it; an impl writes `next` and
 /// names `Item`.
-pub trait Seq {
+trait Seq {
     type Item
     fn next(inout self) -> Option[Self.Item]
 
@@ -168,10 +168,10 @@ pub trait Seq {
 // ---- sources
 
 /// The integers from `at` up to, not including, `end`.
-pub type Range = { at: i64, end: i64 }
+type Range = { at: i64, end: i64 }
 
 /// `lo, lo + 1, ..., hi - 1` (nothing when `hi <= lo`).
-pub fn range(lo: i64, hi: i64) -> Range { Range(lo, hi) }
+fn range(lo: i64, hi: i64) -> Range { Range(lo, hi) }
 
 impl Seq for Range {
     type Item = i64
@@ -183,10 +183,10 @@ impl Seq for Range {
 }
 
 /// The elements of a List, in order.
-pub type Items[T] = { xs: List[T], at: usize }
+type Items[T] = { xs: List[T], at: usize }
 
 /// The elements of `xs`, in order. The sequence shares the List's buffer until one of them changes.
-pub fn list[T](xs: List[T]) -> Items[T] { Items(xs, 0) }
+fn list[T](xs: List[T]) -> Items[T] { Items(xs, 0) }
 
 impl[T] Seq for Items[T] {
     type Item = T
@@ -198,9 +198,9 @@ impl[T] Seq for Items[T] {
 }
 
 /// One value, again and again; bound it with `take`.
-pub type Repeated[T] = { x: T }
+type Repeated[T] = { x: T }
 
-pub fn repeat[T](x: T) -> Repeated[T] { Repeated(x) }
+fn repeat[T](x: T) -> Repeated[T] { Repeated(x) }
 
 impl[T] Seq for Repeated[T] {
     type Item = T
@@ -208,11 +208,11 @@ impl[T] Seq for Repeated[T] {
 }
 
 /// The items a function gives, until it gives None.
-pub type FromFn[F] = { f: F }
+type FromFn[F] = { f: F }
 
 /// A sequence that asks `f` for each item. A closure can't change what it captures, so `f` reads its state
 /// from a `Ref` or another shared cell.
-pub fn from_fn[T](f: fn() -> Option[T]) -> FromFn[fn() -> Option[T]] { FromFn(f) }
+fn from_fn[T](f: fn() -> Option[T]) -> FromFn[fn() -> Option[T]] { FromFn(f) }
 
 impl[T] Seq for FromFn[fn() -> Option[T]] {
     type Item = T
@@ -221,7 +221,7 @@ impl[T] Seq for FromFn[fn() -> Option[T]] {
 
 // ---- adapters
 
-pub type Mapped[S, F] = { src: S, f: F }
+type Mapped[S, F] = { src: S, f: F }
 
 impl[S: Seq, B] Seq for Mapped[S, fn(S.Item) -> B] {
     type Item = B
@@ -233,7 +233,7 @@ impl[S: Seq, B] Seq for Mapped[S, fn(S.Item) -> B] {
     }
 }
 
-pub type Filtered[S, F] = { src: S, keep: F }
+type Filtered[S, F] = { src: S, keep: F }
 
 impl[S: Seq] Seq for Filtered[S, fn(S.Item) -> bool] {
     type Item = S.Item
@@ -255,7 +255,7 @@ impl[S: Seq] Seq for Filtered[S, fn(S.Item) -> bool] {
     }
 }
 
-pub type Taken[S] = { src: S, left: usize }
+type Taken[S] = { src: S, left: usize }
 
 impl[S: Seq] Seq for Taken[S] {
     type Item = S.Item
@@ -266,7 +266,7 @@ impl[S: Seq] Seq for Taken[S] {
     }
 }
 
-pub type Skipped[S] = { src: S, left: usize }
+type Skipped[S] = { src: S, left: usize }
 
 impl[S: Seq] Seq for Skipped[S] {
     type Item = S.Item
@@ -282,7 +282,7 @@ impl[S: Seq] Seq for Skipped[S] {
     }
 }
 
-pub type TakenWhile[S, F] = { src: S, keep: F, done: bool }
+type TakenWhile[S, F] = { src: S, keep: F, done: bool }
 
 impl[S: Seq] Seq for TakenWhile[S, fn(S.Item) -> bool] {
     type Item = S.Item
@@ -302,7 +302,7 @@ impl[S: Seq] Seq for TakenWhile[S, fn(S.Item) -> bool] {
     }
 }
 
-pub type SkippedWhile[S, F] = { src: S, drop: F, started: bool }
+type SkippedWhile[S, F] = { src: S, drop: F, started: bool }
 
 impl[S: Seq] Seq for SkippedWhile[S, fn(S.Item) -> bool] {
     type Item = S.Item
@@ -326,7 +326,7 @@ impl[S: Seq] Seq for SkippedWhile[S, fn(S.Item) -> bool] {
     }
 }
 
-pub type Enumerated[S] = { src: S, at: usize }
+type Enumerated[S] = { src: S, at: usize }
 
 impl[S: Seq] Seq for Enumerated[S] {
     type Item = (usize, S.Item)
@@ -341,7 +341,7 @@ impl[S: Seq] Seq for Enumerated[S] {
     }
 }
 
-pub type Zipped[A, B] = { a: A, b: B }
+type Zipped[A, B] = { a: A, b: B }
 
 impl[A: Seq, B: Seq] Seq for Zipped[A, B] {
     type Item = (A.Item, B.Item)
@@ -358,7 +358,7 @@ impl[A: Seq, B: Seq] Seq for Zipped[A, B] {
     }
 }
 
-pub type Chained[A, B] = { a: A, b: B, second: bool }
+type Chained[A, B] = { a: A, b: B, second: bool }
 
 impl[A: Seq, B: Seq] Seq for Chained[A, B] {
     type Item = A.Item
@@ -374,7 +374,7 @@ impl[A: Seq, B: Seq] Seq for Chained[A, B] {
 }
 
 /// A sequence as a value `for` takes (the language's `Iter`): `for x in seq.each() { ... }`.
-pub type Each[S] = { seq: S }
+type Each[S] = { seq: S }
 
 impl[S: Seq] Iter for Each[S] {
     fn next(inout self) -> Option[S.Item] { self.seq.next() }

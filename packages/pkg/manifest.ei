@@ -42,21 +42,21 @@ import toml
 import toml.doc
 import pkg.semver
 
-pub type Source = | Path(dir: List[u8]) | Git(url: List[u8], version: List[u8], rev: List[u8]) | Toolchain
+type Source = | Path(dir: List[u8]) | Git(url: List[u8], version: List[u8], rev: List[u8]) | Toolchain
 
-pub type Dep = { name: List[u8], source: Source, grants: List[List[u8]], line: u32 }
+type Dep = { name: List[u8], source: Source, grants: List[List[u8]], line: u32 }
 
 /// `[policy.allow] <cap> = [pkgs]`: only `pkgs` may be granted `cap`.
-pub type Allow = { cap: List[u8], pkgs: List[List[u8]], line: u32 }
+type Allow = { cap: List[u8], pkgs: List[List[u8]], line: u32 }
 
 /// `[policy]`: capabilities never granted (`deny`), and ones granted only to some packages.
-pub type Policy = { deny: List[List[u8]], deny_line: u32, allow: List[Allow] }
+type Policy = { deny: List[List[u8]], deny_line: u32, allow: List[Allow] }
 
-pub type Manifest = { name: List[u8], version: List[u8], entry: List[u8], main: List[u8], deps: List[Dep], dir: List[u8], policy: Policy }
+type Manifest = { name: List[u8], version: List[u8], entry: List[u8], main: List[u8], deps: List[Dep], dir: List[u8], policy: Policy }
 
-pub fn file_in(dir: List[u8]) -> List[u8] { fs.join(dir, sys.lit("eider.toml")) }
+fn file_in(dir: List[u8]) -> List[u8] { fs.join(dir, sys.lit("eider.toml")) }
 
-pub fn at(file: List[u8], line: u32, col: u32, m: String) -> String {
+fn at(file: List[u8], line: u32, col: u32, m: String) -> String {
     let mut s = sys.to_string(file)
     s.push_str(":")
     s.append(String.from_int(line as i64))
@@ -67,30 +67,30 @@ pub fn at(file: List[u8], line: u32, col: u32, m: String) -> String {
     s
 }
 
-fn bad(file: List[u8], line: u32, m: str) -> String { at(file, line, 1, String.from(m)) }
+private fn bad(file: List[u8], line: u32, m: str) -> String { at(file, line, 1, String.from(m)) }
 
 /// `core` and `std`: the toolchain's packages, which every file imports by name
 /// (`import "std/fs"`) and no manifest declares (their eider.toml files are the compiler's,
 /// never loaded here).
-pub fn toolchain_name(n: List[u8]) -> bool { bytes.eq(n, sys.lit("core")) || bytes.eq(n, sys.lit("std")) }
+fn toolchain_name(n: List[u8]) -> bool { bytes.eq(n, sys.lit("core")) || bytes.eq(n, sys.lit("std")) }
 
 /// The packages a toolchain ships besides `core` and `std`, under its `packages/`, which a
 /// manifest names with `[deps.<name>] toolchain = true` (resolve.ei): their code and the
 /// library they link (crypto's backend) are the toolchain's, versioned with it.
-pub fn shipped_names() -> List[List[u8]] {
+fn shipped_names() -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     out.push(sys.lit("crypto"))
     out
 }
 
-pub fn shipped(n: List[u8]) -> bool {
+fn shipped(n: List[u8]) -> bool {
     for x in shipped_names() {
         if bytes.eq(n, x) { return true }
     }
     false
 }
 
-pub fn valid_name(n: List[u8]) -> bool {
+fn valid_name(n: List[u8]) -> bool {
     if n.len() == 0 { return false }
     if !(n[0] >= 97 && n[0] <= 122) { return false }
     for c in n {
@@ -100,7 +100,7 @@ pub fn valid_name(n: List[u8]) -> bool {
 }
 
 /// MAJOR.MINOR (`eider = "0.1"`): two runs of digits joined by one `.`.
-pub fn valid_series(v: List[u8]) -> bool {
+fn valid_series(v: List[u8]) -> bool {
     let mut dots = 0
     let mut run = 0
     for c in v {
@@ -118,14 +118,14 @@ pub fn valid_series(v: List[u8]) -> bool {
 }
 
 /// The MAJOR and MINOR of a series or a version.
-pub fn series_parts(v: List[u8]) -> (u64, u64) {
+fn series_parts(v: List[u8]) -> (u64, u64) {
     let parts = bytes.split(v, 46)
     (bytes.parse_u64(parts[0]).unwrap_or(0), bytes.parse_u64(parts[1]).unwrap_or(0))
 }
 
 /// A floor: MAJOR.MINOR, or MAJOR.MINOR.PATCH (`>=0.10.3`). Returns its MAJOR.MINOR ("" when
 /// `v` is neither).
-fn floor_series(v: List[u8]) -> List[u8] {
+private fn floor_series(v: List[u8]) -> List[u8] {
     if valid_series(v) { return v.copy() }
     let parts = bytes.split(v, 46)
     if parts.len() != 3 || parts[2].len() == 0 { return List.new() }
@@ -144,7 +144,7 @@ fn floor_series(v: List[u8]) -> List[u8] {
 /// spaces allowed around the parts. The floor of a range may name a patch (`>=X.Y.Z`,
 /// `>=X.Y.Z, <A.B`: version X.Y.Z or later). The compiler reads the same forms (compiler/resolve.ei
 /// parse_need) and checks its own version against them.
-pub fn valid_need(v0: List[u8]) -> bool {
+fn valid_need(v0: List[u8]) -> bool {
     let v = bytes.trim(v0)
     if !(v.len() >= 2 && v[0] == 62 && v[1] == 61) { return valid_series(v) }
     let parts = bytes.split(bytes.slice(v, 2, v.len()), 44)
@@ -161,7 +161,7 @@ pub fn valid_need(v0: List[u8]) -> bool {
     a < c || (a == c && b < d)
 }
 
-pub fn known_cap(c: List[u8]) -> bool {
+fn known_cap(c: List[u8]) -> bool {
     let caps = ["io", "clock", "fs", "net", "threads", "ffi", "sysadmin"]
     for i in 0..7 {
         if bytes.eq(c, sys.lit(caps[i as usize])) { return true }
@@ -176,10 +176,10 @@ pub fn known_cap(c: List[u8]) -> bool {
 /// A member as the file has it: `Has(v)` when it reads as a `T`, `Wrong` when something else
 /// is written there (the check that uses the member says what it must be, in the order the
 /// checks are made), `Absent` when nothing is: no member, or a table with no value in it.
-pub type Slot[T] = | Has(v: T) | Wrong | Absent
+type Slot[T] = | Has(v: T) | Wrong | Absent
 
 /// A table with no value anywhere in it.
-fn hollow[D: serialization.Deserializer](d: D) -> bool {
+private fn hollow[D: serialization.Deserializer](d: D) -> bool {
     if d.kind() != serialization.KMap { return false }
     for i in 0..d.len() {
         if !hollow(d.value_at(i)) { return false }
@@ -199,7 +199,7 @@ impl[T: serialization.Deserialize] serialization.Deserialize for Slot[T] {
 }
 
 /// A table whose keys are names (`[deps.<name>]`): the members in the order of the file.
-pub type Table[T] = { keys: List[List[u8]], vals: List[T] }
+type Table[T] = { keys: List[List[u8]], vals: List[T] }
 
 impl[T: serialization.Deserialize] serialization.Deserialize for Table[T] {
     fn deserialize[D: serialization.Deserializer](d: D) -> Result[Table[T], serialization.Error] {
@@ -219,41 +219,41 @@ impl[T: serialization.Deserialize] serialization.Deserialize for Table[T] {
 // file (`known`), so the records ignore what they do not name ([lints] is the compiler's).
 
 @[derive(Deserialize), toml(unknown = "ignore")]
-type PackageT = { name: Slot[String], version: Slot[String], entry: Slot[String], main: Slot[String], eider: Slot[String], description: Slot[String], sandbox: Slot[bool] }
+private type PackageT = { name: Slot[String], version: Slot[String], entry: Slot[String], main: Slot[String], eider: Slot[String], description: Slot[String], sandbox: Slot[bool] }
 
 @[derive(Deserialize), toml(unknown = "ignore")]
-type DepT = { path: Slot[String], git: Slot[String], version: Slot[String], rev: Slot[String], @[toml(name = "uses")] grants: Slot[List[String]], toolchain: Slot[bool] }
+private type DepT = { path: Slot[String], git: Slot[String], version: Slot[String], rev: Slot[String], @[toml(name = "uses")] grants: Slot[List[String]], toolchain: Slot[bool] }
 
 @[derive(Deserialize), toml(unknown = "ignore")]
-type PolicyT = { deny: Slot[List[String]] }
+private type PolicyT = { deny: Slot[List[String]] }
 
 @[derive(Deserialize), toml(unknown = "ignore")]
-type FfiT = { symbols: Slot[List[String]], libs: Slot[List[String]] }
+private type FfiT = { symbols: Slot[List[String]], libs: Slot[List[String]] }
 
 @[derive(Deserialize), toml(unknown = "ignore")]
-type CryptoT = { provider: Slot[String] }
+private type CryptoT = { provider: Slot[String] }
 
 @[derive(Deserialize), toml(unknown = "ignore")]
-type BuildT = { target: Slot[String] }
+private type BuildT = { target: Slot[String] }
 
 @[derive(Deserialize), toml(unknown = "ignore")]
-type FileT = { package: Slot[PackageT], deps: Table[Slot[DepT]], policy: Slot[PolicyT], ffi: Slot[FfiT], crypto: Slot[CryptoT], build: Slot[BuildT] }
+private type FileT = { package: Slot[PackageT], deps: Table[Slot[DepT]], policy: Slot[PolicyT], ffi: Slot[FfiT], crypto: Slot[CryptoT], build: Slot[BuildT] }
 
-fn absent[T](s: Slot[T]) -> bool {
+private fn absent[T](s: Slot[T]) -> bool {
     match s {
         Absent => true
         _ => false
     }
 }
 
-pub fn byte_lists(xs: List[String]) -> List[List[u8]] {
+fn byte_lists(xs: List[String]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for x in xs { out.push(x.bytes()) }
     out
 }
 
 /// The line of the value at key `k` (`package.name`), or `dflt` when there is none.
-fn line_of(d: doc.Doc, k: List[u8], dflt: u32) -> u32 {
+private fn line_of(d: doc.Doc, k: List[u8], dflt: u32) -> u32 {
     match doc.locate(d, k) {
         Some(id) => doc.line(d, id)
         None => dflt
@@ -261,7 +261,7 @@ fn line_of(d: doc.Doc, k: List[u8], dflt: u32) -> u32 {
 }
 
 /// The string at key `k`: None when absent, an error when it is not a string.
-fn str_at(d: doc.Doc, file: List[u8], k: List[u8], s: Slot[String]) -> Result[Option[List[u8]], error.Failure] {
+private fn str_at(d: doc.Doc, file: List[u8], k: List[u8], s: Slot[String]) -> Result[Option[List[u8]], error.Failure] {
     match s {
         Has(v) => Ok(Some(v.bytes()))
         Absent => Ok(None)
@@ -274,7 +274,7 @@ fn str_at(d: doc.Doc, file: List[u8], k: List[u8], s: Slot[String]) -> Result[Op
     }
 }
 
-fn key(a: str, b: List[u8], c: str) -> List[u8] {
+private fn key(a: str, b: List[u8], c: str) -> List[u8] {
     let mut k = sys.lit(a)
     bytes.append(inout k, b)
     bytes.append(inout k, sys.lit(c))
@@ -285,9 +285,9 @@ fn key(a: str, b: List[u8], c: str) -> List[u8] {
 /// `a.<n>`), which is what the unknown-key check goes by. `shown` is the key for a message:
 /// the same, but for a segment that was written quoted with a `.` in it, which keeps its
 /// quotes (`"deps.json".path` is not `deps.json.path`).
-type Leaf = { key: List[u8], shown: List[u8], node: u32 }
+private type Leaf = { key: List[u8], shown: List[u8], node: u32 }
 
-fn join_key(prefix: List[u8], k: List[u8]) -> List[u8] {
+private fn join_key(prefix: List[u8], k: List[u8]) -> List[u8] {
     if prefix.len() == 0 { return k }
     let mut out = prefix.copy()
     out.push(46)
@@ -296,7 +296,7 @@ fn join_key(prefix: List[u8], k: List[u8]) -> List[u8] {
 }
 
 /// An array whose elements are all tables (`[[a]]`).
-fn is_tables(d: doc.Doc, id: u32) -> bool {
+private fn is_tables(d: doc.Doc, id: u32) -> bool {
     if doc.kind(d, id) != doc.ARRAY || doc.len(d, id) == 0 { return false }
     for i in 0..doc.len(d, id) {
         match doc.child_at(d, id, i) {
@@ -310,7 +310,7 @@ fn is_tables(d: doc.Doc, id: u32) -> bool {
 }
 
 /// Every value below `id` (scalars and arrays of values; tables are walked into).
-fn leaves_of(d: doc.Doc, id: u32, key: List[u8], shown: List[u8], inout out: List[Leaf]) {
+private fn leaves_of(d: doc.Doc, id: u32, key: List[u8], shown: List[u8], inout out: List[Leaf]) {
     let k = doc.kind(d, id)
     if k == doc.TABLE {
         for i in 0..doc.len(d, id) {
@@ -341,7 +341,7 @@ fn leaves_of(d: doc.Doc, id: u32, key: List[u8], shown: List[u8], inout out: Lis
 
 /// The values of the file in the order they are written (a document's nodes are numbered in
 /// that order).
-fn leaves(d: doc.Doc) -> List[Leaf] {
+private fn leaves(d: doc.Doc) -> List[Leaf] {
     let mut out: List[Leaf] = List.new()
     leaves_of(d, d.root, List.new(), List.new(), inout out)
     // insertion sort: the tree is nearly in file order already
@@ -359,7 +359,7 @@ fn leaves(d: doc.Doc) -> List[Leaf] {
 
 /// Every key must be one we know: catches typos like `verison`. The first that is not, in the
 /// order of the file, is the error.
-fn known(d: doc.Doc, file: List[u8], all: List[Leaf]) -> Result[bool, error.Failure] {
+private fn known(d: doc.Doc, file: List[u8], all: List[Leaf]) -> Result[bool, error.Failure] {
     // crypto.provider: the backend scripts/crypto-build.sh links (packages/crypto, core/crypto/README.md)
     // build.target: the default target of `eiderc build` (compiler/driver.ei manifest_target, which judges the triple)
     // package.sandbox: the package's programs are built as `--sandbox` builds them (compiler/lock.ei)
@@ -410,7 +410,7 @@ fn known(d: doc.Doc, file: List[u8], all: List[Leaf]) -> Result[bool, error.Fail
 
 /// `[ffi]` (docs/site/reference/unsafe-contract.md): `symbols` is an array of C identifiers, `libs` an array of library
 /// names (what follows `-l`: letters, digits and `_-+.`).
-fn check_ffi(d: doc.Doc, file: List[u8], ffi: FfiT) -> Result[bool, error.Failure] {
+private fn check_ffi(d: doc.Doc, file: List[u8], ffi: FfiT) -> Result[bool, error.Failure] {
     for k in ["ffi.symbols", "ffi.libs"] {
         let slot = if k == "ffi.symbols" { ffi.symbols } else { ffi.libs }
         let line = line_of(d, sys.lit(k), 1)
@@ -448,7 +448,7 @@ fn check_ffi(d: doc.Doc, file: List[u8], ffi: FfiT) -> Result[bool, error.Failur
 
 /// A syntax error, as the TOML parser gives it. A key written twice keeps the words and the
 /// place (the start of its line) it had before the parser was eider-toml's document parser.
-pub fn syntax(file: List[u8], e: doc.ParseError) -> String {
+fn syntax(file: List[u8], e: doc.ParseError) -> String {
     if bytes.eq(e.msg.bytes(), sys.lit("the key is defined twice")) { return at(file, e.line, 1, String.from("duplicate key")) }
     at(file, e.line, e.col, e.msg)
 }
@@ -460,7 +460,7 @@ pub fn syntax(file: List[u8], e: doc.ParseError) -> String {
 /// from it (its `eider`, `sandbox`), so a manifest eider-pkg accepted and the compiler could
 /// not read would lose those silently. This check goes when the compiler reads the document
 /// tree too; nothing else here uses the flattened reader (#174).
-pub fn in_subset(src: List[u8], file: List[u8]) -> Result[bool, error.Failure] {
+fn in_subset(src: List[u8], file: List[u8]) -> Result[bool, error.Failure] {
     match toml.parse(src) {
         Ok(_) => Ok(true)
         Err(e) => error.fail(at(file, e.line, e.col, e.msg))
@@ -468,7 +468,7 @@ pub fn in_subset(src: List[u8], file: List[u8]) -> Result[bool, error.Failure] {
 }
 
 /// Parse eider.toml text. `file` is used in messages, `dir` is the manifest's directory.
-pub fn parse(src: List[u8], file: List[u8], dir: List[u8]) -> Result[Manifest, error.Failure] {
+fn parse(src: List[u8], file: List[u8], dir: List[u8]) -> Result[Manifest, error.Failure] {
     in_subset(src, file)?
     let d = match doc.parse(src) {
         Ok(x) => x
@@ -622,7 +622,7 @@ pub fn parse(src: List[u8], file: List[u8], dir: List[u8]) -> Result[Manifest, e
 }
 
 /// `[policy]`: `deny = [caps]` and `[policy.allow] <cap> = [packages]`.
-fn policy_of(d: doc.Doc, file: List[u8], policy: Slot[PolicyT], all: List[Leaf]) -> Result[Policy, error.Failure] {
+private fn policy_of(d: doc.Doc, file: List[u8], policy: Slot[PolicyT], all: List[Leaf]) -> Result[Policy, error.Failure] {
     let mut p = Policy(List.new(), 0, List.new())
     let deny = match policy {
         Has(t) => t.deny
@@ -677,7 +677,7 @@ fn policy_of(d: doc.Doc, file: List[u8], policy: Slot[PolicyT], all: List[Leaf])
     Ok(p)
 }
 
-pub fn load(dir: List[u8]) -> Result[Manifest, error.Failure] uses fs {
+fn load(dir: List[u8]) -> Result[Manifest, error.Failure] uses fs {
     let file = file_in(dir)
     let src = fs.read(file)?
     parse(src, file, dir)

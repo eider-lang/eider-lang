@@ -6,36 +6,36 @@
 import core.os
 
 /// Nanoseconds from an arbitrary start; never goes backwards, unaffected by setting the clock.
-pub fn mono_ns() -> i64 uses clock { os.time_mono_ns() }
+fn mono_ns() -> i64 uses clock { os.time_mono_ns() }
 
 /// Milliseconds on the same clock.
-pub fn mono_ms() -> i64 uses clock { os.time_mono_ns() / 1000000 }
+fn mono_ms() -> i64 uses clock { os.time_mono_ns() / 1000000 }
 
 /// Nanoseconds since 1970-01-01 00:00 UTC. It jumps when the system clock is set: use it for
 /// timestamps, never to measure durations.
-pub fn wall_ns() -> i64 uses clock { os.time_wall_ns() }
+fn wall_ns() -> i64 uses clock { os.time_wall_ns() }
 
 /// Seconds since the Unix epoch.
-pub fn unix_seconds() -> i64 uses clock { os.time_wall_ns() / 1000000000 }
+fn unix_seconds() -> i64 uses clock { os.time_wall_ns() / 1000000000 }
 
 /// Sleep at least `ns` nanoseconds (signals don't cut it short).
-pub fn sleep_ns(ns: i64) uses clock { os.sleep_ns(ns) }
+fn sleep_ns(ns: i64) uses clock { os.sleep_ns(ns) }
 
-pub fn sleep_ms(ms: i64) uses clock { os.sleep_ns(ms * 1000000) }
+fn sleep_ms(ms: i64) uses clock { os.sleep_ns(ms * 1000000) }
 
-const MAX: i64 = 9223372036854775807
+private const MAX: i64 = 9223372036854775807
 
 // ---- Duration: a span of time in nanoseconds (never negative from the constructors below;
 // `sub` stops at zero). Up to about 292 years; the constructors trap on overflow, like any
 // arithmetic.
 
-pub type Duration = { ns: i64 }
+type Duration = { ns: i64 }
 
-pub fn nanos(n: i64) -> Duration { Duration(n) }
-pub fn micros(n: i64) -> Duration { Duration(n * 1000) }
-pub fn millis(n: i64) -> Duration { Duration(n * 1000000) }
-pub fn seconds(n: i64) -> Duration { Duration(n * 1000000000) }
-pub fn zero() -> Duration { Duration(0) }
+fn nanos(n: i64) -> Duration { Duration(n) }
+fn micros(n: i64) -> Duration { Duration(n * 1000) }
+fn millis(n: i64) -> Duration { Duration(n * 1000000) }
+fn seconds(n: i64) -> Duration { Duration(n * 1000000000) }
+fn zero() -> Duration { Duration(0) }
 
 impl Duration {
     fn as_ns(self) -> i64 { self.ns }
@@ -68,13 +68,13 @@ impl Duration {
 // boundaries (not a timeout), so a chain of calls shares one budget: each call waits at most
 // until the same instant.
 
-pub type Deadline = { at_ns: i64 }
+type Deadline = { at_ns: i64 }
 
 /// No deadline: waits are unbounded.
-pub fn never() -> Deadline { Deadline(MAX) }
+fn never() -> Deadline { Deadline(MAX) }
 
 /// The deadline `d` from now (saturating: a huge `d` is `never()`).
-pub fn after(d: Duration) -> Deadline uses clock {
+fn after(d: Duration) -> Deadline uses clock {
     let now = os.time_mono_ns()
     if d.ns >= MAX - now { return Deadline(MAX) }
     if d.ns <= 0 { return Deadline(now) }
@@ -82,13 +82,13 @@ pub fn after(d: Duration) -> Deadline uses clock {
 }
 
 /// The deadline `ms` milliseconds from now.
-pub fn after_ms(ms: i64) -> Deadline uses clock { after(millis(ms)) }
+fn after_ms(ms: i64) -> Deadline uses clock { after(millis(ms)) }
 
 /// A deadline that has already passed: an operation given it doesn't wait at all.
-pub fn now() -> Deadline uses clock { Deadline(os.time_mono_ns()) }
+fn now() -> Deadline uses clock { Deadline(os.time_mono_ns()) }
 
 /// The deadline at `ns` on the monotonic clock (`mono_ns`).
-pub fn at_mono_ns(ns: i64) -> Deadline { Deadline(ns) }
+fn at_mono_ns(ns: i64) -> Deadline { Deadline(ns) }
 
 impl Deadline {
     fn is_never(self) -> bool { self.at_ns == MAX }
@@ -127,10 +127,10 @@ impl Deadline {
 }
 
 /// Sleep for `d`.
-pub fn sleep(d: Duration) uses clock { os.sleep_ns(d.ns) }
+fn sleep(d: Duration) uses clock { os.sleep_ns(d.ns) }
 
 /// Sleep until `dl` has passed (forever for `never()`: don't).
-pub fn sleep_until(dl: Deadline) uses clock {
+fn sleep_until(dl: Deadline) uses clock {
     let left = dl.remaining()
     if left.ns > 0 { os.sleep_ns(left.ns) }
 }
@@ -144,7 +144,7 @@ pub fn sleep_until(dl: Deadline) uses clock {
 /// What a fake clock can't change: the deadlines that std's blocking calls wait on are on
 /// the real monotonic clock (a deadline from `deadline_on` with a fake clock is only for
 /// `expired_on`/`remaining_on`).
-pub trait Clock {
+trait Clock {
     /// Nanoseconds on the monotonic clock (`mono_ns`).
     fn mono_ns(self) -> i64 uses clock
     /// Nanoseconds since the Unix epoch (`wall_ns`).
@@ -154,9 +154,9 @@ pub trait Clock {
 }
 
 /// The operating system's clocks.
-pub type System = { unused: u8 }
+type System = { unused: u8 }
 
-pub fn system() -> System { System(0) }
+fn system() -> System { System(0) }
 
 impl Clock for System {
     fn mono_ns(self) -> i64 uses clock { os.time_mono_ns() }
@@ -165,7 +165,7 @@ impl Clock for System {
 }
 
 /// The deadline `d` from now on clock `c` (saturating, as `after`).
-pub fn deadline_on[C: Clock](c: C, d: Duration) -> Deadline uses clock {
+fn deadline_on[C: Clock](c: C, d: Duration) -> Deadline uses clock {
     let now = c.mono_ns()
     if d.ns >= MAX - now { return Deadline(MAX) }
     if d.ns <= 0 { return Deadline(now) }
@@ -173,13 +173,13 @@ pub fn deadline_on[C: Clock](c: C, d: Duration) -> Deadline uses clock {
 }
 
 /// Whether `dl` has passed on clock `c`.
-pub fn expired_on[C: Clock](c: C, dl: Deadline) -> bool uses clock {
+fn expired_on[C: Clock](c: C, dl: Deadline) -> bool uses clock {
     if dl.at_ns == MAX { return false }
     c.mono_ns() >= dl.at_ns
 }
 
 /// The time left until `dl` on clock `c` (zero once passed).
-pub fn remaining_on[C: Clock](c: C, dl: Deadline) -> Duration uses clock {
+fn remaining_on[C: Clock](c: C, dl: Deadline) -> Duration uses clock {
     if dl.at_ns == MAX { return Duration(MAX) }
     let now = c.mono_ns()
     if now >= dl.at_ns { return Duration(0) }
@@ -197,18 +197,18 @@ pub fn remaining_on[C: Clock](c: C, dl: Deadline) -> Duration uses clock {
 
 /// Seconds since the Unix epoch and the nanoseconds after them (`nanos` is 0 to 999999999;
 /// `timestamp` and `unix_nanos` make sure of it).
-pub type Timestamp = { secs: i64, nanos: i64 }
+type Timestamp = { secs: i64, nanos: i64 }
 
 /// A calendar date and time of day with the offset from UTC in minutes (east is positive):
 /// year 0 to 9999, month 1 to 12, day 1 to 31, hour 0 to 23, minute 0 to 59, second 0 to 59,
 /// nanos 0 to 999999999. `datetime` and `parse_rfc3339` check them.
-pub type DateTime = { year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64, nanos: i64, offset_min: i64 }
+type DateTime = { year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64, nanos: i64, offset_min: i64 }
 
-const NS_PER_SEC: i64 = 1000000000
+private const NS_PER_SEC: i64 = 1000000000
 
 /// The timestamp `secs` seconds and `nanos` nanoseconds after the epoch; `nanos` may be any
 /// value (it is carried into the seconds).
-pub fn timestamp(secs: i64, nanos: i64) -> Timestamp {
+fn timestamp(secs: i64, nanos: i64) -> Timestamp {
     let mut s = secs + nanos / NS_PER_SEC
     let mut n = nanos % NS_PER_SEC
     if n < 0 {
@@ -219,13 +219,13 @@ pub fn timestamp(secs: i64, nanos: i64) -> Timestamp {
 }
 
 /// The timestamp `secs` whole seconds after the epoch.
-pub fn unix(secs: i64) -> Timestamp { Timestamp(secs, 0) }
+fn unix(secs: i64) -> Timestamp { Timestamp(secs, 0) }
 
 /// The timestamp `ns` nanoseconds after the epoch (before it when negative).
-pub fn unix_nanos(ns: i64) -> Timestamp { timestamp(0, ns) }
+fn unix_nanos(ns: i64) -> Timestamp { timestamp(0, ns) }
 
 /// The wall clock now.
-pub fn now_utc() -> Timestamp uses clock { unix_nanos(os.time_wall_ns()) }
+fn now_utc() -> Timestamp uses clock { unix_nanos(os.time_wall_ns()) }
 
 impl Timestamp {
     /// Whole seconds since the epoch (rounded down for times before it).
@@ -330,7 +330,7 @@ impl DateTime {
 }
 
 /// `n` in decimal, zero-padded to `width` digits, appended to `o`.
-fn pad_num(inout o: String, n: i64, width: usize) {
+private fn pad_num(inout o: String, n: i64, width: usize) {
     let t = String.from_int(n)
     let mut k = t.len()
     while k < width {
@@ -341,7 +341,7 @@ fn pad_num(inout o: String, n: i64, width: usize) {
 }
 
 /// Days from 1970-01-01 to the civil date (proleptic Gregorian; Howard Hinnant's algorithm).
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+private fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let y = if month <= 2 { year - 1 } else { year }
     let ya = if y >= 0 { y } else { y - 399 }
     let era = ya / 400
@@ -353,7 +353,7 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 }
 
 /// The civil date `z` days after 1970-01-01.
-fn civil_from_days(z0: i64) -> (i64, i64, i64) {
+private fn civil_from_days(z0: i64) -> (i64, i64, i64) {
     let z = z0 + 719468
     let za = if z >= 0 { z } else { z - 146096 }
     let era = za / 146097
@@ -368,9 +368,9 @@ fn civil_from_days(z0: i64) -> (i64, i64, i64) {
     (yy, m, d)
 }
 
-fn is_leap(y: i64) -> bool { y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) }
+private fn is_leap(y: i64) -> bool { y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) }
 
-fn days_in_month(y: i64, m: i64) -> i64 {
+private fn days_in_month(y: i64, m: i64) -> i64 {
     if m == 2 { return if is_leap(y) { 29 } else { 28 } }
     if m == 4 || m == 6 || m == 9 || m == 11 { return 30 }
     31
@@ -378,7 +378,7 @@ fn days_in_month(y: i64, m: i64) -> i64 {
 
 /// A checked DateTime: Err(why) when a field is out of range (day 29 to 31 only in months
 /// that have it, the 29th of February only in leap years).
-pub fn datetime(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64, nanos: i64, offset_min: i64) -> Result[DateTime, String] {
+fn datetime(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64, nanos: i64, offset_min: i64) -> Result[DateTime, String] {
     if year < 0 || year > 9999 { return Err(String.from("year out of range (0 to 9999)")) }
     if month < 1 || month > 12 { return Err(String.from("month out of range (1 to 12)")) }
     if day < 1 || day > days_in_month(year, month) { return Err(String.from("day out of range for the month")) }
@@ -391,7 +391,7 @@ pub fn datetime(year: i64, month: i64, day: i64, hour: i64, minute: i64, second:
 }
 
 /// `n` digits of `t` from `i` as a number, or -1 when one of them is not a digit or `t` ends.
-fn digits(t: List[u8], i: usize, n: usize) -> i64 {
+private fn digits(t: List[u8], i: usize, n: usize) -> i64 {
     if i + n > t.len() { return -1 }
     let mut v: i64 = 0
     for k in 0..n {
@@ -402,7 +402,7 @@ fn digits(t: List[u8], i: usize, n: usize) -> i64 {
     v
 }
 
-fn bad(why: str, at: usize) -> String {
+private fn bad(why: str, at: usize) -> String {
     let mut m = String.from(why)
     m.push_str(" at byte ")
     m.append(String.from_int(at as i64))
@@ -414,7 +414,7 @@ fn bad(why: str, at: usize) -> String {
 /// digits (those after the ninth are dropped). The seconds may be 60 only at 23:59 UTC (a
 /// leap second): it is read as the second after, 00:00:00 of the next day. Err(why) names
 /// what is wrong and where.
-pub fn parse_rfc3339(text: List[u8]) -> Result[DateTime, String] {
+fn parse_rfc3339(text: List[u8]) -> Result[DateTime, String] {
     let n = text.len()
     let year = digits(text, 0, 4)
     if year < 0 { return Err(bad("expected a four digit year", 0)) }
@@ -483,7 +483,7 @@ pub fn parse_rfc3339(text: List[u8]) -> Result[DateTime, String] {
 }
 
 /// Parses RFC 3339 text to the instant it names (`parse_rfc3339` and `to_timestamp`).
-pub fn parse_timestamp(text: List[u8]) -> Result[Timestamp, String] {
+fn parse_timestamp(text: List[u8]) -> Result[Timestamp, String] {
     let dt = parse_rfc3339(text)?
     Ok(dt.to_timestamp())
 }

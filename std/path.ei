@@ -9,15 +9,15 @@
 import core.sys
 
 /// The separator, `/`.
-pub const SEP: u8 = 47
+const SEP: u8 = 47
 
-fn dot() -> List[u8] {
+private fn dot() -> List[u8] {
     let mut d: List[u8] = List.new()
     d.push(46)
     d
 }
 
-fn sub(p: List[u8], a: usize, b: usize) -> List[u8] {
+private fn sub(p: List[u8], a: usize, b: usize) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut i = a.copy()
     while i < b {
@@ -27,26 +27,26 @@ fn sub(p: List[u8], a: usize, b: usize) -> List[u8] {
     out
 }
 
-fn is_dotdot(c: List[u8]) -> bool { c.len() == 2 && c[0] == 46 && c[1] == 46 }
-fn is_dot(c: List[u8]) -> bool { c.len() == 1 && c[0] == 46 }
+private fn is_dotdot(c: List[u8]) -> bool { c.len() == 2 && c[0] == 46 && c[1] == 46 }
+private fn is_dot(c: List[u8]) -> bool { c.len() == 1 && c[0] == 46 }
 
 // How long the root in front of `p` is: 1 for "/", 3 for "C:/" on Windows, 0 for a relative path.
-fn root_len(p: List[u8]) -> usize {
+private fn root_len(p: List[u8]) -> usize {
     if p.len() > 0 && p[0] == SEP { return 1 }
     if sys.OS == "windows" && p.len() > 2 && p[1] == 58 && p[2] == SEP && ((p[0] >= 65 && p[0] <= 90) || (p[0] >= 97 && p[0] <= 122)) { return 3 }
     0
 }
 
 // Whether component `c` is a root.
-fn is_root(c: List[u8]) -> bool { c.len() > 0 && root_len(c) == c.len() }
+private fn is_root(c: List[u8]) -> bool { c.len() > 0 && root_len(c) == c.len() }
 
-pub fn is_absolute(p: List[u8]) -> bool { root_len(p) > 0 }
-pub fn is_relative(p: List[u8]) -> bool { !is_absolute(p) }
+fn is_absolute(p: List[u8]) -> bool { root_len(p) > 0 }
+fn is_relative(p: List[u8]) -> bool { !is_absolute(p) }
 
 /// The components, without separators or `.`: "/usr//lib/./x" is ["/", "usr", "lib", "x"]
 /// (an absolute path's first component is "/"). `..` is kept (folding it is `normalize`'s
 /// job, since it isn't textual when symlinks are involved).
-pub fn components(p: List[u8]) -> List[List[u8]] {
+fn components(p: List[u8]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     let top = root_len(p)
     if top > 0 { out.push(sub(p, 0, top)) }
@@ -65,7 +65,7 @@ pub fn components(p: List[u8]) -> List[List[u8]] {
 }
 
 /// Components back into a path (the inverse of `components`; "." for none).
-pub fn from_components(cs: List[List[u8]]) -> List[u8] {
+fn from_components(cs: List[List[u8]]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut i: usize = 0
     if cs.len() > 0 && is_root(cs[0]) {
@@ -85,7 +85,7 @@ pub fn from_components(cs: List[List[u8]]) -> List[u8] {
 
 /// `b` under `a` ("a" + "b" is "a/b"); an absolute `b` replaces `a`, as a shell resolves it.
 /// Exactly one separator goes between them. An empty side gives the other.
-pub fn join(a: List[u8], b: List[u8]) -> List[u8] {
+fn join(a: List[u8], b: List[u8]) -> List[u8] {
     if is_absolute(b) || a.len() == 0 { return b }
     if b.len() == 0 { return a }
     let mut out = a.copy()
@@ -95,14 +95,14 @@ pub fn join(a: List[u8], b: List[u8]) -> List[u8] {
 }
 
 /// `join` over several parts, left to right.
-pub fn join_all(parts: List[List[u8]]) -> List[u8] {
+fn join_all(parts: List[List[u8]]) -> List[u8] {
     let mut out: List[u8] = List.new()
     for p in parts { out = join(out, p) }
     out
 }
 
 // The end of `p` without its trailing separators (but keeping a lone root).
-fn trimmed_end(p: List[u8]) -> usize {
+private fn trimmed_end(p: List[u8]) -> usize {
     let mut z = p.len()
     let top = root_len(p)
     while z > 1 && z > top && p[z - 1] == SEP { z -= 1 }
@@ -111,7 +111,7 @@ fn trimmed_end(p: List[u8]) -> usize {
 
 /// The path without its last component: "/a/b" is "/a", "/a" is "/", "a" is "" (the current
 /// directory, as a prefix to `join` to); None for "/" and "", which have no parent.
-pub fn parent(p: List[u8]) -> Option[List[u8]] {
+fn parent(p: List[u8]) -> Option[List[u8]] {
     let cs = components(p)
     if cs.len() == 0 { return None }
     if cs.len() == 1 {
@@ -126,7 +126,7 @@ pub fn parent(p: List[u8]) -> Option[List[u8]] {
 
 /// The last component: "/a/b.txt" is "b.txt", "a/b/" is "b"; None for "/", "" and a path
 /// ending in "..".
-pub fn file_name(p: List[u8]) -> Option[List[u8]] {
+fn file_name(p: List[u8]) -> Option[List[u8]] {
     let cs = components(p)
     if cs.len() == 0 { return None }
     let last = cs[cs.len() - 1]
@@ -135,7 +135,7 @@ pub fn file_name(p: List[u8]) -> Option[List[u8]] {
 }
 
 // Where the extension's dot is in a file name: the last `.`, not at the start.
-fn ext_dot(name: List[u8]) -> Option[usize] {
+private fn ext_dot(name: List[u8]) -> Option[usize] {
     let mut i = name.len()
     while i > 1 {
         i -= 1
@@ -146,14 +146,14 @@ fn ext_dot(name: List[u8]) -> Option[usize] {
 
 /// The file name's extension, without the dot: "a/b.tar.gz" is "gz"; None for "b",
 /// ".bashrc" (a leading dot starts a hidden name, not an extension) and no file name.
-pub fn extension(p: List[u8]) -> Option[List[u8]] {
+fn extension(p: List[u8]) -> Option[List[u8]] {
     let name = file_name(p)?
     let d = ext_dot(name)?
     Some(sub(name, d + 1, name.len()))
 }
 
 /// The file name without its extension: "b.tar.gz" is "b.tar", ".bashrc" is ".bashrc".
-pub fn stem(p: List[u8]) -> Option[List[u8]] {
+fn stem(p: List[u8]) -> Option[List[u8]] {
     let name = file_name(p)?
     match ext_dot(name) {
         Some(d) => Some(sub(name, 0, d))
@@ -163,7 +163,7 @@ pub fn stem(p: List[u8]) -> Option[List[u8]] {
 
 /// The path with its extension replaced by `ext` (added if it has none; removed if `ext` is
 /// empty). A path without a file name is returned unchanged.
-pub fn with_extension(p: List[u8], ext: List[u8]) -> List[u8] {
+fn with_extension(p: List[u8], ext: List[u8]) -> List[u8] {
     let z = trimmed_end(p)
     let base = sub(p, 0, z)
     match file_name(base) {
@@ -184,7 +184,7 @@ pub fn with_extension(p: List[u8], ext: List[u8]) -> List[u8] {
 }
 
 /// The path with its file name replaced by `name`.
-pub fn with_file_name(p: List[u8], name: List[u8]) -> List[u8] {
+fn with_file_name(p: List[u8], name: List[u8]) -> List[u8] {
     match parent(p) {
         Some(d) => join(d, name)
         None => join(p, name)
@@ -195,7 +195,7 @@ pub fn with_file_name(p: List[u8], name: List[u8]) -> List[u8] {
 /// "/../x" is "/x" (nothing is above the root), "../a/.." is ".."; "" and "a/.." are ".".
 /// Textual folding can differ from what the file system does when a component before `..`
 /// is a symlink (std/fs.canonical resolves them).
-pub fn normalize(p: List[u8]) -> List[u8] {
+fn normalize(p: List[u8]) -> List[u8] {
     let abs = is_absolute(p)
     let mut keep: List[List[u8]] = List.new()
     for c in components(p) {
@@ -216,7 +216,7 @@ pub fn normalize(p: List[u8]) -> List[u8] {
 }
 
 /// Whether `p` is `base` or under it, component by component ("/a/bc" is not under "/a/b").
-pub fn starts_with(p: List[u8], base: List[u8]) -> bool {
+fn starts_with(p: List[u8], base: List[u8]) -> bool {
     match relative_to(p, base) {
         Some(_) => true
         None => false
@@ -225,7 +225,7 @@ pub fn starts_with(p: List[u8], base: List[u8]) -> bool {
 
 /// `p` relative to `base` when `p` is under it (component by component, no `..` added):
 /// "/a/b/c" relative to "/a" is "b/c", and to itself ".". None otherwise.
-pub fn relative_to(p: List[u8], base: List[u8]) -> Option[List[u8]] {
+fn relative_to(p: List[u8], base: List[u8]) -> Option[List[u8]] {
     let pc = components(p)
     let bc = components(base)
     if bc.len() > pc.len() { return None }

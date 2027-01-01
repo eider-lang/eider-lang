@@ -2,9 +2,9 @@
 // of a generic function as one function, a closure's lines in the function it was written in, the same
 // method name for two types of one generic type (`@<line>` in lcov), a function no test calls, and a
 // test that has a function's name and a closure of its own (neither is a function of the report)
-type Slot[T] = { v: T }
+private type Slot[T] = { v: T }
 
-trait Size {
+private trait Size {
     fn size(self) -> i32
 }
 
@@ -16,7 +16,7 @@ impl Size for Slot[bool] {
     fn size(self) -> i32 { 1 }
 }
 
-type Meter = { n: i32 }
+private type Meter = { n: i32 }
 
 impl Meter {
     fn start() -> Meter { Meter(0) }
@@ -29,16 +29,16 @@ impl Meter {
     }
 }
 
-fn first[T: Copy](xs: List[T], or: T) -> T {
+private fn first[T: Copy](xs: List[T], or: T) -> T {
     if xs.len() == 0 {
         return or
     }
     xs[0]
 }
 
-fn apply(f: fn(i32) -> i32, v: i32) -> i32 { f(v) }
+private fn apply(f: fn(i32) -> i32, v: i32) -> i32 { f(v) }
 
-fn scaled(n: i32, by: i32) -> i32 {
+private fn scaled(n: i32, by: i32) -> i32 {
     if by == 1 {
         return n
     }
@@ -47,7 +47,7 @@ fn scaled(n: i32, by: i32) -> i32 {
     }, n)
 }
 
-fn unused(n: i32) -> i32 {
+private fn unused(n: i32) -> i32 {
     n + 1
 }
 

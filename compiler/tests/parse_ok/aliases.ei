@@ -1,5 +1,5 @@
-type Id = u64
-pub type Handler = fn(Request) -> Response
-type Pair[T] =
+private type Id = u64
+type Handler = fn(Request) -> Response
+private type Pair[T] =
     (T, T)
-type M[K, V] = Map[K, List[V]]
+private type M[K, V] = Map[K, List[V]]

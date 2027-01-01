@@ -1,2 +1,2 @@
 @json(skip)
-type Point = { x: i32 }
+private type Point = { x: i32 }

@@ -2,7 +2,7 @@
 import eiderc.ast
 import eiderc.intern as names
 
-fn exprs(xs: List[i32], inout acc: i32) -> Result[i32, str] uses ffi {
+private fn exprs(xs: List[i32], inout acc: i32) -> Result[i32, str] uses ffi {
     let lits = (0x1F, 18446744073709551616, "a\"b\n\t\\", true, false)
     let prec = -a + b * c % d - e / f +% g -% h *% i
     let cmp = a == b && c != d || e < f && g <= h || i > j && k >= l

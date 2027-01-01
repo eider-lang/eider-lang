@@ -1,4 +1,4 @@
-fn f[T](x: T, inout out: String) {
+private fn f[T](x: T, inout out: String) {
     comptime for f in fields(T) {
         comptime if attr[json](f).skip && !has_attr[json](T) {
             continue

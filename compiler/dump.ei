@@ -12,18 +12,18 @@ import eiderc.ast
 import eiderc.diag
 import eiderc.parse
 
-fn put(inout out: List[u8], s: str) { bytes.append(inout out, sys.lit(s)) }
+private fn put(inout out: List[u8], s: str) { bytes.append(inout out, sys.lit(s)) }
 
-fn num(inout out: List[u8], n: u64) { bytes.append(inout out, bytes.from_u64(n)) }
+private fn num(inout out: List[u8], n: u64) { bytes.append(inout out, bytes.from_u64(n)) }
 
-fn pos(inout out: List[u8], line: u32, col: u32) {
+private fn pos(inout out: List[u8], line: u32, col: u32) {
     num(inout out, line as u64)
     out.push(58)
     num(inout out, col as u64)
 }
 
 /// ` label=name` for a symbol.
-fn sym(inout out: List[u8], p: parse.P, label: str, s: u32) {
+private fn sym(inout out: List[u8], p: parse.P, label: str, s: u32) {
     out.push(32)
     put(inout out, label)
     out.push(61)
@@ -31,26 +31,26 @@ fn sym(inout out: List[u8], p: parse.P, label: str, s: u32) {
 }
 
 /// ` qual=alias` when the optional qualifier (sym+1) is present.
-fn qual(inout out: List[u8], p: parse.P, q: u32) {
+private fn qual(inout out: List[u8], p: parse.P, q: u32) {
     if q > 0 { sym(inout out, p, "qual", q - 1) }
 }
 
 /// ` label` when `on`.
-fn flag(inout out: List[u8], label: str, on: bool) {
+private fn flag(inout out: List[u8], label: str, on: bool) {
     if on {
         out.push(32)
         put(inout out, label)
     }
 }
 
-fn str_slot(inout out: List[u8], p: parse.P, label: str, si: u32) {
+private fn str_slot(inout out: List[u8], p: parse.P, label: str, si: u32) {
     out.push(32)
     put(inout out, label)
     out.push(61)
     diag.debug_str(inout out, p.strs[si as usize])
 }
 
-fn int_slot(inout out: List[u8], p: parse.P, tok: u32, negated: bool) {
+private fn int_slot(inout out: List[u8], p: parse.P, tok: u32, negated: bool) {
     let t = p.toks[tok as usize]
     put(inout out, " value=")
     if negated { out.push(45) }
@@ -62,18 +62,26 @@ fn int_slot(inout out: List[u8], p: parse.P, tok: u32, negated: bool) {
     }
 }
 
-fn end(inout out: List[u8], n: ast.Node) {
+private fn end(inout out: List[u8], n: ast.Node) {
     put(inout out, " end=")
     pos(inout out, n.end_line, n.end_col)
 }
 
-fn fn_flags(inout out: List[u8], f: u32) {
-    if f == 0 { return }
+/// The visibility of an item or a field, when it is not public (#393).
+private fn visible(inout out: List[u8], v: u32) {
+    flag(inout out, "internal", v == ast.PKG_ONLY)
+    flag(inout out, "private", v == 0)
+}
+
+private fn fn_flags(inout out: List[u8], f: u32) {
+    let v: u32 = if ast.has(f, ast.FN_PUBLIC) { 1 } else if ast.has(f, ast.FN_PKG) { ast.PKG_ONLY } else { 0 }
+    visible(inout out, v)
+    if (f & (ast.FN_EXTERN | ast.FN_UNSAFE | ast.FN_EXPORT)) == 0 { return }
     put(inout out, " flags=")
     let mut first = true
-    let names = ["pub", "extern", "unsafe", "export"]
-    let mut bit: u32 = 1
-    for i in 0..4 {
+    let names = ["extern", "unsafe", "export"]
+    let mut bit: u32 = ast.FN_EXTERN
+    for i in 0..3 {
         if ast.has(f, bit) {
             if !first { out.push(44) }
             put(inout out, names[i as usize])
@@ -84,7 +92,7 @@ fn fn_flags(inout out: List[u8], f: u32) {
 }
 
 /// A child on its own line: newline, indent, role, node.
-fn child(inout out: List[u8], p: parse.P, label: str, id: u32, depth: u32) {
+private fn child(inout out: List[u8], p: parse.P, label: str, id: u32, depth: u32) {
     out.push(10)
     let mut k: u32 = 0
     while k < depth {
@@ -98,12 +106,12 @@ fn child(inout out: List[u8], p: parse.P, label: str, id: u32, depth: u32) {
 }
 
 /// An optional child stored as id+1.
-fn opt(inout out: List[u8], p: parse.P, label: str, id1: u32, depth: u32) {
+private fn opt(inout out: List[u8], p: parse.P, label: str, id1: u32, depth: u32) {
     if id1 > 0 { child(inout out, p, label, id1 - 1, depth) }
 }
 
 /// The child list [start/len] in `extra`.
-fn kids(inout out: List[u8], p: parse.P, label: str, start: u32, len: u32, depth: u32) {
+private fn kids(inout out: List[u8], p: parse.P, label: str, start: u32, len: u32, depth: u32) {
     let mut i: u32 = 0
     while i < len {
         child(inout out, p, label, ast.at(p.ast, start, i), depth)
@@ -111,7 +119,7 @@ fn kids(inout out: List[u8], p: parse.P, label: str, start: u32, len: u32, depth
     }
 }
 
-fn node(inout out: List[u8], p: parse.P, id: u32, depth: u32) {
+private fn node(inout out: List[u8], p: parse.P, id: u32, depth: u32) {
     let n = p.ast.nodes[id as usize]
     let d = depth + 1
     out.push(40)
@@ -347,7 +355,7 @@ fn node(inout out: List[u8], p: parse.P, id: u32, depth: u32) {
         }
         ast.IType => {
             sym(inout out, p, "name", n.a)
-            flag(inout out, "pub", n.b == 1)
+            visible(inout out, n.b)
             flag(inout out, "attr", n.h == 1)
             kids(inout out, p, "generic", n.c, n.d, d)
             kids(inout out, p, "member", n.e, n.f, d)
@@ -368,6 +376,7 @@ fn node(inout out: List[u8], p: parse.P, id: u32, depth: u32) {
         }
         ast.Field => {
             sym(inout out, p, "name", n.a)
+            visible(inout out, n.e)
             child(inout out, p, "type", n.b, d)
             opt(inout out, p, "default", n.c, d)
         }
@@ -395,7 +404,7 @@ fn node(inout out: List[u8], p: parse.P, id: u32, depth: u32) {
         ast.Cap => sym(inout out, p, "name", n.a)
         ast.ITrait => {
             sym(inout out, p, "name", n.a)
-            flag(inout out, "pub", n.b == 1)
+            visible(inout out, n.b)
             kids(inout out, p, "method", n.c, n.d, d)
             kids(inout out, p, "assoc", n.e, n.f, d)
         }
@@ -409,7 +418,7 @@ fn node(inout out: List[u8], p: parse.P, id: u32, depth: u32) {
         }
         ast.IConst => {
             sym(inout out, p, "name", if n.g > 0 { n.g - 1 } else { n.a })
-            flag(inout out, "pub", n.b == 1)
+            visible(inout out, n.b)
             flag(inout out, "comptime", n.e == 1)
             child(inout out, p, "type", n.c, d)
             child(inout out, p, "value", n.d, d)
@@ -487,7 +496,7 @@ fn node(inout out: List[u8], p: parse.P, id: u32, depth: u32) {
 }
 
 /// The whole file: each top-level item from column 0.
-pub fn program(p: parse.P) -> List[u8] {
+fn program(p: parse.P) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut i: u32 = 0
     while i < p.ast.items_len {

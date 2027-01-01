@@ -26,19 +26,19 @@ import std.error
 import std.bytes
 import std.encoding
 
-pub type PublicKey = { keyid: List[u8], key: List[u8] }
+type PublicKey = { keyid: List[u8], key: List[u8] }
 
 /// `alg` is `Ed` (legacy, over the file) or `ED` (prehashed with BLAKE2b-512).
-pub type Signature = { untrusted: List[u8], alg: List[u8], keyid: List[u8], sig: List[u8], trusted: List[u8], global: List[u8] }
+type Signature = { untrusted: List[u8], alg: List[u8], keyid: List[u8], sig: List[u8], trusted: List[u8], global: List[u8] }
 
 /// `seed` is the 32-byte Ed25519 private key, `key` its public key.
-pub type SecretKey = { keyid: List[u8], seed: List[u8], key: List[u8] }
+type SecretKey = { keyid: List[u8], seed: List[u8], key: List[u8] }
 
-const UNTRUSTED: str = "untrusted comment: "
-const TRUSTED: str = "trusted comment: "
+private const UNTRUSTED: str = "untrusted comment: "
+private const TRUSTED: str = "trusted comment: "
 
 /// The lines of `text` with a final CR removed from each, empty lines dropped.
-fn text_lines(text: List[u8]) -> List[List[u8]] {
+private fn text_lines(text: List[u8]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for l in bytes.lines(text) {
         let mut x = l.copy()
@@ -48,7 +48,7 @@ fn text_lines(text: List[u8]) -> List[List[u8]] {
     out
 }
 
-fn b64(s: List[u8], what: str) -> Result[List[u8], error.Failure] {
+private fn b64(s: List[u8], what: str) -> Result[List[u8], error.Failure] {
     match encoding.unbase64(bytes.trim(s)) {
         Ok(b) => Ok(b)
         Err(_) => {
@@ -60,7 +60,7 @@ fn b64(s: List[u8], what: str) -> Result[List[u8], error.Failure] {
 }
 
 /// The key id as minisign prints it.
-pub fn keyid_text(id: List[u8]) -> List[u8] {
+fn keyid_text(id: List[u8]) -> List[u8] {
     let mut r: List[u8] = List.new()
     let mut i = id.len()
     while i > 0 {
@@ -73,7 +73,7 @@ pub fn keyid_text(id: List[u8]) -> List[u8] {
 // ------------------------------------------------------------------ public keys
 
 /// A public key: a whole `.pub` file, or just its base64 line.
-pub fn parse_public(text: List[u8]) -> Result[PublicKey, error.Failure] {
+fn parse_public(text: List[u8]) -> Result[PublicKey, error.Failure] {
     let ls = text_lines(text)
     if ls.len() == 0 { return error.fail("the public key is empty") }
     let mut line = ls[0].copy()
@@ -88,7 +88,7 @@ pub fn parse_public(text: List[u8]) -> Result[PublicKey, error.Failure] {
 }
 
 /// The public key's base64 line.
-pub fn public_line(pk: PublicKey) -> List[u8] {
+fn public_line(pk: PublicKey) -> List[u8] {
     let mut raw = "Ed".bytes()
     bytes.append(inout raw, pk.keyid)
     bytes.append(inout raw, pk.key)
@@ -96,7 +96,7 @@ pub fn public_line(pk: PublicKey) -> List[u8] {
 }
 
 /// A `.pub` file.
-pub fn render_public(pk: PublicKey) -> List[u8] {
+fn render_public(pk: PublicKey) -> List[u8] {
     let mut out = UNTRUSTED.bytes()
     bytes.append(inout out, "minisign public key ".bytes())
     bytes.append(inout out, keyid_text(pk.keyid))
@@ -108,7 +108,7 @@ pub fn render_public(pk: PublicKey) -> List[u8] {
 
 // ------------------------------------------------------------------ signatures
 
-pub fn parse_signature(text: List[u8]) -> Result[Signature, error.Failure] {
+fn parse_signature(text: List[u8]) -> Result[Signature, error.Failure] {
     let ls = text_lines(text)
     if ls.len() != 4 { return error.fail("the signature file does not have the four lines of minisign's format") }
     if !bytes.starts_with(ls[0], UNTRUSTED.bytes()) { return error.fail("the signature's first line is not `untrusted comment: ...`") }
@@ -125,13 +125,13 @@ pub fn parse_signature(text: List[u8]) -> Result[Signature, error.Failure] {
 }
 
 /// What the global signature signs: the signature, then the trusted comment.
-pub fn global_message(sig: List[u8], trusted: List[u8]) -> List[u8] {
+fn global_message(sig: List[u8], trusted: List[u8]) -> List[u8] {
     let mut m = sig.copy()
     bytes.append(inout m, trusted)
     m
 }
 
-pub fn render_signature(s: Signature) -> List[u8] {
+fn render_signature(s: Signature) -> List[u8] {
     let mut out = UNTRUSTED.bytes()
     bytes.append(inout out, s.untrusted)
     out.push(10)
@@ -150,7 +150,7 @@ pub fn render_signature(s: Signature) -> List[u8] {
 
 /// The value of `name:` in a trusted comment of tab-separated `name:value` fields
 /// (minisign's own are `timestamp:` and `file:`).
-pub fn trusted_field(trusted: List[u8], name: str) -> Option[List[u8]] {
+fn trusted_field(trusted: List[u8], name: str) -> Option[List[u8]] {
     let mut key = name.bytes()
     key.push(58)
     for f in bytes.split(trusted, 9) {
@@ -162,7 +162,7 @@ pub fn trusted_field(trusted: List[u8], name: str) -> Option[List[u8]] {
 // ------------------------------------------------------------------ secret keys
 
 /// What the secret key's checksum covers: `Ed`, the key id, the 64-byte secret key.
-pub fn checksum_input(sk: SecretKey) -> List[u8] {
+fn checksum_input(sk: SecretKey) -> List[u8] {
     let mut m = "Ed".bytes()
     bytes.append(inout m, sk.keyid)
     bytes.append(inout m, sk.seed)
@@ -171,7 +171,7 @@ pub fn checksum_input(sk: SecretKey) -> List[u8] {
 }
 
 /// An unencrypted secret key file; `checksum` is BLAKE2b-256 of `checksum_input`.
-pub fn render_secret(sk: SecretKey, checksum: List[u8]) -> List[u8] {
+fn render_secret(sk: SecretKey, checksum: List[u8]) -> List[u8] {
     let mut raw = "Ed".bytes()
     raw.push(0)
     raw.push(0)
@@ -197,7 +197,7 @@ pub fn render_secret(sk: SecretKey, checksum: List[u8]) -> List[u8] {
 
 /// An unencrypted secret key file, and the checksum it records (check it against
 /// `checksum_input`).
-pub fn parse_secret(text: List[u8]) -> Result[(SecretKey, List[u8]), error.Failure] {
+fn parse_secret(text: List[u8]) -> Result[(SecretKey, List[u8]), error.Failure] {
     let ls = text_lines(text)
     if ls.len() != 2 || !bytes.starts_with(ls[0], UNTRUSTED.bytes()) { return error.fail("the secret key file is not minisign's two lines") }
     let raw = b64(ls[1], "the secret key")?

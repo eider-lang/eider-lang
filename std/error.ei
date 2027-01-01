@@ -15,17 +15,17 @@
 
 /// An error: what to tell people, and the error that caused it, if any (as a Failure, the
 /// one shape every error's cause can take without dynamic types).
-pub trait Error {
+trait Error {
     fn message(self) -> String
     fn source(self) -> Option[Failure]
 }
 
 /// An error as a chain of messages: `message`, then the cause's, outermost first. Shows as
 /// `outer: inner: root`.
-pub type Failure = { message: String, cause: Option[Box[Failure]] }
+type Failure = { message: String, cause: Option[Box[Failure]] }
 
 /// Fails with a message: `return error.fail("no version {v}")` in a function that returns `Result[T, error.Failure]`.
-pub fn fail[T, M: Show](message: M) -> Result[T, Failure] { Err(Failure(message.to_string(), None)) }
+fn fail[T, M: Show](message: M) -> Result[T, Failure] { Err(Failure(message.to_string(), None)) }
 
 impl Failure {
     /// A Failure with this message and no cause.

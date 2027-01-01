@@ -58,9 +58,9 @@ cat > packages/eider/release_key.ei <<EOF
 // (a minisign public key line, or a .pub file), for testing.
 
 /// The minisign public key (its base64 line).
-pub const PUBLIC_KEY: str = "$line"
+const PUBLIC_KEY: str = "$line"
 /// Its key id, as minisign prints it.
-pub const KEY_ID: str = "$id"
+const KEY_ID: str = "$id"
 EOF
 cp target/release-key.pub packages/eider/release.pub
 # the installers carry the key too (they check the signature before anything runs)

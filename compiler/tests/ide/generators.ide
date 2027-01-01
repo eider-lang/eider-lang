@@ -11,7 +11,7 @@ symbols
   4 fn main compiler/tests/ide/generators.ei:10:4-10:8 full 10:1-12:2 :: fn main() uses io
   5 local x compiler/tests/ide/generators.ei:11:9-11:10 full 11:9-11:10 in 4 :: i64
   6 module iter <root>/std/iter.ei:1:1-1:1 full 1:1-382:1 :: <root>/std/iter.ei
-  7 trait Seq <root>/std/iter.ei:29:11-29:14 full 29:1-166:2 :: pub trait Seq
+  7 trait Seq <root>/std/iter.ei:29:7-29:10 full 29:1-166:2 :: trait Seq
   8 method next <root>/std/iter.ei:31:8-31:12 full 31:5-31:45 in 7 :: fn next(inout self) -> Option[Self.Item]
   9 param self <root>/std/iter.ei:31:19-31:23 full 31:13-31:23 in 8 :: inout self
   10 method map <root>/std/iter.ei:34:8-34:11 full 34:5-34:99 in 7 :: fn map[B](self, f: fn(Self.Item) -> B) -> Mapped[Self, fn(Self.Item) -> B]
@@ -92,57 +92,57 @@ symbols
   85 local s <root>/std/iter.ei:157:17-157:18 full 157:9-157:32 in 82
   86 local more <root>/std/iter.ei:158:17-158:21 full 158:9-158:28 in 82
   87 local x <root>/std/iter.ei:161:22-161:23 full 161:22-161:23 in 82
-  88 type Range <root>/std/iter.ei:171:10-171:15 full 171:1-171:39 :: pub type Range
-  89 field at <root>/std/iter.ei:171:20-171:22 full 171:20-171:27 in 88 :: at: i64
-  90 field end <root>/std/iter.ei:171:29-171:32 full 171:29-171:37 in 88 :: end: i64
-  91 fn range <root>/std/iter.ei:174:8-174:13 full 174:1-174:58 :: pub fn range(lo: i64, hi: i64) -> Range
-  92 param lo <root>/std/iter.ei:174:14-174:16 full 174:14-174:21 in 91 :: lo: i64
-  93 param hi <root>/std/iter.ei:174:23-174:25 full 174:23-174:30 in 91 :: hi: i64
-  94 type Items <root>/std/iter.ei:186:10-186:15 full 186:1-186:47 :: pub type Items[T]
-  95 field xs <root>/std/iter.ei:186:23-186:25 full 186:23-186:34 in 94 :: xs: List[T]
-  96 field at <root>/std/iter.ei:186:36-186:38 full 186:36-186:45 in 94 :: at: usize
-  97 fn list <root>/std/iter.ei:189:8-189:12 full 189:1-189:57 :: pub fn list[T](xs: List[T]) -> Items[T]
-  98 param xs <root>/std/iter.ei:189:16-189:18 full 189:16-189:27 in 97 :: xs: List[T]
-  99 type Repeated <root>/std/iter.ei:201:10-201:18 full 201:1-201:32 :: pub type Repeated[T]
-  100 field x <root>/std/iter.ei:201:26-201:27 full 201:26-201:30 in 99 :: x: T
-  101 fn repeat <root>/std/iter.ei:203:8-203:14 full 203:1-203:54 :: pub fn repeat[T](x: T) -> Repeated[T]
-  102 param x <root>/std/iter.ei:203:18-203:19 full 203:18-203:22 in 101 :: x: T
-  103 type FromFn <root>/std/iter.ei:211:10-211:16 full 211:1-211:30 :: pub type FromFn[F]
-  104 field f <root>/std/iter.ei:211:24-211:25 full 211:24-211:28 in 103 :: f: F
-  105 fn from_fn <root>/std/iter.ei:215:8-215:15 full 215:1-215:83 :: pub fn from_fn[T](f: fn() -> Option[T]) -> FromFn[fn() -> Option[T]]
-  106 param f <root>/std/iter.ei:215:19-215:20 full 215:19-215:39 in 105 :: f: fn() -> Option[T]
-  107 type Mapped <root>/std/iter.ei:224:10-224:16 full 224:1-224:41 :: pub type Mapped[S, F]
-  108 field src <root>/std/iter.ei:224:27-224:30 full 224:27-224:33 in 107 :: src: S
-  109 field f <root>/std/iter.ei:224:35-224:36 full 224:35-224:39 in 107 :: f: F
-  110 type Filtered <root>/std/iter.ei:236:10-236:18 full 236:1-236:46 :: pub type Filtered[S, F]
-  111 field src <root>/std/iter.ei:236:29-236:32 full 236:29-236:35 in 110 :: src: S
-  112 field keep <root>/std/iter.ei:236:37-236:41 full 236:37-236:44 in 110 :: keep: F
-  113 type Taken <root>/std/iter.ei:258:10-258:15 full 258:1-258:44 :: pub type Taken[S]
-  114 field src <root>/std/iter.ei:258:23-258:26 full 258:23-258:29 in 113 :: src: S
-  115 field left <root>/std/iter.ei:258:31-258:35 full 258:31-258:42 in 113 :: left: usize
-  116 type Skipped <root>/std/iter.ei:269:10-269:17 full 269:1-269:46 :: pub type Skipped[S]
-  117 field src <root>/std/iter.ei:269:25-269:28 full 269:25-269:31 in 116 :: src: S
-  118 field left <root>/std/iter.ei:269:33-269:37 full 269:33-269:44 in 116 :: left: usize
-  119 type TakenWhile <root>/std/iter.ei:285:10-285:20 full 285:1-285:60 :: pub type TakenWhile[S, F]
-  120 field src <root>/std/iter.ei:285:31-285:34 full 285:31-285:37 in 119 :: src: S
-  121 field keep <root>/std/iter.ei:285:39-285:43 full 285:39-285:46 in 119 :: keep: F
-  122 field done <root>/std/iter.ei:285:48-285:52 full 285:48-285:58 in 119 :: done: bool
-  123 type SkippedWhile <root>/std/iter.ei:305:10-305:22 full 305:1-305:65 :: pub type SkippedWhile[S, F]
-  124 field src <root>/std/iter.ei:305:33-305:36 full 305:33-305:39 in 123 :: src: S
-  125 field drop <root>/std/iter.ei:305:41-305:45 full 305:41-305:48 in 123 :: drop: F
-  126 field started <root>/std/iter.ei:305:50-305:57 full 305:50-305:63 in 123 :: started: bool
-  127 type Enumerated <root>/std/iter.ei:329:10-329:20 full 329:1-329:47 :: pub type Enumerated[S]
-  128 field src <root>/std/iter.ei:329:28-329:31 full 329:28-329:34 in 127 :: src: S
-  129 field at <root>/std/iter.ei:329:36-329:38 full 329:36-329:45 in 127 :: at: usize
-  130 type Zipped <root>/std/iter.ei:344:10-344:16 full 344:1-344:39 :: pub type Zipped[A, B]
-  131 field a <root>/std/iter.ei:344:27-344:28 full 344:27-344:31 in 130 :: a: A
-  132 field b <root>/std/iter.ei:344:33-344:34 full 344:33-344:37 in 130 :: b: B
-  133 type Chained <root>/std/iter.ei:361:10-361:17 full 361:1-361:54 :: pub type Chained[A, B]
-  134 field a <root>/std/iter.ei:361:28-361:29 full 361:28-361:32 in 133 :: a: A
-  135 field b <root>/std/iter.ei:361:34-361:35 full 361:34-361:38 in 133 :: b: B
-  136 field second <root>/std/iter.ei:361:40-361:46 full 361:40-361:52 in 133 :: second: bool
-  137 type Each <root>/std/iter.ei:377:10-377:14 full 377:1-377:30 :: pub type Each[S]
-  138 field seq <root>/std/iter.ei:377:22-377:25 full 377:22-377:28 in 137 :: seq: S
+  88 type Range <root>/std/iter.ei:171:6-171:11 full 171:1-171:35 :: type Range
+  89 field at <root>/std/iter.ei:171:16-171:18 full 171:16-171:23 in 88 :: at: i64
+  90 field end <root>/std/iter.ei:171:25-171:28 full 171:25-171:33 in 88 :: end: i64
+  91 fn range <root>/std/iter.ei:174:4-174:9 full 174:1-174:54 :: fn range(lo: i64, hi: i64) -> Range
+  92 param lo <root>/std/iter.ei:174:10-174:12 full 174:10-174:17 in 91 :: lo: i64
+  93 param hi <root>/std/iter.ei:174:19-174:21 full 174:19-174:26 in 91 :: hi: i64
+  94 type Items <root>/std/iter.ei:186:6-186:11 full 186:1-186:43 :: type Items[T]
+  95 field xs <root>/std/iter.ei:186:19-186:21 full 186:19-186:30 in 94 :: xs: List[T]
+  96 field at <root>/std/iter.ei:186:32-186:34 full 186:32-186:41 in 94 :: at: usize
+  97 fn list <root>/std/iter.ei:189:4-189:8 full 189:1-189:53 :: fn list[T](xs: List[T]) -> Items[T]
+  98 param xs <root>/std/iter.ei:189:12-189:14 full 189:12-189:23 in 97 :: xs: List[T]
+  99 type Repeated <root>/std/iter.ei:201:6-201:14 full 201:1-201:28 :: type Repeated[T]
+  100 field x <root>/std/iter.ei:201:22-201:23 full 201:22-201:26 in 99 :: x: T
+  101 fn repeat <root>/std/iter.ei:203:4-203:10 full 203:1-203:50 :: fn repeat[T](x: T) -> Repeated[T]
+  102 param x <root>/std/iter.ei:203:14-203:15 full 203:14-203:18 in 101 :: x: T
+  103 type FromFn <root>/std/iter.ei:211:6-211:12 full 211:1-211:26 :: type FromFn[F]
+  104 field f <root>/std/iter.ei:211:20-211:21 full 211:20-211:24 in 103 :: f: F
+  105 fn from_fn <root>/std/iter.ei:215:4-215:11 full 215:1-215:79 :: fn from_fn[T](f: fn() -> Option[T]) -> FromFn[fn() -> Option[T]]
+  106 param f <root>/std/iter.ei:215:15-215:16 full 215:15-215:35 in 105 :: f: fn() -> Option[T]
+  107 type Mapped <root>/std/iter.ei:224:6-224:12 full 224:1-224:37 :: type Mapped[S, F]
+  108 field src <root>/std/iter.ei:224:23-224:26 full 224:23-224:29 in 107 :: src: S
+  109 field f <root>/std/iter.ei:224:31-224:32 full 224:31-224:35 in 107 :: f: F
+  110 type Filtered <root>/std/iter.ei:236:6-236:14 full 236:1-236:42 :: type Filtered[S, F]
+  111 field src <root>/std/iter.ei:236:25-236:28 full 236:25-236:31 in 110 :: src: S
+  112 field keep <root>/std/iter.ei:236:33-236:37 full 236:33-236:40 in 110 :: keep: F
+  113 type Taken <root>/std/iter.ei:258:6-258:11 full 258:1-258:40 :: type Taken[S]
+  114 field src <root>/std/iter.ei:258:19-258:22 full 258:19-258:25 in 113 :: src: S
+  115 field left <root>/std/iter.ei:258:27-258:31 full 258:27-258:38 in 113 :: left: usize
+  116 type Skipped <root>/std/iter.ei:269:6-269:13 full 269:1-269:42 :: type Skipped[S]
+  117 field src <root>/std/iter.ei:269:21-269:24 full 269:21-269:27 in 116 :: src: S
+  118 field left <root>/std/iter.ei:269:29-269:33 full 269:29-269:40 in 116 :: left: usize
+  119 type TakenWhile <root>/std/iter.ei:285:6-285:16 full 285:1-285:56 :: type TakenWhile[S, F]
+  120 field src <root>/std/iter.ei:285:27-285:30 full 285:27-285:33 in 119 :: src: S
+  121 field keep <root>/std/iter.ei:285:35-285:39 full 285:35-285:42 in 119 :: keep: F
+  122 field done <root>/std/iter.ei:285:44-285:48 full 285:44-285:54 in 119 :: done: bool
+  123 type SkippedWhile <root>/std/iter.ei:305:6-305:18 full 305:1-305:61 :: type SkippedWhile[S, F]
+  124 field src <root>/std/iter.ei:305:29-305:32 full 305:29-305:35 in 123 :: src: S
+  125 field drop <root>/std/iter.ei:305:37-305:41 full 305:37-305:44 in 123 :: drop: F
+  126 field started <root>/std/iter.ei:305:46-305:53 full 305:46-305:59 in 123 :: started: bool
+  127 type Enumerated <root>/std/iter.ei:329:6-329:16 full 329:1-329:43 :: type Enumerated[S]
+  128 field src <root>/std/iter.ei:329:24-329:27 full 329:24-329:30 in 127 :: src: S
+  129 field at <root>/std/iter.ei:329:32-329:34 full 329:32-329:41 in 127 :: at: usize
+  130 type Zipped <root>/std/iter.ei:344:6-344:12 full 344:1-344:35 :: type Zipped[A, B]
+  131 field a <root>/std/iter.ei:344:23-344:24 full 344:23-344:27 in 130 :: a: A
+  132 field b <root>/std/iter.ei:344:29-344:30 full 344:29-344:33 in 130 :: b: B
+  133 type Chained <root>/std/iter.ei:361:6-361:13 full 361:1-361:50 :: type Chained[A, B]
+  134 field a <root>/std/iter.ei:361:24-361:25 full 361:24-361:28 in 133 :: a: A
+  135 field b <root>/std/iter.ei:361:30-361:31 full 361:30-361:34 in 133 :: b: B
+  136 field second <root>/std/iter.ei:361:36-361:42 full 361:36-361:48 in 133 :: second: bool
+  137 type Each <root>/std/iter.ei:377:6-377:10 full 377:1-377:26 :: type Each[S]
+  138 field seq <root>/std/iter.ei:377:18-377:21 full 377:18-377:24 in 137 :: seq: S
   139 method next <root>/std/iter.ei:178:8-178:12 full 178:5-182:6 in 88 :: fn next(inout self) -> Option[i64]
   140 param self <root>/std/iter.ei:178:19-178:23 full 178:13-178:23 in 139 :: inout self
   141 method next <root>/std/iter.ei:193:8-193:12 full 193:5-197:6 in 94 :: fn next(inout self) -> Option[T]
@@ -296,10 +296,10 @@ refs
   <root>/std/iter.ei:149:17-149:21 -> <prelude> variant None
   <root>/std/iter.ei:149:27-149:31 -> 80 local more
   <root>/std/iter.ei:152:9-152:12 -> 79 local out
-  <root>/std/iter.ei:174:35-174:40 -> 88 type Range
-  <root>/std/iter.ei:174:43-174:48 -> 88 type Range
-  <root>/std/iter.ei:174:49-174:51 -> 92 param lo
-  <root>/std/iter.ei:174:53-174:55 -> 93 param hi
+  <root>/std/iter.ei:174:31-174:36 -> 88 type Range
+  <root>/std/iter.ei:174:39-174:44 -> 88 type Range
+  <root>/std/iter.ei:174:45-174:47 -> 92 param lo
+  <root>/std/iter.ei:174:49-174:51 -> 93 param hi
   <root>/std/iter.ei:176:6-176:9 -> 7 trait Seq
   <root>/std/iter.ei:176:14-176:19 -> 88 type Range
   <root>/std/iter.ei:178:28-178:34 -> <prelude> type Option
@@ -515,11 +515,11 @@ types
   <root>/std/iter.ei:148:41-148:42 : i64
   <root>/std/iter.ei:149:27-149:31 : bool
   <root>/std/iter.ei:152:9-152:12 : Option[i64]
-  <root>/std/iter.ei:174:14-174:16 : i64
-  <root>/std/iter.ei:174:23-174:25 : i64
-  <root>/std/iter.ei:174:43-174:48 : iter.Range
+  <root>/std/iter.ei:174:10-174:12 : i64
+  <root>/std/iter.ei:174:19-174:21 : i64
+  <root>/std/iter.ei:174:39-174:44 : iter.Range
+  <root>/std/iter.ei:174:45-174:47 : i64
   <root>/std/iter.ei:174:49-174:51 : i64
-  <root>/std/iter.ei:174:53-174:55 : i64
   <root>/std/iter.ei:178:19-178:23 : iter.Range
   <root>/std/iter.ei:179:12-179:16 : iter.Range
   <root>/std/iter.ei:179:17-179:19 : i64

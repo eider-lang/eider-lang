@@ -17,92 +17,92 @@
 //! `clock` for the clocks and sleep, and `io, fs, net` for spawn, wait and kill (a child can
 //! do anything, as with sys.run). err_kind only `ffi`; the le_* readers nothing.
 
-extern "c" fn ec_err_kind(e: i64) -> i32
-extern "c" fn ec_fd_open(flags: i32, mode: i32) -> i64
-extern "c" fn ec_fd_close(fd: i32) -> i64
-extern "c" fn ec_fd_write(fd: i32) -> i64
-extern "c" fn ec_fd_pread(fd: i32, max: i64, off: i64) -> i64
-extern "c" fn ec_fd_pwrite(fd: i32, off: i64) -> i64
-extern "c" fn ec_fd_seek(fd: i32, off: i64, whence: i32) -> i64
-extern "c" fn ec_fd_sync(fd: i32, data_only: i32) -> i64
-extern "c" fn ec_io_uring(q: i32) -> i64
-extern "c" fn ec_fd_truncate(fd: i32, len: i64) -> i64
-extern "c" fn ec_fd_stat(fd: i32) -> i64
-extern "c" fn ec_stat(follow: i32) -> i64
-extern "c" fn ec_touch() -> i64
-extern "c" fn ec_info(fd: i32, follow: i32) -> i64
-extern "c" fn ec_set_times(fd: i32, follow: i32, accessed: i64, modified: i64) -> i64
-extern "c" fn ec_chown(fd: i32, follow: i32, uid: i64, gid: i64) -> i64
-extern "c" fn ec_link() -> i64
-extern "c" fn ec_temp(dir: i32) -> i64
-extern "c" fn ec_fd_chmod(fd: i32, mode: i32) -> i64
-extern "c" fn ec_chmod(mode: i32) -> i64
-extern "c" fn ec_statvfs() -> i64
-extern "c" fn ec_write_file_mode(append: i32, mode: i32) -> i64
-extern "c" fn ec_fd_lock(fd: i32, op: i32) -> i64
-extern "c" fn ec_fd_nonblock(fd: i32, on: i32) -> i64
-extern "c" fn ec_fd_dup(fd: i32) -> i64
-extern "c" fn ec_pipe() -> i64
-extern "c" fn ec_sock_open(family: i32, kind: i32, nonblock: i32) -> i64
-extern "c" fn ec_sock_pair(kind: i32) -> i64
-extern "c" fn ec_sock_bind(fd: i32) -> i64
-extern "c" fn ec_sock_listen(fd: i32, backlog: i32) -> i64
-extern "c" fn ec_sock_accept(fd: i32, nonblock: i32) -> i64
-extern "c" fn ec_sock_connect(fd: i32) -> i64
-extern "c" fn ec_sock_error(fd: i32) -> i64
-extern "c" fn ec_sock_shutdown(fd: i32, how: i32) -> i64
-extern "c" fn ec_sock_send(fd: i32) -> i64
-extern "c" fn ec_sock_recv(fd: i32, max: i64, peek: i32) -> i64
-extern "c" fn ec_sock_send_fds(fd: i32, nfds: i32) -> i64
-extern "c" fn ec_sock_recv_fds(fd: i32, max: i64) -> i64
-extern "c" fn ec_sock_sendto(fd: i32, addr_len: i32) -> i64
-extern "c" fn ec_sock_recvfrom(fd: i32, max: i64) -> i64
-extern "c" fn ec_sock_name(fd: i32, peer: i32) -> i64
-extern "c" fn ec_sock_setopt(fd: i32, opt: i32, value: i64) -> i64
-extern "c" fn ec_sock_getopt(fd: i32, opt: i32) -> i64
-extern "c" fn ec_dns_lookup(family: i32, kind: i32, flags: i32) -> i64
-extern "c" fn ec_dns_start(family: i32, kind: i32, flags: i32) -> i64
-extern "c" fn ec_dns_job_fd(job: i64) -> i64
-extern "c" fn ec_dns_finish(job: i64) -> i64
-extern "c" fn ec_dns_cancel(job: i64) -> i64
-extern "c" fn ec_dns_reverse(flags: i32) -> i64
-extern "c" fn ec_poll_new() -> i64
-extern "c" fn ec_poll_ctl(pfd: i32, op: i32, fd: i32, interest: i32, token: i64) -> i64
-extern "c" fn ec_poll_wait(pfd: i32, max: i32, timeout_ms: i64) -> i64
-extern "c" fn ec_waker_new() -> i64
-extern "c" fn ec_waker_wake(wfd: i32) -> i64
-extern "c" fn ec_time_mono_ns() -> i64
-extern "c" fn ec_time_wall_ns() -> i64
-extern "c" fn ec_sleep_ns(ns: i64) -> i64
-extern "c" fn ec_signal_fd() -> i64
-extern "c" fn ec_signal_set(sig: i32, how: i32) -> i64
-extern "c" fn ec_signal_mask(sig: i32, block: i32) -> i64
-extern "c" fn ec_random(n: i64, nonblock: i32) -> i64
-extern "c" fn ec_spawn(in_mode: i32, out_mode: i32, err_mode: i32) -> i64
-extern "c" fn ec_term_size(fd: i32) -> i64
-extern "c" fn ec_term_resize(fd: i32, rows: i32, cols: i32) -> i64
-extern "c" fn ec_pty_open(rows: i32, cols: i32) -> i64
-extern "c" fn ec_term_raw(fd: i32, id: i64) -> i64
-extern "c" fn ec_term_read(fd: i32, max: i64) -> i64
-extern "c" fn ec_term_pause(id: i64)
-extern "c" fn ec_term_end(id: i64)
-extern "c" fn ec_term_suspend() -> i64
-extern "c" fn ec_spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64
-extern "c" fn ec_setsid() -> i64
-extern "c" fn ec_run_ex(out_mode: i32, err_mode: i32, timeout_ms: i64, max_out: i64, flags: i32, argc: i32, envc: i32) -> i64
-extern "c" fn ec_setpgid(pid: i32, pgid: i32) -> i64
-extern "c" fn ec_getpgid(pid: i32) -> i64
-extern "c" fn ec_wait(pid: i32, nohang: i32) -> i64
-extern "c" fn ec_kill(pid: i32, sig: i32) -> i64
-extern "c" fn ec_getpid() -> i64
+private extern "c" fn ec_err_kind(e: i64) -> i32
+private extern "c" fn ec_fd_open(flags: i32, mode: i32) -> i64
+private extern "c" fn ec_fd_close(fd: i32) -> i64
+private extern "c" fn ec_fd_write(fd: i32) -> i64
+private extern "c" fn ec_fd_pread(fd: i32, max: i64, off: i64) -> i64
+private extern "c" fn ec_fd_pwrite(fd: i32, off: i64) -> i64
+private extern "c" fn ec_fd_seek(fd: i32, off: i64, whence: i32) -> i64
+private extern "c" fn ec_fd_sync(fd: i32, data_only: i32) -> i64
+private extern "c" fn ec_io_uring(q: i32) -> i64
+private extern "c" fn ec_fd_truncate(fd: i32, len: i64) -> i64
+private extern "c" fn ec_fd_stat(fd: i32) -> i64
+private extern "c" fn ec_stat(follow: i32) -> i64
+private extern "c" fn ec_touch() -> i64
+private extern "c" fn ec_info(fd: i32, follow: i32) -> i64
+private extern "c" fn ec_set_times(fd: i32, follow: i32, accessed: i64, modified: i64) -> i64
+private extern "c" fn ec_chown(fd: i32, follow: i32, uid: i64, gid: i64) -> i64
+private extern "c" fn ec_link() -> i64
+private extern "c" fn ec_temp(dir: i32) -> i64
+private extern "c" fn ec_fd_chmod(fd: i32, mode: i32) -> i64
+private extern "c" fn ec_chmod(mode: i32) -> i64
+private extern "c" fn ec_statvfs() -> i64
+private extern "c" fn ec_write_file_mode(append: i32, mode: i32) -> i64
+private extern "c" fn ec_fd_lock(fd: i32, op: i32) -> i64
+private extern "c" fn ec_fd_nonblock(fd: i32, on: i32) -> i64
+private extern "c" fn ec_fd_dup(fd: i32) -> i64
+private extern "c" fn ec_pipe() -> i64
+private extern "c" fn ec_sock_open(family: i32, kind: i32, nonblock: i32) -> i64
+private extern "c" fn ec_sock_pair(kind: i32) -> i64
+private extern "c" fn ec_sock_bind(fd: i32) -> i64
+private extern "c" fn ec_sock_listen(fd: i32, backlog: i32) -> i64
+private extern "c" fn ec_sock_accept(fd: i32, nonblock: i32) -> i64
+private extern "c" fn ec_sock_connect(fd: i32) -> i64
+private extern "c" fn ec_sock_error(fd: i32) -> i64
+private extern "c" fn ec_sock_shutdown(fd: i32, how: i32) -> i64
+private extern "c" fn ec_sock_send(fd: i32) -> i64
+private extern "c" fn ec_sock_recv(fd: i32, max: i64, peek: i32) -> i64
+private extern "c" fn ec_sock_send_fds(fd: i32, nfds: i32) -> i64
+private extern "c" fn ec_sock_recv_fds(fd: i32, max: i64) -> i64
+private extern "c" fn ec_sock_sendto(fd: i32, addr_len: i32) -> i64
+private extern "c" fn ec_sock_recvfrom(fd: i32, max: i64) -> i64
+private extern "c" fn ec_sock_name(fd: i32, peer: i32) -> i64
+private extern "c" fn ec_sock_setopt(fd: i32, opt: i32, value: i64) -> i64
+private extern "c" fn ec_sock_getopt(fd: i32, opt: i32) -> i64
+private extern "c" fn ec_dns_lookup(family: i32, kind: i32, flags: i32) -> i64
+private extern "c" fn ec_dns_start(family: i32, kind: i32, flags: i32) -> i64
+private extern "c" fn ec_dns_job_fd(job: i64) -> i64
+private extern "c" fn ec_dns_finish(job: i64) -> i64
+private extern "c" fn ec_dns_cancel(job: i64) -> i64
+private extern "c" fn ec_dns_reverse(flags: i32) -> i64
+private extern "c" fn ec_poll_new() -> i64
+private extern "c" fn ec_poll_ctl(pfd: i32, op: i32, fd: i32, interest: i32, token: i64) -> i64
+private extern "c" fn ec_poll_wait(pfd: i32, max: i32, timeout_ms: i64) -> i64
+private extern "c" fn ec_waker_new() -> i64
+private extern "c" fn ec_waker_wake(wfd: i32) -> i64
+private extern "c" fn ec_time_mono_ns() -> i64
+private extern "c" fn ec_time_wall_ns() -> i64
+private extern "c" fn ec_sleep_ns(ns: i64) -> i64
+private extern "c" fn ec_signal_fd() -> i64
+private extern "c" fn ec_signal_set(sig: i32, how: i32) -> i64
+private extern "c" fn ec_signal_mask(sig: i32, block: i32) -> i64
+private extern "c" fn ec_random(n: i64, nonblock: i32) -> i64
+private extern "c" fn ec_spawn(in_mode: i32, out_mode: i32, err_mode: i32) -> i64
+private extern "c" fn ec_term_size(fd: i32) -> i64
+private extern "c" fn ec_term_resize(fd: i32, rows: i32, cols: i32) -> i64
+private extern "c" fn ec_pty_open(rows: i32, cols: i32) -> i64
+private extern "c" fn ec_term_raw(fd: i32, id: i64) -> i64
+private extern "c" fn ec_term_read(fd: i32, max: i64) -> i64
+private extern "c" fn ec_term_pause(id: i64)
+private extern "c" fn ec_term_end(id: i64)
+private extern "c" fn ec_term_suspend() -> i64
+private extern "c" fn ec_spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64
+private extern "c" fn ec_setsid() -> i64
+private extern "c" fn ec_run_ex(out_mode: i32, err_mode: i32, timeout_ms: i64, max_out: i64, flags: i32, argc: i32, envc: i32) -> i64
+private extern "c" fn ec_setpgid(pid: i32, pgid: i32) -> i64
+private extern "c" fn ec_getpgid(pid: i32) -> i64
+private extern "c" fn ec_wait(pid: i32, nohang: i32) -> i64
+private extern "c" fn ec_kill(pid: i32, sig: i32) -> i64
+private extern "c" fn ec_getpid() -> i64
 
-fn flag(b: bool) -> i32 {
+private fn flag(b: bool) -> i32 {
     if b { return 1 }
     0
 }
 
 /// Little-endian unsigned 32-bit field of `b` (a result taken with sys.take) at byte `at`.
-pub fn le_u32(b: List[u8], at: usize) -> u32 {
+fn le_u32(b: List[u8], at: usize) -> u32 {
     let mut v: u32 = 0
     let mut i: usize = 4
     while i > 0 {
@@ -113,21 +113,21 @@ pub fn le_u32(b: List[u8], at: usize) -> u32 {
 }
 
 /// A descriptor field (u32; -1 stays -1).
-pub fn le_fd(b: List[u8], at: usize) -> i32 {
+fn le_fd(b: List[u8], at: usize) -> i32 {
     let v = le_u32(b, at)
     if v == 4294967295 { return -1 }
     v as i32
 }
 
 /// Little-endian signed 64-bit field of `b` at byte `at`.
-pub fn le_i64(b: List[u8], at: usize) -> i64 {
+fn le_i64(b: List[u8], at: usize) -> i64 {
     let high = le_u32(b, at + 4) as i64
     let low = le_u32(b, at) as i64
     if high >= 2147483648 { (high - 4294967296) * 4294967296 + low } else { high * 4294967296 + low }
 }
 
 /// Little-endian unsigned 64-bit field of `b` at byte `at`.
-pub fn le_u64(b: List[u8], at: usize) -> u64 {
+fn le_u64(b: List[u8], at: usize) -> u64 {
     let mut v: u64 = 0
     let mut i: usize = 8
     while i > 0 {
@@ -138,272 +138,272 @@ pub fn le_u64(b: List[u8], at: usize) -> u64 {
 }
 
 /// The portable kind of a status (core/ABI.md "Error kinds"): 1 would block, 2 in progress, ...
-pub fn err_kind(status: i64) -> i32 uses ffi { unsafe { ec_err_kind(status) } }
+fn err_kind(status: i64) -> i32 uses ffi { unsafe { ec_err_kind(status) } }
 
 // descriptors
-pub fn fd_open(flags: i32, mode: i32) -> i64 uses fs, ffi { unsafe { ec_fd_open(flags, mode) } }
-pub fn fd_close(fd: i32) -> i64 uses io, ffi { unsafe { ec_fd_close(fd) } }
-pub fn fd_write(fd: i32) -> i64 uses io, ffi { unsafe { ec_fd_write(fd) } }
-pub fn fd_pread(fd: i32, max: i64, off: i64) -> i64 uses io, ffi { unsafe { ec_fd_pread(fd, max, off) } }
-pub fn fd_pwrite(fd: i32, off: i64) -> i64 uses io, ffi { unsafe { ec_fd_pwrite(fd, off) } }
-pub fn fd_seek(fd: i32, off: i64, whence: i32) -> i64 uses io, ffi { unsafe { ec_fd_seek(fd, off, whence) } }
-pub fn fd_sync(fd: i32, data_only: bool) -> i64 uses fs, ffi {
+fn fd_open(flags: i32, mode: i32) -> i64 uses fs, ffi { unsafe { ec_fd_open(flags, mode) } }
+fn fd_close(fd: i32) -> i64 uses io, ffi { unsafe { ec_fd_close(fd) } }
+fn fd_write(fd: i32) -> i64 uses io, ffi { unsafe { ec_fd_write(fd) } }
+fn fd_pread(fd: i32, max: i64, off: i64) -> i64 uses io, ffi { unsafe { ec_fd_pread(fd, max, off) } }
+fn fd_pwrite(fd: i32, off: i64) -> i64 uses io, ffi { unsafe { ec_fd_pwrite(fd, off) } }
+fn fd_seek(fd: i32, off: i64, whence: i32) -> i64 uses io, ffi { unsafe { ec_fd_seek(fd, off, whence) } }
+fn fd_sync(fd: i32, data_only: bool) -> i64 uses fs, ffi {
     let d = flag(data_only)
     unsafe { ec_fd_sync(fd, d) }
 }
 // Whether the file operations of a task go through io_uring (ABI.md "Async file I/O"): 1 yes,
 // 0 turned off with EIDER_IO_URING=off, a negative status when the system has none or forbids it.
-pub fn io_uring() -> i64 uses ffi { unsafe { ec_io_uring(0) } }
+fn io_uring() -> i64 uses ffi { unsafe { ec_io_uring(0) } }
 // How many operations the ring has completed since the program started.
-pub fn io_uring_count() -> i64 uses ffi { unsafe { ec_io_uring(1) } }
-pub fn fd_truncate(fd: i32, len: i64) -> i64 uses fs, ffi { unsafe { ec_fd_truncate(fd, len) } }
-pub fn fd_stat(fd: i32) -> i64 uses fs, ffi { unsafe { ec_fd_stat(fd) } }
-pub fn stat(follow: bool) -> i64 uses fs, ffi {
+fn io_uring_count() -> i64 uses ffi { unsafe { ec_io_uring(1) } }
+fn fd_truncate(fd: i32, len: i64) -> i64 uses fs, ffi { unsafe { ec_fd_truncate(fd, len) } }
+fn fd_stat(fd: i32) -> i64 uses fs, ffi { unsafe { ec_fd_stat(fd) } }
+fn stat(follow: bool) -> i64 uses fs, ffi {
     let f = flag(follow)
     unsafe { ec_stat(f) }
 }
-pub fn touch() -> i64 uses fs, ffi { unsafe { ec_touch() } }
+fn touch() -> i64 uses fs, ffi { unsafe { ec_touch() } }
 /// ec_info / ec_set_times / ec_chown: of descriptor `fd`, or with `fd` -1 of the path that was sent.
-pub fn info(fd: i32, follow: bool) -> i64 uses fs, ffi {
+fn info(fd: i32, follow: bool) -> i64 uses fs, ffi {
     let f = flag(follow)
     unsafe { ec_info(fd, f) }
 }
-pub fn set_times(fd: i32, follow: bool, accessed: i64, modified: i64) -> i64 uses fs, ffi {
+fn set_times(fd: i32, follow: bool, accessed: i64, modified: i64) -> i64 uses fs, ffi {
     let f = flag(follow)
     unsafe { ec_set_times(fd, f, accessed, modified) }
 }
-pub fn chown(fd: i32, follow: bool, uid: i64, gid: i64) -> i64 uses fs, ffi {
+fn chown(fd: i32, follow: bool, uid: i64, gid: i64) -> i64 uses fs, ffi {
     let f = flag(follow)
     unsafe { ec_chown(fd, f, uid, gid) }
 }
-pub fn link() -> i64 uses fs, ffi { unsafe { ec_link() } }
-pub fn temp(dir: bool) -> i64 uses fs, ffi {
+fn link() -> i64 uses fs, ffi { unsafe { ec_link() } }
+fn temp(dir: bool) -> i64 uses fs, ffi {
     let d = flag(dir)
     unsafe { ec_temp(d) }
 }
-pub fn fd_chmod(fd: i32, mode: i32) -> i64 uses fs, ffi { unsafe { ec_fd_chmod(fd, mode) } }
+fn fd_chmod(fd: i32, mode: i32) -> i64 uses fs, ffi { unsafe { ec_fd_chmod(fd, mode) } }
 /// statvfs(3) of the path in `in[0]`: seven u64 in `out` (core/ABI.md "Files").
-pub fn statvfs() -> i64 uses fs, ffi { unsafe { ec_statvfs() } }
+fn statvfs() -> i64 uses fs, ffi { unsafe { ec_statvfs() } }
 /// chmod(2) on the path in `in[0]`.
-pub fn chmod(mode: i32) -> i64 uses fs, ffi { unsafe { ec_chmod(mode) } }
+fn chmod(mode: i32) -> i64 uses fs, ffi { unsafe { ec_chmod(mode) } }
 /// ec_write_file with the permission bits of a created file (path NUL data in the input buffer).
-pub fn write_file_mode(append: bool, mode: i32) -> i64 uses fs, ffi {
+fn write_file_mode(append: bool, mode: i32) -> i64 uses fs, ffi {
     let a = if append { 1 } else { 0 }
     unsafe { ec_write_file_mode(a, mode) }
 }
 /// Appends to the test run's log (EIDER_TEST_LOG; path NUL line in the input buffer), which `eiderc test` made for this
 /// run: like a line on stderr, it is the harness's and asks for no `fs`.
-pub fn test_note() uses ffi { unsafe { ec_write_file_mode(1, 384) } }
+fn test_note() uses ffi { unsafe { ec_write_file_mode(1, 384) } }
 /// Close a descriptor the caller holds, with no capability of its own: for a `Drop` (which can't
 /// declare any) that releases a handle made by a function that did (std/fs's `Lock`).
-pub fn fd_release(fd: i32) uses ffi { unsafe { ec_fd_close(fd) } }
-pub fn fd_lock(fd: i32, op: i32) -> i64 uses fs, ffi { unsafe { ec_fd_lock(fd, op) } }
-pub fn fd_nonblock(fd: i32, on: bool) -> i64 uses io, ffi {
+fn fd_release(fd: i32) uses ffi { unsafe { ec_fd_close(fd) } }
+fn fd_lock(fd: i32, op: i32) -> i64 uses fs, ffi { unsafe { ec_fd_lock(fd, op) } }
+fn fd_nonblock(fd: i32, on: bool) -> i64 uses io, ffi {
     let o = flag(on)
     unsafe { ec_fd_nonblock(fd, o) }
 }
-pub fn fd_dup(fd: i32) -> i64 uses io, ffi { unsafe { ec_fd_dup(fd) } }
-pub fn pipe() -> i64 uses io, ffi { unsafe { ec_pipe() } }
+fn fd_dup(fd: i32) -> i64 uses io, ffi { unsafe { ec_fd_dup(fd) } }
+fn pipe() -> i64 uses io, ffi { unsafe { ec_pipe() } }
 
 // sockets
-pub fn sock_open(family: i32, kind: i32, nonblock: bool) -> i64 uses net, ffi {
+fn sock_open(family: i32, kind: i32, nonblock: bool) -> i64 uses net, ffi {
     let n = flag(nonblock)
     unsafe { ec_sock_open(family, kind, n) }
 }
-pub fn sock_pair(kind: i32) -> i64 uses net, ffi { unsafe { ec_sock_pair(kind) } }
-pub fn sock_bind(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_bind(fd) } }
-pub fn sock_listen(fd: i32, backlog: i32) -> i64 uses net, ffi { unsafe { ec_sock_listen(fd, backlog) } }
-pub fn sock_accept(fd: i32, nonblock: bool) -> i64 uses net, ffi {
+fn sock_pair(kind: i32) -> i64 uses net, ffi { unsafe { ec_sock_pair(kind) } }
+fn sock_bind(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_bind(fd) } }
+fn sock_listen(fd: i32, backlog: i32) -> i64 uses net, ffi { unsafe { ec_sock_listen(fd, backlog) } }
+fn sock_accept(fd: i32, nonblock: bool) -> i64 uses net, ffi {
     let n = flag(nonblock)
     unsafe { ec_sock_accept(fd, n) }
 }
-pub fn sock_connect(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_connect(fd) } }
-pub fn sock_error(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_error(fd) } }
-pub fn sock_shutdown(fd: i32, how: i32) -> i64 uses net, ffi { unsafe { ec_sock_shutdown(fd, how) } }
-pub fn sock_send(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_send(fd) } }
+fn sock_connect(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_connect(fd) } }
+fn sock_error(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_error(fd) } }
+fn sock_shutdown(fd: i32, how: i32) -> i64 uses net, ffi { unsafe { ec_sock_shutdown(fd, how) } }
+fn sock_send(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_send(fd) } }
 /// ec_sock_send_fds / ec_sock_recv_fds: descriptors along with data over a Unix socket (core/ABI.md "Sockets").
-pub fn sock_send_fds(fd: i32, nfds: i32) -> i64 uses net, ffi { unsafe { ec_sock_send_fds(fd, nfds) } }
-pub fn sock_recv_fds(fd: i32, max: i64) -> i64 uses net, ffi { unsafe { ec_sock_recv_fds(fd, max) } }
-pub fn sock_recv(fd: i32, max: i64, peek: bool) -> i64 uses net, ffi {
+fn sock_send_fds(fd: i32, nfds: i32) -> i64 uses net, ffi { unsafe { ec_sock_send_fds(fd, nfds) } }
+fn sock_recv_fds(fd: i32, max: i64) -> i64 uses net, ffi { unsafe { ec_sock_recv_fds(fd, max) } }
+fn sock_recv(fd: i32, max: i64, peek: bool) -> i64 uses net, ffi {
     let p = flag(peek)
     unsafe { ec_sock_recv(fd, max, p) }
 }
-pub fn sock_sendto(fd: i32, addr_len: i32) -> i64 uses net, ffi { unsafe { ec_sock_sendto(fd, addr_len) } }
-pub fn sock_recvfrom(fd: i32, max: i64) -> i64 uses net, ffi { unsafe { ec_sock_recvfrom(fd, max) } }
-pub fn sock_name(fd: i32, peer: bool) -> i64 uses net, ffi {
+fn sock_sendto(fd: i32, addr_len: i32) -> i64 uses net, ffi { unsafe { ec_sock_sendto(fd, addr_len) } }
+fn sock_recvfrom(fd: i32, max: i64) -> i64 uses net, ffi { unsafe { ec_sock_recvfrom(fd, max) } }
+fn sock_name(fd: i32, peer: bool) -> i64 uses net, ffi {
     let p = flag(peer)
     unsafe { ec_sock_name(fd, p) }
 }
-extern "c" fn ec_sock_group(fd: i32, op: i32, index: u32, group_len: i32) -> i64
-pub fn sock_group(fd: i32, op: i32, index: u32, group_len: i32) -> i64 uses net, ffi { unsafe { ec_sock_group(fd, op, index, group_len) } }
-extern "c" fn ec_sock_disconnect(fd: i32) -> i64
-pub fn sock_disconnect(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_disconnect(fd) } }
-extern "c" fn ec_net_interfaces() -> i64
-pub fn net_interfaces() -> i64 uses net, ffi { unsafe { ec_net_interfaces() } }
-pub fn sock_setopt(fd: i32, opt: i32, value: i64) -> i64 uses net, ffi { unsafe { ec_sock_setopt(fd, opt, value) } }
-pub fn sock_getopt(fd: i32, opt: i32) -> i64 uses net, ffi { unsafe { ec_sock_getopt(fd, opt) } }
-pub fn dns_lookup(family: i32, kind: i32, flags: i32) -> i64 uses net, ffi { unsafe { ec_dns_lookup(family, kind, flags) } }
-pub fn dns_start(family: i32, kind: i32, flags: i32) -> i64 uses net, ffi { unsafe { ec_dns_start(family, kind, flags) } }
-pub fn dns_job_fd(job: i64) -> i64 uses net, ffi { unsafe { ec_dns_job_fd(job) } }
-pub fn dns_finish(job: i64) -> i64 uses net, ffi { unsafe { ec_dns_finish(job) } }
-pub fn dns_cancel(job: i64) -> i64 uses net, ffi { unsafe { ec_dns_cancel(job) } }
-pub fn dns_reverse(flags: i32) -> i64 uses net, ffi { unsafe { ec_dns_reverse(flags) } }
+private extern "c" fn ec_sock_group(fd: i32, op: i32, index: u32, group_len: i32) -> i64
+fn sock_group(fd: i32, op: i32, index: u32, group_len: i32) -> i64 uses net, ffi { unsafe { ec_sock_group(fd, op, index, group_len) } }
+private extern "c" fn ec_sock_disconnect(fd: i32) -> i64
+fn sock_disconnect(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_disconnect(fd) } }
+private extern "c" fn ec_net_interfaces() -> i64
+fn net_interfaces() -> i64 uses net, ffi { unsafe { ec_net_interfaces() } }
+fn sock_setopt(fd: i32, opt: i32, value: i64) -> i64 uses net, ffi { unsafe { ec_sock_setopt(fd, opt, value) } }
+fn sock_getopt(fd: i32, opt: i32) -> i64 uses net, ffi { unsafe { ec_sock_getopt(fd, opt) } }
+fn dns_lookup(family: i32, kind: i32, flags: i32) -> i64 uses net, ffi { unsafe { ec_dns_lookup(family, kind, flags) } }
+fn dns_start(family: i32, kind: i32, flags: i32) -> i64 uses net, ffi { unsafe { ec_dns_start(family, kind, flags) } }
+fn dns_job_fd(job: i64) -> i64 uses net, ffi { unsafe { ec_dns_job_fd(job) } }
+fn dns_finish(job: i64) -> i64 uses net, ffi { unsafe { ec_dns_finish(job) } }
+fn dns_cancel(job: i64) -> i64 uses net, ffi { unsafe { ec_dns_cancel(job) } }
+fn dns_reverse(flags: i32) -> i64 uses net, ffi { unsafe { ec_dns_reverse(flags) } }
 
 // readiness
-pub fn poll_new() -> i64 uses io, ffi { unsafe { ec_poll_new() } }
-pub fn poll_ctl(pfd: i32, op: i32, fd: i32, interest: i32, token: i64) -> i64 uses io, ffi {
+fn poll_new() -> i64 uses io, ffi { unsafe { ec_poll_new() } }
+fn poll_ctl(pfd: i32, op: i32, fd: i32, interest: i32, token: i64) -> i64 uses io, ffi {
     unsafe { ec_poll_ctl(pfd, op, fd, interest, token) }
 }
-pub fn poll_wait(pfd: i32, max: i32, timeout_ms: i64) -> i64 uses io, ffi { unsafe { ec_poll_wait(pfd, max, timeout_ms) } }
+fn poll_wait(pfd: i32, max: i32, timeout_ms: i64) -> i64 uses io, ffi { unsafe { ec_poll_wait(pfd, max, timeout_ms) } }
 // The waits with their timeout in nanoseconds (< 0: forever, 0: not at all), which std uses: a
 // deadline is then honoured to the clock's resolution, not the millisecond's (core/ABI.md
 // "Readiness", "Parkers").
-extern "c" fn ec_poll_wait_ns(pfd: i32, max: i32, timeout_ns: i64) -> i64
-pub fn poll_wait_ns(pfd: i32, max: i32, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_poll_wait_ns(pfd, max, timeout_ns) } }
-pub fn waker_new() -> i64 uses io, ffi { unsafe { ec_waker_new() } }
-pub fn waker_wake(wfd: i32) -> i64 uses io, ffi { unsafe { ec_waker_wake(wfd) } }
+private extern "c" fn ec_poll_wait_ns(pfd: i32, max: i32, timeout_ns: i64) -> i64
+fn poll_wait_ns(pfd: i32, max: i32, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_poll_wait_ns(pfd, max, timeout_ns) } }
+fn waker_new() -> i64 uses io, ffi { unsafe { ec_waker_new() } }
+fn waker_wake(wfd: i32) -> i64 uses io, ffi { unsafe { ec_waker_wake(wfd) } }
 
 // time
-pub fn time_mono_ns() -> i64 uses clock, ffi { unsafe { ec_time_mono_ns() } }
-pub fn time_wall_ns() -> i64 uses clock, ffi { unsafe { ec_time_wall_ns() } }
-pub fn sleep_ns(ns: i64) -> i64 uses clock, ffi { unsafe { ec_sleep_ns(ns) } }
+fn time_mono_ns() -> i64 uses clock, ffi { unsafe { ec_time_mono_ns() } }
+fn time_wall_ns() -> i64 uses clock, ffi { unsafe { ec_time_wall_ns() } }
+fn sleep_ns(ns: i64) -> i64 uses clock, ffi { unsafe { ec_sleep_ns(ns) } }
 
 // signals
-pub fn signal_fd() -> i64 uses io, ffi { unsafe { ec_signal_fd() } }
-pub fn signal_set(sig: i32, how: i32) -> i64 uses io, ffi { unsafe { ec_signal_set(sig, how) } }
-pub fn signal_mask(sig: i32, block: bool) -> i64 uses io, ffi {
+fn signal_fd() -> i64 uses io, ffi { unsafe { ec_signal_fd() } }
+fn signal_set(sig: i32, how: i32) -> i64 uses io, ffi { unsafe { ec_signal_set(sig, how) } }
+fn signal_mask(sig: i32, block: bool) -> i64 uses io, ffi {
     let b = flag(block)
     unsafe { ec_signal_mask(sig, b) }
 }
 
 // randomness
-pub fn random(n: i64, nonblock: bool) -> i64 uses io, ffi {
+fn random(n: i64, nonblock: bool) -> i64 uses io, ffi {
     let b = flag(nonblock)
     unsafe { ec_random(n, b) }
 }
 
 // processes
-pub fn spawn(in_mode: i32, out_mode: i32, err_mode: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_spawn(in_mode, out_mode, err_mode) } }
+fn spawn(in_mode: i32, out_mode: i32, err_mode: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_spawn(in_mode, out_mode, err_mode) } }
 /// Terminals (core/ABI.md "Terminals"): the size as rows * 65536 + columns; a new pseudo-terminal's two ends, u32 each in `out`.
-pub fn term_size(fd: i32) -> i64 uses io, ffi { unsafe { ec_term_size(fd) } }
-pub fn term_resize(fd: i32, rows: i32, cols: i32) -> i64 uses io, ffi { unsafe { ec_term_resize(fd, rows, cols) } }
-pub fn pty_open(rows: i32, cols: i32) -> i64 uses io, ffi { unsafe { ec_pty_open(rows, cols) } }
+fn term_size(fd: i32) -> i64 uses io, ffi { unsafe { ec_term_size(fd) } }
+fn term_resize(fd: i32, rows: i32, cols: i32) -> i64 uses io, ffi { unsafe { ec_term_resize(fd, rows, cols) } }
+fn pty_open(rows: i32, cols: i32) -> i64 uses io, ffi { unsafe { ec_pty_open(rows, cols) } }
 /// Key by key: the bytes to write at the end are in the input buffer; the id; two descriptors, u32 each, in `out`.
-pub fn term_raw(fd: i32, id: i64) -> i64 uses io, ffi { unsafe { ec_term_raw(fd, id) } }
+fn term_raw(fd: i32, id: i64) -> i64 uses io, ffi { unsafe { ec_term_raw(fd, id) } }
 /// Only `ffi`: for a `Drop`.
 /// What was typed, or -EAGAIN when nothing is there.
-pub fn term_read(fd: i32, max: i64) -> i64 uses io, ffi { unsafe { ec_term_read(fd, max) } }
-pub fn term_pause(id: i64) uses ffi { unsafe { ec_term_pause(id) } }
-pub fn term_end(id: i64) uses ffi { unsafe { ec_term_end(id) } }
-pub fn term_suspend() -> i64 uses io, ffi { unsafe { ec_term_suspend() } }
+fn term_read(fd: i32, max: i64) -> i64 uses io, ffi { unsafe { ec_term_read(fd, max) } }
+fn term_pause(id: i64) uses ffi { unsafe { ec_term_pause(id) } }
+fn term_end(id: i64) uses ffi { unsafe { ec_term_end(id) } }
+fn term_suspend() -> i64 uses io, ffi { unsafe { ec_term_suspend() } }
 /// ec_spawn_ex (core/ABI.md "Processes"): the argument, environment, directory and file strings are in
 /// the input buffer.
-pub fn spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_spawn_ex(in_spec, out_spec, err_spec, flags, argc, envc) } }
-pub fn setsid() -> i64 uses io, fs, net, ffi { unsafe { ec_setsid() } }
+fn spawn_ex(in_spec: i32, out_spec: i32, err_spec: i32, flags: i32, argc: i32, envc: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_spawn_ex(in_spec, out_spec, err_spec, flags, argc, envc) } }
+fn setsid() -> i64 uses io, fs, net, ffi { unsafe { ec_setsid() } }
 /// ec_run with environment, directory, session and stdin (core/ABI.md "Running a program"): the
 /// NUL-terminated strings and the stdin bytes are in the input buffer.
-pub fn run_ex(out_mode: i32, err_mode: i32, timeout_ms: i64, max_out: i64, flags: i32, argc: i32, envc: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_run_ex(out_mode, err_mode, timeout_ms, max_out, flags, argc, envc) } }
-pub fn setpgid(pid: i32, pgid: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_setpgid(pid, pgid) } }
-pub fn getpgid(pid: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_getpgid(pid) } }
-pub fn wait(pid: i32, nohang: bool) -> i64 uses io, fs, net, ffi {
+fn run_ex(out_mode: i32, err_mode: i32, timeout_ms: i64, max_out: i64, flags: i32, argc: i32, envc: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_run_ex(out_mode, err_mode, timeout_ms, max_out, flags, argc, envc) } }
+fn setpgid(pid: i32, pgid: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_setpgid(pid, pgid) } }
+fn getpgid(pid: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_getpgid(pid) } }
+fn wait(pid: i32, nohang: bool) -> i64 uses io, fs, net, ffi {
     let n = flag(nohang)
     unsafe { ec_wait(pid, n) }
 }
-pub fn kill(pid: i32, sig: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_kill(pid, sig) } }
-pub fn getpid() -> i64 uses io, ffi { unsafe { ec_getpid() } }
+fn kill(pid: i32, sig: i32) -> i64 uses io, fs, net, ffi { unsafe { ec_kill(pid, sig) } }
+fn getpid() -> i64 uses io, ffi { unsafe { ec_getpid() } }
 
 // one descriptor's readiness (core/ABI.md "Readiness")
-extern "c" fn ec_fd_wait(fd: i32, interest: i32, timeout_ms: i64) -> i64
-pub fn fd_wait(fd: i32, interest: i32, timeout_ms: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait(fd, interest, timeout_ms) } }
-extern "c" fn ec_fd_wait_ns(fd: i32, interest: i32, timeout_ns: i64) -> i64
-pub fn fd_wait_ns(fd: i32, interest: i32, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait_ns(fd, interest, timeout_ns) } }
+private extern "c" fn ec_fd_wait(fd: i32, interest: i32, timeout_ms: i64) -> i64
+fn fd_wait(fd: i32, interest: i32, timeout_ms: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait(fd, interest, timeout_ms) } }
+private extern "c" fn ec_fd_wait_ns(fd: i32, interest: i32, timeout_ns: i64) -> i64
+fn fd_wait_ns(fd: i32, interest: i32, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait_ns(fd, interest, timeout_ns) } }
 
 // two descriptors' readiness at once: the first's flags in bits 0-3, the second's in bits 4-7
-extern "c" fn ec_fd_wait2(fd: i32, interest: i32, fd2: i32, interest2: i32, timeout_ms: i64) -> i64
-pub fn fd_wait2(fd: i32, interest: i32, fd2: i32, interest2: i32, timeout_ms: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait2(fd, interest, fd2, interest2, timeout_ms) } }
-extern "c" fn ec_fd_wait2_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, timeout_ns: i64) -> i64
-pub fn fd_wait2_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait2_ns(fd, interest, fd2, interest2, timeout_ns) } }
+private extern "c" fn ec_fd_wait2(fd: i32, interest: i32, fd2: i32, interest2: i32, timeout_ms: i64) -> i64
+fn fd_wait2(fd: i32, interest: i32, fd2: i32, interest2: i32, timeout_ms: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait2(fd, interest, fd2, interest2, timeout_ms) } }
+private extern "c" fn ec_fd_wait2_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, timeout_ns: i64) -> i64
+fn fd_wait2_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait2_ns(fd, interest, fd2, interest2, timeout_ns) } }
 
 // parkers (core/ABI.md "Parkers"): a handle (> 0), unpark leaves a permit, park takes it
-extern "c" fn ec_parker_new() -> i64
-extern "c" fn ec_parker_park(h: i64, timeout_ms: i64) -> i64
-extern "c" fn ec_parker_unpark(h: i64) -> i64
-extern "c" fn ec_parker_clear(h: i64) -> i64
-extern "c" fn ec_parker_close(h: i64) -> i64
-extern "c" fn ec_fd_wait_ev(fd: i32, interest: i32, h: i64, timeout_ms: i64) -> i64
-pub fn parker_new() -> i64 uses io, ffi { unsafe { ec_parker_new() } }
-pub fn parker_park(h: i64, timeout_ms: i64) -> i64 uses io, ffi { unsafe { ec_parker_park(h, timeout_ms) } }
-extern "c" fn ec_parker_park_ns(h: i64, timeout_ns: i64) -> i64
-pub fn parker_park_ns(h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_parker_park_ns(h, timeout_ns) } }
-extern "c" fn ec_fd_wait_ev_ns(fd: i32, interest: i32, h: i64, timeout_ns: i64) -> i64
-pub fn fd_wait_ev_ns(fd: i32, interest: i32, h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait_ev_ns(fd, interest, h, timeout_ns) } }
+private extern "c" fn ec_parker_new() -> i64
+private extern "c" fn ec_parker_park(h: i64, timeout_ms: i64) -> i64
+private extern "c" fn ec_parker_unpark(h: i64) -> i64
+private extern "c" fn ec_parker_clear(h: i64) -> i64
+private extern "c" fn ec_parker_close(h: i64) -> i64
+private extern "c" fn ec_fd_wait_ev(fd: i32, interest: i32, h: i64, timeout_ms: i64) -> i64
+fn parker_new() -> i64 uses io, ffi { unsafe { ec_parker_new() } }
+fn parker_park(h: i64, timeout_ms: i64) -> i64 uses io, ffi { unsafe { ec_parker_park(h, timeout_ms) } }
+private extern "c" fn ec_parker_park_ns(h: i64, timeout_ns: i64) -> i64
+fn parker_park_ns(h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_parker_park_ns(h, timeout_ns) } }
+private extern "c" fn ec_fd_wait_ev_ns(fd: i32, interest: i32, h: i64, timeout_ns: i64) -> i64
+fn fd_wait_ev_ns(fd: i32, interest: i32, h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait_ev_ns(fd, interest, h, timeout_ns) } }
 /// `fd_wait2_ns` that also ends when the parker `h` is unparked: 256 more then.
-extern "c" fn ec_fd_wait2_ev_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, h: i64, timeout_ns: i64) -> i64
-pub fn fd_wait2_ev_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait2_ev_ns(fd, interest, fd2, interest2, h, timeout_ns) } }
-pub fn parker_unpark(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_unpark(h) } }
-pub fn parker_clear(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_clear(h) } }
-pub fn parker_close(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_close(h) } }
+private extern "c" fn ec_fd_wait2_ev_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, h: i64, timeout_ns: i64) -> i64
+fn fd_wait2_ev_ns(fd: i32, interest: i32, fd2: i32, interest2: i32, h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait2_ev_ns(fd, interest, fd2, interest2, h, timeout_ns) } }
+fn parker_unpark(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_unpark(h) } }
+fn parker_clear(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_clear(h) } }
+fn parker_close(h: i64) -> i64 uses io, ffi { unsafe { ec_parker_close(h) } }
 /// Unpark with no capability of its own: for a `Drop` (which can't declare any) that wakes the
 /// waiters of something it shuts down (std/chan's `close_in_drop`, for std/task's `Pool`).
-pub fn parker_release(h: i64) uses ffi { unsafe { ec_parker_unpark(h) } }
+fn parker_release(h: i64) uses ffi { unsafe { ec_parker_unpark(h) } }
 // lock channels (core/RUNTIME.md "Lock-like channels"): the two runtime (ei_*, not ec_*) calls std/sync's
 // Lock makes around the closure it runs with its value taken out; only `ffi`, so no caller needs a capability
-extern "c" fn ei_guard_enter()
-extern "c" fn ei_guard_leave()
-pub fn guard_enter() uses ffi { unsafe { ei_guard_enter() } }
-pub fn guard_leave() uses ffi { unsafe { ei_guard_leave() } }
+private extern "c" fn ei_guard_enter()
+private extern "c" fn ei_guard_leave()
+fn guard_enter() uses ffi { unsafe { ei_guard_enter() } }
+fn guard_leave() uses ffi { unsafe { ei_guard_leave() } }
 // the live tasks, listed on stderr (1; 0 when the program runs on threads)
-extern "c" fn ec_task_dump() -> i64
-pub fn task_dump() -> i64 uses io, ffi { unsafe { ec_task_dump() } }
+private extern "c" fn ec_task_dump() -> i64
+fn task_dump() -> i64 uses io, ffi { unsafe { ec_task_dump() } }
 // one descriptor's readiness, or the parker's unpark (256 is added to the flags when its permit was taken)
-pub fn fd_wait_ev(fd: i32, interest: i32, h: i64, timeout_ms: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait_ev(fd, interest, h, timeout_ms) } }
+fn fd_wait_ev(fd: i32, interest: i32, h: i64, timeout_ms: i64) -> i64 uses io, ffi { unsafe { ec_fd_wait_ev(fd, interest, h, timeout_ms) } }
 
 // atomic cells (core/ABI.md "Atomic cells"). No real capability: like a Mutex, a cell is
 // memory shared between threads, not the OS, so these take only `ffi` (which stays in core).
-extern "c" fn ec_atomic_new(v: i64) -> i64
-extern "c" fn ec_atomic_free(h: i64) -> i64
-extern "c" fn ec_atomic_load(h: i64, order: i32) -> i64
-extern "c" fn ec_atomic_store(h: i64, v: i64, order: i32) -> i64
-extern "c" fn ec_atomic_swap(h: i64, v: i64, order: i32) -> i64
-extern "c" fn ec_atomic_add(h: i64, n: i64, order: i32) -> i64
-extern "c" fn ec_atomic_cas(h: i64, expected: i64, desired: i64, order: i32) -> i64
-pub fn atomic_new(v: i64) -> i64 uses ffi { unsafe { ec_atomic_new(v) } }
-pub fn atomic_free(h: i64) -> i64 uses ffi { unsafe { ec_atomic_free(h) } }
-pub fn atomic_load(h: i64, order: i32) -> i64 uses ffi { unsafe { ec_atomic_load(h, order) } }
-pub fn atomic_store(h: i64, v: i64, order: i32) -> i64 uses ffi { unsafe { ec_atomic_store(h, v, order) } }
-pub fn atomic_swap(h: i64, v: i64, order: i32) -> i64 uses ffi { unsafe { ec_atomic_swap(h, v, order) } }
-pub fn atomic_add(h: i64, n: i64, order: i32) -> i64 uses ffi { unsafe { ec_atomic_add(h, n, order) } }
-pub fn atomic_cas(h: i64, expected: i64, desired: i64, order: i32) -> i64 uses ffi { unsafe { ec_atomic_cas(h, expected, desired, order) } }
+private extern "c" fn ec_atomic_new(v: i64) -> i64
+private extern "c" fn ec_atomic_free(h: i64) -> i64
+private extern "c" fn ec_atomic_load(h: i64, order: i32) -> i64
+private extern "c" fn ec_atomic_store(h: i64, v: i64, order: i32) -> i64
+private extern "c" fn ec_atomic_swap(h: i64, v: i64, order: i32) -> i64
+private extern "c" fn ec_atomic_add(h: i64, n: i64, order: i32) -> i64
+private extern "c" fn ec_atomic_cas(h: i64, expected: i64, desired: i64, order: i32) -> i64
+fn atomic_new(v: i64) -> i64 uses ffi { unsafe { ec_atomic_new(v) } }
+fn atomic_free(h: i64) -> i64 uses ffi { unsafe { ec_atomic_free(h) } }
+fn atomic_load(h: i64, order: i32) -> i64 uses ffi { unsafe { ec_atomic_load(h, order) } }
+fn atomic_store(h: i64, v: i64, order: i32) -> i64 uses ffi { unsafe { ec_atomic_store(h, v, order) } }
+fn atomic_swap(h: i64, v: i64, order: i32) -> i64 uses ffi { unsafe { ec_atomic_swap(h, v, order) } }
+fn atomic_add(h: i64, n: i64, order: i32) -> i64 uses ffi { unsafe { ec_atomic_add(h, n, order) } }
+fn atomic_cas(h: i64, expected: i64, desired: i64, order: i32) -> i64 uses ffi { unsafe { ec_atomic_cas(h, expected, desired, order) } }
 
 // The deadline of the code that runs now (std/task `within`): ns on the monotonic clock, the largest i64 for none. A
 // `spawn` copies it, and every wait here ends at it. `until_set` gives the one before. Only `ffi`, like guard_enter.
-extern "c" fn ei_until() -> i64
-extern "c" fn ei_until_set(at: i64) -> i64
-pub fn until() -> i64 uses ffi { unsafe { ei_until() } }
-pub fn until_set(at: i64) -> i64 uses ffi { unsafe { ei_until_set(at) } }
+private extern "c" fn ei_until() -> i64
+private extern "c" fn ei_until_set(at: i64) -> i64
+fn until() -> i64 uses ffi { unsafe { ei_until() } }
+fn until_set(at: i64) -> i64 uses ffi { unsafe { ei_until_set(at) } }
 
 // What a task group stops (core/RUNTIME.md "Stopping tasks"). `scope_enter` gives what `scope_leave` takes; 0: outside of any stop.
-extern "c" fn ei_stopped() -> bool
-extern "c" fn ei_scope_now() -> i64
-extern "c" fn ei_scope_new() -> i64
-extern "c" fn ei_scope_free(s: i64)
-extern "c" fn ei_scope_stop(s: i64)
-extern "c" fn ei_scope_enter(s: i64) -> i64
-extern "c" fn ei_scope_leave(was: i64)
-pub fn stopped() -> bool uses ffi { unsafe { ei_stopped() } }
-pub fn can_stop() -> bool uses ffi { unsafe { ei_scope_now() != 0 } }
-pub fn scope_new() -> i64 uses ffi { unsafe { ei_scope_new() } }
-pub fn scope_free(s: i64) uses ffi { unsafe { ei_scope_free(s) } }
-pub fn scope_stop(s: i64) uses ffi { unsafe { ei_scope_stop(s) } }
-pub fn scope_enter(s: i64) -> i64 uses ffi { unsafe { ei_scope_enter(s) } }
-pub fn scope_leave(was: i64) uses ffi { unsafe { ei_scope_leave(was) } }
-extern "c" fn ec_parker_park_stop_ns(h: i64, timeout_ns: i64) -> i64
-pub fn parker_park_stop_ns(h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_parker_park_stop_ns(h, timeout_ns) } }
+private extern "c" fn ei_stopped() -> bool
+private extern "c" fn ei_scope_now() -> i64
+private extern "c" fn ei_scope_new() -> i64
+private extern "c" fn ei_scope_free(s: i64)
+private extern "c" fn ei_scope_stop(s: i64)
+private extern "c" fn ei_scope_enter(s: i64) -> i64
+private extern "c" fn ei_scope_leave(was: i64)
+fn stopped() -> bool uses ffi { unsafe { ei_stopped() } }
+fn can_stop() -> bool uses ffi { unsafe { ei_scope_now() != 0 } }
+fn scope_new() -> i64 uses ffi { unsafe { ei_scope_new() } }
+fn scope_free(s: i64) uses ffi { unsafe { ei_scope_free(s) } }
+fn scope_stop(s: i64) uses ffi { unsafe { ei_scope_stop(s) } }
+fn scope_enter(s: i64) -> i64 uses ffi { unsafe { ei_scope_enter(s) } }
+fn scope_leave(was: i64) uses ffi { unsafe { ei_scope_leave(was) } }
+private extern "c" fn ec_parker_park_stop_ns(h: i64, timeout_ns: i64) -> i64
+fn parker_park_stop_ns(h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_parker_park_stop_ns(h, timeout_ns) } }
 
 // The next `spawn` of the calling thread or task starts an OS thread of its own (core/RUNTIME.md
 // "A thread of its own"; std/task `spawn_thread`). Only the `ffi` capability, like guard_enter.
-extern "c" fn ei_spawn_dedicated()
-pub fn spawn_dedicated() uses ffi { unsafe { ei_spawn_dedicated() } }
+private extern "c" fn ei_spawn_dedicated()
+fn spawn_dedicated() uses ffi { unsafe { ei_spawn_dedicated() } }
 // The same, and nobody waits for that thread: it ends with the program (std/task `background`).
-extern "c" fn ei_spawn_background()
-pub fn spawn_background() uses ffi { unsafe { ei_spawn_background() } }
+private extern "c" fn ei_spawn_background()
+fn spawn_background() uses ffi { unsafe { ei_spawn_background() } }

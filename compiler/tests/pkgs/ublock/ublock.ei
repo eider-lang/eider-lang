@@ -2,7 +2,7 @@
 // too, so it needs an `ffi` grant; it grants cffi `ffi` in its own eider.toml
 import "cffi"
 
-pub fn twice(x: i32) -> i32 {
+fn twice(x: i32) -> i32 {
     let r = unsafe { cffi.raw(x) }
     r * 2
 }

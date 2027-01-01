@@ -1,1 +1,1 @@
-type A = | X(i32 i32)
+private type A = | X(i32 i32)

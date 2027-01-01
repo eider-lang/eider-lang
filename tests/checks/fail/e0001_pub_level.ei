@@ -1,4 +1,4 @@
-// expect: E0001 2:5
-pub(crate) fn f() {}
+// expect: E0001 2:1
+pub fn f() {}
 
 fn main() {}

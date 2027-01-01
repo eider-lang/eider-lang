@@ -86,7 +86,7 @@
 // trait objects (docs/compiler.md, "C8.47")
 //            TDyn a=trait sym b=qual+1 (`dyn Trait`)
 
-pub type Kind =
+type Kind =
     | TName | TGeneric | TArray | TTuple | TUnit | TFn
     | EInt | EStr | EBool | EIdent | EUnary | EBinary | ECall | EMethod | EField | EIndex
     | ECast | EArray | ERepeat | ETuple | ETry | EUnsafe | EBlock | ELambda | EIf | EMatch
@@ -107,13 +107,13 @@ pub type Kind =
     | SYield | SGenParams | SGenLink
     | EBytes
 
-pub type Node = {
+type Node = {
     kind: Kind,
     a: u32, b: u32, c: u32, d: u32, e: u32, f: u32, g: u32, h: u32, i: u32, j: u32,
     line: u32, col: u32, end_line: u32, end_col: u32,
 }
 
-pub type Ast = {
+type Ast = {
     nodes: List[Node], extra: List[u32], items_start: u32, items_len: u32, attrs: Map[u32, u64],
     /// in a comptime evaluator: the nodes whose attributes name a constant still to evaluate
     /// (consteval.ei); running code that reads one traps, so that constant is evaluated first
@@ -121,68 +121,68 @@ pub type Ast = {
 }
 
 /// What reading a held attribute traps with in a comptime evaluator.
-pub const HELD_ATTR: str = "an attribute names a comptime constant not evaluated yet"
+const HELD_ATTR: str = "an attribute names a comptime constant not evaluated yet"
 
 /// EReflect kinds: `fields(T)`, `variants(T)`, `attr[A](x)`, `has_attr[A](x)`, `is_enum_type[T]`.
-pub const R_FIELDS: u32 = 0
-pub const R_VARIANTS: u32 = 1
-pub const R_ATTR: u32 = 2
-pub const R_HAS_ATTR: u32 = 3
+const R_FIELDS: u32 = 0
+const R_VARIANTS: u32 = 1
+const R_ATTR: u32 = 2
+const R_HAS_ATTR: u32 = 3
 /// `is_enum_type[T]`: whether the type is an enum (a record otherwise), in a `comptime if`
-pub const R_IS_ENUM: u32 = 4
+const R_IS_ENUM: u32 = 4
 /// `methods(T)`: the methods of a trait, a `dyn Trait` or a type's own impl ("C8.111")
-pub const R_METHODS: u32 = 5
+const R_METHODS: u32 = 5
 
-pub const OP_ADD: u32 = 0
-pub const OP_SUB: u32 = 1
-pub const OP_MUL: u32 = 2
-pub const OP_DIV: u32 = 3
-pub const OP_REM: u32 = 4
-pub const OP_WADD: u32 = 5
-pub const OP_WSUB: u32 = 6
-pub const OP_WMUL: u32 = 7
-pub const OP_EQ: u32 = 8
-pub const OP_NE: u32 = 9
-pub const OP_LT: u32 = 10
-pub const OP_LE: u32 = 11
-pub const OP_GT: u32 = 12
-pub const OP_GE: u32 = 13
-pub const OP_AND: u32 = 14
-pub const OP_OR: u32 = 15
+const OP_ADD: u32 = 0
+const OP_SUB: u32 = 1
+const OP_MUL: u32 = 2
+const OP_DIV: u32 = 3
+const OP_REM: u32 = 4
+const OP_WADD: u32 = 5
+const OP_WSUB: u32 = 6
+const OP_WMUL: u32 = 7
+const OP_EQ: u32 = 8
+const OP_NE: u32 = 9
+const OP_LT: u32 = 10
+const OP_LE: u32 = 11
+const OP_GT: u32 = 12
+const OP_GE: u32 = 13
+const OP_AND: u32 = 14
+const OP_OR: u32 = 15
 // bitwise operators (docs/compiler.md, "C8.2: small language gaps"); after OP_OR so the
 // ranges above (`op <= OP_WMUL` is arithmetic) keep their meaning
-pub const OP_BAND: u32 = 16
-pub const OP_BOR: u32 = 17
-pub const OP_BXOR: u32 = 18
-pub const OP_SHL: u32 = 19
-pub const OP_SHR: u32 = 20
+const OP_BAND: u32 = 16
+const OP_BOR: u32 = 17
+const OP_BXOR: u32 = 18
+const OP_SHL: u32 = 19
+const OP_SHR: u32 = 20
 
 /// Whether op is one of `& | ^ << >>`.
-pub fn is_bitwise(op: u32) -> bool { op >= OP_BAND && op <= OP_SHR }
+fn is_bitwise(op: u32) -> bool { op >= OP_BAND && op <= OP_SHR }
 
 /// Format spec flags of an EHole: `+`, `#`, `0`.
-pub const FMT_PLUS: u32 = 1
-pub const FMT_ALT: u32 = 2
-pub const FMT_ZERO: u32 = 4
+const FMT_PLUS: u32 = 1
+const FMT_ALT: u32 = 2
+const FMT_ZERO: u32 = 4
 
-pub const FN_PUBLIC: u32 = 1
-pub const FN_EXTERN: u32 = 2
-pub const FN_UNSAFE: u32 = 4
-pub const FN_EXPORT: u32 = 8
-/// `pub(pkg) fn`: visible in the modules of its package only (#112). A type, trait, constant or
-/// attribute says the same with b = PKG_ONLY.
-pub const FN_PKG: u32 = 16
+const FN_PUBLIC: u32 = 1
+const FN_EXTERN: u32 = 2
+const FN_UNSAFE: u32 = 4
+const FN_EXPORT: u32 = 8
+/// `internal fn`: visible in the modules of its package only (#112, #393). A type, trait, constant or
+/// attribute says the same with b = PKG_ONLY, a record's field with e.
+const FN_PKG: u32 = 16
 /// A generator ("C8.112"): `gen fn name(params) -> T { ... yield e ... }` is parsed into three items. The record
 /// type `name__gen` (one field, the state; the checker adds the rest); the function itself (FN_GENCTOR), whose
 /// body is one SGenLink naming the `next` below; and an impl of `iter.Seq` (of `Iter` when the function has
 /// `uses`) for the type, whose `next` (FN_GEN) has the generator's body, with an SGenParams as its first
 /// statement: [c/d] = the generator's Param nodes, which the body sees as variables.
 ///   SYield a=expr      SGenParams [c/d]=Param      SGenLink a=the `next` IFn
-pub const FN_GENCTOR: u32 = 32
-pub const FN_GEN: u32 = 64
-pub const PKG_ONLY: u32 = 2
+const FN_GENCTOR: u32 = 32
+const FN_GEN: u32 = 64
+const PKG_ONLY: u32 = 2
 
-pub fn op_text(op: u32) -> str {
+fn op_text(op: u32) -> str {
     match op {
         0 => "+"
         1 => "-"
@@ -209,12 +209,12 @@ pub fn op_text(op: u32) -> str {
 }
 
 /// Whether `flags` has bit `flag` (flags are sums of distinct powers of two).
-pub fn has(flags: u32, flag: u32) -> bool { (flags / flag) % 2 == 1 }
+fn has(flags: u32, flag: u32) -> bool { (flags / flag) % 2 == 1 }
 
-pub fn new() -> Ast { Ast(List.new(), List.new(), 0, 0, Map.new(), Map.new()) }
+fn new() -> Ast { Ast(List.new(), List.new(), 0, 0, Map.new(), Map.new()) }
 
 /// The Attr nodes of node id (none: an empty list).
-pub fn attrs_of(a: Ast, id: u32) -> List[u32] {
+fn attrs_of(a: Ast, id: u32) -> List[u32] {
     let mut out: List[u32] = List.new()
     match a.attrs.get(id) {
         Some(x) => {
@@ -227,23 +227,23 @@ pub fn attrs_of(a: Ast, id: u32) -> List[u32] {
     out
 }
 
-pub fn node(k: Kind, line: u32, col: u32) -> Node { Node(k, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, line, col, line, col) }
+fn node(k: Kind, line: u32, col: u32) -> Node { Node(k, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, line, col, line, col) }
 
-pub fn add(inout ast: Ast, n: Node) -> u32 {
+fn add(inout ast: Ast, n: Node) -> u32 {
     ast.nodes.push(n)
     (ast.nodes.len() - 1) as u32
 }
 
 /// Store a child list; returns its start slot (the length is `ids.len()`).
-pub fn list(inout ast: Ast, ids: List[u32]) -> u32 {
+fn list(inout ast: Ast, ids: List[u32]) -> u32 {
     let start = ast.extra.len() as u32
     for id in ids { ast.extra.push(id) }
     start
 }
 
-pub fn at(ast: Ast, start: u32, i: u32) -> u32 { ast.extra[(start + i) as usize] }
+fn at(ast: Ast, start: u32, i: u32) -> u32 { ast.extra[(start + i) as usize] }
 
-pub fn kind_text(k: Kind) -> str {
+fn kind_text(k: Kind) -> str {
     match k {
         TName => "TName"
         TGeneric => "TGeneric"

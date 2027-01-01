@@ -13,7 +13,7 @@ import std.bytes
 import eiderc.intern
 import eiderc.diag
 
-pub type Kind =
+type Kind =
     | Ident | Int | Str | Newline | Eof
     | Arrow | FatArrow | EqEq | NotEq | LtEq | GtEq | AndAnd | OrOr
     | WAdd | WSub | WMul | PlusEq | MinusEq | StarEq | SlashEq | PercentEq | DotDot
@@ -28,25 +28,25 @@ pub type Kind =
 
 /// `start`/`end` are byte offsets; `line`/`col` the start position; `end_col` is the column
 /// just past the token (tokens never span lines).
-pub type Tok = { kind: Kind, start: u32, end: u32, line: u32, col: u32, end_col: u32, val: u64, big: bool }
+type Tok = { kind: Kind, start: u32, end: u32, line: u32, col: u32, end_col: u32, val: u64, big: bool }
 
 /// `src` is the source text, for fixes that quote it (parse.ei, E0002).
-pub type Lexed = { toks: List[Tok], strs: List[List[u8]], src: List[u8] }
+type Lexed = { toks: List[Tok], strs: List[List[u8]], src: List[u8] }
 
-type LexError = { line: u32, col: u32, msg: str }
+private type LexError = { line: u32, col: u32, msg: str }
 
 /// Whether an operator of kind `k` that starts a line continues the expression of the line
 /// above (docs/compiler.md, "C8.130"): the binary operators that begin no expression, pattern
 /// or item. `-` is also a prefix, `|` and `||` open a closure, and `*`, `&`, `<` and `>` are left out
 /// so that a later prefix or bracket use stays possible.
-pub fn continues(k: Kind) -> bool {
+fn continues(k: Kind) -> bool {
     k == AndAnd || k == EqEq || k == NotEq || k == LtEq || k == GtEq || k == Plus || k == Slash ||
         k == Percent || k == Caret || k == Shl || k == Shr || k == WAdd || k == WSub || k == WMul
 }
 
 /// The help for the binary operator at token `j` when it starts a line, doesn't continue the
 /// line above by itself (`continues`) and that line ends like an operand; else empty.
-pub fn line_help(toks: List[Tok], j: usize) -> List[u8] {
+fn line_help(toks: List[Tok], j: usize) -> List[u8] {
     if j < 2 || j >= toks.len() || toks[j - 1].kind != Newline { return List.new() }
     let k = toks[j].kind
     if !(k == OrOr || k == Pipe || k == Star || k == Amp || k == Lt || k == Gt) { return List.new() }
@@ -56,21 +56,21 @@ pub fn line_help(toks: List[Tok], j: usize) -> List[u8] {
 
 /// `line_help` for a `-` that starts a line: apart, because such a line is a valid statement, arm or
 /// value, so only a caller that knows the value is dropped may ask (C8.132).
-pub fn minus_help(toks: List[Tok], j: usize) -> List[u8] {
+fn minus_help(toks: List[Tok], j: usize) -> List[u8] {
     if j < 2 || j >= toks.len() || toks[j - 1].kind != Newline || toks[j].kind != Minus { return List.new() }
     if !after_operand(toks, j) { return List.new() }
     at_its_end(Minus)
 }
 
 /// Whether the line above the one that token `j` starts ends like an operand.
-fn after_operand(toks: List[Tok], j: usize) -> bool {
+private fn after_operand(toks: List[Tok], j: usize) -> bool {
     let b = toks[j - 2]
     let word = b.kind == Ident && (b.val > intern.LAST_KEYWORD as u64 || b.val == intern.K_TRUE as u64 || b.val == intern.K_FALSE as u64)
     word || b.kind == Int || b.kind == Float || b.kind == Str || b.kind == BStr || b.kind == FEnd ||
         b.kind == RParen || b.kind == RBracket || b.kind == RBrace || b.kind == Question
 }
 
-fn at_its_end(k: Kind) -> List[u8] {
+private fn at_its_end(k: Kind) -> List[u8] {
     let mut h = sys.lit("to continue the line above, put `")
     bytes.append(inout h, sys.lit(kind_text(k)))
     bytes.append(inout h, sys.lit("` at its end"))
@@ -78,21 +78,21 @@ fn at_its_end(k: Kind) -> List[u8] {
 }
 
 /// The index of the token at line:col, or the number of tokens.
-pub fn tok_at(toks: List[Tok], line: u32, col: u32) -> usize {
+fn tok_at(toks: List[Tok], line: u32, col: u32) -> usize {
     let mut j: usize = 0
     while j < toks.len() && !(toks[j].line == line && toks[j].col == col) { j += 1 }
     j
 }
 
-type L = { i: usize, line: u32, col: u32 }
+private type L = { i: usize, line: u32, col: u32 }
 
-fn at(src: List[u8], i: usize) -> u8 {
+private fn at(src: List[u8], i: usize) -> u8 {
     if i < src.len() { return src[i] }
     0
 }
 
 /// Advance one byte; the column moves once per scalar (not on UTF-8 continuation bytes).
-fn step(src: List[u8], inout l: L) {
+private fn step(src: List[u8], inout l: L) {
     let b = src[l.i]
     if b == 10 {
         l.line += 1
@@ -103,21 +103,21 @@ fn step(src: List[u8], inout l: L) {
     l.i += 1
 }
 
-fn err(line: u32, col: u32, m: str) -> LexError { LexError(line, col, m) }
+private fn err(line: u32, col: u32, m: str) -> LexError { LexError(line, col, m) }
 
-fn tok(k: Kind, start: L, l: L, val: u64) -> Tok {
+private fn tok(k: Kind, start: L, l: L, val: u64) -> Tok {
     Tok(k, start.i as u32, l.i as u32, start.line, start.col, l.col, val, false)
 }
 
 /// Three-byte symbols: `<<=` and `>>=`.
-fn sym3(a: u8, b: u8, c: u8) -> Option[Kind] {
+private fn sym3(a: u8, b: u8, c: u8) -> Option[Kind] {
     if a == 60 && b == 60 && c == 61 { return Some(ShlEq) } // <<=
     if a == 62 && b == 62 && c == 61 { return Some(ShrEq) } // >>=
     None
 }
 
 /// Two-byte symbols, longest first.
-fn sym2(a: u8, b: u8) -> Option[Kind] {
+private fn sym2(a: u8, b: u8) -> Option[Kind] {
     if a == 45 && b == 62 { return Some(Arrow) } // ->
     if a == 61 && b == 62 { return Some(FatArrow) } // =>
     if a == 61 && b == 61 { return Some(EqEq) } // ==
@@ -143,7 +143,7 @@ fn sym2(a: u8, b: u8) -> Option[Kind] {
     None
 }
 
-fn sym1(a: u8) -> Option[Kind] {
+private fn sym1(a: u8) -> Option[Kind] {
     match a {
         63 => Some(Question)
         40 => Some(LParen)
@@ -174,7 +174,7 @@ fn sym1(a: u8) -> Option[Kind] {
     }
 }
 
-fn hex_val(c: u8) -> Option[u64] {
+private fn hex_val(c: u8) -> Option[u64] {
     if bytes.is_digit(c) { return Some((c - 48) as u64) }
     if c >= 97 && c <= 102 { return Some((c - 87) as u64) }
     if c >= 65 && c <= 70 { return Some((c - 55) as u64) }
@@ -182,7 +182,7 @@ fn hex_val(c: u8) -> Option[u64] {
 }
 
 /// value * base + digit in four 32-bit limbs; false once the value exceeds i128's maximum.
-fn acc(inout limbs: [u64; 4], base: u64, digit: u64) -> bool {
+private fn acc(inout limbs: [u64; 4], base: u64, digit: u64) -> bool {
     let mut carry = digit.copy()
     for k in 0..4 {
         let j = k as usize
@@ -198,7 +198,7 @@ fn acc(inout limbs: [u64; 4], base: u64, digit: u64) -> bool {
 /// ("Floating point", docs/decisions.md C660); `1.` and `1.max(2)` stay an integer and a dot.
 /// The token's `val` is the suffix width (0, 32 or 64); the text is read from the source
 /// (check.ei, `float_lit`). A malformed exponent is reported in `bad`.
-fn float_tail(src: List[u8], inout l: L, inout bad: List[Bad], start: L) -> Option[Tok] {
+private fn float_tail(src: List[u8], inout l: L, inout bad: List[Bad], start: L) -> Option[Tok] {
     let mut i = l.i.copy()
     let mut is_float = false
     if at(src, i) == 46 && bytes.is_digit(at(src, i + 1)) {
@@ -232,7 +232,7 @@ fn float_tail(src: List[u8], inout l: L, inout bad: List[Bad], start: L) -> Opti
 
 /// An integer literal at the cursor (a digit). Underscores are allowed after the first digit.
 /// A malformed or too-large literal is reported in `bad` and lexes as 0 (too large: with `big`).
-fn number(src: List[u8], inout l: L, inout bad: List[Bad], after_dot: bool) -> Tok {
+private fn number(src: List[u8], inout l: L, inout bad: List[Bad], after_dot: bool) -> Tok {
     let start = l.copy()
     let mut limbs: [u64; 4] = [0; 4]
     let mut ok = true
@@ -277,9 +277,9 @@ fn number(src: List[u8], inout l: L, inout bad: List[Bad], after_dot: bool) -> T
 
 /// A decoded `\x` or `\u` escape: the scalar value and the offset just past it, or `msg`
 /// saying what is wrong with it.
-type Esc = { v: u32, end: usize, msg: str }
+private type Esc = { v: u32, end: usize, msg: str }
 
-fn hex_digit(b: u8) -> u32 {
+private fn hex_digit(b: u8) -> u32 {
     if b >= 48 && b <= 57 { return (b - 48) as u32 }
     if b >= 97 && b <= 102 { return (b - 87) as u32 }
     if b >= 65 && b <= 70 { return (b - 55) as u32 }
@@ -288,7 +288,7 @@ fn hex_digit(b: u8) -> u32 {
 
 /// `\xNN` after the `x` at i: exactly two hex digits, an ASCII character other than NUL
 /// (a String is valid UTF-8, so a byte above 7F alone can't be in one).
-fn hex_escape(src: List[u8], i: usize) -> Esc {
+private fn hex_escape(src: List[u8], i: usize) -> Esc {
     let a = hex_digit(at(src, i))
     let b = hex_digit(at(src, i + 1))
     if a > 15 || b > 15 { return Esc(0, i, "`\\x` needs two hex digits, like `\\x1b`") }
@@ -300,10 +300,10 @@ fn hex_escape(src: List[u8], i: usize) -> Esc {
 
 /// `\u{H...}` after the `u` at i: one to six hex digits in braces, a Unicode scalar value
 /// other than NUL (not a surrogate, at most 10FFFF).
-fn unicode_escape(src: List[u8], i: usize) -> Esc { unicode_escape_any(src, i, false) }
+private fn unicode_escape(src: List[u8], i: usize) -> Esc { unicode_escape_any(src, i, false) }
 
 /// `unicode_escape`; with `nul`, `\u{0}` is allowed (a byte string).
-fn unicode_escape_any(src: List[u8], i: usize, nul: bool) -> Esc {
+private fn unicode_escape_any(src: List[u8], i: usize, nul: bool) -> Esc {
     let shape = "`\\u` needs one to six hex digits in braces, like `\\u\x7be9\x7d`"
     if at(src, i) != 123 { return Esc(0, i, shape) }
     let mut j = i + 1
@@ -322,7 +322,7 @@ fn unicode_escape_any(src: List[u8], i: usize, nul: bool) -> Esc {
 }
 
 /// Append scalar value v as UTF-8.
-fn utf8_push(inout s: List[u8], v: u32) {
+private fn utf8_push(inout s: List[u8], v: u32) {
     if v < 128 {
         s.push(v as u8)
     } else if v < 2048 {
@@ -341,7 +341,7 @@ fn utf8_push(inout s: List[u8], v: u32) {
 }
 
 /// The UTF-8 sequence starting at `i`, for "unexpected character" messages.
-fn scalar_at(src: List[u8], i: usize) -> List[u8] {
+private fn scalar_at(src: List[u8], i: usize) -> List[u8] {
     let mut out: List[u8] = List.new()
     out.push(src[i])
     let mut j = i + 1
@@ -353,7 +353,7 @@ fn scalar_at(src: List[u8], i: usize) -> List[u8] {
 }
 
 /// The help for the unexpected character `ch`, when another language gives it a meaning (#307).
-pub fn char_help(ch: List[u8]) -> List[u8] {
+fn char_help(ch: List[u8]) -> List[u8] {
     if ch.len() == 1 {
         if ch[0] == 39 { return sys.lit("text is written in double quotes: `\"a\"`; the number of a character is `\"a\".byte(0)`") }
         if ch[0] == 96 { return sys.lit("text is written in double quotes, and `{{x}}` in it is the value of x: `\"{{x}}\"`") }
@@ -365,23 +365,23 @@ pub fn char_help(ch: List[u8]) -> List[u8] {
 }
 
 /// The result of lexing. `BadChar` carries the offending character for the message.
-pub type Lex = | Done(lexed: Lexed) | Failed(error: LexError) | BadChar(line: u32, col: u32, ch: List[u8])
+type Lex = | Done(lexed: Lexed) | Failed(error: LexError) | BadChar(line: u32, col: u32, ch: List[u8])
 
 /// Lexing that never stops (`lex_all`): the tokens of everything that lexed (a bad character
 /// skipped, an unterminated string ended at the end of its line, an unterminated block
 /// comment run to the end of the file, a too-large literal lexed as 0 with `big` set) and
 /// every error in source order, the first being the one `lex` reports.
-type Lexed2 = { lexed: Lexed, diags: List[diag.Diag] }
+private type Lexed2 = { lexed: Lexed, diags: List[diag.Diag] }
 
 /// A lexing error: `msg`, or with `ch` set an unexpected character.
-type Bad = { line: u32, col: u32, msg: str, ch: List[u8] }
+private type Bad = { line: u32, col: u32, msg: str, ch: List[u8] }
 
-fn fail(at: L, m: str) -> Bad { Bad(at.line, at.col, m, List.new()) }
+private fn fail(at: L, m: str) -> Bad { Bad(at.line, at.col, m, List.new()) }
 
-type Run = { lexed: Lexed, bad: List[Bad] }
+private type Run = { lexed: Lexed, bad: List[Bad] }
 
 /// The tokens, or the first error.
-pub fn lex(src: List[u8], inout names: intern.Interner) -> Lex {
+fn lex(src: List[u8], inout names: intern.Interner) -> Lex {
     let r = run(src, inout names, false)
     if r.bad.len() == 0 { return Done(r.lexed) }
     let b = r.bad[0]
@@ -391,7 +391,7 @@ pub fn lex(src: List[u8], inout names: intern.Interner) -> Lex {
 
 /// Every lexing error, and the tokens of the rest (Lexed2). The messages are the ones
 /// `resolve.lex_diag` makes of `lex`'s result.
-pub fn lex_all(src: List[u8], inout names: intern.Interner) -> Lexed2 {
+fn lex_all(src: List[u8], inout names: intern.Interner) -> Lexed2 {
     let r = run(src, inout names, true)
     let mut ds: List[diag.Diag] = List.new()
     let mut quote: u32 = 0
@@ -416,11 +416,11 @@ pub fn lex_all(src: List[u8], inout names: intern.Interner) -> Lexed2 {
 }
 
 /// Whether the file starts with `#!`, as a program that is run by its name does.
-pub fn is_script(src: List[u8]) -> bool { at(src, 0) == 35 && at(src, 1) == 33 }
+fn is_script(src: List[u8]) -> bool { at(src, 0) == 35 && at(src, 1) == 33 }
 
 /// The lexer: stops at the first error (`lex`), or with `all` records each one and goes on.
 /// A run of adjacent bad characters is reported once, at its first.
-fn run(src: List[u8], inout names: intern.Interner, all: bool) -> Run {
+private fn run(src: List[u8], inout names: intern.Interner, all: bool) -> Run {
     let mut toks: List[Tok] = List.new()
     let mut strs: List[List[u8]] = List.new()
     let mut bad: List[Bad] = List.new()
@@ -437,7 +437,7 @@ fn run(src: List[u8], inout names: intern.Interner, all: bool) -> Run {
 
 /// The tokens from `l` up to offset `stop` (the end of the file, or of a string literal's
 /// `{...}`), appended to `toks`.
-fn scan(src: List[u8], inout l: L, stop: usize, all: bool, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad], inout bad_end: usize, inout names: intern.Interner) {
+private fn scan(src: List[u8], inout l: L, stop: usize, all: bool, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad], inout bad_end: usize, inout names: intern.Interner) {
     while l.i < stop {
         if !all && bad.len() > 0 { return }
         let c = src[l.i]
@@ -528,7 +528,7 @@ fn scan(src: List[u8], inout l: L, stop: usize, all: bool, inout toks: List[Tok]
 
 /// Push string token t, joined to a string token just before it on its line (adjacent
 /// literals on one line are one literal: docs/compiler.md, "C8.17").
-fn push_str(inout toks: List[Tok], inout strs: List[List[u8]], t: Tok) {
+private fn push_str(inout toks: List[Tok], inout strs: List[List[u8]], t: Tok) {
     let n = toks.len()
     if n > 0 && toks[n - 1].kind == Str && toks[n - 1].line == t.line {
         let mut prev = toks[n - 1]
@@ -552,14 +552,14 @@ fn push_str(inout toks: List[Tok], inout strs: List[List[u8]], t: Tok) {
 // `r"""`) never interpolate.
 
 /// `r"` or `r#...#"` at i (a lone `r` before the literal).
-fn raw_at(src: List[u8], i: usize) -> bool {
+private fn raw_at(src: List[u8], i: usize) -> bool {
     let mut j = i + 1
     while at(src, j) == 35 { j += 1 }
     at(src, j) == 34
 }
 
 /// `"""` at i followed by nothing but spaces before the end of its line: a multi-line string.
-fn multi_open(src: List[u8], i: usize) -> bool {
+private fn multi_open(src: List[u8], i: usize) -> bool {
     if at(src, i) != 34 || at(src, i + 1) != 34 || at(src, i + 2) != 34 { return false }
     let mut j = i + 3
     while at(src, j) == 32 || at(src, j) == 9 || at(src, j) == 13 { j += 1 }
@@ -567,7 +567,7 @@ fn multi_open(src: List[u8], i: usize) -> bool {
 }
 
 /// One escape sequence at the backslash at l.i, appended to s (the rules of `string`).
-fn escape(src: List[u8], inout l: L, inout s: List[u8], inout reported: bool, inout bad: List[Bad]) {
+private fn escape(src: List[u8], inout l: L, inout s: List[u8], inout reported: bool, inout bad: List[Bad]) {
     let e = at(src, l.i + 1)
     if e == 120 || e == 117 {
         let r = if e == 120 { hex_escape(src, l.i + 2) } else { unicode_escape(src, l.i + 2) }
@@ -606,7 +606,7 @@ fn escape(src: List[u8], inout l: L, inout s: List[u8], inout reported: bool, in
 }
 
 /// `r"..."` or `r#"..."#` (any number of `#`): the text as written, no escapes, on one line.
-fn raw(src: List[u8], inout l: L, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad]) {
+private fn raw(src: List[u8], inout l: L, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad]) {
     let start = l.copy()
     step(src, inout l)
     let mut hashes: usize = 0
@@ -642,7 +642,7 @@ fn raw(src: List[u8], inout l: L, inout toks: List[Tok], inout strs: List[List[u
 /// `\u{...}` the character's UTF-8 bytes, and a character written as itself its UTF-8 bytes too. Nothing
 /// interpolates: `{` and `}` are bytes. One BStr token (val: the bytes in `strs`); it does not join the
 /// literal next to it. At most one error is reported per literal.
-fn byte_string(src: List[u8], inout l: L, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad]) {
+private fn byte_string(src: List[u8], inout l: L, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad]) {
     let start = l.copy()
     step(src, inout l)
     step(src, inout l)
@@ -718,10 +718,10 @@ fn byte_string(src: List[u8], inout l: L, inout toks: List[Tok], inout strs: Lis
 
 /// The text of the literal being read so far (`cur`, starting at `from`) and whether an error
 /// was reported for it.
-type Piece = { cur: List[u8], from: L, reported: bool }
+private type Piece = { cur: List[u8], from: L, reported: bool }
 
 /// Push the text run so far as an FText token and start a new one at l.
-fn flush(inout p: Piece, l: L, inout toks: List[Tok], inout strs: List[List[u8]]) {
+private fn flush(inout p: Piece, l: L, inout toks: List[Tok], inout strs: List[List[u8]]) {
     strs.push(p.cur)
     toks.push(tok(FText, p.from, l, (strs.len() - 1) as u64))
     p.cur = List.new()
@@ -730,7 +730,7 @@ fn flush(inout p: Piece, l: L, inout toks: List[Tok], inout strs: List[List[u8]]
 
 /// The end of a one-line literal's text from i: the offset of its closing quote, or of the
 /// end of the line (or file) when it has none.
-fn text_end(src: List[u8], i: usize) -> usize {
+private fn text_end(src: List[u8], i: usize) -> usize {
     let mut j = i.copy()
     while j < src.len() && src[j] != 10 && src[j] != 34 {
         if src[j] == 92 && j + 1 < src.len() && src[j + 1] != 10 { j += 1 }
@@ -741,7 +741,7 @@ fn text_end(src: List[u8], i: usize) -> usize {
 
 /// A one-line literal at the cursor (`"`). An unknown escape is reported and skipped; an
 /// unterminated literal ends at the end of its line. At most one error is reported per literal.
-fn literal(src: List[u8], inout l: L, all: bool, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad], inout bad_end: usize, inout names: intern.Interner) {
+private fn literal(src: List[u8], inout l: L, all: bool, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad], inout bad_end: usize, inout names: intern.Interner) {
     let start = l.copy()
     step(src, inout l)
     let mark = toks.len()
@@ -761,7 +761,7 @@ fn literal(src: List[u8], inout l: L, all: bool, inout toks: List[Tok], inout st
 
 /// The end of a literal: with no `{expr}` one Str token (FStart at `mark` goes), else the
 /// last text run and FEnd.
-fn finish(inout p: Piece, start: L, close: L, l: L, mark: usize, inout toks: List[Tok], inout strs: List[List[u8]]) {
+private fn finish(inout p: Piece, start: L, close: L, l: L, mark: usize, inout toks: List[Tok], inout strs: List[List[u8]]) {
     if toks.len() == mark + 1 {
         toks.pop()
         strs.push(p.cur)
@@ -775,7 +775,7 @@ fn finish(inout p: Piece, start: L, close: L, l: L, mark: usize, inout toks: Lis
 
 /// The text of a literal from l to `end`: escapes decoded, `{{` and `}}` as braces and each
 /// `{...}` as its tokens (without `fmt`, braces are text).
-fn pieces(src: List[u8], inout l: L, end: usize, fmt: bool, inout p: Piece, all: bool, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad], inout bad_end: usize, inout names: intern.Interner) {
+private fn pieces(src: List[u8], inout l: L, end: usize, fmt: bool, inout p: Piece, all: bool, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad], inout bad_end: usize, inout names: intern.Interner) {
     while l.i < end {
         let c = src[l.i]
         if fmt && (c == 123 || c == 125) && at(src, l.i + 1) == c && l.i + 1 < end {
@@ -806,7 +806,7 @@ fn pieces(src: List[u8], inout l: L, end: usize, fmt: bool, inout p: Piece, all:
 
 /// `{expr}` or `{expr:spec}` at l (the `{`), within a literal ending at `end`: FHole, the
 /// expression's tokens, FClose. false (after reporting it) when it is malformed.
-fn hole(src: List[u8], inout l: L, end: usize, all: bool, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad], inout bad_end: usize, inout names: intern.Interner) -> bool {
+private fn hole(src: List[u8], inout l: L, end: usize, all: bool, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad], inout bad_end: usize, inout names: intern.Interner) -> bool {
     let open = l.copy()
     let mut j = l.i + 1
     let mut depth: u32 = 0
@@ -857,7 +857,7 @@ fn hole(src: List[u8], inout l: L, end: usize, all: bool, inout toks: List[Tok],
 /// closing `"""` after the indentation that is removed from every line of text (Swift's rule).
 /// The text starts after the first line break and ends before the last; `\` at the end of a
 /// line joins it to the next (in a raw one it is text, and so are braces).
-fn multiline(src: List[u8], inout l: L, israw: bool, all: bool, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad], inout bad_end: usize, inout names: intern.Interner) {
+private fn multiline(src: List[u8], inout l: L, israw: bool, all: bool, inout toks: List[Tok], inout strs: List[List[u8]], inout bad: List[Bad], inout bad_end: usize, inout names: intern.Interner) {
     let start = l.copy()
     if israw { step(src, inout l) }
     while src[l.i] != 10 { step(src, inout l) }
@@ -936,7 +936,7 @@ fn multiline(src: List[u8], inout l: L, israw: bool, all: bool, inout toks: List
 }
 
 /// Display name of a token kind, as used in dumps and messages.
-pub fn kind_text(k: Kind) -> str {
+fn kind_text(k: Kind) -> str {
     match k {
         Ident => "ident"
         Int => "int"

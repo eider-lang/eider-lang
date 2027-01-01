@@ -1,13 +1,13 @@
 // Static tables in a WebAssembly module (#272, "C8.120"): comptime List constants are in the module's
 // data segment with wasm32's layout (4-byte pointers inside the elements, 8-byte lengths), read in
 // place, and copied before a change like any shared buffer.
-type Range = { lo: u32, hi: u32, name: str, tag: String }
-type Shape = | Dot | Line(len: u32) | Poly(sides: List[u16], label: String)
+private type Range = { lo: u32, hi: u32, name: str, tag: String }
+private type Shape = | Dot | Line(len: u32) | Poly(sides: List[u16], label: String)
 
-const PRIMES: List[u32] = comptime List[2, 3, 5, 7, 11, 4294967291]
-const RANGES: List[Range] = comptime List[Range(1, 2, "one", String.from("uno")), Range(40, 500, "forty", String.from("cuarenta"))]
-const SHAPES: List[Shape] = comptime List[Dot, Line(9), Poly(List[3, 4, 65535], String.from("p"))]
-const WIDE: List[i64] = comptime List[-9223372036854775807, 7]
+private const PRIMES: List[u32] = comptime List[2, 3, 5, 7, 11, 4294967291]
+private const RANGES: List[Range] = comptime List[Range(1, 2, "one", String.from("uno")), Range(40, 500, "forty", String.from("cuarenta"))]
+private const SHAPES: List[Shape] = comptime List[Dot, Line(9), Poly(List[3, 4, 65535], String.from("p"))]
+private const WIDE: List[i64] = comptime List[-9223372036854775807, 7]
 
 export fn sum() -> i64 {
     let mut s: i64 = 0

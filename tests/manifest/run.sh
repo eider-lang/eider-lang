@@ -43,7 +43,7 @@ nok=0
 tc=$work/tc
 mkdir -p "$tc" "$work/home"
 cp -R "$root/core" "$root/std" "$root/VERSION" "$tc/"
-printf 'pub fn word() -> str { "one" }\n' > "$tc/std/mtest.ei"
+printf 'fn word() -> str { "one" }\n' > "$tc/std/mtest.ei"
 unset EIDER_CFLAGS EIDER_MANIFEST EIDER_LLVM_UNITS EIDER_LLVM_LTO EIDER_LLVM_FLOAT EIDER_LLVM_CC EIDER_SYSROOT EIDER_CRYPTO EIDER_JOBS EIDER_CACHE_MAX EIDER_TOOLCHAIN LIBRARY_PATH CPATH C_INCLUDE_PATH
 export EIDER_ROOT=$tc HOME=$work/home EIDER_HOME=$work/home/.eider
 C=$work/cache
@@ -118,7 +118,7 @@ fn main() uses io {
     print(Q)
 }
 EOF
-printf 'pub fn name() -> str { "util one" }\n' > "$p/util.ei"
+printf 'fn name() -> str { "util one" }\n' > "$p/util.ei"
 printf 'select 1\n' > "$p/data/q.txt"
 
 both "$p" build main.ei -o prog; ck miss "the first build"; ran "util one" "the first build"
@@ -136,9 +136,9 @@ printf 'select 2\n' > "$p/data/q.txt"
 both "$p" build main.ei -o prog; ck miss "an embedded file changed"
 [ "$("$work/m.bin" | sed -n 3p)" = "select 2" ] || { echo "FAIL manifest: the embedded file's new text is not in the program"; fail=1; }
 both "$p" build main.ei -o prog; ck hit "after the embedded file's rebuild"
-printf 'pub fn name() -> str { "util two" }\n' > "$p/util.ei"
+printf 'fn name() -> str { "util two" }\n' > "$p/util.ei"
 both "$p" build main.ei -o prog; ck miss "an imported module changed"; ran "util two" "an imported module changed"
-printf 'pub fn word() -> str { "two" }\n' > "$tc/std/mtest.ei"
+printf 'fn word() -> str { "two" }\n' > "$tc/std/mtest.ei"
 both "$p" build main.ei -o prog; ck miss "a std module changed"
 [ "$("$work/m.bin" | sed -n 2p)" = "two" ] || { echo "FAIL manifest: the std module's new text is not in the program"; fail=1; }
 sed 's/print(Q)/print(Q)\n    print("more")/' "$p/main.ei" > "$p/main.new" && mv "$p/main.new" "$p/main.ei"
@@ -146,7 +146,7 @@ both "$p" build main.ei -o prog; ck miss "the entry file changed"
 "$work/m.bin" | grep -qx more || { echo "FAIL manifest: the entry file's new text is not in the program"; fail=1; }
 both "$p" build main.ei -o prog; ck hit "after those rebuilds"
 # an edit that keeps the length
-printf 'pub fn name() -> str { "util 2wo" }\n' > "$p/util.ei"
+printf 'fn name() -> str { "util 2wo" }\n' > "$p/util.ei"
 both "$p" build main.ei -o prog; ck miss "an edit of the same length"; ran "util 2wo" "an edit of the same length"
 ok "an edit to the entry file, a module beside it, a std module or an embedded file is a full build"
 
@@ -186,7 +186,7 @@ q=$work/q
 mkdir -p "$q"
 printf '[package]\nname = "app"\nversion = "0.1.0"\nmain = "main.ei"\n' > "$q/eider.toml"
 printf 'import app.lib\n\nfn main() uses io {\n    print(lib.name())\n}\n' > "$q/main.ei"
-printf 'pub fn name() -> str { "lib one" }\n' > "$q/lib.ei"
+printf 'fn name() -> str { "lib one" }\n' > "$q/lib.ei"
 both "$q" build main.ei -o prog; ck miss "a package, the first build"; ran "lib one" "a package"
 both "$q" build main.ei -o prog; ck hit "a package, unchanged"
 printf '\n[lints]\nescape_copy = "allow"\n' >> "$q/eider.toml"
@@ -214,12 +214,12 @@ printf '[package]\nname = "app"\nversion = "0.1.0"\nmain = "main.ei"\n\n[deps.de
 printf '# eider.lock: written by `eider-pkg`. Do not edit.\nversion = 1\n\n[[package]]\nname = "dep"\nversion = "1.0.0"\nsource = "git+file:///nonexistent/dep#0123456789abcdef0123456789abcdef01234567"\nhash = "sha256-%s"\ndeps = []\ngrants = []\n' $h > "$v/eider.lock"
 printf 'import dep\n\nfn main() uses io {\n    print(dep.where())\n}\n' > "$v/main.ei"
 printf '[package]\nname = "dep"\nversion = "1.0.0"\nmain = "dep.ei"\n' > "$st/eider.toml"
-printf 'pub fn where() -> str { "the store" }\n' > "$st/dep.ei"
+printf 'fn where() -> str { "the store" }\n' > "$st/dep.ei"
 both "$v" build main.ei -o prog; ck miss "a git dependency, the first build"; ran "the store" "a git dependency"
 both "$v" build main.ei -o prog; ck hit "a git dependency, unchanged"
 mkdir -p "$v/.vendor/dep"
 printf '[package]\nname = "dep"\nversion = "1.0.0"\nmain = "dep.ei"\n' > "$v/.vendor/dep/eider.toml"
-printf 'pub fn where() -> str { "vendored" }\n' > "$v/.vendor/dep/dep.ei"
+printf 'fn where() -> str { "vendored" }\n' > "$v/.vendor/dep/dep.ei"
 both "$v" build main.ei -o prog; ck miss "a .vendor copy that shadows the store's"; ran "vendored" "a .vendor copy that shadows the store's"
 both "$v" build main.ei -o prog; ck hit "the vendored dependency, unchanged"
 printf '\n# a comment\n' >> "$v/eider.lock"
@@ -232,7 +232,7 @@ ln=$work/ln
 mkdir -p "$ln/one" "$ln/two"
 for w in one two; do
   printf 'import helper\n\nfn main() uses io {\n    print(helper.name())\n}\n' > "$ln/$w/m.ei"
-  printf 'pub fn name() -> str { "%s" }\n' $w > "$ln/$w/helper.ei"
+  printf 'fn name() -> str { "%s" }\n' $w > "$ln/$w/helper.ei"
 done
 ln -s one "$ln/cur"
 both "$ln" build cur/m.ei -o prog; ck miss "through a symbolic link"; ran "one" "through a symbolic link"
@@ -240,7 +240,7 @@ both "$ln" build cur/m.ei -o prog; ck hit "through a symbolic link, unchanged"
 rm "$ln/cur" && ln -s two "$ln/cur"
 both "$ln" build cur/m.ei -o prog; ck miss "the link leads elsewhere"; ran "two" "the link leads elsewhere"
 # the same command in another directory is another program
-mkdir -p "$work/p2" && cp -R "$p/main.ei" "$p/data" "$work/p2/" && printf 'pub fn name() -> str { "the other directory" }\n' > "$work/p2/util.ei"
+mkdir -p "$work/p2" && cp -R "$p/main.ei" "$p/data" "$work/p2/" && printf 'fn name() -> str { "the other directory" }\n' > "$work/p2/util.ei"
 both "$p" build main.ei -o prog; ck hit "before the other directory"
 both "$work/p2" build main.ei -o prog; ck miss "another working directory"; ran "the other directory" "another working directory"
 ok "a symbolic link that leads elsewhere, and the same command in another directory, are other programs"
@@ -272,7 +272,7 @@ both "$p" test args.ei --filter more; ck hit "test --filter"
 grep -q "more: adds" "$work/m.out" || grep -q "more: adds" "$work/m.err" || { echo "FAIL manifest: test --filter from the manifest did not run the test: $(cat "$work/m.out" "$work/m.err" | head -3)"; fail=1; }
 both "$p" test args.ei --strict; ck hit "test --strict"
 # a module with no `main`: `test` builds it, `build --test` does not
-printf 'pub fn two() -> i32 { 2 }\n\ntest "two" {\n    assert(two() == 2)\n}\n' > "$p/nomain.ei"
+printf 'fn two() -> i32 { 2 }\n\ntest "two" {\n    assert(two() == 2)\n}\n' > "$p/nomain.ei"
 both "$p" test nomain.ei; ck miss "test of a module with no main"
 both "$p" test nomain.ei; ck hit "test of a module with no main, unchanged"
 both "$p" build --test nomain.ei -o prog; ck any "build --test of a module with no main"
@@ -283,7 +283,7 @@ ok "run and test: served from the manifest, with the program's arguments, exit c
 printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "a wrapped compiler"; fi\nexec cc "$@"\n' > "$work/cc2"
 printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "a wrapped clang"; fi\nexec clang "$@"\n' > "$work/clang2"
 chmod +x "$work/cc2" "$work/clang2"
-cp -R "$tc" "$work/tc2" && printf 'pub fn word() -> str { "another toolchain" }\n' > "$work/tc2/std/mtest.ei"
+cp -R "$tc" "$work/tc2" && printf 'fn word() -> str { "another toolchain" }\n' > "$work/tc2/std/mtest.ei"
 both "$p" build main.ei -o prog; ck hit "before the variables"
 for e in "EIDER_ROOT=$work/tc2" "HOME=$work/home2" "EIDER_HOME=$work/home3" "EIDER_CFLAGS=-DEI_RT_COUNT_ALLOCS" "CC=$work/cc2" "EIDER_LLVM_CC=$work/clang2" "EIDER_LLVM_UNITS=0" "LIBRARY_PATH=$work" "CPATH=$work" "C_INCLUDE_PATH=$work"; do
   ENVS=$e; both "$p" build main.ei -o prog; ck miss "${e%%=*}, the first build"
@@ -329,7 +329,7 @@ fi
 # ---- the same output: errors, and a program the lints warn about
 both "$p" build main.ei -o prog; ck hit "before the error"
 cp "$p/util.ei" "$work/util.keep"
-printf 'pub fn name() -> str { 7 }\n' > "$p/util.ei"
+printf 'fn name() -> str { 7 }\n' > "$p/util.ei"
 both "$p" build main.ei -o prog; ck any "a type error in a module"
 [ "$(cat "$work/m.rc")" = 1 ] && [ -s "$work/m.err" ] || { echo "FAIL manifest: a type error should be reported (exit 1), not exit $(cat "$work/m.rc")"; fail=1; }
 rm "$p/util.ei"
@@ -406,15 +406,15 @@ ok "the cache: a program that is gone is built again, objects are not needed, si
 # the graph (`eiderc graph`, "C8.138"): the program's key changes with everything the program can reach, and with nothing else
 g=$work/graph; mkdir -p "$g"
 cat > "$g/lib.ei" <<'I'
-pub type P = { a: i64, b: i64 }
-pub const K: i64 = 7
+type P = { a: i64, b: i64 }
+const K: i64 = 7
 const T: List[i64] = comptime List[3, 4]
-pub trait Name { fn name(self) -> str }
+trait Name { fn name(self) -> str }
 impl Name for P { fn name(self) -> str { "pee" } }
 fn deep(x: i64) -> i64 { x + K + T[0] }
-pub fn used(p: P) -> i64 { deep(p.a) }
-pub fn twice[T](x: T) -> List[T] { List[x] }
-pub fn unused(p: P) -> i64 { p.b * 3 }
+fn used(p: P) -> i64 { deep(p.a) }
+fn twice[T](x: T) -> List[T] { List[x] }
+fn unused(p: P) -> i64 { p.b * 3 }
 I
 cat > "$g/main.ei" <<'I'
 import "lib.ei" as lib
@@ -449,8 +449,8 @@ edited changed "the text in a trait's method" 's/pee/poo/'
 edited changed "a value in main" '' 's/twice(4)/twice(5)/'
 edited same "a function nothing calls" 's/p.b \* 3/p.b * 4/'
 edited same "a new function with a text of its own" '$a\
-pub fn more() -> str { "abc" }'
-edited same "a comment" 's|^pub const K.*|& // seven|'
+fn more() -> str { "abc" }'
+edited same "a comment" 's|^const K.*|& // seven|'
 edited same "nothing" ''
 [ $fail = 0 ] && ok "the graph: $ngraph edits, each changing the program's key exactly when the program can reach what was edited, and each built right with the units kept from the last"
 
@@ -461,7 +461,7 @@ nkept=0
 k=$work/derived; mkdir -p "$k"
 cat > "$k/tr.ei" <<'I'
 @[derive]
-pub trait Fields {
+trait Fields {
     fn names(self) -> List[str] {
         let mut out: List[str] = List.new()
         comptime for f in fields(Self) { out.push(f.name) }
@@ -470,7 +470,7 @@ pub trait Fields {
 }
 impl Fields for i64 { fn names(self) -> List[str] { List.new() } }
 I
-printf '@[derive(Fields)]\npub type Pair = { w: i64, h: i64 }\npub fn mk() -> Pair { Pair(3, 4) }\n' > "$k/ty.ei"
+printf '@[derive(Fields)]\ntype Pair = { w: i64, h: i64 }\nfn mk() -> Pair { Pair(3, 4) }\n' > "$k/ty.ei"
 printf 'import "tr.ei" as tr\nimport "ty.ei" as ty\nfn main() uses io { print(ty.mk().names()[0]) }\n' > "$k/main.ei"
 both "$k" build main.ei -o prog; ck miss "a derived method"; ran w "a derived method"
 sed 's/w: i64, h: i64/h: i64, w: i64/' "$k/ty.ei" > "$k/ty.new" && mv "$k/ty.new" "$k/ty.ei"

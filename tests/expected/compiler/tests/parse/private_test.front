@@ -1,0 +1,1 @@
+{"error":"E0001","span":{"file":"./compiler/tests/parse/private_test.ei","line":1,"col":1},"message":"a test has no visibility: nothing can call it"}

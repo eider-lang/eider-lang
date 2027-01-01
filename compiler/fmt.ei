@@ -24,19 +24,19 @@ import std.bytes
 import eiderc.intern
 import eiderc.lex
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
 /// The result of `format`: the text, or why there is none.
-type Fmt = { ok: bool, text: List[u8], why: List[u8] }
+private type Fmt = { ok: bool, text: List[u8], why: List[u8] }
 
-fn failed(why: str) -> Fmt { Fmt(false, List.new(), s(why)) }
+private fn failed(why: str) -> Fmt { Fmt(false, List.new(), s(why)) }
 
-fn is_open(k: lex.Kind) -> bool { k == lex.LParen || k == lex.LBrace || k == lex.LBracket }
+private fn is_open(k: lex.Kind) -> bool { k == lex.LParen || k == lex.LBrace || k == lex.LBracket }
 
-fn is_close(k: lex.Kind) -> bool { k == lex.RParen || k == lex.RBrace || k == lex.RBracket }
+private fn is_close(k: lex.Kind) -> bool { k == lex.RParen || k == lex.RBrace || k == lex.RBracket }
 
 /// A token a line can end with when the expression goes on in the next line.
-fn ends_open(k: lex.Kind) -> bool {
+private fn ends_open(k: lex.Kind) -> bool {
     k == lex.Plus || k == lex.Minus || k == lex.Star || k == lex.Slash || k == lex.Percent ||
         k == lex.AndAnd || k == lex.OrOr || k == lex.Eq || k == lex.EqEq || k == lex.NotEq ||
         k == lex.Lt || k == lex.Gt || k == lex.LtEq || k == lex.GtEq || k == lex.Arrow ||
@@ -50,12 +50,12 @@ fn ends_open(k: lex.Kind) -> bool {
 /// A token that can only continue what is above when it starts a line: `lex.continues`, and the
 /// ones of chains, types and arms (`-`, `*`, `&`, `<` and `>` can be unary or brackets, so they
 /// don't count).
-fn starts_cont(k: lex.Kind) -> bool {
+private fn starts_cont(k: lex.Kind) -> bool {
     lex.continues(k) || k == lex.Dot || k == lex.Question || k == lex.OrOr || k == lex.Arrow ||
         k == lex.Pipe || k == lex.FatArrow
 }
 
-fn spaces(inout out: List[u8], n: i64) {
+private fn spaces(inout out: List[u8], n: i64) {
     let mut i: i64 = 0
     while i < n {
         out.push(32)
@@ -64,26 +64,26 @@ fn spaces(inout out: List[u8], n: i64) {
 }
 
 /// Whether the text has a blank-or-empty last line (so a newline would add a blank line).
-fn after_blank(out: List[u8]) -> bool {
+private fn after_blank(out: List[u8]) -> bool {
     let l = out.len()
     l >= 2 && out[l - 1] == 10 && out[l - 2] == 10
 }
 
 /// The offset of the next newline at or after `from` (or the end).
-fn eol(src: List[u8], from: usize) -> usize {
+private fn eol(src: List[u8], from: usize) -> usize {
     let mut e = from.copy()
     while e < src.len() && src[e] != 10 { e += 1 }
     e
 }
 
 /// The end of the line comment at `from`, without the white space before the newline.
-fn comment_end(src: List[u8], from: usize) -> usize {
+private fn comment_end(src: List[u8], from: usize) -> usize {
     let mut e = eol(src, from)
     while e > from && (src[e - 1] == 32 || src[e - 1] == 9 || src[e - 1] == 13) { e -= 1 }
     e
 }
 
-fn pass(src: List[u8]) -> Fmt {
+private fn pass(src: List[u8]) -> Fmt {
     let mut names = intern.new()
     let lx = lex.lex_all(src, inout names)
     if lx.diags.len() > 0 { return Fmt(false, List.new(), lx.diags[0].msg.copy()) }
@@ -198,7 +198,7 @@ fn pass(src: List[u8]) -> Fmt {
 
 /// The tokens of `src` that matter to the parser, as (kind, value, big, text) with the Newline
 /// tokens at the ends dropped, and the string table: two sources with equal results parse alike.
-fn shape(src: List[u8]) -> Option[(List[(lex.Kind, u64, bool, List[u8])], List[List[u8]])] {
+private fn shape(src: List[u8]) -> Option[(List[(lex.Kind, u64, bool, List[u8])], List[List[u8]])] {
     let mut names = intern.new()
     let lx = lex.lex_all(src, inout names)
     if lx.diags.len() > 0 { return None }
@@ -213,7 +213,7 @@ fn shape(src: List[u8]) -> Option[(List[(lex.Kind, u64, bool, List[u8])], List[L
     Some((out, lx.lexed.strs))
 }
 
-fn same_shape(a: Option[(List[(lex.Kind, u64, bool, List[u8])], List[List[u8]])], b: Option[(List[(lex.Kind, u64, bool, List[u8])], List[List[u8]])]) -> bool {
+private fn same_shape(a: Option[(List[(lex.Kind, u64, bool, List[u8])], List[List[u8]])], b: Option[(List[(lex.Kind, u64, bool, List[u8])], List[List[u8]])]) -> bool {
     match a {
         Some(x) => {
             match b {
@@ -238,7 +238,7 @@ fn same_shape(a: Option[(List[(lex.Kind, u64, bool, List[u8])], List[List[u8]])]
 
 /// The canonical layout of `src`, or why there is none (a lexing error, a `"""` string, or a
 /// failed self-check: the tokens changed or a second pass changed the text).
-pub fn format(src: List[u8]) -> Fmt {
+fn format(src: List[u8]) -> Fmt {
     let one = pass(src)
     if !one.ok { return one }
     if !same_shape(shape(src), shape(one.text)) { return failed("internal error: the formatted text has other tokens") }

@@ -36,27 +36,27 @@ import eiderc.build
 import eiderc.sha256
 import eiderc.track
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
-pub const TAG: str = "eiderc manifest 1"
+const TAG: str = "eiderc manifest 1"
 
 /// After this long without it, a hit marks the manifest and the units' objects used (the cache
 /// evicts the least recently used; five minutes, under build.GRACE_MS, so the objects of a
 /// program that was just served are never the ones a trim may remove).
-const TOUCH_MS: i64 = 300000
+private const TOUCH_MS: i64 = 300000
 
 /// What a build in progress will record: `on` (a manifest is wanted), its `key`, and what main
 /// fills in as it goes: the recorder (track.ei), the tools' answers, the libraries.
-pub type Pending = {
+type Pending = {
     on: bool, key: List[u8], rec: track.Rec,
     arch: u32, f0x: bool, t_arch: List[u8], t_os: List[u8],
     ffi: List[List[u8]], crypto: bool, any_libs: bool, sandbox: u32,
 }
 
-pub fn none() -> Pending { Pending(false, List.new(), track.off(), 0, false, List.new(), List.new(), List.new(), false, false, 0) }
+fn none() -> Pending { Pending(false, List.new(), track.off(), 0, false, List.new(), List.new(), List.new(), false, false, 0) }
 
 /// A manifest as read back.
-pub type Stored = {
+type Stored = {
     kinds: List[u8], paths: List[List[u8]], vals: List[List[u8]],
     arch: u32, f0x: bool, t_arch: List[u8], t_os: List[u8],
     names: List[List[u8]], keys: List[List[u8]], cmd: List[u8],
@@ -65,16 +65,16 @@ pub type Stored = {
     key: List[u8], path: List[u8], old: bool,
 }
 
-fn field(inout out: List[u8], t: List[u8]) {
+private fn field(inout out: List[u8], t: List[u8]) {
     out.push(9)
     bytes.append(inout out, t)
 }
 
-fn flag(b: bool) -> List[u8] { if b { s("1") } else { s("0") } }
+private fn flag(b: bool) -> List[u8] { if b { s("1") } else { s("0") } }
 
 /// The manifest of `m` with the units `names` (keys `keys`) compiled with `cmd`, or "" when
 /// something in it can't be written down (a newline in a path).
-pub fn encode(m: Pending, names: List[List[u8]], keys: List[List[u8]], cmd: List[u8]) -> List[u8] {
+fn encode(m: Pending, names: List[List[u8]], keys: List[List[u8]], cmd: List[u8]) -> List[u8] {
     let none: List[u8] = List.new()
     if m.rec.bad || names.len() != keys.len() { return none }
     let mut out = s(TAG)
@@ -125,10 +125,10 @@ pub fn encode(m: Pending, names: List[List[u8]], keys: List[List[u8]], cmd: List
     out
 }
 
-fn is_flag(t: List[u8]) -> bool { t.len() == 1 && (t[0] == 48 || t[0] == 49) }
+private fn is_flag(t: List[u8]) -> bool { t.len() == 1 && (t[0] == 48 || t[0] == 49) }
 
 /// The manifest in `text`, or None when it is not one, whole and unchanged.
-fn decode(text: List[u8]) -> Option[Stored] {
+private fn decode(text: List[u8]) -> Option[Stored] {
     // the last line: `end`, a tab, 64 hex digits, a newline; it sums everything before it
     let tail: usize = 3 + 1 + 64 + 1
     if text.len() < tail + s(TAG).len() + 1 { return None }
@@ -195,7 +195,7 @@ fn decode(text: List[u8]) -> Option[Stored] {
 }
 
 /// The manifest with key `key` in `cache`, or None (there is none, or it is damaged).
-pub fn load(cache: List[u8], key: List[u8]) -> Option[Stored] uses fs, clock {
+fn load(cache: List[u8], key: List[u8]) -> Option[Stored] uses fs, clock {
     let path = build.entry(cache, "man", key, "")
     let text = match fs.read(path) {
         Ok(t) => t
@@ -218,7 +218,7 @@ pub fn load(cache: List[u8], key: List[u8]) -> Option[Stored] uses fs, clock {
 
 /// Whether every question of `st` has its recorded answer now (track.holds), asked in the
 /// order loading asked them.
-pub fn holds(st: Stored) -> bool uses fs {
+fn holds(st: Stored) -> bool uses fs {
     for i in 0..st.kinds.len() {
         if !track.holds(st.kinds[i], st.paths[i], st.vals[i]) { return false }
     }
@@ -226,7 +226,7 @@ pub fn holds(st: Stored) -> bool uses fs {
 }
 
 /// Keep the manifest `text` (encode) as the one with key `key`.
-pub fn store(cache: List[u8], key: List[u8], text: List[u8]) uses io, fs {
+fn store(cache: List[u8], key: List[u8], text: List[u8]) uses io, fs {
     if text.len() == 0 || cache.len() == 0 || key.len() != 64 { return }
     let _ = build.put(build.entry(cache, "man", key, ""), text)
 }
@@ -234,7 +234,7 @@ pub fn store(cache: List[u8], key: List[u8], text: List[u8]) uses io, fs {
 /// A hit: when the manifest was last marked used more than TOUCH_MS ago, mark it and the
 /// objects of its units used, as the full build's lookups would have (the linked program is
 /// marked on every hit, by build.linked).
-pub fn used(st: Stored, cache: List[u8], more: List[List[u8]]) uses fs {
+fn used(st: Stored, cache: List[u8], more: List[List[u8]]) uses fs {
     if !st.old { return }
     for k in st.keys {
         let _ = fd.touch(build.entry(cache, "obj", k, ".o"))

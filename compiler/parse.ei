@@ -15,7 +15,7 @@ import eiderc.lex
 import eiderc.ast
 import eiderc.diag
 
-pub type P = {
+type P = {
     toks: List[lex.Tok],
     strs: List[List[u8]],
     i: usize,
@@ -47,27 +47,27 @@ pub type P = {
 
 /// The result of `parse_all`: the tree, with error nodes (ast.ei) where parts failed, and
 /// every error in the order found. The first is the one `parse` reports.
-pub type Parsed = { p: P, diags: List[diag.Diag] }
+type Parsed = { p: P, diags: List[diag.Diag] }
 
-type Name = { sym: u32, line: u32, col: u32 }
+private type Name = { sym: u32, line: u32, col: u32 }
 
 // ---- token helpers
 
-fn cur(p: P) -> lex.Tok { p.toks[p.i] }
-fn kind(p: P) -> lex.Kind { p.toks[p.i].kind }
-fn kind_at(p: P, j: usize) -> lex.Kind {
+private fn cur(p: P) -> lex.Tok { p.toks[p.i] }
+private fn kind(p: P) -> lex.Kind { p.toks[p.i].kind }
+private fn kind_at(p: P, j: usize) -> lex.Kind {
     if j < p.toks.len() { return p.toks[j].kind }
     lex.Eof
 }
-fn is(p: P, k: lex.Kind) -> bool { p.toks[p.i].kind == k }
-fn is_nl(p: P) -> bool { is(p, lex.Newline) }
-fn is_eof(p: P) -> bool { is(p, lex.Eof) }
+private fn is(p: P, k: lex.Kind) -> bool { p.toks[p.i].kind == k }
+private fn is_nl(p: P) -> bool { is(p, lex.Newline) }
+private fn is_eof(p: P) -> bool { is(p, lex.Eof) }
 
-fn adv(inout p: P) {
+private fn adv(inout p: P) {
     if p.i + 1 < p.toks.len() { p.i += 1 }
 }
 
-fn eat(inout p: P, k: lex.Kind) -> bool {
+private fn eat(inout p: P, k: lex.Kind) -> bool {
     if is(p, k) {
         adv(inout p)
         return true
@@ -75,9 +75,9 @@ fn eat(inout p: P, k: lex.Kind) -> bool {
     false
 }
 
-fn is_kw(p: P, kw: u32) -> bool { is(p, lex.Ident) && p.toks[p.i].val == kw as u64 }
+private fn is_kw(p: P, kw: u32) -> bool { is(p, lex.Ident) && p.toks[p.i].val == kw as u64 }
 
-fn eat_kw(inout p: P, kw: u32) -> bool {
+private fn eat_kw(inout p: P, kw: u32) -> bool {
     if is_kw(p, kw) {
         adv(inout p)
         return true
@@ -85,39 +85,39 @@ fn eat_kw(inout p: P, kw: u32) -> bool {
     false
 }
 
-fn skip_nl(inout p: P) {
+private fn skip_nl(inout p: P) {
     while is_nl(p) { adv(inout p) }
 }
 
-fn skip_seps(inout p: P) {
+private fn skip_seps(inout p: P) {
     while is_nl(p) || is(p, lex.Semi) { adv(inout p) }
 }
 
 /// The kind of the next token that isn't a newline.
-fn peek_nonnl(p: P) -> lex.Tok {
+private fn peek_nonnl(p: P) -> lex.Tok {
     let mut j = p.i.copy()
     while p.toks[j].kind == lex.Newline && j + 1 < p.toks.len() { j += 1 }
     p.toks[j]
 }
 
-fn peek_nonnl_is(p: P, k: lex.Kind) -> bool { peek_nonnl(p).kind == k }
+private fn peek_nonnl_is(p: P, k: lex.Kind) -> bool { peek_nonnl(p).kind == k }
 
-fn peek_nonnl_kw(p: P, kw: u32) -> bool {
+private fn peek_nonnl_kw(p: P, kw: u32) -> bool {
     let t = peek_nonnl(p)
     t.kind == lex.Ident && t.val == kw as u64
 }
 
 /// The end of the previous token.
-fn prev_end(p: P) -> Name {
+private fn prev_end(p: P) -> Name {
     let j: usize = if p.i > 0 { p.i - 1 } else { 0 }
     Name(0, p.toks[j].line, p.toks[j].end_col)
 }
 
 // ---- errors
 
-fn err_at(line: u32, col: u32, m: List[u8]) -> diag.Diag { diag.new("E0001", line, col, m) }
+private fn err_at(line: u32, col: u32, m: List[u8]) -> diag.Diag { diag.new("E0001", line, col, m) }
 
-fn err(p: P, m: str) -> diag.Diag {
+private fn err(p: P, m: str) -> diag.Diag {
     let t = cur(p)
     let mut d = err_at(t.line, t.col, sys.lit(m))
     // (a `|` that is reached here belongs to a pattern or a type: closures take theirs)
@@ -125,7 +125,7 @@ fn err(p: P, m: str) -> diag.Diag {
     d
 }
 
-fn quoted(pre: str, mid: List[u8], post: str) -> List[u8] {
+private fn quoted(pre: str, mid: List[u8], post: str) -> List[u8] {
     let mut m = sys.lit(pre)
     bytes.append(inout m, mid)
     bytes.append(inout m, sys.lit(post))
@@ -136,7 +136,7 @@ fn quoted(pre: str, mid: List[u8], post: str) -> List[u8] {
 /// `s0`, when what is written there is another language's way to say it (#307). `d` as it is when it has
 /// a help already, or nothing is recognised. Only read after an error: it changes no valid program.
 /// `arm`: a match arm, where `=>` is the arm's own and no closure's.
-fn habit(p: P, s0: usize, arm: bool, d: diag.Diag) -> diag.Diag {
+private fn habit(p: P, s0: usize, arm: bool, d: diag.Diag) -> diag.Diag {
     if d.help.len() > 0 { return d }
     let h = habit_help(p, s0, arm)
     if h.len() == 0 { return d }
@@ -145,14 +145,14 @@ fn habit(p: P, s0: usize, arm: bool, d: diag.Diag) -> diag.Diag {
     d2
 }
 
-fn any_word(p: P, j: usize, ws: List[str]) -> bool {
+private fn any_word(p: P, j: usize, ws: List[str]) -> bool {
     for w in ws {
         if word_at(p, j, w) { return true }
     }
     false
 }
 
-fn habit_help(p: P, s0: usize, arm: bool) -> str {
+private fn habit_help(p: P, s0: usize, arm: bool) -> str {
     let i = p.i.copy()
     let k = kind(p)
     // at the token that was not expected, or the one before it on the line
@@ -195,7 +195,7 @@ fn habit_help(p: P, s0: usize, arm: bool) -> str {
 }
 
 /// `habit` for an item: what another language calls a type, a function or an import.
-fn habit_item(p: P, s0: usize, d: diag.Diag) -> diag.Diag {
+private fn habit_item(p: P, s0: usize, d: diag.Diag) -> diag.Diag {
     if d.help.len() > 0 { return d }
     let h = item_habit(p, s0)
     if h.len() == 0 { return d }
@@ -204,9 +204,9 @@ fn habit_item(p: P, s0: usize, d: diag.Diag) -> diag.Diag {
     d2
 }
 
-fn item_habit(p: P, s0: usize) -> str {
+private fn item_habit(p: P, s0: usize) -> str {
     let mut j = s0.copy()
-    while kw_at(p, j, intern.K_PUB) { j += 1 }
+    while kw_at(p, j, intern.K_PUB) || vis_word(p, j) { j += 1 }
     let mut h = ""
     if any_word(p, j, List["enum", "union"]) { h = "a type of several variants is `type Color = | Red | Green`" }
     if any_word(p, j, List["struct", "class", "record", "data"]) { h = r"a record is `type P = { x: i32, y: i32 }`, and its methods go in `impl P { ... }`" }
@@ -218,7 +218,7 @@ fn item_habit(p: P, s0: usize) -> str {
     h
 }
 
-fn expect(inout p: P, k: lex.Kind) -> Result[Name, diag.Diag] {
+private fn expect(inout p: P, k: lex.Kind) -> Result[Name, diag.Diag] {
     let t = cur(p)
     if eat(inout p, k) { return Ok(Name(0, t.line, t.col)) }
     let mut d = err_at(t.line, t.col, quoted("expected `", sys.lit(lex.kind_text(k)), "`"))
@@ -226,14 +226,14 @@ fn expect(inout p: P, k: lex.Kind) -> Result[Name, diag.Diag] {
     Err(d)
 }
 
-fn expect_kw(inout p: P, kw: u32) -> Result[Name, diag.Diag] {
+private fn expect_kw(inout p: P, kw: u32) -> Result[Name, diag.Diag] {
     let t = cur(p)
     if eat_kw(inout p, kw) { return Ok(Name(0, t.line, t.col)) }
     Err(err_at(t.line, t.col, quoted("expected `", intern.name(p.names, kw), "`")))
 }
 
 /// A non-keyword identifier.
-fn ident(inout p: P) -> Result[Name, diag.Diag] {
+private fn ident(inout p: P) -> Result[Name, diag.Diag] {
     let t = cur(p)
     if t.kind == lex.Ident {
         if t.val > intern.LAST_KEYWORD as u64 {
@@ -250,7 +250,7 @@ fn ident(inout p: P) -> Result[Name, diag.Diag] {
 /// followed by `. module . Name` (`std.bytes.eq`), consume all four and return the name; the
 /// qualifier is then the symbol of `std.bytes`, and the first such use implies the import of
 /// the module (`implied`; docs/compiler.md, "C8.26: dotted imports").
-fn qualified(inout p: P, first: u32) -> Option[Name] {
+private fn qualified(inout p: P, first: u32) -> Option[Name] {
     p.qual = first
     if !is(p, lex.Dot) { return None }
     let n = p.i + 1
@@ -302,7 +302,7 @@ fn qualified(inout p: P, first: u32) -> Option[Name] {
 }
 
 /// Whether token j is a non-keyword identifier.
-fn name_at(p: P, j: usize) -> bool {
+private fn name_at(p: P, j: usize) -> bool {
     j < p.toks.len() && p.toks[j].kind == lex.Ident && p.toks[j].val > intern.LAST_KEYWORD as u64
 }
 
@@ -320,7 +320,7 @@ fn name_at(p: P, j: usize) -> bool {
 // and `parse` reports it.
 
 /// Record `d`, unless an error was recorded at its position already.
-fn note(inout p: P, d: diag.Diag) {
+private fn note(inout p: P, d: diag.Diag) {
     let mut k: usize = 0
     while k < p.errs.len() {
         if p.errs[k].line == d.line && p.errs[k].col == d.col { return }
@@ -330,52 +330,53 @@ fn note(inout p: P, d: diag.Diag) {
 }
 
 /// Record error `m` at the cursor.
-fn note_here(inout p: P, m: str) {
+private fn note_here(inout p: P, m: str) {
     let d = err(p, m)
     note(inout p, d)
 }
 
 /// How a record is made, for who writes `P { x: 1, y: 2 }` (#305).
-const RECORD_HELP: str = "a record is made by calling its type, with the fields in the order they are declared: `P(1, 2)` or `P(x = 1, y = 2)`"
+private const RECORD_HELP: str = "a record is made by calling its type, with the fields in the order they are declared: `P(1, 2)` or `P(x = 1, y = 2)`"
 
 /// Whether `name:` starts at token `j` (after line breaks): the first field of another language's record literal.
-fn field_colon(p: P, j: usize) -> bool {
+private fn field_colon(p: P, j: usize) -> bool {
     let mut k = j.copy()
     while kind_at(p, k) == lex.Newline { k += 1 }
     kind_at(p, k) == lex.Ident && kind_at(p, k + 1) == lex.Colon
 }
 
-type Mark = { nodes: usize, extra: usize }
+private type Mark = { nodes: usize, extra: usize }
 
-fn mark(p: P) -> Mark { Mark(p.ast.nodes.len(), p.ast.extra.len()) }
+private fn mark(p: P) -> Mark { Mark(p.ast.nodes.len(), p.ast.extra.len()) }
 
 /// Drop the nodes and child lists added since `m` (by a part that failed).
-fn drop_to(inout p: P, m: Mark) {
+private fn drop_to(inout p: P, m: Mark) {
     while p.ast.nodes.len() > m.nodes { p.ast.nodes.pop() }
     while p.ast.extra.len() > m.extra { p.ast.extra.pop() }
 }
 
-fn kw_at(p: P, j: usize, kw: u32) -> bool {
+private fn kw_at(p: P, j: usize, kw: u32) -> bool {
     j < p.toks.len() && p.toks[j].kind == lex.Ident && p.toks[j].val == kw as u64
 }
 
-fn item_kw(v: u64) -> bool {
+private fn item_kw(v: u64) -> bool {
     v == intern.K_FN as u64 || v == intern.K_TYPE as u64 || v == intern.K_CONST as u64 || v == intern.K_TRAIT as u64 || v == intern.K_IMPL as u64 || v == intern.K_IMPORT as u64 || v == intern.K_TEST as u64 || v == intern.K_MODULE as u64
 }
 
 /// Whether token `j` starts an item: `fn` before a name, `unsafe` before `fn`, or one of
 /// `type const trait impl import test pub extern export module`.
-fn starts_item(p: P, j: usize) -> bool {
+private fn starts_item(p: P, j: usize) -> bool {
     let t = p.toks[j]
     if t.kind == lex.At { return true }
     if !(t.kind == lex.Ident) { return false }
     if t.val == intern.K_FN as u64 { return kind_at(p, j + 1) == lex.Ident }
     if t.val == intern.K_UNSAFE as u64 { return kw_at(p, j + 1, intern.K_FN) }
+    if vis_word(p, j) { return starts_item(p, j + 1) }
     item_kw(t.val) || t.val == intern.K_PUB as u64 || t.val == intern.K_EXTERN as u64 || t.val == intern.K_EXPORT as u64
 }
 
 /// Whether token `j` is a keyword that starts a statement.
-fn starts_stmt(p: P, j: usize) -> bool {
+private fn starts_stmt(p: P, j: usize) -> bool {
     let t = p.toks[j]
     if !(t.kind == lex.Ident) { return false }
     let v = t.val
@@ -384,7 +385,7 @@ fn starts_stmt(p: P, j: usize) -> bool {
 
 /// Whether the statement at token `j` is written with the removed `var`: `var x ...` or
 /// `var (a, b) = ...` (a call `var(x)` of a function of that name is not).
-fn at_removed_var(p: P, j: usize) -> bool {
+private fn at_removed_var(p: P, j: usize) -> bool {
     if j >= p.toks.len() || p.toks[j].kind != lex.Ident || p.toks[j].val != intern.S_VAR as u64 { return false }
     if name_at(p, j + 1) { return true }
     if kind_at(p, j + 1) != lex.LParen { return false }
@@ -403,9 +404,9 @@ fn at_removed_var(p: P, j: usize) -> bool {
     false
 }
 
-fn line_start(p: P, j: usize) -> bool { j == 0 || p.toks[j - 1].kind == lex.Newline }
+private fn line_start(p: P, j: usize) -> bool { j == 0 || p.toks[j - 1].kind == lex.Newline }
 
-fn opener(k: lex.Kind) -> u32 {
+private fn opener(k: lex.Kind) -> u32 {
     match k {
         lex.LParen => 1
         lex.LBracket => 2
@@ -414,7 +415,7 @@ fn opener(k: lex.Kind) -> u32 {
     }
 }
 
-fn closer(k: lex.Kind) -> u32 {
+private fn closer(k: lex.Kind) -> u32 {
     match k {
         lex.RParen => 1
         lex.RBracket => 2
@@ -425,7 +426,7 @@ fn closer(k: lex.Kind) -> u32 {
 
 /// Bracket nesting through a token of kind `k`: an opener is pushed, a closer pops back to
 /// its opener (a stray `)` or `]` changes nothing). False for a `}` with no `{` open.
-fn nest(inout st: List[u32], k: lex.Kind) -> bool {
+private fn nest(inout st: List[u32], k: lex.Kind) -> bool {
     let o = opener(k)
     if o > 0 {
         st.push(o)
@@ -443,7 +444,7 @@ fn nest(inout st: List[u32], k: lex.Kind) -> bool {
 }
 
 /// The nesting of the tokens from `s0` up to the cursor.
-fn nesting(p: P, s0: usize) -> List[u32] {
+private fn nesting(p: P, s0: usize) -> List[u32] {
     let mut st: List[u32] = List.new()
     let mut j = s0.copy()
     while j < p.i {
@@ -454,17 +455,17 @@ fn nesting(p: P, s0: usize) -> List[u32] {
 }
 
 // where `sync` stopped
-const AT_SEP: u32 = 0
-const AT_CLOSE: u32 = 1
-const AT_ITEM: u32 = 2
-const AT_EOF: u32 = 3
+private const AT_SEP: u32 = 0
+private const AT_CLOSE: u32 = 1
+private const AT_ITEM: u32 = 2
+private const AT_EOF: u32 = 3
 
 /// Skip the rest of a statement (with `arm`: a match arm) that began at token `s0`: from the
 /// cursor to the next newline or `;` (`,` for an arm) at the depth it began at (AT_SEP). It
 /// stops early at the `}` closing the enclosing block or match (AT_CLOSE), at a token that
 /// starts an item at the start of a line (AT_ITEM) and at the end of the file (AT_EOF). The
 /// token it stops at is not consumed.
-fn sync(inout p: P, s0: usize, arm: bool) -> u32 {
+private fn sync(inout p: P, s0: usize, arm: bool) -> u32 {
     let mut st = nesting(p, s0)
     while true {
         let k = kind(p)
@@ -483,7 +484,7 @@ fn sync(inout p: P, s0: usize, arm: bool) -> u32 {
 /// Skip a failed item that began at token `s0`: at least one token, then up to the next
 /// token that starts an item at depth 0 (or, past unbalanced brackets, one at the start of a
 /// line in column 1), or the end of the file.
-fn sync_item(inout p: P, s0: usize) {
+private fn sync_item(inout p: P, s0: usize) {
     let mut st = nesting(p, s0)
     if p.i == s0 && !is_eof(p) {
         if !nest(inout st, kind(p)) { st = List.new() }
@@ -500,12 +501,12 @@ fn sync_item(inout p: P, s0: usize) {
 
 /// An error node of kind `k` spanning the tokens from `s0` to the cursor (trailing newlines
 /// left out).
-fn err_node(inout p: P, k: ast.Kind, s0: usize) -> u32 {
+private fn err_node(inout p: P, k: ast.Kind, s0: usize) -> u32 {
     let n = err_span(p, k, s0)
     add(inout p, n)
 }
 
-fn err_span(p: P, k: ast.Kind, s0: usize) -> ast.Node {
+private fn err_span(p: P, k: ast.Kind, s0: usize) -> ast.Node {
     let t = p.toks[s0]
     let mut n = mk(k, t.line, t.col)
     let mut e = p.i.copy()
@@ -518,10 +519,10 @@ fn err_span(p: P, k: ast.Kind, s0: usize) -> ast.Node {
 }
 
 /// The IError for a failed item that began at `s0`, with its keyword and name when they
-/// came before the cursor (past `pub`, `extern "c"`, `export` and `unsafe`).
-fn item_error(inout p: P, s0: usize) -> u32 {
+/// came before the cursor (past `private`, `internal`, `extern "c"`, `export` and `unsafe`).
+private fn item_error(inout p: P, s0: usize) -> u32 {
     let mut j = s0.copy()
-    while j < p.i && (kw_at(p, j, intern.K_PUB) || kw_at(p, j, intern.K_EXTERN) || kw_at(p, j, intern.K_EXPORT) || kw_at(p, j, intern.K_UNSAFE) || p.toks[j].kind == lex.Str) { j += 1 }
+    while j < p.i && (kw_at(p, j, intern.K_PUB) || vis_word(p, j) || kw_at(p, j, intern.K_EXTERN) || kw_at(p, j, intern.K_EXPORT) || kw_at(p, j, intern.K_UNSAFE) || p.toks[j].kind == lex.Str) { j += 1 }
     let mut kw: u32 = 0
     let mut name: u32 = 0
     if j < p.i && p.toks[j].kind == lex.Ident && item_kw(p.toks[j].val) {
@@ -536,14 +537,14 @@ fn item_error(inout p: P, s0: usize) -> u32 {
     add(inout p, n)
 }
 
-fn add(inout p: P, n: ast.Node) -> u32 { ast.add(inout p.ast, n) }
+private fn add(inout p: P, n: ast.Node) -> u32 { ast.add(inout p.ast, n) }
 
-fn list(inout p: P, ids: List[u32]) -> u32 { ast.list(inout p.ast, ids) }
+private fn list(inout p: P, ids: List[u32]) -> u32 { ast.list(inout p.ast, ids) }
 
-fn mk(k: ast.Kind, line: u32, col: u32) -> ast.Node { ast.node(k, line, col) }
+private fn mk(k: ast.Kind, line: u32, col: u32) -> ast.Node { ast.node(k, line, col) }
 
 /// The file stem of an import path, made identifier-safe (the default alias).
-fn stem(path: List[u8]) -> List[u8] {
+private fn stem(path: List[u8]) -> List[u8] {
     let base = match bytes.rfind_byte(path, 47) {
         Some(i) => bytes.slice(path, i + 1, path.len())
         None => path
@@ -578,19 +579,19 @@ fn stem(path: List[u8]) -> List[u8] {
 // string of a quoted import; for an implied import, where the namespace was imported).
 
 /// `import "path"`: a path or package import (the deprecated quoted form).
-pub const IMPORT_QUOTED: u32 = 0
+const IMPORT_QUOTED: u32 = 0
 /// `import a.b.c`, or one member of a group.
-pub const IMPORT_DOTTED: u32 = 1
+const IMPORT_DOTTED: u32 = 1
 /// `import std`, `import core`: a namespace; no module is loaded until a use names one.
-pub const IMPORT_NAMESPACE: u32 = 2
+const IMPORT_NAMESPACE: u32 = 2
 /// The import a namespace use implies (`std.bytes.eq` with `import std`), added after the items.
-pub const IMPORT_IMPLIED: u32 = 3
+const IMPORT_IMPLIED: u32 = 3
 
-fn import_help() -> List[u8] {
+private fn import_help() -> List[u8] {
     sys.lit(r"name each module, or group them: `import std.{bytes, fs}`; or import the package namespace, `import std`, and write `std.bytes.eq(...)`")
 }
 
-fn import_err(p: P, m: str) -> diag.Diag {
+private fn import_err(p: P, m: str) -> diag.Diag {
     let mut d = err(p, m)
     d.help = import_help()
     d
@@ -598,7 +599,7 @@ fn import_err(p: P, m: str) -> diag.Diag {
 
 /// The segments of a module path from the cursor, appended to `path` with `/` between them:
 /// `a.b.c` (stopping before `.{`). The last segment's name.
-fn import_path(inout p: P, inout path: List[u8]) -> Result[Name, diag.Diag] {
+private fn import_path(inout p: P, inout path: List[u8]) -> Result[Name, diag.Diag] {
     if is(p, lex.Star) { return Err(import_err(p, "wildcard imports are not supported")) }
     let mut last = ident(inout p)?
     if path.len() > 0 { path.push(47) }
@@ -614,7 +615,7 @@ fn import_path(inout p: P, inout path: List[u8]) -> Result[Name, diag.Diag] {
 }
 
 /// `from` after an import path (`import bytes from std`) is not Eider.
-fn no_from(p: P) -> Result[bool, diag.Diag] {
+private fn no_from(p: P) -> Result[bool, diag.Diag] {
     let t = cur(p)
     if t.kind == lex.Ident && bytes.eq(intern.name(p.names, t.val as u32), sys.lit("from")) {
         return Err(import_err(p, "`from` imports are not supported: an import names a module by its path, like `import std.bytes`"))
@@ -623,7 +624,7 @@ fn no_from(p: P) -> Result[bool, diag.Diag] {
 }
 
 /// A dotted import, or a group of them, after `import` (token t), appended to `items`.
-fn dotted_import(inout p: P, t: lex.Tok, inout items: List[u32]) -> Result[bool, diag.Diag] {
+private fn dotted_import(inout p: P, t: lex.Tok, inout items: List[u32]) -> Result[bool, diag.Diag] {
     if is(p, lex.Star) { return Err(import_err(p, "wildcard imports are not supported")) }
     if !is(p, lex.Ident) { return Err(err(p, "expected a module path after `import`, e.g. `import std.fs`")) }
     let s0 = cur(p)
@@ -684,7 +685,7 @@ fn dotted_import(inout p: P, t: lex.Tok, inout items: List[u32]) -> Result[bool,
 
 /// `as alias` after a module path whose last segment is `last` (the default alias); sets the
 /// end of the import's span.
-fn import_alias(inout p: P, inout n: ast.Node, last: Name) -> Result[bool, diag.Diag] {
+private fn import_alias(inout p: P, inout n: ast.Node, last: Name) -> Result[bool, diag.Diag] {
     if eat_kw(inout p, intern.K_AS) {
         let al = ident(inout p)?
         n.b = al.sym + 1
@@ -702,7 +703,7 @@ fn import_alias(inout p: P, inout n: ast.Node, last: Name) -> Result[bool, diag.
 
 /// The file's items. An item that fails is recorded, skipped (`sync_item`) and kept as an
 /// IError.
-fn program(inout p: P) {
+private fn program(inout p: P) {
     let mut items: List[u32] = List.new()
     skip_seps(inout p)
     while !is_eof(p) {
@@ -726,7 +727,7 @@ fn program(inout p: P) {
 }
 
 /// One item (or `module` line), appended to `items`, with the attributes before it.
-fn item(inout p: P, inout items: List[u32]) -> Result[bool, diag.Diag] {
+private fn item(inout p: P, inout items: List[u32]) -> Result[bool, diag.Diag] {
     let attrs = attributes(inout p)?
     if attrs.len() == 0 { return item_body(inout p, inout items) }
     if is_kw(p, intern.K_MODULE) || is_kw(p, intern.K_IMPORT) || is_kw(p, intern.K_TEST) {
@@ -741,7 +742,7 @@ fn item(inout p: P, inout items: List[u32]) -> Result[bool, diag.Diag] {
 // ---- attributes (docs/compiler.md, "C8.40: attributes")
 
 /// One attribute of a group: `name`, `name(key = value, flag)`, `name("text")`, `alias.name(...)`.
-fn attribute(inout p: P) -> Result[u32, diag.Diag] {
+private fn attribute(inout p: P) -> Result[u32, diag.Diag] {
     let nm = ident(inout p)?
     let mut n = mk(ast.Attr, nm.line, nm.col)
     n.a = nm.sym
@@ -785,7 +786,7 @@ fn attribute(inout p: P) -> Result[u32, diag.Diag] {
 /// The attributes before an item, field, variant or parameter: each group is
 /// `@[a, b(key = value), ...]` (an attribute list may span lines), followed by newlines or not.
 /// `@name` without the brackets is not a form of its own.
-fn attributes(inout p: P) -> Result[List[u32], diag.Diag] {
+private fn attributes(inout p: P) -> Result[List[u32], diag.Diag] {
     let mut out: List[u32] = List.new()
     while is(p, lex.At) {
         adv(inout p)
@@ -803,14 +804,14 @@ fn attributes(inout p: P) -> Result[List[u32], diag.Diag] {
     Ok(out)
 }
 
-fn attach(inout p: P, owner: u32, attrs: List[u32]) {
+private fn attach(inout p: P, owner: u32, attrs: List[u32]) {
     if attrs.len() == 0 { return }
     let start = list(inout p, attrs)
     p.ast.attrs.insert(owner, (start as u64) * 4294967296 + attrs.len() as u64)
 }
 
 /// Whether the tokens start `attr name {`: `attr` is a word only there.
-fn at_attr_decl(p: P) -> bool {
+private fn at_attr_decl(p: P) -> bool {
     if !is(p, lex.Ident) || !name_at(p, p.i + 1) || kind_at(p, p.i + 2) != lex.LBrace { return false }
     bytes.eq(intern.name(p.names, cur(p).val as u32), sys.lit("attr"))
 }
@@ -818,7 +819,7 @@ fn at_attr_decl(p: P) -> bool {
 /// `attr name { key: Type = default, ... }`: an attribute's declaration, a record type
 /// whose fields may have defaults (IType h=1). A key may carry `@[names_module]` (its value names an
 /// imported module, #164).
-fn attr_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
+private fn attr_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
     adv(inout p)
     let name = ident(inout p)?
     expect(inout p, lex.LBrace)?
@@ -833,6 +834,7 @@ fn attr_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
         let mut fnode = mk(ast.Field, f.line, f.col)
         fnode.a = f.sym
         fnode.b = ft
+        fnode.e = 1
         if eat(inout p, lex.Eq) {
             skip_nl(inout p)
             fnode.c = expr(inout p)? + 1
@@ -854,21 +856,52 @@ fn attr_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
     Ok(add(inout p, n))
 }
 
-/// `pub`, `pub(pkg)` (visible in the package's own modules only, #112) or nothing: 1, ast.PKG_ONLY or 0.
-fn visibility(inout p: P) -> Result[u32, diag.Diag] {
-    if !eat_kw(inout p, intern.K_PUB) { return Ok(0) }
-    if !is(p, lex.LParen) { return Ok(1) }
-    adv(inout p)
-    let w = cur(p)
-    if !(w.kind == lex.Ident && bytes.eq(intern.name(p.names, w.val as u32), sys.lit("pkg"))) {
-        return Err(err(p, "expected `pkg`: the visibilities are `pub` and `pub(pkg)`"))
-    }
-    adv(inout p)
-    expect(inout p, lex.RParen)?
-    Ok(ast.PKG_ONLY)
+/// Whether the word at token `j` is a visibility: `private` or `internal` before something on the same line
+/// that it can belong to. Both are ordinary names everywhere else (#393).
+private fn vis_word(p: P, j: usize) -> bool {
+    if !word_at(p, j, "private") && !word_at(p, j, "internal") { return false }
+    kind_at(p, j + 1) == lex.Ident && p.toks[j + 1].line == p.toks[j].line
 }
 
-fn item_body(inout p: P, inout items: List[u32]) -> Result[bool, diag.Diag] {
+/// The visibility written before an item, a field or a member of an `impl` (#393): nothing is public (1),
+/// `internal` is the package (ast.PKG_ONLY), `private` is the file or the type (0). `pub` and `pub(pkg)` of
+/// 0.13 and before are reported, with what to write, and read as what they meant.
+private fn visibility(inout p: P) -> Result[u32, diag.Diag] {
+    let t = cur(p)
+    if eat_kw(inout p, intern.K_PUB) {
+        let pkg = is(p, lex.LParen)
+        let mut end = t.end_col
+        if pkg {
+            adv(inout p)
+            if !word_at(p, p.i, "pkg") { return Err(err(p, "expected `fn`, `type`, `const` or `trait`: `pub` is not a word of Eider any more")) }
+            adv(inout p)
+            end = cur(p).end_col
+            expect(inout p, lex.RParen)?
+        }
+        let mut d = err_at(t.line, t.col, sys.lit(if pkg { "`pub(pkg)` is written `internal` since 0.14" } else { "`pub` is not needed since 0.14: everything is public unless it says `private` or `internal`" }))
+        d.help = sys.lit(if pkg { "write `internal`" } else { "remove `pub`, and write `private` before what had no `pub`" })
+        // (the space after `pub` goes too)
+        let mut n = (end - t.col) as u64
+        let mut w: List[u8] = List.new()
+        if pkg { w = sys.lit("internal") } else { n += 1 }
+        d.fix = Some(diag.Fix(t.line, t.col, n, w))
+        note(inout p, d)
+        return Ok(if pkg { ast.PKG_ONLY } else { 1 })
+    }
+    if !vis_word(p, p.i) { return Ok(1) }
+    let pkg = word_at(p, p.i, "internal")
+    adv(inout p)
+    if vis_word(p, p.i) || is_kw(p, intern.K_PUB) { return Err(err(p, "one visibility is enough: `private`, `internal` or none")) }
+    Ok(if pkg { ast.PKG_ONLY } else { 0 })
+}
+
+/// The flag of a function with visibility `v`.
+private fn vis_flag(v: u32) -> u32 {
+    if v == ast.PKG_ONLY { return ast.FN_PKG }
+    if v == 1 { ast.FN_PUBLIC } else { 0 }
+}
+
+private fn item_body(inout p: P, inout items: List[u32]) -> Result[bool, diag.Diag] {
     if is_kw(p, intern.K_MODULE) {
         adv(inout p)
         ident(inout p)?
@@ -915,9 +948,11 @@ fn item_body(inout p: P, inout items: List[u32]) -> Result[bool, diag.Diag] {
         return Ok(true)
     }
     // pf: what a type, trait, constant or attribute keeps (b); ff: a function's flag
+    let v0 = p.i.copy()
+    let vt = cur(p)
     let pf = visibility(inout p)?
-    let public = pf != 0
-    let ff: u32 = if pf == ast.PKG_ONLY { ast.FN_PKG } else if public { ast.FN_PUBLIC } else { 0 }
+    let said = p.i > v0
+    let ff = vis_flag(pf)
     if is_kw(p, intern.K_TYPE) {
         let id = type_decl(inout p, pf)?
         items.push(id)
@@ -935,6 +970,7 @@ fn item_body(inout p: P, inout items: List[u32]) -> Result[bool, diag.Diag] {
         if f.h != 0 { return Err(err_at(f.line, f.col, sys.lit("an `extern \"c\"` function is only declared here; it has no body"))) }
         items.push(id)
     } else if is_kw(p, intern.K_EXPORT) {
+        if said { note(inout p, err_at(vt.line, vt.col, sys.lit("an `export` function is always public"))) }
         adv(inout p)
         items.push(fn_decl(inout p, false, ast.FN_EXPORT + ast.FN_PUBLIC)?)
     } else if is_kw(p, intern.K_UNSAFE) {
@@ -948,12 +984,12 @@ fn item_body(inout p: P, inout items: List[u32]) -> Result[bool, diag.Diag] {
     } else if is_kw(p, intern.K_CONST) {
         items.push(const_decl(inout p, pf)?)
     } else if is_kw(p, intern.K_TEST) {
-        if public { return Err(err(p, "`pub` doesn't apply to tests")) }
+        if said { note(inout p, err_at(vt.line, vt.col, sys.lit("a test has no visibility: nothing can call it"))) }
         items.push(test_decl(inout p)?)
     } else if is_kw(p, intern.K_TRAIT) {
         items.push(trait_decl(inout p, pf)?)
     } else if is_kw(p, intern.K_IMPL) {
-        if public { return Err(err(p, "`pub` doesn't apply to `impl`; methods follow the visibility of their type")) }
+        if said { note(inout p, err_at(vt.line, vt.col, sys.lit("an `impl` has no visibility: write it before its methods and constants"))) }
         let id = impl_decl(inout p, inout items)?
         // the type's constants are items as the module's own are ("C8.127")
         let im = p.ast.nodes[id as usize].copy()
@@ -968,7 +1004,7 @@ fn item_body(inout p: P, inout items: List[u32]) -> Result[bool, diag.Diag] {
 }
 
 /// `[T, U: Bound + Other]`; returns (start, len) of GParam nodes.
-fn generics(inout p: P) -> Result[List[u32], diag.Diag] {
+private fn generics(inout p: P) -> Result[List[u32], diag.Diag] {
     let mut gs: List[u32] = List.new()
     if !eat(inout p, lex.LBracket) { return Ok(gs) }
     while true {
@@ -1006,7 +1042,7 @@ fn generics(inout p: P) -> Result[List[u32], diag.Diag] {
     Ok(gs)
 }
 
-fn type_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
+private fn type_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
     expect_kw(inout p, intern.K_TYPE)?
     let name = ident(inout p)?
     let gs = generics(inout p)?
@@ -1073,12 +1109,14 @@ fn type_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
             skip_nl(inout p)
             if eat(inout p, lex.RBrace) { break }
             let fattrs = attributes(inout p)?
+            let fv = visibility(inout p)?
             let f = ident(inout p)?
             expect(inout p, lex.Colon)?
             let t = ty(inout p)?
             let mut fnode = mk(ast.Field, f.line, f.col)
             fnode.a = f.sym
             fnode.b = t
+            fnode.e = fv
             let fid = add(inout p, fnode)
             attach(inout p, fid, fattrs)
             members.push(fid)
@@ -1144,13 +1182,13 @@ fn type_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
 }
 
 /// Whether token i is a name that starts with a capital letter.
-fn upper_name_at(p: P, i: usize) -> bool {
+private fn upper_name_at(p: P, i: usize) -> bool {
     if !name_at(p, i) { return false }
     let w = intern.name(p.names, p.toks[i].val as u32)
     w.len() > 0 && w[0] >= 65 && w[0] <= 90
 }
 
-fn ty(inout p: P) -> Result[u32, diag.Diag] {
+private fn ty(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     let in_ret = p.in_ret
     p.in_ret = false
@@ -1299,7 +1337,7 @@ fn ty(inout p: P) -> Result[u32, diag.Diag] {
     Err(err(p, "expected a type"))
 }
 
-fn fn_decl(inout p: P, allow_no_body: bool, flags: u32) -> Result[u32, diag.Diag] {
+private fn fn_decl(inout p: P, allow_no_body: bool, flags: u32) -> Result[u32, diag.Diag] {
     expect_kw(inout p, intern.K_FN)?
     let name = ident(inout p)?
     let gs = generics(inout p)?
@@ -1380,18 +1418,18 @@ fn fn_decl(inout p: P, allow_no_body: bool, flags: u32) -> Result[u32, diag.Diag
 }
 
 /// Whether token i is the word `w` (not a keyword).
-fn word_at(p: P, i: usize, w: str) -> bool {
+private fn word_at(p: P, i: usize, w: str) -> bool {
     if i >= p.toks.len() { return false }
     let t = p.toks[i]
     t.kind == lex.Ident && t.val > intern.LAST_KEYWORD as u64 && bytes.eq(intern.name(p.names, t.val as u32), sys.lit(w))
 }
 
-fn sym_of(inout p: P, w: str) -> u32 {
+private fn sym_of(inout p: P, w: str) -> u32 {
     let b = sys.lit(w)
     intern.intern(inout p.names, b, 0, b.len())
 }
 
-fn tname(inout p: P, sym: u32, at: ast.Node) -> u32 {
+private fn tname(inout p: P, sym: u32, at: ast.Node) -> u32 {
     let mut t = mk(ast.TName, at.line, at.col)
     t.a = sym
     add(inout p, t)
@@ -1399,7 +1437,7 @@ fn tname(inout p: P, sym: u32, at: ast.Node) -> u32 {
 
 /// `gen fn name[G](params) -> T uses caps { body }` ("C8.112"; ast.FN_GEN): the type, the impl and the function,
 /// in that order (the function last: the attributes before the declaration are its).
-fn gen_decl(inout p: P, pf: u32, ff: u32, inout items: List[u32]) -> Result[bool, diag.Diag] {
+private fn gen_decl(inout p: P, pf: u32, ff: u32, inout items: List[u32]) -> Result[bool, diag.Diag] {
     let saved = p.in_gen.copy()
     p.in_gen = true
     let r = fn_decl(inout p, false, ff + ast.FN_GENCTOR)
@@ -1436,6 +1474,7 @@ fn gen_decl(inout p: P, pf: u32, ff: u32, inout items: List[u32]) -> Result[bool
     fld.a = sym_of(inout p, "st")
     let u32s = sym_of(inout p, "u32")
     fld.b = tname(inout p, u32s, f)
+    fld.e = 1
     let mut flds: List[u32] = List.new()
     flds.push(add(inout p, fld))
     let mut ty = mk(ast.IType, f.line, f.col)
@@ -1483,7 +1522,7 @@ fn gen_decl(inout p: P, pf: u32, ff: u32, inout items: List[u32]) -> Result[bool
     p.ast.nodes[(f.h - 1) as usize] = body2
     let mut nx = mk(ast.IFn, f.line, f.col)
     nx.a = sym_of(inout p, "next")
-    nx.b = ast.FN_GEN
+    nx.b = ast.FN_GEN + ast.FN_PUBLIC
     nx.e = list(inout p, sps)
     nx.f = 1
     nx.g = add(inout p, opt) + 1
@@ -1555,7 +1594,7 @@ fn gen_decl(inout p: P, pf: u32, ff: u32, inout items: List[u32]) -> Result[bool
     Ok(true)
 }
 
-fn trait_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
+private fn trait_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
     expect_kw(inout p, intern.K_TRAIT)?
     let name = ident(inout p)?
     skip_nl(inout p)
@@ -1577,7 +1616,7 @@ fn trait_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
         // a method may carry attributes, for `attr[A](m)` over `methods(T)` ("C8.111")
         let mats = attributes(inout p)?
         skip_nl(inout p)
-        let mid = fn_decl(inout p, true, 0)?
+        let mid = fn_decl(inout p, true, ast.FN_PUBLIC)?
         attach(inout p, mid, mats)
         methods.push(mid)
     }
@@ -1593,7 +1632,7 @@ fn trait_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
 
 /// Skip a failed member of an impl that began at token `s0`, up to the next member or the impl's `}`.
 /// False when an item of the file starts there instead (the impl is unclosed: it began at column `col`).
-fn sync_member(inout p: P, s0: usize, col: u32) -> bool {
+private fn sync_member(inout p: P, s0: usize, col: u32) -> bool {
     if p.i == s0 && !is_eof(p) { adv(inout p) }
     let mut from = s0.copy()
     while true {
@@ -1608,7 +1647,7 @@ fn sync_member(inout p: P, s0: usize, col: u32) -> bool {
 }
 
 /// An `impl`, appended to `items` after an IError for each member that failed.
-fn impl_decl(inout p: P, inout items: List[u32]) -> Result[u32, diag.Diag] {
+private fn impl_decl(inout p: P, inout items: List[u32]) -> Result[u32, diag.Diag] {
     let pos = expect_kw(inout p, intern.K_IMPL)?
     let gs = generics(inout p)?
     let first = ty(inout p)?
@@ -1646,7 +1685,7 @@ fn impl_decl(inout p: P, inout items: List[u32]) -> Result[u32, diag.Diag] {
         let mats = attributes(inout p)?
         skip_nl(inout p)
         if at_const(p) {
-            // a constant of the type: `pub const ZERO: T = ...` ("C8.127")
+            // a constant of the type: `const ZERO: T = ...` ("C8.127")
             let at = cur(p)
             let cid = type_const(inout p, n.b, start)?
             attach(inout p, cid, mats)
@@ -1661,18 +1700,13 @@ fn impl_decl(inout p: P, inout items: List[u32]) -> Result[u32, diag.Diag] {
             }
             continue
         }
-        if is_kw(p, intern.K_PUB) && kw_at(p, p.i + 1, intern.K_FN) {
-            let at = cur(p)
-            let mut d = err_at(at.line, at.col, sys.lit("a method has no `pub`: it is as visible as its type"))
-            d.help = sys.lit("write `fn`")
-            d.fix = Some(diag.Fix(at.line, at.col, 4, List.new()))
-            note(inout p, d)
-            adv(inout p)
-        }
         // a method that fails is recorded, skipped (`sync_member`) and kept as an IError
         let s0 = p.i.copy()
         let m = mark(p)
-        match fn_decl(inout p, false, 0) {
+        if n.a > 0 && vis_word(p, p.i) {
+            note_here(inout p, "a trait's method is as visible as the trait: write `fn`")
+        }
+        match method_decl(inout p) {
             Ok(mid) => {
                 attach(inout p, mid, mats)
                 methods.push(mid)
@@ -1704,16 +1738,23 @@ fn impl_decl(inout p: P, inout items: List[u32]) -> Result[u32, diag.Diag] {
     Ok(id)
 }
 
-/// Whether the tokens start a constant in an impl: `const`, `pub const` or `pub(pkg) const`.
-fn at_const(p: P) -> bool {
+/// A method: `fn name(self)`, `private fn name(self)` or `internal fn name(self)` (#393).
+private fn method_decl(inout p: P) -> Result[u32, diag.Diag] {
+    let v = visibility(inout p)?
+    fn_decl(inout p, false, vis_flag(v))
+}
+
+/// Whether the tokens start a constant in an impl: `const`, `private const` or `internal const`.
+private fn at_const(p: P) -> bool {
     if is_kw(p, intern.K_CONST) { return true }
+    if vis_word(p, p.i) { return kw_at(p, p.i + 1, intern.K_CONST) }
     if !is_kw(p, intern.K_PUB) { return false }
     kw_at(p, p.i + 1, intern.K_CONST) || (kind_at(p, p.i + 1) == lex.LParen && kind_at(p, p.i + 3) == lex.RParen && kw_at(p, p.i + 4, intern.K_CONST))
 }
 
 /// A constant of the type `target` (a type node), whose nodes start at `start` ("C8.127"). `Self` in it is
 /// that type: the constant is checked and evaluated as an item of the module, where `Self` means nothing.
-fn type_const(inout p: P, target: u32, start: u32) -> Result[u32, diag.Diag] {
+private fn type_const(inout p: P, target: u32, start: u32) -> Result[u32, diag.Diag] {
     let public = visibility(inout p)?
     let id = const_decl(inout p, public)?
     let t = p.ast.nodes[target as usize].copy()
@@ -1749,7 +1790,7 @@ fn type_const(inout p: P, target: u32, start: u32) -> Result[u32, diag.Diag] {
     Ok(id)
 }
 
-fn const_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
+private fn const_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
     expect_kw(inout p, intern.K_CONST)?
     let name = ident(inout p)?
     expect(inout p, lex.Colon)?
@@ -1766,7 +1807,7 @@ fn const_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
     Ok(add(inout p, n))
 }
 
-fn test_decl(inout p: P) -> Result[u32, diag.Diag] {
+private fn test_decl(inout p: P) -> Result[u32, diag.Diag] {
     let pos = expect_kw(inout p, intern.K_TEST)?
     if !is(p, lex.Str) { return Err(err(p, "expected test name string")) }
     let si = cur(p).val as u32
@@ -1780,7 +1821,7 @@ fn test_decl(inout p: P) -> Result[u32, diag.Diag] {
 
 // ---- statements
 
-fn block(inout p: P) -> Result[u32, diag.Diag] {
+private fn block(inout p: P) -> Result[u32, diag.Diag] {
     let open = expect(inout p, lex.LBrace)?
     let mut stmts: List[u32] = List.new()
     while true {
@@ -1843,7 +1884,7 @@ fn block(inout p: P) -> Result[u32, diag.Diag] {
 /// block (so the bindings scope over it) and the match carries g=1: the checker requires the
 /// else block to diverge (E0120). The statements of `stmts` that are such a `let` (an SLetPat
 /// with g = else block + 1) are folded from the last to the first.
-fn fold_let_else(inout p: P, stmts: List[u32], end_line: u32, end_col: u32) -> List[u32] {
+private fn fold_let_else(inout p: P, stmts: List[u32], end_line: u32, end_col: u32) -> List[u32] {
     let mut out: List[u32] = stmts.copy()
     let mut i = out.len()
     while i > 0 {
@@ -1900,9 +1941,9 @@ fn fold_let_else(inout p: P, stmts: List[u32], end_line: u32, end_col: u32) -> L
     out
 }
 
-fn nd_of(p: P, id: u32) -> ast.Node { p.ast.nodes[id as usize].copy() }
+private fn nd_of(p: P, id: u32) -> ast.Node { p.ast.nodes[id as usize].copy() }
 
-fn assign_op(k: lex.Kind) -> u32 {
+private fn assign_op(k: lex.Kind) -> u32 {
     match k {
         lex.Eq => 1
         lex.PlusEq => ast.OP_ADD + 2
@@ -1922,7 +1963,7 @@ fn assign_op(k: lex.Kind) -> u32 {
 /// Whether the current token is the contextual word `mut` followed by a name (`let mut x`,
 /// a pattern binding `mut x`; docs/compiler.md, "C8.6"). `mut` is not a keyword: `let mut = 1`
 /// still declares a variable named `mut`.
-fn at_mut(p: P) -> bool {
+private fn at_mut(p: P) -> bool {
     if !is(p, lex.Ident) || kind_at(p, p.i + 1) != lex.Ident { return false }
     let t = cur(p)
     if t.val <= intern.LAST_KEYWORD as u64 { return false }
@@ -1931,14 +1972,14 @@ fn at_mut(p: P) -> bool {
 
 /// Whether a `let` is followed by a pattern that is not a plain name: `Some(x)`, `Point { x, y }`,
 /// `m.Some(x)` (a parenthesized tuple pattern is tested apart).
-fn at_let_pattern(p: P) -> bool {
+private fn at_let_pattern(p: P) -> bool {
     if !is(p, lex.Ident) || cur(p).val <= intern.LAST_KEYWORD as u64 { return false }
     let k = kind_at(p, p.i + 1)
     k == lex.LParen || k == lex.LBrace || k == lex.Dot
 }
 
 /// `name: for ...` / `name: while ...`: a loop label (docs/compiler.md, "C8.22").
-fn at_label(p: P) -> bool {
+private fn at_label(p: P) -> bool {
     if !is(p, lex.Ident) || cur(p).val <= intern.LAST_KEYWORD as u64 { return false }
     if kind_at(p, p.i + 1) != lex.Colon || kind_at(p, p.i + 2) != lex.Ident { return false }
     let v = p.toks[p.i + 2].val
@@ -1947,7 +1988,7 @@ fn at_label(p: P) -> bool {
 
 /// The label after `break` or `continue` on the same line, as sym + 1 (0: none), with its
 /// position in b and c.
-fn exit_label(inout p: P, inout n: ast.Node) {
+private fn exit_label(inout p: P, inout n: ast.Node) {
     if !is(p, lex.Ident) || cur(p).val <= intern.LAST_KEYWORD as u64 { return }
     let lt = cur(p)
     n.a = lt.val as u32 + 1
@@ -1956,7 +1997,7 @@ fn exit_label(inout p: P, inout n: ast.Node) {
     adv(inout p)
 }
 
-fn stmt(inout p: P) -> Result[u32, diag.Diag] {
+private fn stmt(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     if is_kw(p, intern.K_COMPTIME) && kw_at(p, p.i + 1, intern.K_FOR) { return ct_for(inout p) }
     // `yield e` in a generator ("C8.112"): a word only there, at the start of a statement, before an expression
@@ -2110,19 +2151,19 @@ fn stmt(inout p: P) -> Result[u32, diag.Diag] {
 
 // ---- expressions
 
-fn expr(inout p: P) -> Result[u32, diag.Diag] { or_expr(inout p) }
+private fn expr(inout p: P) -> Result[u32, diag.Diag] { or_expr(inout p) }
 
 /// The kind of the current token, or at the end of a line that of the operator starting the next
 /// one, when that continues the expression (`lex.continues`; docs/compiler.md, "C8.130"). No
 /// statement, arm or item could start with one, so this changes no valid program.
-fn op_kind(p: P) -> lex.Kind {
+private fn op_kind(p: P) -> lex.Kind {
     let k = kind(p)
     if k != lex.Newline { return k }
     let n = peek_nonnl(p).kind
     if lex.continues(n) { n } else { k }
 }
 
-fn bin(inout p: P, op: u32, l: u32, r: u32, line: u32, col: u32) -> u32 {
+private fn bin(inout p: P, op: u32, l: u32, r: u32, line: u32, col: u32) -> u32 {
     let mut n = mk(ast.EBinary, line, col)
     n.a = op
     n.b = l
@@ -2130,7 +2171,7 @@ fn bin(inout p: P, op: u32, l: u32, r: u32, line: u32, col: u32) -> u32 {
     add(inout p, n)
 }
 
-fn or_expr(inout p: P) -> Result[u32, diag.Diag] {
+private fn or_expr(inout p: P) -> Result[u32, diag.Diag] {
     let mut l = and_expr(inout p)?
     while is(p, lex.OrOr) {
         let t = cur(p)
@@ -2142,7 +2183,7 @@ fn or_expr(inout p: P) -> Result[u32, diag.Diag] {
     Ok(l)
 }
 
-fn and_expr(inout p: P) -> Result[u32, diag.Diag] {
+private fn and_expr(inout p: P) -> Result[u32, diag.Diag] {
     let mut l = cmp_expr(inout p)?
     while op_kind(p) == lex.AndAnd {
         skip_nl(inout p)
@@ -2155,7 +2196,7 @@ fn and_expr(inout p: P) -> Result[u32, diag.Diag] {
     Ok(l)
 }
 
-fn cmp_op(k: lex.Kind) -> u32 {
+private fn cmp_op(k: lex.Kind) -> u32 {
     match k {
         lex.EqEq => ast.OP_EQ + 1
         lex.NotEq => ast.OP_NE + 1
@@ -2167,7 +2208,7 @@ fn cmp_op(k: lex.Kind) -> u32 {
     }
 }
 
-fn add_op(k: lex.Kind) -> u32 {
+private fn add_op(k: lex.Kind) -> u32 {
     match k {
         lex.Plus => ast.OP_ADD + 1
         lex.Minus => ast.OP_SUB + 1
@@ -2177,7 +2218,7 @@ fn add_op(k: lex.Kind) -> u32 {
     }
 }
 
-fn mul_op(k: lex.Kind) -> u32 {
+private fn mul_op(k: lex.Kind) -> u32 {
     match k {
         lex.Star => ast.OP_MUL + 1
         lex.Slash => ast.OP_DIV + 1
@@ -2196,22 +2237,22 @@ fn mul_op(k: lex.Kind) -> u32 {
 // returns a Term: the node, the group of its outermost unparenthesized operator (CL_*), and
 // its first and last token.
 
-const CL_NONE: u32 = 0
-const CL_ARITH: u32 = 1
-const CL_SHIFT: u32 = 2
-const CL_AND: u32 = 3
-const CL_XOR: u32 = 4
-const CL_OR: u32 = 5
+private const CL_NONE: u32 = 0
+private const CL_ARITH: u32 = 1
+private const CL_SHIFT: u32 = 2
+private const CL_AND: u32 = 3
+private const CL_XOR: u32 = 4
+private const CL_OR: u32 = 5
 
-type Term = { node: u32, cls: u32, t0: usize, t1: usize }
+private type Term = { node: u32, cls: u32, t0: usize, t1: usize }
 
-fn term(p: P, node: u32, cls: u32, t0: usize) -> Term {
+private fn term(p: P, node: u32, cls: u32, t0: usize) -> Term {
     let t1: usize = if p.i > t0 { p.i - 1 } else { t0 }
     Term(node, cls, t0, t1)
 }
 
 /// E0002 at operator token `t`: operand x (an operation of another group) needs parentheses.
-fn mixed(inout p: P, t: lex.Tok, x: Term) {
+private fn mixed(inout p: P, t: lex.Tok, x: Term) {
     let inner = ast.op_text(p.ast.nodes[x.node as usize].a)
     let mut m = quoted("`", sys.lit(lex.kind_text(t.kind)), "` and `")
     bytes.append(inout m, sys.lit(inner))
@@ -2227,7 +2268,7 @@ fn mixed(inout p: P, t: lex.Tok, x: Term) {
     note(inout p, d)
 }
 
-fn cmp_expr(inout p: P) -> Result[u32, diag.Diag] {
+private fn cmp_expr(inout p: P) -> Result[u32, diag.Diag] {
     let first = bit_expr(inout p, CL_OR)?
     let mut l = first.node.copy()
     let mut n: u32 = 0
@@ -2247,7 +2288,7 @@ fn cmp_expr(inout p: P) -> Result[u32, diag.Diag] {
 }
 
 /// The operator of bitwise group `cls` at token kind k (OP_* + 1), or 0.
-fn bit_op(cls: u32, k: lex.Kind) -> u32 {
+private fn bit_op(cls: u32, k: lex.Kind) -> u32 {
     if cls == CL_OR && k == lex.Pipe { return ast.OP_BOR + 1 }
     if cls == CL_XOR && k == lex.Caret { return ast.OP_BXOR + 1 }
     if cls == CL_AND && k == lex.Amp { return ast.OP_BAND + 1 }
@@ -2258,10 +2299,10 @@ fn bit_op(cls: u32, k: lex.Kind) -> u32 {
 
 /// Whether x may be an operand of group `cls`: an atom, a shift, or (on the left) the same
 /// group.
-fn fits_group(cls: u32, x: Term) -> bool { x.cls == CL_NONE || x.cls == CL_SHIFT || x.cls == cls }
+private fn fits_group(cls: u32, x: Term) -> bool { x.cls == CL_NONE || x.cls == CL_SHIFT || x.cls == cls }
 
 /// One level of the bitwise groups (CL_OR down to CL_SHIFT; under it the arithmetic ones).
-fn bit_expr(inout p: P, cls: u32) -> Result[Term, diag.Diag] {
+private fn bit_expr(inout p: P, cls: u32) -> Result[Term, diag.Diag] {
     let t0 = p.i.copy()
     let mut l = if cls == CL_SHIFT { add_expr(inout p)? } else { bit_expr(inout p, cls - 1)? }
     let mut n: u32 = 0
@@ -2281,7 +2322,7 @@ fn bit_expr(inout p: P, cls: u32) -> Result[Term, diag.Diag] {
     Ok(l)
 }
 
-fn add_expr(inout p: P) -> Result[Term, diag.Diag] {
+private fn add_expr(inout p: P) -> Result[Term, diag.Diag] {
     let t0 = p.i.copy()
     let mut l = mul_expr(inout p)?
     while add_op(op_kind(p)) > 0 {
@@ -2297,7 +2338,7 @@ fn add_expr(inout p: P) -> Result[Term, diag.Diag] {
     Ok(l)
 }
 
-fn mul_expr(inout p: P) -> Result[Term, diag.Diag] {
+private fn mul_expr(inout p: P) -> Result[Term, diag.Diag] {
     let t0 = p.i.copy()
     let first = cast_expr(inout p)?
     let mut l = term(p, first, CL_NONE, t0)
@@ -2314,7 +2355,7 @@ fn mul_expr(inout p: P) -> Result[Term, diag.Diag] {
     Ok(l)
 }
 
-fn cast_expr(inout p: P) -> Result[u32, diag.Diag] {
+private fn cast_expr(inout p: P) -> Result[u32, diag.Diag] {
     let mut l = unary(inout p)?
     while is_kw(p, intern.K_AS) {
         let t = cur(p)
@@ -2327,7 +2368,7 @@ fn cast_expr(inout p: P) -> Result[u32, diag.Diag] {
     Ok(l)
 }
 
-fn unary(inout p: P) -> Result[u32, diag.Diag] {
+private fn unary(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     if eat(inout p, lex.Minus) || eat(inout p, lex.Bang) || eat(inout p, lex.Tilde) {
         let mut n = mk(ast.EUnary, t.line, t.col)
@@ -2339,7 +2380,7 @@ fn unary(inout p: P) -> Result[u32, diag.Diag] {
 }
 
 /// Call arguments after `(`.
-fn args(inout p: P) -> Result[List[u32], diag.Diag] {
+private fn args(inout p: P) -> Result[List[u32], diag.Diag] {
     let mut out: List[u32] = List.new()
     while true {
         skip_nl(inout p)
@@ -2382,7 +2423,7 @@ fn args(inout p: P) -> Result[List[u32], diag.Diag] {
 /// Whether the line breaks at the current token end before a line that starts with `.`: a
 /// method chain continued on the next line (docs/compiler.md, "C8.25"). No line could start
 /// with `.` before, so this changes no valid program.
-fn at_chain_line(p: P) -> bool {
+private fn at_chain_line(p: P) -> bool {
     if !is_nl(p) { return false }
     let mut j = p.i.copy()
     while kind_at(p, j) == lex.Newline { j += 1 }
@@ -2392,7 +2433,7 @@ fn at_chain_line(p: P) -> bool {
 /// Whether the `[` at the current token opens the type arguments of a call: a type list that
 /// closes with `]` followed by `(` (`xs[i](...)` is no call: it stays an index, then E0001).
 /// The position is left where it was.
-fn type_args_ahead(inout p: P) -> bool {
+private fn type_args_ahead(inout p: P) -> bool {
     let save = p.i.copy()
     adv(inout p)
     let mut ok = false
@@ -2413,7 +2454,7 @@ fn type_args_ahead(inout p: P) -> bool {
     ok
 }
 
-fn postfix(inout p: P) -> Result[u32, diag.Diag] {
+private fn postfix(inout p: P) -> Result[u32, diag.Diag] {
     let mut e = primary(inout p)?
     while true {
         if at_chain_line(p) { skip_nl(inout p) }
@@ -2541,7 +2582,7 @@ fn postfix(inout p: P) -> Result[u32, diag.Diag] {
     Ok(e)
 }
 
-fn primary(inout p: P) -> Result[u32, diag.Diag] {
+private fn primary(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     if is_kw(p, intern.K_COMPTIME) && kw_at(p, p.i + 1, intern.K_IF) { return ct_if(inout p) }
     if t.kind == lex.Ident && kind_at(p, p.i + 1) == lex.LBracket {
@@ -2725,7 +2766,7 @@ fn primary(inout p: P) -> Result[u32, diag.Diag] {
 
 /// `comptime for x in fields(T) { ... }`, `variants(T)`, `fields(v)`: an SForEach with g=1
 /// whose iterable is an EReflect.
-fn ct_for(inout p: P) -> Result[u32, diag.Diag] {
+private fn ct_for(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     adv(inout p)
     expect_kw(inout p, intern.K_FOR)?
@@ -2757,7 +2798,7 @@ fn ct_for(inout p: P) -> Result[u32, diag.Diag] {
 }
 
 /// `comptime if cond { ... } else ...`: an EIf with d=1, the `else if`s too.
-fn ct_if(inout p: P) -> Result[u32, diag.Diag] {
+private fn ct_if(inout p: P) -> Result[u32, diag.Diag] {
     adv(inout p)
     let at = cur(p)
     if kw_at(p, p.i + 1, intern.K_LET) { return Err(err_at(at.line, at.col, sys.lit("`comptime if let` isn't supported; test a comptime condition"))) }
@@ -2773,7 +2814,7 @@ fn ct_if(inout p: P) -> Result[u32, diag.Diag] {
 }
 
 /// `attr[A](x)`, `has_attr[A](x)`: x a type or a `comptime for` variable.
-fn attr_of(inout p: P) -> Result[u32, diag.Diag] {
+private fn attr_of(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     let has = bytes.eq(intern.name(p.names, t.val as u32), sys.lit("has_attr"))
     adv(inout p)
@@ -2793,7 +2834,7 @@ fn attr_of(inout p: P) -> Result[u32, diag.Diag] {
 }
 
 /// `is_enum_type[T]`: whether T is an enum (C8.42), for a `comptime if`.
-fn is_enum_of(inout p: P) -> Result[u32, diag.Diag] {
+private fn is_enum_of(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     adv(inout p)
     expect(inout p, lex.LBracket)?
@@ -2807,7 +2848,7 @@ fn is_enum_of(inout p: P) -> Result[u32, diag.Diag] {
 
 /// The elements of a List literal after its `[`: `a, b, c]` (a trailing comma and newlines
 /// allowed; `]` alone is the empty list).
-fn list_elems(inout p: P) -> Result[List[u32], diag.Diag] {
+private fn list_elems(inout p: P) -> Result[List[u32], diag.Diag] {
     let mut es: List[u32] = List.new()
     skip_nl(inout p)
     if eat(inout p, lex.RBracket) { return Ok(es) }
@@ -2823,7 +2864,7 @@ fn list_elems(inout p: P) -> Result[List[u32], diag.Diag] {
     Ok(es)
 }
 
-fn else_branch(inout p: P) -> Result[u32, diag.Diag] {
+private fn else_branch(inout p: P) -> Result[u32, diag.Diag] {
     if is_kw(p, intern.K_IF) { return if_expr(inout p) }
     let t = cur(p)
     let mut n = mk(ast.EBlock, t.line, t.col)
@@ -2833,7 +2874,7 @@ fn else_branch(inout p: P) -> Result[u32, diag.Diag] {
 
 /// `while let PAT = EXPR { A }` (docs/compiler.md, "C8.22") is
 /// `while true { match EXPR { PAT => { A } _ => { break } } }`, as `if let` is a match.
-fn while_let(inout p: P, t: lex.Tok) -> Result[u32, diag.Diag] {
+private fn while_let(inout p: P, t: lex.Tok) -> Result[u32, diag.Diag] {
     expect_kw(inout p, intern.K_LET)?
     let pat = pattern(inout p)?
     expect(inout p, lex.Eq)?
@@ -2902,7 +2943,7 @@ fn while_let(inout p: P, t: lex.Tok) -> Result[u32, diag.Diag] {
     Ok(add(inout p, n))
 }
 
-fn if_expr(inout p: P) -> Result[u32, diag.Diag] {
+private fn if_expr(inout p: P) -> Result[u32, diag.Diag] {
     let pos = expect_kw(inout p, intern.K_IF)?
     if eat_kw(inout p, intern.K_LET) {
         // `if let PAT = EXPR { A } else { B }` is a two-arm match
@@ -2967,7 +3008,7 @@ fn if_expr(inout p: P) -> Result[u32, diag.Diag] {
     Ok(add(inout p, n))
 }
 
-fn match_expr(inout p: P) -> Result[u32, diag.Diag] {
+private fn match_expr(inout p: P) -> Result[u32, diag.Diag] {
     let pos = expect_kw(inout p, intern.K_MATCH)?
     let s = expr(inout p)?
     let se = prev_end(p)
@@ -3034,7 +3075,7 @@ fn match_expr(inout p: P) -> Result[u32, diag.Diag] {
 }
 
 /// One match arm: patterns, `=>` and the body.
-fn arm(inout p: P) -> Result[u32, diag.Diag] {
+private fn arm(inout p: P) -> Result[u32, diag.Diag] {
     let at = cur(p)
     let mut pats: List[u32] = List.new()
     pats.push(pattern(inout p)?)
@@ -3061,7 +3102,7 @@ fn arm(inout p: P) -> Result[u32, diag.Diag] {
 }
 
 /// Sub-patterns after `(`, up to `)`.
-fn pat_list(inout p: P) -> Result[List[u32], diag.Diag] {
+private fn pat_list(inout p: P) -> Result[List[u32], diag.Diag] {
     let mut ps: List[u32] = List.new()
     while true {
         skip_nl(inout p)
@@ -3073,7 +3114,7 @@ fn pat_list(inout p: P) -> Result[List[u32], diag.Diag] {
     Ok(ps)
 }
 
-fn pattern(inout p: P) -> Result[u32, diag.Diag] {
+private fn pattern(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     if t.kind == lex.Float || (t.kind == lex.Minus && kind_at(p, p.i + 1) == lex.Float) {
         return Err(err(p, "a float can't be a pattern (NaN != NaN, so a match on one would be unsound); compare with `==` or a range check in an `if`"))
@@ -3177,7 +3218,7 @@ fn pattern(inout p: P) -> Result[u32, diag.Diag] {
 /// `defer` or `errdefer` starting a statement: the word, then a name or `{` (so `defer` stays
 /// an ordinary name everywhere else: `defer(x)`, `defer = 1`, `let defer = 2` keep meaning
 /// what they meant).
-fn at_defer(p: P) -> bool {
+private fn at_defer(p: P) -> bool {
     let k = kind_at(p, p.i + 1)
     if k != lex.Ident && k != lex.LBrace { return false }
     let w = intern.name(p.names, p.toks[p.i].val as u32)
@@ -3185,7 +3226,7 @@ fn at_defer(p: P) -> bool {
 }
 
 /// `defer stmt` / `errdefer stmt`: SDefer.
-fn defer_stmt(inout p: P) -> Result[u32, diag.Diag] {
+private fn defer_stmt(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     let mut n = mk(ast.SDefer, t.line, t.col)
     if bytes.eq(intern.name(p.names, t.val as u32), sys.lit("errdefer")) { n.b = 1 }
@@ -3197,7 +3238,7 @@ fn defer_stmt(inout p: P) -> Result[u32, diag.Diag] {
 // ---- interpolation (docs/compiler.md, "C8.28: string literals"; the tokens are lex.ei's)
 
 /// `"text {expr:spec} text"`: an EFmt of EStr and EHole parts.
-fn interp_string(inout p: P) -> Result[u32, diag.Diag] {
+private fn interp_string(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     adv(inout p)
     let mut parts: List[u32] = List.new()
@@ -3240,7 +3281,7 @@ fn interp_string(inout p: P) -> Result[u32, diag.Diag] {
 
 /// `[[fill]align][+][#][0][width][type]` into h's slots (ast.ei, EHole); the spec starts at
 /// line:col. A precision `.N` (floats) is stored as N + 1 in h.i.
-fn fmt_spec(sp: List[u8], line: u32, col: u32, inout h: ast.Node) -> Result[bool, diag.Diag] {
+private fn fmt_spec(sp: List[u8], line: u32, col: u32, inout h: ast.Node) -> Result[bool, diag.Diag] {
     let mut i: usize = 0
     let n = sp.len()
     let shape = "a format spec is `[[fill]align][+][#][0][width][x|X|b|o]`, like `>8`, `08` or `#x`"
@@ -3299,7 +3340,7 @@ fn fmt_spec(sp: List[u8], line: u32, col: u32, inout h: ast.Node) -> Result[bool
     Ok(true)
 }
 
-fn fmt_align(b: u8) -> u32 {
+private fn fmt_align(b: u8) -> u32 {
     if b == 60 { return 1 }
     if b == 62 { return 2 }
     if b == 94 { return 3 }
@@ -3309,10 +3350,10 @@ fn fmt_align(b: u8) -> u32 {
 // ---- patterns (docs/compiler.md, "C8.30")
 
 /// `..=` after an integer pattern.
-fn at_range(p: P) -> bool { is(p, lex.DotDot) && kind_at(p, p.i + 1) == lex.Eq }
+private fn at_range(p: P) -> bool { is(p, lex.DotDot) && kind_at(p, p.i + 1) == lex.Eq }
 
 /// `lo..=hi` (lo already read into `lo`): a PRange.
-fn range_pat(inout p: P, lo: ast.Node) -> Result[u32, diag.Diag] {
+private fn range_pat(inout p: P, lo: ast.Node) -> Result[u32, diag.Diag] {
     adv(inout p)
     adv(inout p)
     let mut n = mk(ast.PRange, lo.line, lo.col)
@@ -3326,7 +3367,7 @@ fn range_pat(inout p: P, lo: ast.Node) -> Result[u32, diag.Diag] {
 }
 
 /// `Name { field, field: pat, .. }`: a PRecord.
-fn record_pat(inout p: P, nm: Name, qual: u32) -> Result[u32, diag.Diag] {
+private fn record_pat(inout p: P, nm: Name, qual: u32) -> Result[u32, diag.Diag] {
     adv(inout p)
     let mut fields: List[u32] = List.new()
     let mut n = mk(ast.PRecord, nm.line, nm.col)
@@ -3358,7 +3399,7 @@ fn record_pat(inout p: P, nm: Name, qual: u32) -> Result[u32, diag.Diag] {
 }
 
 /// Parse a lexed file: the tree, or the first error.
-pub fn parse(lx: lex.Lexed, names: intern.Interner) -> Result[P, diag.Diag] {
+fn parse(lx: lex.Lexed, names: intern.Interner) -> Result[P, diag.Diag] {
     let r = parse_all(lx, names)
     if r.diags.len() > 0 { return Err(r.diags[0]) }
     Ok(r.p)
@@ -3366,7 +3407,7 @@ pub fn parse(lx: lex.Lexed, names: intern.Interner) -> Result[P, diag.Diag] {
 
 /// `parse` for a module that starts with the import aliases `aliases` already in scope (a generated module sees its
 /// declaring module's imports, "C8.106"): `alias.name` is a qualified name from the first line.
-pub fn parse_seeded(lx: lex.Lexed, names: intern.Interner, aliases: List[u32]) -> Result[P, diag.Diag] {
+fn parse_seeded(lx: lex.Lexed, names: intern.Interner, aliases: List[u32]) -> Result[P, diag.Diag] {
     let mut p = P(lx.toks, lx.strs, 0, ast.new(), names, aliases, List.new(), lx.src, List.new(), List.new(), List.new(), 0,
         List.new(), List.new(), false, false)
     program(inout p)
@@ -3376,7 +3417,7 @@ pub fn parse_seeded(lx: lex.Lexed, names: intern.Interner, aliases: List[u32]) -
 
 /// Parse a lexed file (from `lex.lex` or `lex.lex_all`) to the end, recovering from each
 /// error ("recovery"): Parsed.
-pub fn parse_all(lx: lex.Lexed, names: intern.Interner) -> Parsed {
+fn parse_all(lx: lex.Lexed, names: intern.Interner) -> Parsed {
     let mut p = P(lx.toks, lx.strs, 0, ast.new(), names, List.new(), List.new(), lx.src, List.new(), List.new(), List.new(), 0,
         List.new(), List.new(), false, false)
     program(inout p)

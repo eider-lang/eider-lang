@@ -15,19 +15,19 @@ import eiderc.lex
 import eiderc.resolve
 
 /// A finding: `item` is the node of module `m` whose `@allow` applies (NOSYM: none).
-type Found = { lint: str, m: u32, item: u32, d: diag.Diag }
+private type Found = { lint: str, m: u32, item: u32, d: diag.Diag }
 
 /// A use of a name at (line, col) of module m that resolves to the declaration at
 /// (tline, tcol) of module tm. `qual`: it starts with an import alias.
-pub type Use = { m: u32, line: u32, col: u32, qual: bool, tm: u32, tline: u32, tcol: u32 }
+type Use = { m: u32, line: u32, col: u32, qual: bool, tm: u32, tline: u32, tcol: u32 }
 
 /// An item (or a member of an impl or trait) and where it starts, its attributes included.
-type Span = { line: u32, col: u32, node: u32 }
+private type Span = { line: u32, col: u32, node: u32 }
 
-fn after(line: u32, col: u32, l2: u32, c2: u32) -> bool { line > l2 || line == l2 && col >= c2 }
+private fn after(line: u32, col: u32, l2: u32, c2: u32) -> bool { line > l2 || line == l2 && col >= c2 }
 
 /// The index of the first token at or after (line, col).
-pub fn tok_at(toks: List[lex.Tok], line: u32, col: u32) -> usize {
+fn tok_at(toks: List[lex.Tok], line: u32, col: u32) -> usize {
     let mut lo: usize = 0
     let mut hi = toks.len()
     while lo < hi {
@@ -39,22 +39,22 @@ pub fn tok_at(toks: List[lex.Tok], line: u32, col: u32) -> usize {
 
 /// Whether token `i` is the word `sym` where it can name an item, a variable or a module: not
 /// after a `.` (a field, method or variant).
-pub fn names(toks: List[lex.Tok], i: usize, sym: u32) -> bool {
+fn names(toks: List[lex.Tok], i: usize, sym: u32) -> bool {
     toks[i].kind == lex.Ident && toks[i].val == sym as u64 && (i == 0 || toks[i - 1].kind != lex.Dot)
 }
 
 /// Whether the token at (line, col) is the word `sym` (a made-up item has no token of its own).
-fn written(toks: List[lex.Tok], line: u32, col: u32, sym: u32) -> bool {
+private fn written(toks: List[lex.Tok], line: u32, col: u32, sym: u32) -> bool {
     let i = tok_at(toks, line, col)
     i < toks.len() && toks[i].line == line && toks[i].col == col && toks[i].kind == lex.Ident && toks[i].val == sym as u64
 }
 
-fn quiet_name(p: resolve.Program, sym: u32) -> bool {
+private fn quiet_name(p: resolve.Program, sym: u32) -> bool {
     let n = intern.name(p.names, sym)
     n.len() == 0 || n[0] == 95
 }
 
-fn span_of(a: ast.Ast, id: u32) -> Span {
+private fn span_of(a: ast.Ast, id: u32) -> Span {
     let n = a.nodes[id as usize]
     let mut out = Span(n.line, n.col, id)
     for at in ast.attrs_of(a, id) {
@@ -64,7 +64,7 @@ fn span_of(a: ast.Ast, id: u32) -> Span {
     out
 }
 
-fn sorted(xs: List[Span]) -> List[Span] {
+private fn sorted(xs: List[Span]) -> List[Span] {
     let mut out: List[Span] = List.new()
     for x in xs {
         let mut at = out.len()
@@ -75,14 +75,14 @@ fn sorted(xs: List[Span]) -> List[Span] {
 }
 
 /// The items of module `m` in source order.
-fn item_spans(a: ast.Ast) -> List[Span] {
+private fn item_spans(a: ast.Ast) -> List[Span] {
     let mut out: List[Span] = List.new()
     for k in 0..a.items_len { out.push(span_of(a, ast.at(a, a.items_start, k))) }
     sorted(out)
 }
 
 /// The items and the members of impls and traits of module `m` in source order.
-pub fn member_spans(a: ast.Ast) -> List[Span] {
+fn member_spans(a: ast.Ast) -> List[Span] {
     let mut out: List[Span] = List.new()
     for k in 0..a.items_len {
         let id = ast.at(a, a.items_start, k)
@@ -95,7 +95,7 @@ pub fn member_spans(a: ast.Ast) -> List[Span] {
 }
 
 /// The index of the last span that starts at or before (line, col), else None.
-fn holding(spans: List[Span], line: u32, col: u32) -> Option[usize] {
+private fn holding(spans: List[Span], line: u32, col: u32) -> Option[usize] {
     let mut lo: usize = 0
     let mut hi = spans.len()
     while lo < hi {
@@ -105,14 +105,14 @@ fn holding(spans: List[Span], line: u32, col: u32) -> Option[usize] {
     if lo == 0 { None } else { Some(lo - 1) }
 }
 
-fn node_at(spans: List[Span], line: u32, col: u32) -> u32 {
+private fn node_at(spans: List[Span], line: u32, col: u32) -> u32 {
     match holding(spans, line, col) {
         Some(i) => spans[i].node
         None => resolve.NOSYM
     }
 }
 
-fn say(a: str, name: List[u8], b: str) -> List[u8] {
+private fn say(a: str, name: List[u8], b: str) -> List[u8] {
     let mut out = sys.lit(a)
     bytes.append(inout out, name)
     bytes.append(inout out, sys.lit(b))
@@ -121,11 +121,12 @@ fn say(a: str, name: List[u8], b: str) -> List[u8] {
 
 // ---- items
 
-/// Whether something outside the module's text can use item `n` (node `id`): it is public,
-/// exported, `main`, or has an attribute some code may look for.
-fn open_item(p: resolve.Program, a: ast.Ast, id: u32, n: ast.Node) -> bool {
+/// Whether something outside the module's text can use item `n` (node `id`): it is not private,
+/// exported, `main`, or has an attribute some code may look for. Nothing imports a file with a `main`
+/// (`program`), so its items need no `private` to be reported.
+private fn open_item(p: resolve.Program, a: ast.Ast, id: u32, n: ast.Node, program: bool) -> bool {
     if n.kind == ast.IFn {
-        if ast.has(n.b, ast.FN_PUBLIC) || ast.has(n.b, ast.FN_PKG) || ast.has(n.b, ast.FN_EXPORT) { return true }
+        if ast.has(n.b, ast.FN_EXPORT) || !program && (ast.has(n.b, ast.FN_PUBLIC) || ast.has(n.b, ast.FN_PKG)) { return true }
         if bytes.eq(intern.name(p.names, n.a), sys.lit("main")) { return true }
         for at in ast.attrs_of(a, id) {
             let w = intern.name(p.names, a.nodes[at as usize].a)
@@ -133,17 +134,22 @@ fn open_item(p: resolve.Program, a: ast.Ast, id: u32, n: ast.Node) -> bool {
         }
         return false
     }
-    if n.kind == ast.IType || n.kind == ast.ITrait { return n.b != 0 }
-    if n.kind == ast.IConst { return n.b != 0 || n.f == 1 || n.g > 0 }
+    if n.kind == ast.IType || n.kind == ast.ITrait { return n.b != 0 && !program }
+    if n.kind == ast.IConst { return n.b != 0 && !program || n.f == 1 || n.g > 0 }
     true
 }
 
 /// The private functions, types, traits and constants of module `m` that nothing uses. An item
 /// used only by unused items is unused too, and an impl counts only when its type does.
-fn items(p: resolve.Program, m: u32, inout out: List[Found]) {
+private fn items(p: resolve.Program, m: u32, inout out: List[Found]) {
     let a = p.mods[m as usize].ast
     let toks = p.mods[m as usize].toks
     let spans = item_spans(a)
+    let mut program = false
+    for sp in spans {
+        let n = a.nodes[sp.node as usize]
+        if n.kind == ast.IFn && bytes.eq(intern.name(p.names, n.a), sys.lit("main")) { program = true }
+    }
     // the items that may be unused, by name
     let mut by_name: Map[u32, u32] = Map.new()
     // and by the names of their variants, which are unique in a module: `Circle(1)` uses its type
@@ -152,7 +158,7 @@ fn items(p: resolve.Program, m: u32, inout out: List[Found]) {
     for i in 0..spans.len() {
         let id = spans[i].node
         let n = a.nodes[id as usize]
-        let shut = !open_item(p, a, id, n) && !quiet_name(p, n.a) && written(toks, n.line, n.col, n.a)
+        let shut = !open_item(p, a, id, n, program) && !quiet_name(p, n.a) && written(toks, n.line, n.col, n.a)
         if shut { by_name.insert(n.a, i as u32) }
         if shut && n.kind == ast.IType {
             for j in 0..n.f {
@@ -222,7 +228,7 @@ fn items(p: resolve.Program, m: u32, inout out: List[Found]) {
         let mut dead_use = false
         for j in 0..to.len() { if to[j] == i as u32 && of_type[from[j] as usize] != i as u32 { dead_use = true } }
         if dead_use { d.msg = say(what, intern.name(p.names, n.a), "` is used only by code that is itself never used") }
-        d.help = sys.lit("remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it")
+        d.help = sys.lit(if program { "remove it, or start its name with `_` to keep it" } else { "remove it, remove `private` if other modules should use it, or start its name with `_` to keep it" })
         out.push(Found("unused_item", m, spans[i].node, d))
     }
 }
@@ -231,7 +237,7 @@ fn items(p: resolve.Program, m: u32, inout out: List[Found]) {
 
 /// Whether token `i` is the target of a plain or compound assignment that stands as a statement:
 /// `x = 1`, `x += 1`. Such a write reads nothing the program sees.
-fn only_written(toks: List[lex.Tok], i: usize) -> bool {
+private fn only_written(toks: List[lex.Tok], i: usize) -> bool {
     if i == 0 || i + 1 >= toks.len() { return false }
     let b = toks[i - 1].kind
     if b != lex.Newline && b != lex.LBrace && b != lex.Semi { return false }
@@ -241,7 +247,7 @@ fn only_written(toks: List[lex.Tok], i: usize) -> bool {
 
 /// The variables a `let` declares that are never read. (Parameters, loop variables and names in
 /// patterns are part of a form that needs them, and are not reported.)
-fn variables(p: resolve.Program, m: u32, members: List[Span], inout out: List[Found]) {
+private fn variables(p: resolve.Program, m: u32, members: List[Span], inout out: List[Found]) {
     let a = p.mods[m as usize].ast
     let toks = p.mods[m as usize].toks
     let mut seen: Map[u32, bool] = Map.new()
@@ -283,7 +289,7 @@ fn variables(p: resolve.Program, m: u32, members: List[Span], inout out: List[Fo
 
 /// Whether importing module `t` does something by itself: it has exports, or an impl of a trait for
 /// a type from elsewhere. (An impl for a type of its own is there wherever such a value can be.)
-fn has_effect(p: resolve.Program, t: u32) -> bool {
+private fn has_effect(p: resolve.Program, t: u32) -> bool {
     let a = p.mods[t as usize].ast
     for k in 0..a.items_len {
         let n = a.nodes[ast.at(a, a.items_start, k) as usize]
@@ -297,7 +303,7 @@ fn has_effect(p: resolve.Program, t: u32) -> bool {
 }
 
 /// The module that `sym` is the alias of in module `m`.
-fn target_of(p: resolve.Program, m: u32, sym: u32) -> Option[u32] {
+private fn target_of(p: resolve.Program, m: u32, sym: u32) -> Option[u32] {
     for al in p.mods[m as usize].aliases {
         if al.sym != sym { continue }
         for t in 0..p.mods.len() { if p.mods[t].pre == al.pre { return Some(t as u32) } }
@@ -307,7 +313,7 @@ fn target_of(p: resolve.Program, m: u32, sym: u32) -> Option[u32] {
 
 /// The imports of module `m` that it never names. Nothing is said of a file that names none of
 /// its imports (it exists to pull modules in), nor of a module that does something by being there.
-fn imports(p: resolve.Program, m: u32, inout out: List[Found]) {
+private fn imports(p: resolve.Program, m: u32, inout out: List[Found]) {
     let a = p.mods[m as usize].ast
     let toks = p.mods[m as usize].toks
     let mut mine: List[Found] = List.new()
@@ -363,10 +369,10 @@ fn imports(p: resolve.Program, m: u32, inout out: List[Found]) {
 // ---- deprecated names
 
 /// What `@[deprecated("text", since = "0.12", error = true)]` says.
-pub type Mark = { text: List[u8], since: List[u8], error: bool }
+type Mark = { text: List[u8], since: List[u8], error: bool }
 
 /// The mark that attribute `an` of module `m` makes; Err says what is wrong with its arguments.
-pub fn mark(p: resolve.Program, m: u32, an: ast.Node) -> Result[Mark, diag.Diag] {
+fn mark(p: resolve.Program, m: u32, an: ast.Node) -> Result[Mark, diag.Diag] {
     let md = p.mods[m as usize]
     let mut out = Mark(List.new(), List.new(), false)
     let mut given: List[List[u8]] = List.new()
@@ -401,7 +407,7 @@ pub fn mark(p: resolve.Program, m: u32, an: ast.Node) -> Result[Mark, diag.Diag]
 }
 
 /// The mark on node `id` of module `m`, if it has a valid one.
-pub fn mark_on(p: resolve.Program, m: u32, id: u32) -> Option[Mark] {
+fn mark_on(p: resolve.Program, m: u32, id: u32) -> Option[Mark] {
     let a = p.mods[m as usize].ast
     for at in ast.attrs_of(a, id) {
         let an = a.nodes[at as usize]
@@ -411,7 +417,7 @@ pub fn mark_on(p: resolve.Program, m: u32, id: u32) -> Option[Mark] {
 }
 
 /// Whether anything in the program is marked: only then the checker has to record the names it resolves.
-pub fn any_marks(p: resolve.Program) -> bool {
+fn any_marks(p: resolve.Program) -> bool {
     for m in 0..p.mods.len() {
         for (id, _) in p.mods[m].ast.attrs { if mark_on(p, m as u32, id).is_some() { return true } }
     }
@@ -419,14 +425,14 @@ pub fn any_marks(p: resolve.Program) -> bool {
 }
 
 /// `is deprecated since 0.12: use `sum``
-pub fn says(k: Mark) -> List[u8] {
+fn says(k: Mark) -> List[u8] {
     let mut out = sys.lit("deprecated")
     if k.since.len() > 0 { out = bytes.concat(out, say(" since ", k.since, "")) }
     bytes.concat(out, say(": ", k.text, ""))
 }
 
 /// The name in a text that is only `use name` or ``use `name` `` (and perhaps a period).
-fn replacement(text: List[u8]) -> Option[List[u8]] {
+private fn replacement(text: List[u8]) -> Option[List[u8]] {
     if !bytes.starts_with(text, sys.lit("use ")) { return None }
     let mut t = bytes.trim(bytes.slice(text, 4, text.len()))
     if t.len() > 0 && t[t.len() - 1] == 46 { t = bytes.slice(t, 0, t.len() - 1) }
@@ -438,7 +444,7 @@ fn replacement(text: List[u8]) -> Option[List[u8]] {
 
 /// The tokens of an item from its name (token `i`) to what ends its declared shape: the body of a
 /// function, the value of a constant.
-fn shape_end(toks: List[lex.Tok], i: usize) -> usize {
+private fn shape_end(toks: List[lex.Tok], i: usize) -> usize {
     let mut j = i + 1
     let mut depth = 0
     while j < toks.len() {
@@ -453,7 +459,7 @@ fn shape_end(toks: List[lex.Tok], i: usize) -> usize {
 
 /// Whether the declarations of `old` and `new` in module `m` have the same shape, so that putting
 /// one name for the other cannot change what a call means to the checker.
-fn same_shape(p: resolve.Program, m: u32, old: Span, new: Span) -> bool {
+private fn same_shape(p: resolve.Program, m: u32, old: Span, new: Span) -> bool {
     let a = p.mods[m as usize].ast
     let toks = p.mods[m as usize].toks
     let x = a.nodes[old.node as usize]
@@ -477,11 +483,11 @@ fn same_shape(p: resolve.Program, m: u32, old: Span, new: Span) -> bool {
 }
 
 /// What module `m` marks as deprecated, by the place of the declaration.
-type Marks = { members: List[Span], at: Map[u64, Mark] }
+private type Marks = { members: List[Span], at: Map[u64, Mark] }
 
-fn place(line: u32, col: u32) -> u64 { (line as u64) * 4294967296 + col as u64 }
+private fn place(line: u32, col: u32) -> u64 { (line as u64) * 4294967296 + col as u64 }
 
-fn marks_of(p: resolve.Program, m: u32) -> Marks {
+private fn marks_of(p: resolve.Program, m: u32) -> Marks {
     let a = p.mods[m as usize].ast
     let mut at: Map[u64, Mark] = Map.new()
     for (id, _) in a.attrs {
@@ -494,7 +500,7 @@ fn marks_of(p: resolve.Program, m: u32) -> Marks {
 }
 
 /// The node of the impl or trait of `a` that member `id` is in, else 0.
-fn owner(a: ast.Ast, id: u32) -> u32 {
+private fn owner(a: ast.Ast, id: u32) -> u32 {
     for k in 0..a.items_len {
         let h = ast.at(a, a.items_start, k)
         let n = a.nodes[h as usize]
@@ -506,7 +512,7 @@ fn owner(a: ast.Ast, id: u32) -> u32 {
 
 /// The token of use `u` that is the used name itself: the first, or after `alias.` or `std.module.`.
 /// None when the source does not spell the declared name there (`Self`, code made by the compiler).
-fn name_tok(p: resolve.Program, u: Use) -> Option[usize] {
+private fn name_tok(p: resolve.Program, u: Use) -> Option[usize] {
     let decl = p.mods[u.tm as usize].toks
     let d = tok_at(decl, u.tline, u.tcol)
     if d >= decl.len() || decl[d].kind != lex.Ident { return None }
@@ -522,7 +528,7 @@ fn name_tok(p: resolve.Program, u: Use) -> Option[usize] {
 
 /// The edit that puts the replacement for the used name, when it is a plain rename: the text names
 /// one item next to the old one, of the same kind and shape.
-fn rename(p: resolve.Program, u: Use, k: Marks, text: List[u8]) -> Option[diag.Fix] {
+private fn rename(p: resolve.Program, u: Use, k: Marks, text: List[u8]) -> Option[diag.Fix] {
     let to = replacement(text)?
     let ta = p.mods[u.tm as usize].ast
     let mut old: Option[Span] = None
@@ -545,7 +551,7 @@ fn rename(p: resolve.Program, u: Use, k: Marks, text: List[u8]) -> Option[diag.F
 }
 
 /// Whether use `u` stands in code that is itself deprecated, or in an impl of the deprecated type it names.
-fn in_marked(p: resolve.Program, u: Use, here: u32, used: lex.Tok) -> bool {
+private fn in_marked(p: resolve.Program, u: Use, here: u32, used: lex.Tok) -> bool {
     if here == resolve.NOSYM { return false }
     let a = p.mods[u.m as usize].ast
     let h = owner(a, here)
@@ -558,7 +564,7 @@ fn in_marked(p: resolve.Program, u: Use, here: u32, used: lex.Tok) -> bool {
 }
 
 /// The uses in package `pkg` of names marked `@[deprecated(...)]`: those marked `error` (as E0823), or the others.
-fn deprecated(p: resolve.Program, recorded: List[Use], pkg: u32, errors: bool) -> List[Found] {
+private fn deprecated(p: resolve.Program, recorded: List[Use], pkg: u32, errors: bool) -> List[Found] {
     let mut out: List[Found] = List.new()
     let mut marks: Map[u32, Marks] = Map.new()
     let mut seen: Map[u64, bool] = Map.new()
@@ -595,7 +601,7 @@ fn deprecated(p: resolve.Program, recorded: List[Use], pkg: u32, errors: bool) -
 }
 
 /// The errors (E0823) for uses in package `pkg` of names marked `error = true`.
-pub fn ended(p: resolve.Program, recorded: List[Use], pkg: u32) -> List[diag.Diag] {
+fn ended(p: resolve.Program, recorded: List[Use], pkg: u32) -> List[diag.Diag] {
     let mut out: List[diag.Diag] = List.new()
     for f in deprecated(p, recorded, pkg, true) {
         let mut d = f.d.copy()
@@ -606,16 +612,16 @@ pub fn ended(p: resolve.Program, recorded: List[Use], pkg: u32) -> List[diag.Dia
 }
 
 /// The lint: uses in package `pkg` of names that are deprecated and still work.
-pub fn deprecations(p: resolve.Program, recorded: List[Use], pkg: u32) -> List[Found] { deprecated(p, recorded, pkg, false) }
+fn deprecations(p: resolve.Program, recorded: List[Use], pkg: u32) -> List[Found] { deprecated(p, recorded, pkg, false) }
 
 // ---- all of them
 
-fn skip(p: resolve.Program, m: u32, pkg: u32) -> bool {
+private fn skip(p: resolve.Program, m: u32, pkg: u32) -> bool {
     p.mods[m as usize].pkg != pkg || m == p.prelude || resolve.is_generated(p, m)
 }
 
 /// What the four lints find in the modules of package `pkg`; `recorded` is the checker's recording.
-pub fn findings(p: resolve.Program, recorded: List[Use], pkg: u32) -> List[Found] {
+fn findings(p: resolve.Program, recorded: List[Use], pkg: u32) -> List[Found] {
     let mut out: List[Found] = List.new()
     for mi in 0..p.mods.len() {
         let m = mi as u32

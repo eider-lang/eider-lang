@@ -1,10 +1,10 @@
 // `eiderc test --coverage`: the counters are shared by threads (relaxed atomics), so the 4 x 250
 // calls of `bump` are all counted (line 4, the body of `bump` and the update closure's, is 2000)
-fn bump(m: Mutex[i32]) {
+private fn bump(m: Mutex[i32]) {
     m.update(|x: i32| -> i32 x + 1)
 }
 
-fn skipped(n: i32) -> i32 {
+private fn skipped(n: i32) -> i32 {
     n + 1
 }
 

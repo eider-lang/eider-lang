@@ -1,2 +1,2 @@
-const X: i32
+private const X: i32
 = 1

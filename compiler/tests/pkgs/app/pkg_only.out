@@ -1,20 +1,69 @@
 --- stderr
-error[E0801]: function `util.scaled` is private to module `geo.util`
+error[E0801]: function `util.scaled` is internal to the package of module `geo.util`
   --> compiler/tests/pkgs/app/pkg_only.ei:6:11
   |
 6 |     print(util.scaled(util.Scale(3), 4))
   |           ^
-  help: it is `pub(pkg)`: visible in the modules of its own package only; mark it `pub` to use it from other packages
-error[E0801]: type `util.Scale` is private to module `geo.util`
+  help: it says `internal`: only the modules of its own package can use it
+error[E0801]: type `util.Scale` is internal to the package of module `geo.util`
   --> <root>/compiler/tests/pkgs/geo/util.ei:14:23
    |
-14 | pub(pkg) fn scaled(s: Scale, n: i64) -> i64 { s.by * n + BASE }
+14 | internal fn scaled(s: Scale, n: i64) -> i64 { s.by * n + BASE }
    |                       ^
-  help: this declaration is used from module `compiler/tests/pkgs/app/pkg_only.ei`, which can't see the type: mark the type `pub`, or keep the declaration private too
-error[E0801]: constant `util.BASE` is private to module `geo.util`
+  help: this declaration is used from module `compiler/tests/pkgs/app/pkg_only.ei`, which can't see the type: make the type visible here (remove its `private` or `internal`), or make the declaration less visible too
+error[E0801]: constant `util.BASE` is internal to the package of module `geo.util`
   --> compiler/tests/pkgs/app/pkg_only.ei:7:11
   |
 7 |     print(util.BASE)
   |           ^
-error: 3 errors
+  help: it says `internal`: only the modules of its own package can use it
+error[E0801]: field `shared` of `util.Box` is internal to the type's package
+  --> compiler/tests/pkgs/app/pkg_only.ei:9:23
+  |
+9 |     print(b.shown + b.shared + b.hidden)
+  |                       ^
+  help: it says `internal`: only the modules of that package can use it
+error[E0801]: field `hidden` of `util.Box` is private to the type
+  --> compiler/tests/pkgs/app/pkg_only.ei:9:34
+  |
+9 |     print(b.shown + b.shared + b.hidden)
+  |                                  ^
+  help: it says `private`: only the type's own `impl` blocks, in its file, can use it
+error[E0801]: method `peek` of `util.Box` is internal to the type's package
+  --> compiler/tests/pkgs/app/pkg_only.ei:10:24
+   |
+10 |     print(b.look() + b.peek() + b.secret())
+   |                        ^
+  help: it says `internal`: only the modules of that package can use it
+error[E0801]: method `secret` of `util.Box` is private to the type
+  --> compiler/tests/pkgs/app/pkg_only.ei:10:35
+   |
+10 |     print(b.look() + b.peek() + b.secret())
+   |                                   ^
+  help: it says `private`: only the type's own `impl` blocks, in its file, can use it
+error[E0801]: constant `LOW` of `util.Box` is private to the type
+  --> compiler/tests/pkgs/app/pkg_only.ei:11:35
+   |
+11 |     print(util.Box.TOP + util.Box.LOW)
+   |                                   ^
+  help: it says `private`: only the type's own `impl` blocks, in its file, can use it
+error[E0801]: `util.Box(...)` can't be used here: its field `hidden` is private to the type
+  --> compiler/tests/pkgs/app/pkg_only.ei:12:11
+   |
+12 |     print(util.Box(1, 2, 3))
+   |           ^
+  help: make the value with a function of the type
+error[E0801]: field `hidden` of `util.Box` is private to the type
+  --> compiler/tests/pkgs/app/pkg_only.ei:13:20
+   |
+13 |     let util.Box { hidden, shared: _, .. } = b
+   |                    ^
+  help: it says `private`: only the type's own `impl` blocks, in its file, can use it
+error[E0801]: field `shared` of `util.Box` is internal to the type's package
+  --> compiler/tests/pkgs/app/pkg_only.ei:13:28
+   |
+13 |     let util.Box { hidden, shared: _, .. } = b
+   |                            ^
+  help: it says `internal`: only the modules of that package can use it
+error: 11 errors
 --- exit 1

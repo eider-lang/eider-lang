@@ -4,49 +4,49 @@
 import core.sys
 import std.bytes
 
-pub type Interner = { names: List[List[u8]], hashes: List[u64], slots: List[u32] }
+type Interner = { names: List[List[u8]], hashes: List[u64], slots: List[u32] }
 
 /// Keywords get the fixed ids 0..29; a symbol id <= LAST_KEYWORD
 /// is a keyword. A few well-known names follow.
-pub const K_FN: u32 = 0
-pub const K_TYPE: u32 = 1
-pub const K_LET: u32 = 2
-pub const K_IF: u32 = 3
-pub const K_ELSE: u32 = 4
-pub const K_WHILE: u32 = 5
-pub const K_FOR: u32 = 6
-pub const K_IN: u32 = 7
-pub const K_RETURN: u32 = 8
-pub const K_MATCH: u32 = 9
-pub const K_TRUE: u32 = 10
-pub const K_FALSE: u32 = 11
-pub const K_USES: u32 = 12
-pub const K_TEST: u32 = 13
-pub const K_ASSERT: u32 = 14
-pub const K_INOUT: u32 = 15
-pub const K_AS: u32 = 16
-pub const K_CONST: u32 = 17
-pub const K_MODULE: u32 = 18
-pub const K_BREAK: u32 = 19
-pub const K_CONTINUE: u32 = 20
-pub const K_NULL: u32 = 21
-pub const K_IMPORT: u32 = 22
-pub const K_TRAIT: u32 = 23
-pub const K_IMPL: u32 = 24
-pub const K_PUB: u32 = 25
-pub const K_COMPTIME: u32 = 26
-pub const K_EXTERN: u32 = 27
-pub const K_EXPORT: u32 = 28
-pub const K_UNSAFE: u32 = 29
-pub const LAST_KEYWORD: u32 = 29
-pub const S_UNDERSCORE: u32 = 30
-pub const S_SELF: u32 = 31
-pub const S_SELF_TYPE: u32 = 32
+const K_FN: u32 = 0
+const K_TYPE: u32 = 1
+const K_LET: u32 = 2
+const K_IF: u32 = 3
+const K_ELSE: u32 = 4
+const K_WHILE: u32 = 5
+const K_FOR: u32 = 6
+const K_IN: u32 = 7
+const K_RETURN: u32 = 8
+const K_MATCH: u32 = 9
+const K_TRUE: u32 = 10
+const K_FALSE: u32 = 11
+const K_USES: u32 = 12
+const K_TEST: u32 = 13
+const K_ASSERT: u32 = 14
+const K_INOUT: u32 = 15
+const K_AS: u32 = 16
+const K_CONST: u32 = 17
+const K_MODULE: u32 = 18
+const K_BREAK: u32 = 19
+const K_CONTINUE: u32 = 20
+const K_NULL: u32 = 21
+const K_IMPORT: u32 = 22
+const K_TRAIT: u32 = 23
+const K_IMPL: u32 = 24
+const K_PUB: u32 = 25
+const K_COMPTIME: u32 = 26
+const K_EXTERN: u32 = 27
+const K_EXPORT: u32 = 28
+const K_UNSAFE: u32 = 29
+const LAST_KEYWORD: u32 = 29
+const S_UNDERSCORE: u32 = 30
+const S_SELF: u32 = 31
+const S_SELF_TYPE: u32 = 32
 /// The removed `var`: an ordinary name now, interned here so that the parser can recognise a
 /// statement that starts with it (E0001, fix `let mut`).
-pub const S_VAR: u32 = 33
+const S_VAR: u32 = 33
 
-pub fn new() -> Interner {
+fn new() -> Interner {
     let mut slots: List[u32] = List.new()
     for i in 0..64 { slots.push(0) }
     let mut s = Interner(List.new(), List.new(), slots)
@@ -61,7 +61,7 @@ pub fn new() -> Interner {
 }
 
 /// Multiplicative string hash (wrapping). Switch to FNV-1a once Eider has XOR.
-fn hash(b: List[u8], start: usize, end: usize) -> u64 {
+private fn hash(b: List[u8], start: usize, end: usize) -> u64 {
     let mut h: u64 = 14695981039346656037
     let mut i = start.copy()
     while i < end {
@@ -71,7 +71,7 @@ fn hash(b: List[u8], start: usize, end: usize) -> u64 {
     h
 }
 
-fn same(s: Interner, id: u32, b: List[u8], start: usize, end: usize) -> bool {
+private fn same(s: Interner, id: u32, b: List[u8], start: usize, end: usize) -> bool {
     let k = id as usize
     if s.names[k].len() != end - start { return false }
     let mut i: usize = 0
@@ -82,7 +82,7 @@ fn same(s: Interner, id: u32, b: List[u8], start: usize, end: usize) -> bool {
     true
 }
 
-fn grow(inout s: Interner) {
+private fn grow(inout s: Interner) {
     let cap = s.slots.len() * 2
     let mut slots: List[u32] = List.new()
     for i in 0..cap { slots.push(0) }
@@ -95,7 +95,7 @@ fn grow(inout s: Interner) {
 }
 
 /// The id for b[start..end], adding it if new.
-pub fn intern(inout s: Interner, b: List[u8], start: usize, end: usize) -> u32 {
+fn intern(inout s: Interner, b: List[u8], start: usize, end: usize) -> u32 {
     let h = hash(b, start, end)
     let cap = s.slots.len()
     let mut at = (h % (cap as u64)) as usize
@@ -112,4 +112,4 @@ pub fn intern(inout s: Interner, b: List[u8], start: usize, end: usize) -> u32 {
     id
 }
 
-pub fn name(s: Interner, id: u32) -> List[u8] { s.names[id as usize] }
+fn name(s: Interner, id: u32) -> List[u8] { s.names[id as usize] }

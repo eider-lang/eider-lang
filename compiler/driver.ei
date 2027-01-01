@@ -54,9 +54,9 @@ import eiderc.manifest
 import eiderc.passes
 import eiderc.toolchain
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
-pub fn fail(msg: List[u8], code: i32) uses io {
+fn fail(msg: List[u8], code: i32) uses io {
     let mut m = s("eiderc: ")
     bytes.append(inout m, msg)
     io.errln(m)
@@ -64,7 +64,7 @@ pub fn fail(msg: List[u8], code: i32) uses io {
 }
 
 /// The toolchain root (see the top of this file).
-pub fn root() -> List[u8] uses io, fs {
+fn root() -> List[u8] uses io, fs {
     let r = find_root()
     if r.len() == 0 { fail(s("cannot find the toolchain (a directory with core/eider_rt.h); set EIDER_ROOT"), 2) }
     // absolute: generated units are compiled from their own directories (build.compile)
@@ -76,14 +76,14 @@ pub fn root() -> List[u8] uses io, fs {
 
 /// `root`, or "" when there is none (instead of exiting): toolchain.find, the lookup resolve
 /// uses for the prelude and std too.
-pub fn find_root() -> List[u8] uses io, fs { toolchain.find() }
+fn find_root() -> List[u8] uses io, fs { toolchain.find() }
 
 /// A new work directory of our own (`work_dir`: under the cache or target/, never shared
 /// with another process); the caller removes it.
-pub fn temp_dir() -> List[u8] uses io, fs, clock { work_dir() }
+fn temp_dir() -> List[u8] uses io, fs, clock { work_dir() }
 
 /// The file name of `path` without directories and without its extension.
-pub fn stem(path: List[u8]) -> List[u8] {
+fn stem(path: List[u8]) -> List[u8] {
     let mut start: usize = 0
     match bytes.rfind_byte(path, 47) {
         Some(i) => { start = i + 1 }
@@ -97,7 +97,7 @@ pub fn stem(path: List[u8]) -> List[u8] {
     bytes.slice(path, start, end)
 }
 
-fn extra_flags(inout argv: List[List[u8]]) uses io {
+private fn extra_flags(inout argv: List[List[u8]]) uses io {
     match env.get(s("EIDER_CFLAGS")) {
         Some(f) => {
             for x in bytes.split(f, 32) {
@@ -108,7 +108,7 @@ fn extra_flags(inout argv: List[List[u8]]) uses io {
     }
 }
 
-pub fn write_or_fail(path: List[u8], data: List[u8]) uses io, fs {
+fn write_or_fail(path: List[u8], data: List[u8]) uses io, fs {
     match fs.write(path, data) {
         Ok(_) => {}
         Err(_) => {
@@ -121,7 +121,7 @@ pub fn write_or_fail(path: List[u8], data: List[u8]) uses io, fs {
 
 /// The toolchain's version: the first line of <root>/VERSION ("" when there is none). A
 /// profile records it (docs/runtime.md "Profile format").
-pub fn version() -> List[u8] uses io, fs {
+fn version() -> List[u8] uses io, fs {
     let r = find_root()
     if r.len() == 0 { return List.new() }
     match fs.read(fs.join(r, s("VERSION"))) {
@@ -140,7 +140,7 @@ pub fn version() -> List[u8] uses io, fs {
 /// The C compiler and the flags every compile uses (core = <root>/core).
 /// The triple `eider build --target` builds for, normalized (`x86_64-linux-musl`,
 /// `aarch64-linux-musl`; `-unknown-` accepted), or empty for a target that is not supported.
-pub fn target_triple(t: List[u8]) -> List[u8] {
+fn target_triple(t: List[u8]) -> List[u8] {
     if bytes.eq(t, s("x86_64-linux-musl")) || bytes.eq(t, s("x86_64-unknown-linux-musl")) { return s("x86_64-linux-musl") }
     if bytes.eq(t, s("aarch64-linux-musl")) || bytes.eq(t, s("aarch64-unknown-linux-musl")) { return s("aarch64-linux-musl") }
     // an object for a glibc machine (`build --object`, #263): nothing is linked here
@@ -150,7 +150,7 @@ pub fn target_triple(t: List[u8]) -> List[u8] {
 }
 
 /// Whether `tgt` (a `target_triple`) is a glibc target: built only as an object (`build --object`).
-pub fn target_gnu(tgt: List[u8]) -> bool { bytes.ends_with(tgt, s("-linux-gnu")) }
+fn target_gnu(tgt: List[u8]) -> bool { bytes.ends_with(tgt, s("-linux-gnu")) }
 
 /// How a cross build reaches the target's C library (#226). Empty (`no_cross`): clang finds it, on its
 /// own or under `--sysroot=$EIDER_SYSROOT`, and links its start files and compiler runtime as it does
@@ -159,16 +159,16 @@ pub fn target_gnu(tgt: List[u8]) -> bool { bytes.ends_with(tgt, s("-linux-gnu"))
 /// directory of `libc.a`, `crt1.o`, `crti.o` and `crtn.o`, `rt` the compiler runtime's archive
 /// (compiler-rt's builtins or libgcc for the target; empty when none was found), and clang links with
 /// `-nostdlib`.
-pub type Cross = { inc: List[u8], kinc: List[List[u8]], lib: List[u8], rt: List[u8] }
+type Cross = { inc: List[u8], kinc: List[List[u8]], lib: List[u8], rt: List[u8] }
 
-pub fn no_cross() -> Cross { Cross(List.new(), List.new(), List.new(), List.new()) }
+fn no_cross() -> Cross { Cross(List.new(), List.new(), List.new(), List.new()) }
 
 /// The architecture of triple `tgt` as file names spell it.
-fn target_cpu(tgt: List[u8]) -> List[u8] { if bytes.starts_with(tgt, s("aarch64")) { s("aarch64") } else { s("x86_64") } }
+private fn target_cpu(tgt: List[u8]) -> List[u8] { if bytes.starts_with(tgt, s("aarch64")) { s("aarch64") } else { s("x86_64") } }
 
 /// Whether `dir` holds a static musl for `tgt`: `libc.a`, `crti.o`, `crtn.o`, and a `crt1.o` that is an
 /// ELF object for the target's machine (so an x86-64 musl is never taken for an AArch64 one).
-fn musl_lib(dir: List[u8], tgt: List[u8]) -> bool uses fs {
+private fn musl_lib(dir: List[u8], tgt: List[u8]) -> bool uses fs {
     if !fs.exists(fs.join(dir, s("libc.a"))) || !fs.exists(fs.join(dir, s("crti.o"))) || !fs.exists(fs.join(dir, s("crtn.o"))) { return false }
     let o: List[u8] = match fs.read(fs.join(dir, s("crt1.o"))) {
         Ok(x) => x
@@ -182,7 +182,7 @@ fn musl_lib(dir: List[u8], tgt: List[u8]) -> bool uses fs {
 /// The compiler runtime for `cpu` under `dir`: the first `libclang_rt.builtins*.a` whose directory or
 /// name says the architecture (`lib/aarch64-.../libclang_rt.builtins.a`, `lib/linux/libclang_rt.builtins-aarch64.a`),
 /// else a `libgcc.a` under a directory named for it (`gcc/aarch64-.../<version>/libgcc.a`); "" if none.
-fn rt_under(dir: List[u8], cpu: List[u8]) -> List[u8] uses fs {
+private fn rt_under(dir: List[u8], cpu: List[u8]) -> List[u8] uses fs {
     let none: List[List[u8]] = List.new()
     let rels: List[List[u8]] = match fs.walk(dir, none) {
         Ok(x) => x
@@ -210,7 +210,7 @@ fn rt_under(dir: List[u8], cpu: List[u8]) -> List[u8] uses fs {
 }
 
 /// The first line of what `argv` prints ("" when it can't run or fails).
-fn first_line(argv: List[List[u8]]) -> List[u8] uses io, fs, net {
+private fn first_line(argv: List[List[u8]]) -> List[u8] uses io, fs, net {
     match proc.run_with(argv, proc.captured()) {
         Ok(o) => {
             if o.code != 0 { return List.new() }
@@ -228,7 +228,7 @@ fn first_line(argv: List[List[u8]]) -> List[u8] uses io, fs, net {
 /// `kernel_incs`. The compiler runtime: in the sysroot's clang, LLVM or gcc directories, else this
 /// clang's resource directory, else the libgcc clang names for the target. `lib` is empty when no musl
 /// was found.
-fn find_musl(cc: List[u8], tgt: List[u8]) -> Cross uses io, fs, net {
+private fn find_musl(cc: List[u8], tgt: List[u8]) -> Cross uses io, fs, net {
     let mut sysroot: List[u8] = List.new()
     match env.get(s("EIDER_SYSROOT")) {
         Some(r) => { sysroot = r }
@@ -316,7 +316,7 @@ fn find_musl(cc: List[u8], tgt: List[u8]) -> Cross uses io, fs, net {
 /// `usr/include` with an `asm/` of its own is the answer alone, but only in a sysroot or when this
 /// machine is a `cpu` one: the host's `asm/` is the host's. They are searched after every other
 /// directory (`-idirafter`), so a C library's headers beside them never come before musl's.
-fn kernel_incs(base: List[u8], in_sysroot: bool, cpu: List[u8]) -> List[List[u8]] uses fs {
+private fn kernel_incs(base: List[u8], in_sysroot: bool, cpu: List[u8]) -> List[List[u8]] uses fs {
     let mut out: List[List[u8]] = List.new()
     let common = fs.join(base, s("usr/include"))
     let has_linux = fs.exists(fs.join(common, s("linux/version.h")))
@@ -338,7 +338,7 @@ fn kernel_incs(base: List[u8], in_sysroot: bool, cpu: List[u8]) -> List[List[u8]
 /// What a link with the parts of `x` adds: before the objects `-nostdlib`, the library directory and
 /// musl's first start files (`pre`), after the libraries the C library, the compiler runtime and the
 /// last start file (`post`). Nothing for `no_cross`.
-fn cross_link(inout pre: List[List[u8]], inout post: List[List[u8]], x: Cross) {
+private fn cross_link(inout pre: List[List[u8]], inout post: List[List[u8]], x: Cross) {
     if x.lib.len() == 0 { return }
     pre.push(s("-nostdlib"))
     let mut l = s("-L")
@@ -353,7 +353,7 @@ fn cross_link(inout pre: List[List[u8]], inout post: List[List[u8]], x: Cross) {
 
 /// Compile and link the C test program `src` into `exe` as a build for `tgt` does with `x`; "" when it
 /// links, else what the compiler said.
-fn cross_probe(src: List[u8], exe: List[u8], tgt: List[u8], x: Cross) -> List[u8] uses io, fs, net {
+private fn cross_probe(src: List[u8], exe: List[u8], tgt: List[u8], x: Cross) -> List[u8] uses io, fs, net {
     let mut argv = cc_argv(fs.join(root(), s("core")), false, tgt, x)
     let mut post: List[List[u8]] = List.new()
     post.push(s("-lm"))
@@ -378,7 +378,7 @@ fn cross_probe(src: List[u8], exe: List[u8], tgt: List[u8], x: Cross) -> List[u8
 }
 
 /// The first lines of a compiler's output `why`, indented, for a message.
-fn shown_lines(inout m: List[u8], why: List[u8]) {
+private fn shown_lines(inout m: List[u8], why: List[u8]) {
     let mut shown = 0
     for line in bytes.lines(why) {
         if line.len() == 0 { continue }
@@ -397,7 +397,7 @@ fn shown_lines(inout m: List[u8], why: List[u8]) {
 /// `EI_CROSS_PROBE_ANY_LIBC` is defined, as tests/cross's stand-in compiler does), the driver looks
 /// for a musl itself (`find_musl`) and tries again naming its parts.
 /// Without the check the first sign was a C header error from the core, after the whole front end had run.
-pub fn cross_check(tgt: List[u8]) -> Cross uses io, fs, net, clock {
+fn cross_check(tgt: List[u8]) -> Cross uses io, fs, net, clock {
     let dir = work_dir()
     let src = fs.join(dir, s("probe.c"))
     let _w = fs.write(src, s("#include <stdio.h>\n#include <pthread.h>\n#if defined(__GLIBC__) && !defined(EI_CROSS_PROBE_ANY_LIBC)\n#error \"these are glibc's headers, not musl's\"\n#endif\nint main(void) {{ long double x = 1.5L; printf(\"%Lf\\n\", x * 2); return 0; }}\n"))
@@ -482,13 +482,13 @@ pub fn cross_check(tgt: List[u8]) -> Cross uses io, fs, net, clock {
     no_cross()
 }
 
-fn has(text: List[u8], what: str) -> bool { bytes.find(text, s(what), 0).is_some() }
+private fn has(text: List[u8], what: str) -> bool { bytes.find(text, s(what), 0).is_some() }
 
 /// `eiderc build --object` (#263): the whole program's IR compiled to one object file, `out` (else the
 /// source's name with `.o`), by clang for `tgt` (the host's without one). Nothing is linked: the object
 /// goes with the C core (core/eider_rt.c, core/eider_core.c) on the machine that links it, so the host
 /// needs no C library for the target.
-pub fn build_object(ll: List[u8], file: List[u8], out: List[u8], debug: bool, release: bool, tgt: List[u8]) uses io, fs, net, clock {
+fn build_object(ll: List[u8], file: List[u8], out: List[u8], debug: bool, release: bool, tgt: List[u8]) uses io, fs, net, clock {
     let mut dest = out.copy()
     if dest.len() == 0 {
         dest = stem(file)
@@ -528,7 +528,7 @@ pub fn build_object(ll: List[u8], file: List[u8], out: List[u8], debug: bool, re
 /// the target, a static executable, and `--sysroot=$EIDER_SYSROOT` when set (the musl
 /// headers and libraries of the target: docs/site/tooling/cross.md); with a musl the driver
 /// found itself (`x`), its headers in place of the sysroot.
-fn target_flags(inout argv: List[List[u8]], tgt: List[u8], x: Cross) uses io {
+private fn target_flags(inout argv: List[List[u8]], tgt: List[u8], x: Cross) uses io {
     if tgt.len() == 0 { return }
     let mut t = s("--target=")
     bytes.append(inout t, tgt)
@@ -560,7 +560,7 @@ fn target_flags(inout argv: List[List[u8]], tgt: List[u8], x: Cross) uses io {
     }
 }
 
-fn cc_argv(core: List[u8], release: bool, tgt: List[u8], x: Cross) -> List[List[u8]] uses io {
+private fn cc_argv(core: List[u8], release: bool, tgt: List[u8], x: Cross) -> List[List[u8]] uses io {
     // $CC, else for a cross build clang, which has --target, and on Windows the clang that builds the IR: `cc` may
     // be any compiler there, and only LLVM-MinGW's links a program (#343)
     let mut cc = if tgt.len() > 0 { s("clang") } else if sys.OS == "windows" { llvm_name() } else { s("cc") }
@@ -595,7 +595,7 @@ fn cc_argv(core: List[u8], release: bool, tgt: List[u8], x: Cross) -> List[List[
     argv
 }
 
-fn add_libs(inout argv: List[List[u8]], libs: List[List[u8]]) uses io, fs, net {
+private fn add_libs(inout argv: List[List[u8]], libs: List[List[u8]]) uses io, fs, net {
     // libm: std/math's functions and `%` on floats (docs/decisions.md C660). The C core refers to it weakly, and a
     // linker that leaves out what nothing needs, as Ubuntu's gcc asks for, doesn't count that
     let keep = sys.OS != "macos" && !for_windows()
@@ -615,7 +615,7 @@ fn add_libs(inout argv: List[List[u8]], libs: List[List[u8]]) uses io, fs, net {
 }
 
 /// The linker's arguments for the libraries that the program or its packages name.
-fn lib_args(libs: List[List[u8]]) -> List[List[u8]] {
+private fn lib_args(libs: List[List[u8]]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for l in libs {
         if l.len() > 0 && l[0] == 45 {
@@ -644,7 +644,7 @@ fn lib_args(libs: List[List[u8]]) -> List[List[u8]] {
 // An installed toolchain has no scripts/: it ships lib/crypto/awslc/ (shipped_backend; C898, C1026).
 
 /// Whether one of the loaded modules `paths` is core/crypto.
-pub fn uses_crypto(paths: List[List[u8]]) -> bool {
+fn uses_crypto(paths: List[List[u8]]) -> bool {
     for p in paths {
         if bytes.ends_with(p, s("/core/crypto.ei")) { return true }
     }
@@ -652,14 +652,14 @@ pub fn uses_crypto(paths: List[List[u8]]) -> bool {
 }
 
 /// The `provider` of the [crypto] table of the eider.toml nearest above `file` ("" if none).
-fn manifest_provider(file: List[u8]) -> List[u8] uses fs { manifest_text(file, "crypto.provider") }
+private fn manifest_provider(file: List[u8]) -> List[u8] uses fs { manifest_text(file, "crypto.provider") }
 
 /// The `target` of the [build] table of the eider.toml nearest above `file` ("" if none): the target
 /// `build` and `emit-llvm` use for a program when `--target` is not given (#226).
-pub fn manifest_target(file: List[u8]) -> List[u8] uses fs { manifest_text(file, "build.target") }
+fn manifest_target(file: List[u8]) -> List[u8] uses fs { manifest_text(file, "build.target") }
 
 /// The string at `key` (`table.name`) of the eider.toml nearest above `file` ("" if none).
-fn manifest_text(file: List[u8], key: str) -> List[u8] uses fs {
+private fn manifest_text(file: List[u8], key: str) -> List[u8] uses fs {
     let abs: List[u8] = match fs.absolute(file) {
         Ok(x) => x
         Err(_) => file
@@ -687,7 +687,7 @@ fn manifest_text(file: List[u8], key: str) -> List[u8] uses fs {
 /// Run `sh <root>/scripts/crypto-build.sh <mode> <provider>` (it builds the backend when its
 /// archive is missing or older than the glue; the progress goes to our stderr) and return what
 /// it prints, or exit 3.
-fn crypto_script(mode: str, provider: List[u8]) -> List[u8] uses io, fs, net {
+private fn crypto_script(mode: str, provider: List[u8]) -> List[u8] uses io, fs, net {
     let mut argv: List[List[u8]] = List.new()
     argv.push(s("sh"))
     argv.push(fs.join(root(), s("scripts/crypto-build.sh")))
@@ -719,7 +719,7 @@ fn crypto_script(mode: str, provider: List[u8]) -> List[u8] uses io, fs, net {
 
 /// The directory of the backend an installed toolchain ships: <root>/lib/crypto/awslc,
 /// AWS-LC for the toolchain's target. Any other provider needs a checkout (scripts/crypto-build.sh).
-fn shipped_backend(provider: List[u8]) -> List[u8] uses io, fs {
+private fn shipped_backend(provider: List[u8]) -> List[u8] uses io, fs {
     let dir = fs.join(root(), s("lib/crypto/awslc"))
     if !bytes.eq(provider, s("awslc")) {
         let mut m = s("this toolchain has no crypto backend `")
@@ -738,13 +738,13 @@ fn shipped_backend(provider: List[u8]) -> List[u8] uses io, fs {
 
 /// What a program that imports core/crypto adds to its link (see above); nothing when it
 /// doesn't. `opt` is `--crypto`'s value ("" when not given).
-pub fn crypto_libs(paths: List[List[u8]], file: List[u8], opt: List[u8]) -> List[List[u8]] uses io, fs, net {
+fn crypto_libs(paths: List[List[u8]], file: List[u8], opt: List[u8]) -> List[List[u8]] uses io, fs, net {
     if !uses_crypto(paths) { return List.new() }
     crypto_libs_for(file, opt)
 }
 
 /// `crypto_libs` for a program that is known to import core/crypto.
-pub fn crypto_libs_for(file: List[u8], opt: List[u8]) -> List[List[u8]] uses io, fs, net {
+fn crypto_libs_for(file: List[u8], opt: List[u8]) -> List[List[u8]] uses io, fs, net {
     let mut out: List[List[u8]] = List.new()
     let mut provider = opt.copy()
     if provider.len() == 0 {
@@ -812,7 +812,7 @@ pub fn crypto_libs_for(file: List[u8], opt: List[u8]) -> List[List[u8]] uses io,
 }
 
 /// Run a toolchain command; exit 3 when it can't be started or fails (`what` names it).
-fn tool(argv: List[List[u8]], what: str) uses io, fs, net {
+private fn tool(argv: List[List[u8]], what: str) uses io, fs, net {
     let code = match proc.run(argv) {
         Ok(n) => n
         Err(_) => {
@@ -829,7 +829,7 @@ fn tool(argv: List[List[u8]], what: str) uses io, fs, net {
 // ------------------------------------------------------------------ cache and work dirs
 
 /// The cache directory (see the top of this file), or "" when the cache is off.
-pub fn cache_dir() -> List[u8] uses io {
+fn cache_dir() -> List[u8] uses io {
     match env.get(s("EIDER_CACHE")) {
         Some(d) => {
             if bytes.eq(d, s("off")) { return List.new() }
@@ -849,11 +849,11 @@ pub fn cache_dir() -> List[u8] uses io {
 }
 
 /// Lowercase hex SHA-256 of `parts`, each prefixed with its length (build.key).
-pub fn key(parts: List[List[u8]]) -> List[u8] { build.key(parts) }
+fn key(parts: List[List[u8]]) -> List[u8] { build.key(parts) }
 
 /// The parallel compile jobs: `jobs` when it is set (-j), else $EIDER_JOBS, else 0 (one per
 /// CPU, build.cpus).
-fn jobs_or_default(jobs: u64) -> u64 uses io {
+private fn jobs_or_default(jobs: u64) -> u64 uses io {
     if jobs > 0 { return jobs }
     match env.get(s("EIDER_JOBS")) {
         Some(v) => {
@@ -867,7 +867,7 @@ fn jobs_or_default(jobs: u64) -> u64 uses io {
 }
 
 /// A new, empty directory of our own under `base` ("" if it can't be made).
-fn fresh_dir(base: List[u8]) -> List[u8] uses fs, clock {
+private fn fresh_dir(base: List[u8]) -> List[u8] uses fs, clock {
     match fs.mkdir_all(base) {
         Ok(_) => {}
         Err(_) => { return List.new() }
@@ -889,7 +889,7 @@ fn fresh_dir(base: List[u8]) -> List[u8] uses fs, clock {
 
 /// The work directory for one compile: under <cache>/tmp/, else <root>/target/tmp/, else
 /// $TMPDIR (or /tmp), whichever is writable first.
-fn work_dir() -> List[u8] uses io, fs, clock {
+private fn work_dir() -> List[u8] uses io, fs, clock {
     // without a toolchain, exit 2 for that first (as before try_work_dir existed)
     root()
     let d = try_work_dir()
@@ -898,7 +898,7 @@ fn work_dir() -> List[u8] uses io, fs, clock {
 }
 
 /// `work_dir`, or "" when none can be made (instead of exiting).
-pub fn try_work_dir() -> List[u8] uses io, fs, clock {
+fn try_work_dir() -> List[u8] uses io, fs, clock {
     let mut bases: List[List[u8]] = List.new()
     let cache = cache_dir()
     if cache.len() > 0 { bases.push(fs.join(cache, s("tmp"))) }
@@ -917,7 +917,7 @@ pub fn try_work_dir() -> List[u8] uses io, fs, clock {
     List.new()
 }
 
-fn read_or_fail(path: List[u8]) -> List[u8] uses io, fs {
+private fn read_or_fail(path: List[u8]) -> List[u8] uses io, fs {
     match fs.read(path) {
         Ok(t) => t
         Err(_) => {
@@ -931,14 +931,14 @@ fn read_or_fail(path: List[u8]) -> List[u8] uses io, fs {
 
 /// The identity of the compiler of `cc` for the cache keys (build.tool_id), or "" with the
 /// cache off (nothing is keyed, so `--version` isn't run).
-fn tool_of(cc: List[List[u8]]) -> List[u8] uses io, fs, net {
+private fn tool_of(cc: List[List[u8]]) -> List[u8] uses io, fs, net {
     if cache_dir().len() == 0 { return List.new() }
     build.tool_id(cc[0])
 }
 
 /// The files a source of the C core includes with `#include "..."`, and the ones those include
 /// (core/platform/ for every system, whichever is built for): their contents go into `deps`.
-fn core_includes(core: List[u8], text: List[u8], inout seen: List[List[u8]], inout deps: List[List[u8]]) uses io, fs {
+private fn core_includes(core: List[u8], text: List[u8], inout seen: List[List[u8]], inout deps: List[List[u8]]) uses io, fs {
     let mark = s("#include \"")
     for line in bytes.lines(text) {
         if !bytes.starts_with(line, mark) { continue }
@@ -955,7 +955,7 @@ fn core_includes(core: List[u8], text: List[u8], inout seen: List[List[u8]], ino
 }
 
 /// The C core's two units (eider_rt.c, eider_core.c) compiled by `cc`.
-fn core_units(cc: List[List[u8]], core: List[u8], tool: List[u8]) -> List[build.Unit] uses io, fs {
+private fn core_units(cc: List[List[u8]], core: List[u8], tool: List[u8]) -> List[build.Unit] uses io, fs {
     let mut units: List[build.Unit] = List.new()
     for name in [s("eider_rt"), s("eider_core")] {
         let path = fs.join(core, bytes.concat(name, s(".c")))
@@ -973,7 +973,7 @@ fn core_units(cc: List[List[u8]], core: List[u8], tool: List[u8]) -> List[build.
 /// which unit failed (`internal`: the units that are generated code, from the first; the rest
 /// are the C core). A link that fails because a cached object vanished (a concurrent `cache
 /// clean` or trim) compiles again once.
-fn build_units(units: List[build.Unit], internal: usize, extra_keys: List[List[u8]], link_argv: List[List[u8]], nokey: List[List[u8]], post: List[List[u8]], tool: List[u8], dir: List[u8], exe: List[u8], jobs: u64, inout ukeys: List[List[u8]]) -> List[u8] uses io, fs, net, clock {
+private fn build_units(units: List[build.Unit], internal: usize, extra_keys: List[List[u8]], link_argv: List[List[u8]], nokey: List[List[u8]], post: List[List[u8]], tool: List[u8], dir: List[u8], exe: List[u8], jobs: u64, inout ukeys: List[List[u8]]) -> List[u8] uses io, fs, net, clock {
     let cache = cache_dir()
     for attempt in 0..2 {
         let b = build.compile(units, cache, dir, jobs_or_default(jobs))
@@ -1007,7 +1007,7 @@ fn build_units(units: List[build.Unit], internal: usize, extra_keys: List[List[u
 /// The name of the library `build --lib` makes from `file` with `-o out` (lib<name>.a,
 /// <name>.h): out's file name, else the source's stem. The header's include guard is
 /// derived from it (lower.header).
-pub fn lib_name(file: List[u8], out: List[u8]) -> List[u8] {
+fn lib_name(file: List[u8], out: List[u8]) -> List[u8] {
     let mut base = out.copy()
     if base.len() == 0 { base = stem(file) }
     match bytes.rfind_byte(base, 47) {
@@ -1018,7 +1018,7 @@ pub fn lib_name(file: List[u8], out: List[u8]) -> List[u8] {
 
 /// Windows: links the DLL of a library; whether there is one. ELF and Mach-O leave a function that nothing here has to the
 /// program that loads the library, but a DLL cannot: a library that calls such functions is a static one only.
-fn link_dll(argv: List[List[u8]], file: List[u8]) -> bool uses io, fs, net {
+private fn link_dll(argv: List[List[u8]], file: List[u8]) -> bool uses io, fs, net {
     match proc.run_with(argv, proc.captured()) {
         Ok(o) => {
             if o.code == 0 { return true }
@@ -1042,7 +1042,7 @@ fn link_dll(argv: List[List[u8]], file: List[u8]) -> bool uses io, fs, net {
 
 /// `eiderc build --lib`: lib<name>.a, lib<name>.so and <name>.h (see the top of this file)
 /// from the library's objects `extra` (its IR's) and the C core, in work directory `dir`.
-fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], extra: List[List[u8]], dir: List[u8], jobs: u64, release: bool) uses io, fs, net, clock {
+private fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], extra: List[List[u8]], dir: List[u8], jobs: u64, release: bool) uses io, fs, net, clock {
     let mut base = out.copy()
     if base.len() == 0 { base = stem(file) }
     let mut name = base.copy()
@@ -1130,7 +1130,7 @@ fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8
 // driver's own, so `EIDER_CFLAGS=-O0 eiderc build` is -O0 everywhere); $CC gets them all.
 
 /// The major version in `clang --version`'s text (the number after `version `), 0 if none.
-fn version_major(out: List[u8]) -> u64 {
+private fn version_major(out: List[u8]) -> u64 {
     let mut major: u64 = 0
     match bytes.find(out, s("version "), 0) {
         Some(i) => {
@@ -1147,19 +1147,19 @@ fn version_major(out: List[u8]) -> u64 {
 
 /// What `<clang> --version` said (`ran`: it could be started), asked once for a build: it answers which
 /// machine clang builds for, how it wants floats written, whether it is new enough, and what identifies it in the keys.
-pub type Said = { asked: bool, ran: bool, out: List[u8] }
+type Said = { asked: bool, ran: bool, out: List[u8] }
 
-pub fn not_asked() -> Said { Said(false, false, List.new()) }
+fn not_asked() -> Said { Said(false, false, List.new()) }
 
 /// The clang that builds the LLVM IR: $EIDER_LLVM_CC, else `clang`.
-fn llvm_name() -> List[u8] uses io {
+private fn llvm_name() -> List[u8] uses io {
     match env.get(s("EIDER_LLVM_CC")) {
         Some(x) => if x.len() > 0 { x } else { s("clang") }
         None => s("clang")
     }
 }
 
-fn clang_said() -> Said uses io, fs, net {
+private fn clang_said() -> Said uses io, fs, net {
     let mut v: List[List[u8]] = List.new()
     v.push(llvm_name())
     v.push(s("--version"))
@@ -1170,12 +1170,12 @@ fn clang_said() -> Said uses io, fs, net {
 }
 
 /// Asks clang, if it was not asked yet.
-pub fn ask(inout said: Said) uses io, fs, net { if !said.asked { said = clang_said() } }
+fn ask(inout said: Said) uses io, fs, net { if !said.asked { said = clang_said() } }
 
 /// Whether the IR writes float constants in LLVM 23's `f0x` form (llvm.F0X_LLVM): the clang
 /// that builds it is that new. EIDER_LLVM_FLOAT=f0x or =hex forces either spelling (the hex
 /// double and bitcast form is read by every LLVM since 17). This is the one place that decides.
-pub fn llvm_f0x_of(said: Said) -> bool uses io {
+fn llvm_f0x_of(said: Said) -> bool uses io {
     match env.get(s("EIDER_LLVM_FLOAT")) {
         Some(x) => {
             if bytes.eq(x, s("f0x")) { return true }
@@ -1187,10 +1187,10 @@ pub fn llvm_f0x_of(said: Said) -> bool uses io {
 }
 
 /// clang for the IR; exits 3 when it can't run or is older than LLVM `min`.
-fn llvm_cc(min: u64) -> List[u8] uses io, fs, net { llvm_cc_of(clang_said(), min, List.new()) }
+private fn llvm_cc(min: u64) -> List[u8] uses io, fs, net { llvm_cc_of(clang_said(), min, List.new()) }
 
 /// `llvm_cc` from what clang said, for a build with `--target tgt`.
-fn llvm_cc_of(said: Said, min: u64, tgt: List[u8]) -> List[u8] uses io {
+private fn llvm_cc_of(said: Said, min: u64, tgt: List[u8]) -> List[u8] uses io {
     let cc = llvm_name()
     if !said.ran {
         let mut m = s("building a program needs clang (LLVM ")
@@ -1222,7 +1222,7 @@ fn llvm_cc_of(said: Said, min: u64, tgt: List[u8]) -> List[u8] uses io {
 
 /// The target clang builds for, from what it said: llvm_abi's AARCH64 for aarch64 or
 /// arm64, X86_64_WIN for Windows, else X86_64 (also without clang: emit-llvm then emits x86-64 IR).
-pub fn target_arch(tgt: List[u8], said: Said) -> u32 uses io, fs, net {
+fn target_arch(tgt: List[u8], said: Said) -> u32 uses io, fs, net {
     if tgt.len() > 0 { return if bytes.starts_with(tgt, s("aarch64")) { 1 } else { 0 } }
     let m = machine_of(said)
     if bytes.starts_with(m, s("aarch64")) || bytes.starts_with(m, s("arm64")) { return 1 }
@@ -1231,10 +1231,10 @@ pub fn target_arch(tgt: List[u8], said: Said) -> u32 uses io, fs, net {
 }
 
 /// Whether triple `m` is a Windows one (`x86_64-w64-windows-gnu`, `x86_64-w64-mingw32`).
-fn windows_triple(m: List[u8]) -> bool { bytes.find(m, s("windows"), 0).is_some() || bytes.find(m, s("mingw"), 0).is_some() }
+private fn windows_triple(m: List[u8]) -> bool { bytes.find(m, s("windows"), 0).is_some() || bytes.find(m, s("mingw"), 0).is_some() }
 
 /// The triple in clang's `--version` (its line `Target: `), else what `-dumpmachine` says.
-fn machine_of(said: Said) -> List[u8] uses io, fs, net {
+private fn machine_of(said: Said) -> List[u8] uses io, fs, net {
     for l in bytes.lines(said.out) {
         if bytes.starts_with(l, s("Target: ")) { return bytes.slice(l, 8, l.len()) }
     }
@@ -1242,7 +1242,7 @@ fn machine_of(said: Said) -> List[u8] uses io, fs, net {
 }
 
 /// The triple clang builds for (`<clang> -dumpmachine`), or empty without clang.
-fn clang_machine() -> List[u8] uses io, fs, net {
+private fn clang_machine() -> List[u8] uses io, fs, net {
     let mut v: List[List[u8]] = List.new()
     v.push(llvm_name())
     v.push(s("-dumpmachine"))
@@ -1258,7 +1258,7 @@ fn clang_machine() -> List[u8] uses io, fs, net {
 /// compiler that doesn't know them, or is itself WebAssembly (the seed, which runs on any machine),
 /// or was given its clang (`EIDER_LLVM_CC`, which decides the machine), asks clang (still empty
 /// without clang).
-pub fn target_names(tgt: List[u8], wasm: bool) -> (List[u8], List[u8]) uses io, fs, net {
+fn target_names(tgt: List[u8], wasm: bool) -> (List[u8], List[u8]) uses io, fs, net {
     if wasm { return (s("wasm32"), s("none")) }
     let mut m = tgt.copy()
     if m.len() == 0 {
@@ -1277,19 +1277,19 @@ pub fn target_names(tgt: List[u8], wasm: bool) -> (List[u8], List[u8]) uses io, 
 }
 
 /// Whether this compiler builds for macOS (without `--target`), whose linker lacks some of ELF's options.
-fn for_macos() -> bool uses io, fs, net {
+private fn for_macos() -> bool uses io, fs, net {
     let (_, os) = target_names(List.new(), false)
     bytes.eq(if os.len() > 0 { os } else { s(sys.OS) }, s("macos"))
 }
 
 /// Whether this compiler builds for Windows (without `--target`).
-fn for_windows() -> bool uses io, fs, net {
+private fn for_windows() -> bool uses io, fs, net {
     let (_, os) = target_names(List.new(), false)
     bytes.eq(if os.len() > 0 { os } else { s(sys.OS) }, s("windows"))
 }
 
 /// The name a program built for this machine gets when `name` was asked for: with `.exe` on Windows.
-fn exe_name(name: List[u8]) -> List[u8] uses io, fs, net {
+private fn exe_name(name: List[u8]) -> List[u8] uses io, fs, net {
     if !for_windows() || bytes.ends_with(name, s(".exe")) { return name }
     let mut n = name.copy()
     bytes.append(inout n, s(".exe"))
@@ -1297,7 +1297,7 @@ fn exe_name(name: List[u8]) -> List[u8] uses io, fs, net {
 }
 
 /// clang's argv for the IR (without the output and input files).
-fn llvm_argv(lcc: List[u8], release: bool, debug: bool, pic: bool, lto: bool) -> List[List[u8]] uses io, fs, net {
+private fn llvm_argv(lcc: List[u8], release: bool, debug: bool, pic: bool, lto: bool) -> List[List[u8]] uses io, fs, net {
     let mut argv: List[List[u8]] = List.new()
     argv.push(lcc)
     argv.push(s("-c"))
@@ -1318,7 +1318,7 @@ fn llvm_argv(lcc: List[u8], release: bool, debug: bool, pic: bool, lto: bool) ->
 }
 
 /// The bits of llvm.SAN_* for the names of one `-fsanitize=` list.
-fn sanitize_bits(list: List[u8]) -> u32 {
+private fn sanitize_bits(list: List[u8]) -> u32 {
     let mut m: u32 = 0
     for part in bytes.split(list, 44) {
         if bytes.eq(part, s("address")) && m % 2 == 0 { m += llvm.SAN_ADDRESS }
@@ -1334,7 +1334,7 @@ fn sanitize_bits(list: List[u8]) -> u32 {
 /// `-fno-sanitize=<list>` takes its own away, in the order they are written (clang's rule).
 /// The others of a list (undefined and its parts, leak) are clang's C front end's or the
 /// runtime library's and change nothing in the IR.
-fn sanitize_mask_of(flags: List[u8]) -> u32 {
+private fn sanitize_mask_of(flags: List[u8]) -> u32 {
     let mut m: u32 = 0
     for x in bytes.split(flags, 32) {
         if bytes.starts_with(x, s("-fsanitize=")) {
@@ -1359,7 +1359,7 @@ fn sanitize_mask_of(flags: List[u8]) -> u32 {
 /// The sanitizers the IR is built with (llvm.program's `san`): those of EIDER_CFLAGS, which
 /// is also where `--sanitize` and `--race` put theirs (sanitize.ei). clang gets the same flags
 /// for the IR (llvm_argv), and instruments the functions that carry the attributes (#280).
-pub fn sanitize_mask() -> u32 uses io {
+fn sanitize_mask() -> u32 uses io {
     match env.get(s("EIDER_CFLAGS")) {
         Some(f) => sanitize_mask_of(f)
         None => 0
@@ -1367,7 +1367,7 @@ pub fn sanitize_mask() -> u32 uses io {
 }
 
 /// Whether EIDER_CFLAGS's last -O flag is -O0 (a release build made unoptimized: no LTO).
-fn unoptimized() -> bool uses io {
+private fn unoptimized() -> bool uses io {
     let mut o0 = false
     match env.get(s("EIDER_CFLAGS")) {
         Some(f) => {
@@ -1382,7 +1382,7 @@ fn unoptimized() -> bool uses io {
 
 /// Whether the LLVM module is split into units (llvm_units.ei): unless EIDER_LLVM_UNITS is
 /// `0` or `off` (the whole module as one unit, as before C8.27; for comparison).
-pub fn llvm_units_on() -> bool uses io {
+fn llvm_units_on() -> bool uses io {
     match env.get(s("EIDER_LLVM_UNITS")) {
         Some(x) => !(bytes.eq(x, s("0")) || bytes.eq(x, s("off")))
         None => true
@@ -1392,7 +1392,7 @@ pub fn llvm_units_on() -> bool uses io {
 /// Whether a build keeps and uses a program manifest (manifest.ei; docs/compiler.md "C8.118"):
 /// with the cache on, unless EIDER_MANIFEST is `0` or `off` (every build then runs the whole
 /// front end, as before C8.118).
-pub fn manifest_on() -> bool uses io {
+fn manifest_on() -> bool uses io {
     if cache_dir().len() == 0 { return false }
     match env.get(s("EIDER_MANIFEST")) {
         Some(x) => !(bytes.eq(x, s("0")) || bytes.eq(x, s("off")))
@@ -1402,7 +1402,7 @@ pub fn manifest_on() -> bool uses io {
 
 /// What identifies this compiler for a manifest's key: `<length>:<SHA-256>` of its own binary
 /// (sys.self_path), or "" where that can't be read (then no manifest is used).
-pub fn self_id() -> List[u8] uses io, fs {
+fn self_id() -> List[u8] uses io, fs {
     if sys.self_path() < 0 { return List.new() }
     match fs.read(sys.take()) {
         Ok(t) => {
@@ -1417,7 +1417,7 @@ pub fn self_id() -> List[u8] uses io, fs {
 
 /// Whether clang `cc` links a ThinLTO probe with lld (EIDER_LLVM_LTO=0: no LTO; nor on macOS, where the
 /// link would be given options of ELF's only).
-fn thin_lto(cc: List[u8], dir: List[u8]) -> bool uses io, fs, net {
+private fn thin_lto(cc: List[u8], dir: List[u8]) -> bool uses io, fs, net {
     match env.get(s("EIDER_LLVM_LTO")) {
         Some(x) => { if bytes.eq(x, s("0")) || bytes.eq(x, s("off")) { return false } }
         None => {}
@@ -1442,7 +1442,7 @@ fn thin_lto(cc: List[u8], dir: List[u8]) -> bool uses io, fs, net {
 /// into a program (build.ei; docs/compiler.md "C8.27: incremental builds") as `pl` says, returning
 /// its path (in the cache, else `exe`). Units: every LLVM unit compiled by clang, and the C core's
 /// two sources by $CC. `hashes`: of the units' texts (build.Unit.hash), or empty.
-fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], dir: List[u8], exe: List[u8], jobs: u64, mf: manifest.Pending) -> List[u8] uses io, fs, net, clock {
+private fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], dir: List[u8], exe: List[u8], jobs: u64, mf: manifest.Pending) -> List[u8] uses io, fs, net, clock {
     let mut units: List[build.Unit] = List.new()
     let none: List[List[u8]] = List.new()
     for i in 0..lls.len() {
@@ -1468,11 +1468,11 @@ fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], hashes: L
 /// What a build of LLVM units is besides the units' texts (`plan_llvm`): clang's command for
 /// them (`la`) and its identity (`ltool`), the C core's units, the link command (`ld`, `nokey`,
 /// `post`), the linker's identity (`tool`) and the keys that go with the units' (`extra_keys`).
-type Plan = { la: List[List[u8]], ltool: List[u8], core: List[build.Unit], extra_keys: List[List[u8]], ld: List[List[u8]], nokey: List[List[u8]], post: List[List[u8]], tool: List[u8] }
+private type Plan = { la: List[List[u8]], ltool: List[u8], core: List[build.Unit], extra_keys: List[List[u8]], ld: List[List[u8]], nokey: List[List[u8]], post: List[List[u8]], tool: List[u8] }
 
 /// The part of an LLVM unit's key that is not its text (build.unit_key: the compiler's identity
 /// and command): a manifest's unit keys are those of a build with the same one.
-fn units_cmd(pl: Plan) -> List[u8] {
+private fn units_cmd(pl: Plan) -> List[u8] {
     let mut parts: List[List[u8]] = List.new()
     parts.push(s("eiderc units 1"))
     parts.push(pl.ltool)
@@ -1482,7 +1482,7 @@ fn units_cmd(pl: Plan) -> List[u8] {
 }
 
 /// What a program of `pl` is built with, besides its own code (passes.ei).
-fn run_key(pl: Plan) -> List[u8] {
+private fn run_key(pl: Plan) -> List[u8] {
     let mut parts: List[List[u8]] = List.new()
     parts.push(units_cmd(pl))
     parts.push(pl.tool)
@@ -1495,7 +1495,7 @@ fn run_key(pl: Plan) -> List[u8] {
 }
 
 /// `run_key` for the test program that these options build; `prog`: a program that is a test as a whole.
-pub fn test_key(release: bool, libs: List[List[u8]], debug: bool, jobs: u64, prog: Option[Program], said: Said) -> List[u8] uses io, fs, net, clock {
+fn test_key(release: bool, libs: List[List[u8]], debug: bool, jobs: u64, prog: Option[Program], said: Said) -> List[u8] uses io, fs, net, clock {
     let dir = work_dir()
     let k = run_key(plan_llvm(dir, release, libs, debug, false, jobs, List.new(), no_cross(), said))
     build.remove(dir)
@@ -1503,7 +1503,7 @@ pub fn test_key(release: bool, libs: List[List[u8]], debug: bool, jobs: u64, pro
 }
 
 /// (other expected output is another test)
-fn result_key(run: List[u8], prog: Option[Program]) -> List[u8] {
+private fn result_key(run: List[u8], prog: Option[Program]) -> List[u8] {
     match prog {
         Some(p) => build.key(List[run, p.want])
         None => run
@@ -1514,7 +1514,7 @@ fn result_key(run: List[u8], prog: Option[Program]) -> List[u8] {
 /// when it is not there: every key but the LLVM units' is computed as `compile_plan` computes
 /// it (the compilers as they are now, the flags, the C core's sources, the libraries), and the
 /// units' keys are the manifest's when the units would be compiled by the same command.
-fn cached_llvm(st: manifest.Stored, pl: Plan) -> List[u8] uses io, fs {
+private fn cached_llvm(st: manifest.Stored, pl: Plan) -> List[u8] uses io, fs {
     let cache = cache_dir()
     if cache.len() == 0 { return List.new() }
     if !bytes.eq(units_cmd(pl), st.cmd) { return List.new() }
@@ -1532,7 +1532,7 @@ fn cached_llvm(st: manifest.Stored, pl: Plan) -> List[u8] uses io, fs {
 }
 
 /// The options of a ThinLTO link that do not change its result: the job count, and lld's own cache.
-fn lto_flags(inout nokey: List[List[u8]], jobs: u64) uses io, fs, net {
+private fn lto_flags(inout nokey: List[List[u8]], jobs: u64) uses io, fs, net {
     let cache = cache_dir()
     let mut j = s("-Wl,--thinlto-jobs=")
     let mut n = jobs_or_default(jobs)
@@ -1564,7 +1564,7 @@ fn lto_flags(inout nokey: List[List[u8]], jobs: u64) uses io, fs, net {
 /// native objects linked by $CC. `prof`: the C core gets -DEI_RT_PROFILE.
 /// `said`: what clang's `--version` printed when the caller asked already (`clang_said`), so
 /// that it is not asked twice more here; `not_asked()`: ask.
-fn plan_llvm(dir: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, tgt: List[u8], x: Cross, said: Said) -> Plan uses io, fs, net {
+private fn plan_llvm(dir: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, tgt: List[u8], x: Cross, said: Said) -> Plan uses io, fs, net {
     let core = fs.join(root(), s("core"))
     let mut cc = cc_argv(core, release, tgt, x)
     if debug { cc.push(s("-g")) }
@@ -1636,7 +1636,7 @@ fn plan_llvm(dir: List[u8], release: bool, libs: List[List[u8]], debug: bool, pr
 /// `@sysroot-libc:<SHA-256>` of `$EIDER_SYSROOT/usr/lib/libc.a` (or `lib/libc.a`), for the key of a
 /// program linked against that sysroot; "" without a sysroot, with the cache off, or when clang finds
 /// its C library elsewhere.
-fn sysroot_libc_key() -> List[u8] uses io, fs {
+private fn sysroot_libc_key() -> List[u8] uses io, fs {
     if cache_dir().len() == 0 { return List.new() }
     let root: List[u8] = match env.get(s("EIDER_SYSROOT")) {
         Some(r) => r
@@ -1658,29 +1658,29 @@ fn sysroot_libc_key() -> List[u8] uses io, fs {
     List.new()
 }
 
-fn lcc_argv(lcc: List[u8]) -> List[List[u8]] {
+private fn lcc_argv(lcc: List[u8]) -> List[List[u8]] {
     let mut a: List[List[u8]] = List.new()
     a.push(lcc)
     a
 }
 
 /// A build that is planned but has no units yet: its work directory and its plan.
-pub type Ready = { dir: List[u8], pl: Plan }
+type Ready = { dir: List[u8], pl: Plan }
 
-pub fn ready(release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, tgt: List[u8], x: Cross, said: Said) -> Ready uses io, fs, net, clock {
+fn ready(release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, tgt: List[u8], x: Cross, said: Said) -> Ready uses io, fs, net, clock {
     let dir = work_dir()
     Ready(dir, plan_llvm(dir, release, libs, debug, prof, jobs, tgt, x, said))
 }
 
 /// Whether the cache has the object of the LLVM unit `name` whose text has the hash `hash`.
-pub fn has_unit(b: Ready, name: List[u8], hash: List[u8]) -> bool uses io, fs {
+fn has_unit(b: Ready, name: List[u8], hash: List[u8]) -> bool uses io, fs {
     let none: List[List[u8]] = List.new()
     build.has_object(cache_dir(), build.unit_key(build.Unit(name, s(".ll"), List.new(), List.new(), b.pl.la, b.pl.ltool, none, hash)))
 }
 
 /// `eiderc build`: the executable of the planned build `b` at `out` (default: the source file's stem). `mf`: the
 /// manifest to record with the program (manifest.none(): none).
-pub fn build_llvm(b: Ready, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], file: List[u8], out: List[u8], jobs: u64, tgt: List[u8], mf: manifest.Pending) uses io, fs, net, clock {
+fn build_llvm(b: Ready, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], file: List[u8], out: List[u8], jobs: u64, tgt: List[u8], mf: manifest.Pending) uses io, fs, net, clock {
     let mut dest = out.copy()
     if dest.len() == 0 { dest = stem(file) }
     if tgt.len() == 0 { dest = exe_name(dest) }
@@ -1696,7 +1696,7 @@ pub fn build_llvm(b: Ready, lnames: List[List[u8]], lls: List[List[u8]], hashes:
 }
 
 /// Copy the program `path` out of the cache to `dest`.
-fn copy_out(path: List[u8], dest: List[u8]) uses io, fs, net {
+private fn copy_out(path: List[u8], dest: List[u8]) uses io, fs, net {
     if sys.OS == "windows" {
         // a program that is running can be renamed there, not removed
         let mut old = dest.copy()
@@ -1726,7 +1726,7 @@ fn copy_out(path: List[u8], dest: List[u8]) uses io, fs, net {
 /// `build_llvm` for a program whose front end the manifest `st` stands for: true when its
 /// program was in the cache and is now at `out`; false (and nothing done but the output's
 /// directory made, as the build that follows would) when it has to be built.
-pub fn build_cached(st: manifest.Stored, file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, release: bool, tgt: List[u8], x: Cross, said: Said) -> bool uses io, fs, net, clock {
+fn build_cached(st: manifest.Stored, file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, release: bool, tgt: List[u8], x: Cross, said: Said) -> bool uses io, fs, net, clock {
     let mut dest = out.copy()
     if dest.len() == 0 { dest = stem(file) }
     if tgt.len() == 0 { dest = exe_name(dest) }
@@ -1739,14 +1739,14 @@ pub fn build_cached(st: manifest.Stored, file: List[u8], out: List[u8], libs: Li
 }
 
 /// What a run left: the exit code, and (when asked) the coverage counts and the test log (testlog.ei) the program wrote.
-pub type Ran = { code: i32, cov: List[u8], log: List[u8] }
+type Ran = { code: i32, cov: List[u8], log: List[u8] }
 
 /// `eiderc run|test`: build (or take from the cache) and run; the program's exit code (128 + n when signal n killed
 /// it). `args` are the program's arguments (`eiderc run x.ei [--] args...`; none for `test`); `envs`: `NAME=value`
 /// settings the program starts with. With `cov`, the program is started with
 /// EIDER_COVERAGE naming a file in the work directory (the runtime's ei_cov_hit writes its
 /// counters there at exit) and `Ran.cov` is that file's text. `tests`: a test program of which only what changed is run.
-pub fn run_llvm_ran(b: Ready, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], file: List[u8], args: List[List[u8]], envs: List[List[u8]], jobs: u64, cov: bool, tests: Option[passes.Tests], prog: Option[Program], mf: manifest.Pending) -> Ran uses io, fs, net, clock {
+fn run_llvm_ran(b: Ready, lnames: List[List[u8]], lls: List[List[u8]], hashes: List[List[u8]], file: List[u8], args: List[List[u8]], envs: List[List[u8]], jobs: u64, cov: bool, tests: Option[passes.Tests], prog: Option[Program], mf: manifest.Pending) -> Ran uses io, fs, net, clock {
     let dir = b.dir
     let pl = b.pl
     let exe = compile_plan(pl, lnames, lls, hashes, dir, fs.join(dir, exe_name(stem(file))), jobs, mf)
@@ -1764,7 +1764,7 @@ pub fn run_llvm_ran(b: Ready, lnames: List[List[u8]], lls: List[List[u8]], hashe
 
 /// Runs the test program `exe`, but for the tests that passed as they are (`ts`; EIDER_TEST_SAME, the runtime's ei_test), and
 /// keeps which passed now.
-fn run_tests(exe: List[u8], dir: List[u8], envs: List[List[u8]], run0: List[u8], ts: passes.Tests, prog: Option[Program]) -> Ran uses io, fs, net, clock {
+private fn run_tests(exe: List[u8], dir: List[u8], envs: List[List[u8]], run0: List[u8], ts: passes.Tests, prog: Option[Program]) -> Ran uses io, fs, net, clock {
     let run = result_key(run0, prog)
     let mut es = envs.copy()
     match prog {
@@ -1786,7 +1786,7 @@ fn run_tests(exe: List[u8], dir: List[u8], envs: List[List[u8]], run0: List[u8],
 
 /// `run_llvm` for a program whose front end the manifest `st` stands for: when its program is
 /// in the cache it is run (`unchanged`: but for the tests that passed as they are); otherwise None, nothing done.
-pub fn run_cached(st: manifest.Stored, file: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, unchanged: bool, prog: Option[Program], said: Said) -> Option[Ran] uses io, fs, net, clock {
+fn run_cached(st: manifest.Stored, file: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, args: List[List[u8]], envs: List[List[u8]], jobs: u64, unchanged: bool, prog: Option[Program], said: Said) -> Option[Ran] uses io, fs, net, clock {
     let dir = work_dir()
     let pl = plan_llvm(dir, release, libs, debug, prof, jobs, List.new(), no_cross(), said)
     let exe = cached_llvm(st, pl)
@@ -1801,7 +1801,7 @@ pub fn run_cached(st: manifest.Stored, file: List[u8], release: bool, libs: List
 /// The program `exe` (a file of the cache, named by a hash) under the name the user knows it by, which it sees as its first
 /// argument: a link in the work directory `dir`, or a copy where links aren't allowed (Windows). The name is the package's when
 /// `file` is the package's program, else the file's.
-fn called(exe: List[u8], dir: List[u8], file: List[u8]) -> List[u8] uses fs {
+private fn called(exe: List[u8], dir: List[u8], file: List[u8]) -> List[u8] uses fs {
     let mut name = stem(file)
     match fs.read(fs.join(fs.dirname(file), s("eider.toml"))) {
         Ok(t) => {
@@ -1824,7 +1824,7 @@ fn called(exe: List[u8], dir: List[u8], file: List[u8]) -> List[u8] uses fs {
 }
 
 /// `sp` with the `NAME=value` setting `x`.
-fn with_setting(sp: proc.Spec, x: List[u8]) -> proc.Spec {
+private fn with_setting(sp: proc.Spec, x: List[u8]) -> proc.Spec {
     match bytes.find(x, s("="), 0) {
         Some(i) => sp.with_env(bytes.slice(x, 0, i), bytes.slice(x, i + 1, x.len()))
         None => sp
@@ -1833,21 +1833,21 @@ fn with_setting(sp: proc.Spec, x: List[u8]) -> proc.Spec {
 
 /// A program that is a test as a whole: it passes when it ends with 0 and what it prints (both outputs, as they come) is `want`, the
 /// text of the file `file`. `name`: what the test is called.
-pub type Program = { name: List[u8], file: List[u8], want: List[u8] }
+type Program = { name: List[u8], file: List[u8], want: List[u8] }
 
 /// `t` without the line ends at its end.
-fn trimmed(t: List[u8]) -> List[u8] {
+private fn trimmed(t: List[u8]) -> List[u8] {
     let mut n = t.len()
     while n > 0 && (t[n - 1] == 10 || t[n - 1] == 13) { n -= 1 }
     bytes.slice(t, 0, n)
 }
 
 /// Whether the settings for a test program say `--update`.
-fn updating(envs: List[List[u8]]) -> bool { envs.any(|x: List[u8]| -> bool bytes.eq(x, s("EIDER_TEST_UPDATE=1"))) }
+private fn updating(envs: List[List[u8]]) -> bool { envs.any(|x: List[u8]| -> bool bytes.eq(x, s("EIDER_TEST_UPDATE=1"))) }
 
 /// Reports the test `p`, whose program printed `got` and ended with `code`, as the runtime reports a test; whether it passed.
 /// `update`: what it printed becomes what is expected.
-fn judge(p: Program, got: List[u8], code: i32, update: bool) -> bool uses io, fs {
+private fn judge(p: Program, got: List[u8], code: i32, update: bool) -> bool uses io, fs {
     let mut m = s("test ")
     bytes.append(inout m, p.name)
     let ws = bytes.lines(trimmed(p.want))
@@ -1911,7 +1911,7 @@ fn judge(p: Program, got: List[u8], code: i32, update: bool) -> bool uses io, fs
 }
 
 /// Run the program `exe` (built in, or beside, the work directory `dir`, which is removed); `prog`: as the test it is.
-fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u8]], cov: bool, prog: Option[Program]) -> Ran uses io, fs, net, clock {
+private fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u8]], cov: bool, prog: Option[Program]) -> Ran uses io, fs, net, clock {
     let mut argv: List[List[u8]] = List.new()
     let covfile = fs.join(dir, s("coverage.txt"))
     // `NAME=value` settings for the program (`eiderc test --filter`, --bench, --fuzz)
@@ -1984,7 +1984,7 @@ fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: List[List[u
 /// `eiderc build --lib`: the library's IR compiled with -O2 -fPIC, with the C core. `lls` (names `lnames`): the units of a program
 /// (`compile_plan`), each cached, so an edit compiles what it changed; or the module as one, cached too.
 /// `release`: optimized (`--no-opt`: not).
-pub fn build_lib_llvm(lnames: List[List[u8]], lls: List[List[u8]], h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, jobs: u64, release: bool) uses io, fs, net, clock {
+fn build_lib_llvm(lnames: List[List[u8]], lls: List[List[u8]], h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], debug: bool, jobs: u64, release: bool) uses io, fs, net, clock {
     let dir = work_dir()
     let lcc = llvm_cc(17)
     let lto = lls.len() > 1 && release && !unoptimized() && thin_lto(lcc, dir)
@@ -2017,12 +2017,12 @@ pub fn build_lib_llvm(lnames: List[List[u8]], lls: List[List[u8]], h: List[u8], 
 
 /// Whether a library can be made from units: `one_object` needs a linker that joins objects, and what makes the names that only the
 /// units share the object's own again. Not on Windows, whose linker joins none.
-pub fn lib_units_on() -> bool uses io, fs, net {
+fn lib_units_on() -> bool uses io, fs, net {
     llvm_units_on() && !for_windows() && (for_macos() || localizer().len() > 0)
 }
 
 /// The program that makes an object's hidden names its own (ELF): binutils' objcopy, or LLVM's; "" when neither is there.
-fn localizer() -> List[u8] uses io, fs, net {
+private fn localizer() -> List[u8] uses io, fs, net {
     for name in ["objcopy", "llvm-objcopy"] {
         let mut v: List[List[u8]] = List.new()
         v.push(s(name))
@@ -2038,7 +2038,7 @@ fn localizer() -> List[u8] uses io, fs, net {
 /// The units of a library as one object (cached like a program), in which only what the library exports can be seen: a name that the
 /// units share (`define hidden`) would otherwise meet the same name of another library in one program. Apple's linker makes such
 /// names the object's own when it joins; elsewhere `localizer` does.
-fn one_object(units: List[build.Unit], lcc: List[u8], tool_key: List[u8], lto: bool, dir: List[u8], jobs: u64) -> List[u8] uses io, fs, net, clock {
+private fn one_object(units: List[build.Unit], lcc: List[u8], tool_key: List[u8], lto: bool, dir: List[u8], jobs: u64) -> List[u8] uses io, fs, net, clock {
     let mut ld: List[List[u8]] = List.new()
     ld.push(lcc)
     ld.push(s("-r"))

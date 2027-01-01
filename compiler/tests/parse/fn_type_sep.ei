@@ -1,1 +1,1 @@
-fn f(g: fn(i32 i32)) {}
+private fn f(g: fn(i32 i32)) {}

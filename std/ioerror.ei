@@ -15,7 +15,7 @@ import std.error
 
 /// What went wrong. The first group are the core's portable error kinds (core/ABI.md "Error
 /// kinds"); the rest are the stream layer's own.
-pub type Kind =
+type Kind =
     | Other
     | WouldBlock
     | InProgress
@@ -50,7 +50,7 @@ pub type Kind =
 /// An error of the system: its kind, to act on (`e.kind == ioerror.TimedOut`), a message for people
 /// ("read: Connection reset by peer"), and the system's number for it (`errno`), 0 when the error is not the system's.
 /// The numbers differ between systems, so compare kinds. Shows as its message.
-pub type Error = { kind: Kind, message: String, code: i32 }
+type Error = { kind: Kind, message: String, code: i32 }
 
 impl Show for Error {
     fn show(self, inout out: String) { out.append(self.message) }
@@ -64,7 +64,7 @@ impl error.Error for Error {
 }
 
 /// The kind for core kind number `k` (core/ABI.md "Error kinds").
-pub fn kind_of(k: i32) -> Kind {
+fn kind_of(k: i32) -> Kind {
     match k {
         1 => WouldBlock
         2 => InProgress
@@ -95,14 +95,14 @@ pub fn kind_of(k: i32) -> Kind {
 }
 
 /// An error with this message for a negative core status: its kind and its number.
-pub fn of(status: i64, message: String) -> Error {
+fn of(status: i64, message: String) -> Error {
     // (a status of the resolver is not a number of the system)
     let code = if status < 0 && status > -100000 { (0 - status) as i32 } else { 0 }
     Error(kind_of(os.err_kind(status)), message, code)
 }
 
 /// "<what>: <the system's message>" for a negative core status.
-pub fn from_status[T: Show](what: T, status: i64) -> Error {
+fn from_status[T: Show](what: T, status: i64) -> Error {
     // (the same words whether the time of the call ended or that of `task.within`)
     if os.err_kind(status) == 9 { return of(status, timed_out(what).message) }
     let mut m = what.to_string()
@@ -112,7 +112,7 @@ pub fn from_status[T: Show](what: T, status: i64) -> Error {
 }
 
 /// "<what> <name>: <the system's message>", for a path or another name the call was about.
-pub fn about(what: str, name: List[u8], status: i64) -> Error {
+fn about(what: str, name: List[u8], status: i64) -> Error {
     let mut m = String.from(what)
     m.push_str(" ")
     m.append(sys.to_string(name))
@@ -120,16 +120,16 @@ pub fn about(what: str, name: List[u8], status: i64) -> Error {
 }
 
 /// An error that is not the system's: `ioerror.new(ioerror.InvalidData, "line {n}: no value")`.
-pub fn new[T: Show](kind: Kind, message: T) -> Error { Error(kind, message.to_string(), 0) }
+fn new[T: Show](kind: Kind, message: T) -> Error { Error(kind, message.to_string(), 0) }
 
 /// A text error about what the caller passed, with its kind: `parse(text).map_err(ioerror.invalid_input)?`.
-pub fn invalid_input(message: String) -> Error { Error(InvalidInput, message, 0) }
+fn invalid_input(message: String) -> Error { Error(InvalidInput, message, 0) }
 
 /// A text error about what was read, with its kind: `parse(fs.read(path)?).map_err(ioerror.invalid_data)?`.
-pub fn invalid_data(message: String) -> Error { Error(InvalidData, message, 0) }
+fn invalid_data(message: String) -> Error { Error(InvalidData, message, 0) }
 
 /// "<what>: timed out", kind TimedOut.
-pub fn timed_out[T: Show](what: T) -> Error {
+fn timed_out[T: Show](what: T) -> Error {
     let mut m = what.to_string()
     m.push_str(": timed out")
     Error(TimedOut, m, 0)

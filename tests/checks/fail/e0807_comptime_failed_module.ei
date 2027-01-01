@@ -1,4 +1,4 @@
-// expect: E0807 11:11
+// expect: E0807 11:7
 // A failed constant of another module, read here directly, through that module's functions and through its
 // own dependent constant: the only diagnostic is the failed constant's, in lib/failtab.ei (line 11).
 import lib.failtab

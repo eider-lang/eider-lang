@@ -26,18 +26,18 @@ import std.proc
 import json
 import eider.vers
 
-pub const DEFAULT: str = "github:eider-lang/eider-lang"
+const DEFAULT: str = "github:eider-lang/eider-lang"
 
 /// `url` is the asset's API URL (github) or its path (a directory).
-pub type Asset = { name: List[u8], url: List[u8] }
-pub type Release = { version: vers.Version, tag: List[u8], assets: List[Asset] }
+type Asset = { name: List[u8], url: List[u8] }
+type Release = { version: vers.Version, tag: List[u8], assets: List[Asset] }
 /// `kind` is "github" (`place` is owner/repo) or "dir" (`place` is the directory).
-pub type Source = { kind: List[u8], place: List[u8], api: List[u8] }
+type Source = { kind: List[u8], place: List[u8], api: List[u8] }
 
-fn text(m: List[u8]) -> String { String.from_bytes(m).unwrap_or(String.from("?")) }
-fn is(a: List[u8], s: str) -> bool { bytes.eq(a, s.bytes()) }
+private fn text(m: List[u8]) -> String { String.from_bytes(m).unwrap_or(String.from("?")) }
+private fn is(a: List[u8], s: str) -> bool { bytes.eq(a, s.bytes()) }
 
-fn getenv(n: str) -> List[u8] uses io {
+private fn getenv(n: str) -> List[u8] uses io {
     match env.get(n.bytes()) {
         Some(v) => v
         None => List.new()
@@ -45,7 +45,7 @@ fn getenv(n: str) -> List[u8] uses io {
 }
 
 /// The source `EIDER_RELEASES` names, else `configured` (config.toml), else DEFAULT.
-pub fn from_settings(configured: List[u8]) -> Result[Source, error.Failure] uses io, fs {
+fn from_settings(configured: List[u8]) -> Result[Source, error.Failure] uses io, fs {
     let mut s = getenv("EIDER_RELEASES")
     if s.len() == 0 { s = configured.copy() }
     if s.len() == 0 { s = DEFAULT.bytes() }
@@ -75,7 +75,7 @@ pub fn from_settings(configured: List[u8]) -> Result[Source, error.Failure] uses
 }
 
 /// The source in words, for messages.
-pub fn describe(src: Source) -> List[u8] {
+fn describe(src: Source) -> List[u8] {
     let mut m: List[u8] = List.new()
     if is(src.kind, "github") {
         bytes.append(inout m, "the GitHub releases of ".bytes())
@@ -91,7 +91,7 @@ pub fn describe(src: Source) -> List[u8] {
 
 /// The GitHub token: GH_TOKEN, else GITHUB_TOKEN, else `gh auth token`; empty when there is
 /// none (the requests are then anonymous: enough for a public repository).
-pub fn token() -> List[u8] uses io, fs, net {
+fn token() -> List[u8] uses io, fs, net {
     let t = bytes.trim(getenv("GH_TOKEN"))
     if t.len() > 0 { return t }
     let t2 = bytes.trim(getenv("GITHUB_TOKEN"))
@@ -111,7 +111,7 @@ pub fn token() -> List[u8] uses io, fs, net {
 }
 
 /// A directory for curl's header file that only the user can read.
-fn private_dir(tmp: List[u8]) -> Result[List[u8], error.Failure] uses io, fs, net {
+private fn private_dir(tmp: List[u8]) -> Result[List[u8], error.Failure] uses io, fs, net {
     let d = fs.join(tmp, ".curl".bytes())
     fs.mkdir_all(d)?
     if sys.OS == "windows" { return Ok(d) } // the user's profile is closed to other users
@@ -125,7 +125,7 @@ fn private_dir(tmp: List[u8]) -> Result[List[u8], error.Failure] uses io, fs, ne
 }
 
 /// GET `url` into `out`, with the token when there is one; Ok(the HTTP status). `accept` is the Accept header.
-fn get(src: Source, url: List[u8], accept: str, out: List[u8], tmp: List[u8]) -> Result[i64, error.Failure] uses io, fs, net {
+private fn get(src: Source, url: List[u8], accept: str, out: List[u8], tmp: List[u8]) -> Result[i64, error.Failure] uses io, fs, net {
     let tok = token()
     let d = private_dir(tmp)?
     let hdr = fs.join(d, "headers".bytes())
@@ -181,7 +181,7 @@ fn get(src: Source, url: List[u8], accept: str, out: List[u8], tmp: List[u8]) ->
     }
 }
 
-fn status_error(code: i64, what: List[u8], src: Source) -> String {
+private fn status_error(code: i64, what: List[u8], src: Source) -> String {
     let mut m = String.from("GitHub answered ")
     m.append(String.from_int(code))
     m.push_str(" for ")
@@ -201,14 +201,14 @@ fn status_error(code: i64, what: List[u8], src: Source) -> String {
 
 // ------------------------------------------------------------------ listing
 
-fn str_field(d: json.Doc, id: u32, k: str) -> List[u8] {
+private fn str_field(d: json.Doc, id: u32, k: str) -> List[u8] {
     match json.field(d, id, k) {
         Some(x) => json.as_str(d, x).unwrap_or(List.new())
         None => List.new()
     }
 }
 
-fn parse_github(body: List[u8]) -> Result[List[Release], error.Failure] {
+private fn parse_github(body: List[u8]) -> Result[List[Release], error.Failure] {
     let d = match json.parse(body) {
         Ok(x) => x
         Err(e) => {
@@ -250,7 +250,7 @@ fn parse_github(body: List[u8]) -> Result[List[Release], error.Failure] {
     Ok(out)
 }
 
-fn list_dir(src: Source) -> Result[List[Release], error.Failure] uses fs {
+private fn list_dir(src: Source) -> Result[List[Release], error.Failure] uses fs {
     if !fs.is_dir(src.place) {
         let mut m = String.from("the release directory ")
         m.append(text(src.place))
@@ -276,7 +276,7 @@ fn list_dir(src: Source) -> Result[List[Release], error.Failure] uses fs {
 }
 
 /// Every release (drafts left out), as the source lists them. `tmp` is a scratch directory.
-pub fn releases(src: Source, tmp: List[u8]) -> Result[List[Release], error.Failure] uses io, fs, net {
+fn releases(src: Source, tmp: List[u8]) -> Result[List[Release], error.Failure] uses io, fs, net {
     if is(src.kind, "dir") { return list_dir(src) }
     fs.mkdir_all(tmp)?
     let out = fs.join(tmp, "releases.json".bytes())
@@ -297,7 +297,7 @@ pub fn releases(src: Source, tmp: List[u8]) -> Result[List[Release], error.Failu
 }
 
 /// The newest release `w` accepts.
-pub fn find(rs: List[Release], w: vers.Want) -> Option[Release] {
+fn find(rs: List[Release], w: vers.Want) -> Option[Release] {
     let mut vs: List[vers.Version] = List.new()
     for r in rs { vs.push(r.version) }
     let best = vers.best(w, vs)?
@@ -307,7 +307,7 @@ pub fn find(rs: List[Release], w: vers.Want) -> Option[Release] {
     None
 }
 
-pub fn asset(r: Release, name: List[u8]) -> Option[Asset] {
+fn asset(r: Release, name: List[u8]) -> Option[Asset] {
     for a in r.assets {
         if bytes.eq(a.name, name) { return Some(a) }
     }
@@ -315,7 +315,7 @@ pub fn asset(r: Release, name: List[u8]) -> Option[Asset] {
 }
 
 /// Download `a` to `dest`.
-pub fn fetch(src: Source, a: Asset, dest: List[u8], tmp: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
+fn fetch(src: Source, a: Asset, dest: List[u8], tmp: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     if is(src.kind, "dir") {
         let data = fs.read(a.url)?
         return Ok(fs.write(dest, data)?)

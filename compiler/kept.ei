@@ -29,34 +29,34 @@ import eiderc.track
 import eiderc.tree
 import eiderc.types
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
 /// The units of a program in a build: for unit u (llvm_units.unit_of) its key, the hash of its text ("": the program has no
 /// such unit) and the names it shares with other units (llvm_units.Shared), and for each function what it asked for (llvm.Asks).
 /// `calls`: for a test program, the names each function has in its text, by which the tests to run are chosen (graph.ei).
-pub type Kept = { keys: List[List[u8]], hashes: List[List[u8]], shared: List[llvm_units.Shared], asks: Map[u64, llvm.Asks], names: Map[u64, u32], calls: Map[u64, List[List[u8]]] }
+type Kept = { keys: List[List[u8]], hashes: List[List[u8]], shared: List[llvm_units.Shared], asks: Map[u64, llvm.Asks], names: Map[u64, u32], calls: Map[u64, List[List[u8]]] }
 
-fn none() -> Kept { Kept(List.new(), List.new(), List.new(), Map.new(), Map.new(), Map.new()) }
+private fn none() -> Kept { Kept(List.new(), List.new(), List.new(), Map.new(), Map.new(), Map.new()) }
 
-fn word(inout out: List[u8], n: u64) {
+private fn word(inout out: List[u8], n: u64) {
     out.push(32)
     bytes.append(inout out, bytes.from_u64(n))
 }
 
 /// Whether the program has code of function g0.
-fn has_code(g0: ir.Fn) -> bool { g0.body > 0 && !g0.is_test }
+private fn has_code(g0: ir.Fn) -> bool { g0.body > 0 && !g0.is_test }
 
 /// How much each module has before its `comptime` constants are computed: consteval.ei adds their values at the end.
-pub type Size = { nodes: usize, toks: usize, strs: usize }
+type Size = { nodes: usize, toks: usize, strs: usize }
 
-pub fn sizes(p: resolve.Program) -> List[Size] {
+fn sizes(p: resolve.Program) -> List[Size] {
     let mut out: List[Size] = List.new()
     for x in p.mods { out.push(Size(x.ast.nodes.len(), x.toks.len(), x.strs.len())) }
     out
 }
 
 /// The hash of the values computed for module m's constants.
-fn values(p: resolve.Program, was: List[Size], m: usize) -> List[u8] {
+private fn values(p: resolve.Program, was: List[Size], m: usize) -> List[u8] {
     // (a module that comptime code made is all source)
     if m >= was.len() { return List.new() }
     let x = p.mods[m]
@@ -74,13 +74,13 @@ fn values(p: resolve.Program, was: List[Size], m: usize) -> List[u8] {
 
 /// What the source says, before checking: per module the hash of all of it and of what it sees, and the hash of the rest.
 /// `sees`: which modules each sees (tree.ei).
-pub type Seen = { whole: List[List[u8]], views: List[List[u8]], base: List[u8], sees: List[List[bool]] }
+type Seen = { whole: List[List[u8]], views: List[List[u8]], base: List[u8], sees: List[List[bool]] }
 
-pub fn unseen() -> Seen { Seen(List.new(), List.new(), List.new(), List.new()) }
+fn unseen() -> Seen { Seen(List.new(), List.new(), List.new(), List.new()) }
 
 /// `t`: the tree of all modules (tree.nodes); `was`: `sizes` before the constants were computed; `how`: what else decides
 /// how the program is checked (the options, the compiler, the target's names).
-pub fn seen(p: resolve.Program, t: tree.Tree, was: List[Size], how: List[List[u8]]) -> Seen {
+fn seen(p: resolve.Program, t: tree.Tree, was: List[Size], how: List[List[u8]]) -> Seen {
     let mut all = how.copy()
     all.push(s("read"))
     let mut own: Map[u64, u32] = Map.new()
@@ -125,7 +125,7 @@ pub fn seen(p: resolve.Program, t: tree.Tree, was: List[Size], how: List[List[u8
 }
 
 /// For check.ei: what must be the same per module for the checks of its functions to be, and what of a type's module.
-pub fn check_keys(p: resolve.Program, x: Seen) -> checks.Saved {
+fn check_keys(p: resolve.Program, x: Seen) -> checks.Saved {
     let mut out = checks.none()
     for m in 0..p.mods.len() {
         out.whole.push(build.key(List[x.base, p.mods[m].path, x.whole[m], x.views[m]]))
@@ -136,7 +136,7 @@ pub fn check_keys(p: resolve.Program, x: Seen) -> checks.Saved {
 
 /// The key of each unit. `made`: the types each generic instance was made for (check.instance_types); `how`: what decides the
 /// code of every function besides what decides how it is checked (the target).
-pub fn keys(p: resolve.Program, x: Seen, made: Map[u32, List[u32]], lp: lower.P, cnames: List[List[u8]], how: List[List[u8]]) -> List[List[u8]] {
+fn keys(p: resolve.Program, x: Seen, made: Map[u32, List[u32]], lp: lower.P, cnames: List[List[u8]], how: List[List[u8]]) -> List[List[u8]] {
     let by = checks.by_prefix(p)
     let mut first = how.copy()
     first.push(x.base)
@@ -193,7 +193,7 @@ pub fn keys(p: resolve.Program, x: Seen, made: Map[u32, List[u32]], lp: lower.P,
 
 /// Which units can be taken from the build that left `old`: their keys are the same, and all they ask for is in this
 /// program. (Their objects must be in the cache too.) `tests`: the program is a test program; a module with tests is generated.
-pub fn take(old: Kept, keys: List[List[u8]], lp: lower.P, cnames: List[List[u8]], tests: bool) -> llvm.Skip {
+fn take(old: Kept, keys: List[List[u8]], lp: lower.P, cnames: List[List[u8]], tests: bool) -> llvm.Skip {
     let mut on: List[bool] = List.new()
     for m in 0..keys.len() { on.push(old.hashes[m].len() > 0 && bytes.eq(old.keys[m], keys[m])) }
     let mut asks: Map[u32, llvm.Asks] = Map.new()
@@ -214,7 +214,7 @@ pub fn take(old: Kept, keys: List[List[u8]], lp: lower.P, cnames: List[List[u8]]
 }
 
 /// What `old` says of the functions whose code is taken from it.
-pub fn calls_of(old: Option[Kept], skip: llvm.Skip, cnames: List[List[u8]]) -> graph.Calls {
+fn calls_of(old: Option[Kept], skip: llvm.Skip, cnames: List[List[u8]]) -> graph.Calls {
     let mut out: graph.Calls = Map.new()
     let o = match old {
         Some(x) => x
@@ -232,7 +232,7 @@ pub fn calls_of(old: Option[Kept], skip: llvm.Skip, cnames: List[List[u8]]) -> g
 }
 
 /// EIDER_KEPT=check: how the units of a build that took some from the last one differ from those `b` made from nothing, or empty.
-pub fn unlike(a: List[llvm_units.Unit], b: List[llvm_units.Unit]) -> List[u8] {
+fn unlike(a: List[llvm_units.Unit], b: List[llvm_units.Unit]) -> List[u8] {
     let mut by: Map[u32, List[u8]] = Map.new()
     for u in b { by.insert(u.n, u.hash) }
     for u in a {
@@ -262,7 +262,7 @@ pub fn unlike(a: List[llvm_units.Unit], b: List[llvm_units.Unit]) -> List[u8] {
 }
 
 /// What the next build can take from this one.
-pub fn of(keys: List[List[u8]], us: List[llvm_units.Unit], o: llvm.Out, lp: lower.P, calls: graph.Calls) -> Kept {
+fn of(keys: List[List[u8]], us: List[llvm_units.Unit], o: llvm.Out, lp: lower.P, calls: graph.Calls) -> Kept {
     let mut out = none()
     out.keys = keys
     for _ in keys {
@@ -286,15 +286,15 @@ pub fn of(keys: List[List[u8]], us: List[llvm_units.Unit], o: llvm.Out, lp: lowe
     out
 }
 
-fn is_fn_kind(k: u64) -> bool { k == lower.GK_ENV as u64 || k == lower.GK_THUNK as u64 }
+private fn is_fn_kind(k: u64) -> bool { k == lower.GK_ENV as u64 || k == lower.GK_THUNK as u64 }
 
 /// Keeps `k` for the program with manifest key `key`.
-pub fn store(cache: List[u8], key: List[u8], k: Kept, lp: lower.P, cnames: List[List[u8]]) uses io, fs {
+fn store(cache: List[u8], key: List[u8], k: Kept, lp: lower.P, cnames: List[List[u8]]) uses io, fs {
     build.keep(cache, "kept", key, text(k, lp, cnames))
 }
 
 /// `k` as it is stored.
-pub fn text(k: Kept, lp: lower.P, cnames: List[List[u8]]) -> List[u8] {
+fn text(k: Kept, lp: lower.P, cnames: List[List[u8]]) -> List[u8] {
     let mut out = s("eiderc kept 4\n")
     for m in 0..k.keys.len() {
         if k.hashes[m].len() == 0 { continue }
@@ -364,7 +364,7 @@ pub fn text(k: Kept, lp: lower.P, cnames: List[List[u8]]) -> List[u8] {
     out
 }
 
-fn names_in(l: List[u8]) -> List[List[u8]] {
+private fn names_in(l: List[u8]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for w in bytes.split(l, 32) { if w.len() > 0 { out.push(w) } }
     out
@@ -372,12 +372,12 @@ fn names_in(l: List[u8]) -> List[List[u8]] {
 
 /// What was kept under `key`, with the types and functions of this program (a function that asked for something of a type
 /// that is gone: `Asks.gone`); None when there is nothing.
-pub fn load(cache: List[u8], key: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> Option[Kept] uses fs {
+fn load(cache: List[u8], key: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> Option[Kept] uses fs {
     parse(build.kept(cache, "kept", key)?, nmods, lp, cnames)
 }
 
 /// What `text` wrote, for this program.
-pub fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> Option[Kept] {
+fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) -> Option[Kept] {
     let ls = bytes.split(text, 10)
     if !bytes.eq(ls[0], s("eiderc kept 4")) { return None }
     let mut out = none()
@@ -454,10 +454,10 @@ pub fn parse(text: List[u8], nmods: usize, lp: lower.P, cnames: List[List[u8]]) 
 // ---- kept checks (check.ei)
 
 /// Keeps what the checks of the program with manifest key `key` did.
-pub fn store_checks(cache: List[u8], key: List[u8], x: checks.Saved) uses io, fs {
+fn store_checks(cache: List[u8], key: List[u8], x: checks.Saved) uses io, fs {
     build.keep(cache, "checks", key, checks.text(x))
 }
 
-pub fn load_checks(cache: List[u8], key: List[u8]) -> Option[checks.Saved] uses fs {
+fn load_checks(cache: List[u8], key: List[u8]) -> Option[checks.Saved] uses fs {
     checks.parse(build.kept(cache, "checks", key)?)
 }

@@ -50,12 +50,12 @@ type R = i32 range 0..=5
 // e0001_type_const_generic
 type P[T] = { x: T }
 impl[T] P[T] {
-    pub const N: i32 = 1
+    const N: i32 = 1
     fn f(self) -> i32 { 1 }
 }
 
 // e0001_type_const_no_import
-impl shapes.Dot { pub const N: i32 = 1 }
+impl shapes.Dot { const N: i32 = 1 }
 
 // e0001_var_removed
 fn var_removed() uses io {

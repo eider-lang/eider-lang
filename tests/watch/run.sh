@@ -37,7 +37,7 @@ p1=$(cat pidfile 2>/dev/null)
 [ -n "$p1" ] || { echo "FAIL watch: no pid file"; fail=1; }
 # a change in an imported module: the old program is stopped, the new one runs
 sleep 1
-printf 'pub fn msg() -> str { "v2" }\n' > sub/msg.ei
+printf 'fn msg() -> str { "v2" }\n' > sub/msg.ei
 await out.txt v2
 await err.txt "msg.ei changed"
 if [ -n "$p1" ] && kill -0 "$p1" 2>/dev/null; then echo "FAIL watch: the old program ($p1) is still running"; fail=1; fi
@@ -45,11 +45,11 @@ p2=$(cat pidfile 2>/dev/null)
 [ "$p1" != "$p2" ] || { echo "FAIL watch: the pid did not change"; fail=1; }
 # a build error: reported, the watch waits, the next change fixes it
 sleep 1
-printf 'pub fn msg() -> str { 1 + }\n' > sub/msg.ei
+printf 'fn msg() -> str { 1 + }\n' > sub/msg.ei
 await err.txt "the build failed; waiting for a change"
 if [ -n "$p2" ] && kill -0 "$p2" 2>/dev/null; then echo "FAIL watch: the program is still running during a failed build"; fail=1; fi
 sleep 1
-printf 'pub fn msg() -> str { "v3" }\n' > sub/msg.ei
+printf 'fn msg() -> str { "v3" }\n' > sub/msg.ei
 await out.txt v3
 # SIGTERM ends the watch with 143, and the program
 p3=$(cat pidfile 2>/dev/null)
@@ -67,7 +67,7 @@ W=$!
 await tout.txt FAILED
 await terr.txt "waiting for a change"
 sleep 1
-printf 'pub fn answer() -> i32 { 42 }\n' > sub/answer.ei
+printf 'fn answer() -> i32 { 42 }\n' > sub/answer.ei
 await tout.txt "1 tests, 0 failed"
 kill -INT $W
 wait $W

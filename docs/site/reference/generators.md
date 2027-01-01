@@ -54,7 +54,7 @@ over, and asking again gives `None` again. The last line above builds a million-
 and runs only as much of it as `take(3)` needs.
 
 ```text
-gen_item = ["pub"] "gen" "fn" name [generics] "(" [params] ")" "->" type ["uses" cap {"," cap}] block
+gen_item = [vis] "gen" "fn" name [generics] "(" [params] ")" "->" type ["uses" cap {"," cap}] block
 stmt     = ... | "yield" expr
 ```
 

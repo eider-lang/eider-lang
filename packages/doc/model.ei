@@ -6,12 +6,12 @@ import std.bytes
 import json
 
 /// Bytes `start..end` of a signature name the item `to` (`<package>/<module>#<anchor>`).
-pub type Link = { start: usize, end: usize, to: List[u8] }
+type Link = { start: usize, end: usize, to: List[u8] }
 
 /// An item or a member of one; `members` index `Api.items`. Impls carry their trait's text
 /// (`trait_name`, empty for an inherent impl) and the type they are for (`for_name`, and
 /// `for_link` when it is a type of the same module).
-pub type Item = {
+type Item = {
     kind: List[u8], name: List[u8], anchor: List[u8], sig: List[u8], line: u32, doc: List[u8],
     links: List[Link], trait_name: List[u8], for_name: List[u8], for_link: List[u8],
     caps: List[List[u8]], members: List[u32],
@@ -19,20 +19,20 @@ pub type Item = {
 
 /// A module: `package` and `path` name it (`std` and `stream`), `file` is relative to the
 /// package's `dir`; its doc starts on `doc_line` (0: none).
-pub type Module = {
+type Module = {
     package: List[u8], path: List[u8], file: List[u8], dir: List[u8], doc: List[u8], doc_line: u32,
     items: List[u32],
 }
 
 /// A package and the indexes of its modules in `Api.modules`.
-pub type Package = { name: List[u8], dir: List[u8], version: List[u8], description: List[u8], modules: List[u32] }
+type Package = { name: List[u8], dir: List[u8], version: List[u8], description: List[u8], modules: List[u32] }
 
 /// `toolchain`: the version of the toolchain that described it (the first non-empty one).
-pub type Api = { toolchain: List[u8], packages: List[Package], modules: List[Module], items: List[Item] }
+type Api = { toolchain: List[u8], packages: List[Package], modules: List[Module], items: List[Item] }
 
-pub fn empty() -> Api { Api(List.new(), List.new(), List.new(), List.new()) }
+fn empty() -> Api { Api(List.new(), List.new(), List.new(), List.new()) }
 
-fn str_of(d: json.Doc, id: u32, key: str) -> List[u8] {
+private fn str_of(d: json.Doc, id: u32, key: str) -> List[u8] {
     match json.field(d, id, key) {
         Some(v) => {
             match json.as_str(d, v) {
@@ -44,7 +44,7 @@ fn str_of(d: json.Doc, id: u32, key: str) -> List[u8] {
     }
 }
 
-fn int_of(d: json.Doc, id: u32, key: str) -> u32 {
+private fn int_of(d: json.Doc, id: u32, key: str) -> u32 {
     match json.field(d, id, key) {
         Some(v) => {
             match json.as_int(d, v) {
@@ -56,7 +56,7 @@ fn int_of(d: json.Doc, id: u32, key: str) -> u32 {
     }
 }
 
-fn arr_of(d: json.Doc, id: u32, key: str) -> List[u32] {
+private fn arr_of(d: json.Doc, id: u32, key: str) -> List[u32] {
     let mut out: List[u32] = List.new()
     match json.field(d, id, key) {
         Some(v) => {
@@ -72,7 +72,7 @@ fn arr_of(d: json.Doc, id: u32, key: str) -> List[u32] {
     out
 }
 
-fn item_of(inout api: Api, d: json.Doc, id: u32) -> u32 {
+private fn item_of(inout api: Api, d: json.Doc, id: u32) -> u32 {
     let mut links: List[Link] = List.new()
     for l in arr_of(d, id, "links") { links.push(Link(int_of(d, l, "start") as usize, int_of(d, l, "end") as usize, str_of(d, l, "to"))) }
     let mut caps: List[List[u8]] = List.new()
@@ -93,7 +93,7 @@ fn item_of(inout api: Api, d: json.Doc, id: u32) -> u32 {
 
 /// Adds the packages and modules of one `eiderc doc --json` document; a module already
 /// present (same package and path) is kept once. Err: the JSON doesn't parse.
-pub fn add_json(inout api: Api, src: List[u8]) -> Result[(), List[u8]] {
+fn add_json(inout api: Api, src: List[u8]) -> Result[(), List[u8]] {
     let d = match json.parse(src) {
         Ok(x) => x
         Err(e) => { return Err(json.error_text(e)) }
@@ -125,10 +125,10 @@ pub fn add_json(inout api: Api, src: List[u8]) -> Result[(), List[u8]] {
     Ok(())
 }
 
-pub fn none() -> u32 { 4294967295 }
+fn none() -> u32 { 4294967295 }
 
 /// `<package>/<path>`, or the path for a module in no package.
-pub fn key_of(package: List[u8], path: List[u8]) -> List[u8] {
+fn key_of(package: List[u8], path: List[u8]) -> List[u8] {
     if package.len() == 0 { return path }
     let mut k = package.copy()
     k.push(47)
@@ -136,16 +136,16 @@ pub fn key_of(package: List[u8], path: List[u8]) -> List[u8] {
     k
 }
 
-pub fn key(m: Module) -> List[u8] { key_of(m.package, m.path) }
+fn key(m: Module) -> List[u8] { key_of(m.package, m.path) }
 
-pub fn package_index(api: Api, name: List[u8]) -> u32 {
+fn package_index(api: Api, name: List[u8]) -> u32 {
     for i in 0..api.packages.len() {
         if bytes.eq(api.packages[i].name, name) { return i as u32 }
     }
     none()
 }
 
-pub fn module_index(api: Api, k: List[u8]) -> u32 {
+fn module_index(api: Api, k: List[u8]) -> u32 {
     for i in 0..api.modules.len() {
         if bytes.eq(key(api.modules[i]), k) { return i as u32 }
     }
@@ -153,14 +153,14 @@ pub fn module_index(api: Api, k: List[u8]) -> u32 {
 }
 
 /// Whether module `mi` has an item or member with this anchor.
-pub fn has_anchor(api: Api, mi: u32, anchor: List[u8]) -> bool {
+fn has_anchor(api: Api, mi: u32, anchor: List[u8]) -> bool {
     for i in api.modules[mi as usize].items {
         if item_has(api, i, anchor) { return true }
     }
     false
 }
 
-fn item_has(api: Api, i: u32, anchor: List[u8]) -> bool {
+private fn item_has(api: Api, i: u32, anchor: List[u8]) -> bool {
     let it = api.items[i as usize]
     if bytes.eq(it.anchor, anchor) { return true }
     for m in it.members {
@@ -171,7 +171,7 @@ fn item_has(api: Api, i: u32, anchor: List[u8]) -> bool {
 
 /// The site path of a module's page: `api/<package>/<path>.html` (`api/_/<path>.html` in no
 /// package).
-pub fn page_of(m: Module) -> List[u8] {
+fn page_of(m: Module) -> List[u8] {
     let mut p = "api/".bytes()
     if m.package.len() == 0 { bytes.append(inout p, "_".bytes()) } else { bytes.append(inout p, m.package) }
     p.push(47)
@@ -181,7 +181,7 @@ pub fn page_of(m: Module) -> List[u8] {
 }
 
 /// The site path of a package's page.
-pub fn package_page(name: List[u8]) -> List[u8] {
+fn package_page(name: List[u8]) -> List[u8] {
     let mut p = "api/".bytes()
     if name.len() == 0 { bytes.append(inout p, "_".bytes()) } else { bytes.append(inout p, name) }
     bytes.append(inout p, "/index.html".bytes())
@@ -189,7 +189,7 @@ pub fn package_page(name: List[u8]) -> List[u8] {
 }
 
 /// The site path of a module's source page.
-pub fn source_page(m: Module) -> List[u8] {
+fn source_page(m: Module) -> List[u8] {
     let mut p = "src/".bytes()
     if m.package.len() == 0 { bytes.append(inout p, "_".bytes()) } else { bytes.append(inout p, m.package) }
     p.push(47)
@@ -200,7 +200,7 @@ pub fn source_page(m: Module) -> List[u8] {
 
 /// Resolves an `api:` target (`std`, `std/stream`, `std/stream#BufReader`) to a site path
 /// with its fragment, or Err with why it is unknown.
-pub fn resolve(api: Api, target: List[u8]) -> Result[List[u8], List[u8]] {
+fn resolve(api: Api, target: List[u8]) -> Result[List[u8], List[u8]] {
     let mut what = target.copy()
     let mut frag: List[u8] = List.new()
     match bytes.find_byte(target, 35, 0) {

@@ -95,7 +95,7 @@ import std.utf8
 // ---- errors
 
 /// What was wrong with a pattern.
-pub type ErrorKind =
+type ErrorKind =
     | BadEscape
     | TrailingBackslash
     | MissingBracket
@@ -119,7 +119,7 @@ pub type ErrorKind =
 /// A pattern that `compile` refused: the kind, and the byte offset in the pattern of the
 /// construct it is about (the `(` of a group, the `\` of an escape, the `[` of a class,
 /// the repetition operator).
-pub type Error = { kind: ErrorKind, at: usize }
+type Error = { kind: ErrorKind, at: usize }
 
 impl Show for Error {
     fn show(self, inout out: String) {
@@ -162,34 +162,34 @@ impl error.Error for Error {
 // ---- limits
 
 /// The largest count in `x{n}`, `x{n,}` and `x{n,m}`.
-pub const MAX_REPEAT: usize = 1000
+const MAX_REPEAT: usize = 1000
 
 /// The most instructions a compiled pattern may have.
-pub const MAX_PROGRAM: usize = 100000
+const MAX_PROGRAM: usize = 100000
 
 /// The deepest nesting of groups.
-pub const MAX_DEPTH: usize = 250
+const MAX_DEPTH: usize = 250
 
 // instructions times capture slots: what one `captures` call may allocate, in words, per
 // thread list
-const MAX_CELLS: usize = 4000000
+private const MAX_CELLS: usize = 4000000
 
 // more groups than this cannot fit in MAX_CELLS (a group is at least 2 instructions and
 // 2 slots)
-const MAX_GROUPS: usize = 1000
+private const MAX_GROUPS: usize = 1000
 
 // the `max` of an open repetition `x{n,}`
-const INF: usize = 1000000
+private const INF: usize = 1000000
 
 // The most ranges that the classes with a `\p` in them may have between them: 8 MB of a
 // compiled pattern. `\pL` is 677 ranges and a class written more than once outside `[...]` is
 // kept once, so only a pattern with hundreds of different large bracket classes comes here.
-const MAX_UNICODE_RANGES: usize = 1000000
+private const MAX_UNICODE_RANGES: usize = 1000000
 
 // the "character" at the end of the text: above every scalar value
-const EOF: u32 = 1114112
+private const EOF: u32 = 1114112
 
-const MAX_RUNE: u32 = 1114111
+private const MAX_RUNE: u32 = 1114111
 
 // ---- the program
 
@@ -197,24 +197,24 @@ const MAX_RUNE: u32 = 1114111
 // case. OpClass: a character of class `arg`. OpSplit: go on at `out` and, with lower
 // priority, at `arg`. OpSave: record the position in capture slot `arg`. OpAssert: go on
 // only where the position has the context bit `arg`.
-type Op = | OpChar | OpCharFold | OpAny | OpAnyNotNl | OpClass | OpSplit | OpSave | OpAssert | OpMatch
+private type Op = | OpChar | OpCharFold | OpAny | OpAnyNotNl | OpClass | OpSplit | OpSave | OpAssert | OpMatch
 
-type Inst = { op: Op, out: usize, arg: usize }
+private type Inst = { op: Op, out: usize, arg: usize }
 
 // context bits of a position (OpAssert)
-const AT_BEGIN_TEXT: usize = 1
-const AT_END_TEXT: usize = 2
-const AT_BEGIN_LINE: usize = 4
-const AT_END_LINE: usize = 8
-const AT_WORD_BOUNDARY: usize = 16
-const AT_NO_WORD_BOUNDARY: usize = 32
+private const AT_BEGIN_TEXT: usize = 1
+private const AT_END_TEXT: usize = 2
+private const AT_BEGIN_LINE: usize = 4
+private const AT_END_LINE: usize = 8
+private const AT_WORD_BOUNDARY: usize = 16
+private const AT_NO_WORD_BOUNDARY: usize = 32
 
 // Character classes: class k is the sorted, disjoint ranges lo[i]..hi[i] (inclusive) for
 // i in start[k]..start[k + 1], and a bitmap of its members below 128 (bits0: 0..63, bits1:
 // 64..127).
-type Classes = { lo: List[u32], hi: List[u32], start: List[usize], bits0: List[u64], bits1: List[u64] }
+private type Classes = { lo: List[u32], hi: List[u32], start: List[usize], bits0: List[u64], bits1: List[u64] }
 
-fn class_has(cl: Classes, k: usize, c: u32) -> bool {
+private fn class_has(cl: Classes, k: usize, c: u32) -> bool {
     if c < 64 { return ((cl.bits0[k] >> (c as u64)) & 1) == 1 }
     if c < 128 { return ((cl.bits1[k] >> ((c - 64) as u64)) & 1) == 1 }
     let mut a = cl.start[k]
@@ -235,7 +235,7 @@ fn class_has(cl: Classes, k: usize, c: u32) -> bool {
 /// A compiled pattern. Make one with `compile` and use its methods; it is a value that
 /// can be kept, copied and shared between tasks, and matching never changes it. The fields
 /// are the compiled program and are not part of the interface.
-pub type Regex = {
+type Regex = {
     source: String,
     prog: List[Inst],
     start: usize,
@@ -246,7 +246,7 @@ pub type Regex = {
 }
 
 /// A match: the byte offsets `start..end` of the text.
-pub type Match = { start: usize, end: usize }
+type Match = { start: usize, end: usize }
 
 impl Match {
     /// The length in bytes.
@@ -261,7 +261,7 @@ impl Match {
 /// The groups of one match. Group 0 is the whole match; group i is the i-th `(` of the
 /// pattern, counting capturing groups only. A group that took no part in the match
 /// (the other side of a `|`, an optional part that was skipped) is None.
-pub type Captures = { groups: List[Option[Match]], names: List[String] }
+type Captures = { groups: List[Option[Match]], names: List[String] }
 
 impl Captures {
     /// The number of groups, group 0 included.
@@ -291,7 +291,7 @@ impl Captures {
     }
 }
 
-fn index_of(names: List[String], name: String) -> Option[usize] {
+private fn index_of(names: List[String], name: String) -> Option[usize] {
     if name.len() == 0 { return None }
     let mut i: usize = 1
     while i < names.len() {
@@ -313,19 +313,19 @@ fn index_of(names: List[String], name: String) -> Option[usize] {
 // NChar: a = the character. NClass: a = the class. NAssert: a = the context bit. NCat,
 // NAlt: kids[a..a + b]. NGroup: a = the child, b = the group number. NStar, NPlus, NQuest:
 // a = the child. NRepeat: a = the child, b..c = the counts (c = INF: no upper bound).
-type NodeOp =
+private type NodeOp =
     | NEmpty | NChar | NCharFold | NAny | NAnyNotNl | NClass | NAssert
     | NCat | NAlt | NGroup | NStar | NPlus | NQuest | NRepeat
 
-type Node = { op: NodeOp, a: usize, b: usize, c: usize, lazy: bool, size: usize, nullable: bool, reps: usize }
+private type Node = { op: NodeOp, a: usize, b: usize, c: usize, lazy: bool, size: usize, nullable: bool, reps: usize }
 
 // flags
-const F_FOLD: u32 = 1
-const F_MULTI: u32 = 2
-const F_DOTNL: u32 = 4
-const F_SWAP: u32 = 8
+private const F_FOLD: u32 = 1
+private const F_MULTI: u32 = 2
+private const F_DOTNL: u32 = 4
+private const F_SWAP: u32 = 8
 
-type Parser = {
+private type Parser = {
     src: List[u8],
     pos: usize,
     depth: usize,
@@ -346,17 +346,17 @@ type Parser = {
 }
 
 // what `(` led to: a node, or (for `(?i)`) new flags for the rest of the group
-type Group = { node: usize, flags: u32, only_flags: bool }
+private type Group = { node: usize, flags: u32, only_flags: bool }
 
-fn fail[T](kind: ErrorKind, at: usize) -> Result[T, Error] { Err(Error(kind, at)) }
+private fn fail[T](kind: ErrorKind, at: usize) -> Result[T, Error] { Err(Error(kind, at)) }
 
-fn is_digit(b: u8) -> bool { b >= 48 && b <= 57 }
+private fn is_digit(b: u8) -> bool { b >= 48 && b <= 57 }
 
-fn is_alpha(b: u8) -> bool { (b >= 65 && b <= 90) || (b >= 97 && b <= 122) }
+private fn is_alpha(b: u8) -> bool { (b >= 65 && b <= 90) || (b >= 97 && b <= 122) }
 
-fn is_word(b: u8) -> bool { is_digit(b) || is_alpha(b) || b == 95 }
+private fn is_word(b: u8) -> bool { is_digit(b) || is_alpha(b) || b == 95 }
 
-fn hex_value(b: u8) -> Option[u32] {
+private fn hex_value(b: u8) -> Option[u32] {
     if is_digit(b) { return Some((b - 48) as u32) }
     if b >= 97 && b <= 102 { return Some((b - 87) as u32) }
     if b >= 65 && b <= 70 { return Some((b - 55) as u32) }
@@ -364,14 +364,14 @@ fn hex_value(b: u8) -> Option[u32] {
 }
 
 // a range as one sortable number
-fn range(lo: u32, hi: u32) -> u64 { ((lo as u64) << 32) | (hi as u64) }
+private fn range(lo: u32, hi: u32) -> u64 { ((lo as u64) << 32) | (hi as u64) }
 
-fn range_lo(r: u64) -> u32 { (r >> 32) as u32 }
+private fn range_lo(r: u64) -> u32 { (r >> 32) as u32 }
 
-fn range_hi(r: u64) -> u32 { (r & 4294967295) as u32 }
+private fn range_hi(r: u64) -> u32 { (r & 4294967295) as u32 }
 
 // sorted, with overlapping and adjacent ranges merged
-fn normalize(rs: List[u64]) -> List[u64] {
+private fn normalize(rs: List[u64]) -> List[u64] {
     let sorted = sort.sort(rs)
     let mut out: List[u64] = List.new()
     let mut have = false
@@ -394,7 +394,7 @@ fn normalize(rs: List[u64]) -> List[u64] {
 }
 
 // every scalar value not in the normalized ranges `rs`
-fn negate(rs: List[u64]) -> List[u64] {
+private fn negate(rs: List[u64]) -> List[u64] {
     let mut out: List[u64] = List.new()
     let mut next: u32 = 0
     for r in rs {
@@ -407,7 +407,7 @@ fn negate(rs: List[u64]) -> List[u64] {
 }
 
 // the other case of every ASCII letter in `rs`, added to it
-fn fold_ascii(inout rs: List[u64]) {
+private fn fold_ascii(inout rs: List[u64]) {
     let n = rs.len()
     let mut i: usize = 0
     while i < n {
@@ -426,9 +426,9 @@ fn fold_ascii(inout rs: List[u64]) {
 }
 
 // \d, \s, \w (100, 115, 119) and \D, \S, \W (68, 83, 87)
-fn is_perl_class(b: u8) -> bool { b == 100 || b == 115 || b == 119 || b == 68 || b == 83 || b == 87 }
+private fn is_perl_class(b: u8) -> bool { b == 100 || b == 115 || b == 119 || b == 68 || b == 83 || b == 87 }
 
-fn add_perl_class(inout rs: List[u64], b: u8) {
+private fn add_perl_class(inout rs: List[u64], b: u8) {
     let mut c: List[u64] = List.new()
     if b == 100 || b == 68 {
         c.push(range(48, 57))
@@ -447,7 +447,7 @@ fn add_perl_class(inout rs: List[u64], b: u8) {
 }
 
 // a POSIX class by name; false for a name that is none
-fn add_posix_class(inout rs: List[u64], name: String, negated: bool) -> bool {
+private fn add_posix_class(inout rs: List[u64], name: String, negated: bool) -> bool {
     let mut c: List[u64] = List.new()
     if name == String.from("alnum") {
         c.push(range(48, 57))
@@ -500,7 +500,7 @@ fn add_posix_class(inout rs: List[u64], name: String, negated: bool) -> bool {
 }
 
 // a String of ASCII bytes
-fn ascii(b: List[u8], from: usize, to: usize) -> String {
+private fn ascii(b: List[u8], from: usize, to: usize) -> String {
     let mut s = String.from("")
     let mut i = from
     while i < to {
@@ -511,7 +511,7 @@ fn ascii(b: List[u8], from: usize, to: usize) -> String {
 }
 
 // the byte at `i`, 0 past the end
-fn byte_at(src: List[u8], i: usize) -> u8 {
+private fn byte_at(src: List[u8], i: usize) -> u8 {
     if i < src.len() { src[i] } else { 0 }
 }
 
@@ -1133,12 +1133,12 @@ impl Parser {
 // returns the node's first instruction. Compiling backwards from the continuation needs no
 // patch lists: the only instruction filled in later is the split of a loop.
 
-fn split(inout prog: List[Inst], body: usize, exit: usize, lazy: bool) -> usize {
+private fn split(inout prog: List[Inst], body: usize, exit: usize, lazy: bool) -> usize {
     if lazy { prog.push(Inst(OpSplit, exit, body)) } else { prog.push(Inst(OpSplit, body, exit)) }
     prog.len() - 1
 }
 
-fn emit_plus(nodes: List[Node], kids: List[usize], inout prog: List[Inst], child: usize, lazy: bool, next: usize) -> usize {
+private fn emit_plus(nodes: List[Node], kids: List[usize], inout prog: List[Inst], child: usize, lazy: bool, next: usize) -> usize {
     let s = prog.len()
     prog.push(Inst(OpSplit, 0, 0))
     let body = emit(nodes, kids, inout prog, child, s)
@@ -1146,7 +1146,7 @@ fn emit_plus(nodes: List[Node], kids: List[usize], inout prog: List[Inst], child
     body
 }
 
-fn emit_star(nodes: List[Node], kids: List[usize], inout prog: List[Inst], child: usize, lazy: bool, next: usize) -> usize {
+private fn emit_star(nodes: List[Node], kids: List[usize], inout prog: List[Inst], child: usize, lazy: bool, next: usize) -> usize {
     if nodes[child].nullable {
         // x* with an x that can match nothing is compiled as (x+)?: with the plain loop,
         // the thread that leaves after an empty iteration would be cut off as a state
@@ -1162,7 +1162,7 @@ fn emit_star(nodes: List[Node], kids: List[usize], inout prog: List[Inst], child
     s
 }
 
-fn emit(nodes: List[Node], kids: List[usize], inout prog: List[Inst], n: usize, next: usize) -> usize {
+private fn emit(nodes: List[Node], kids: List[usize], inout prog: List[Inst], n: usize, next: usize) -> usize {
     let op = nodes[n].op
     let a = nodes[n].a
     let b = nodes[n].b
@@ -1258,7 +1258,7 @@ fn emit(nodes: List[Node], kids: List[usize], inout prog: List[Inst], n: usize, 
 
 /// Compiles `pattern`. The error says what is wrong and where; see the module comment for
 /// the syntax and the limits.
-pub fn compile[A: strings.Text](pattern: A) -> Result[Regex, Error] {
+fn compile[A: strings.Text](pattern: A) -> Result[Regex, Error] {
     let source = pattern.text()
     let mut names: List[String] = List.new()
     names.push(String.from(""))
@@ -1299,7 +1299,7 @@ pub fn compile[A: strings.Text](pattern: A) -> Result[Regex, Error] {
 
 /// `text` with a backslash before every character that means something in a pattern, so
 /// that it matches itself: `regex.escape("a.b")` is `a\.b`.
-pub fn escape[A: strings.Text](text: A) -> String {
+fn escape[A: strings.Text](text: A) -> String {
     let t = text.text()
     let mut out = String.from("")
     let mut from: usize = 0
@@ -1326,14 +1326,14 @@ pub fn escape[A: strings.Text](text: A) -> String {
 // and insertion in O(1), no clearing), highest priority first, and for the thread at
 // index j its slots in caps[j * nslots ..]. A slot holds an offset plus one; 0 is unset.
 
-type Threads = { dense: List[usize], sparse: List[usize], n: usize, caps: List[usize] }
+private type Threads = { dense: List[usize], sparse: List[usize], n: usize, caps: List[usize] }
 
 // What one call needs, allocated once and used for every search of the call: the two
 // thread lists, the stack of `add_thread`, the slots of the thread being followed (`cap`)
 // and those of the best match so far (`out`).
-type Vm = { q0: Threads, q1: Threads, stack: List[usize], cap: List[usize], out: List[usize], nslots: usize }
+private type Vm = { q0: Threads, q1: Threads, stack: List[usize], cap: List[usize], out: List[usize], nslots: usize }
 
-fn vm_new(re: Regex, nslots: usize) -> Vm {
+private fn vm_new(re: Regex, nslots: usize) -> Vm {
     let m = re.prog.len()
     Vm(
         Threads(List.filled(0, m), List.filled(0, m), 0, List.filled(0, m * nslots)),
@@ -1346,7 +1346,7 @@ fn vm_new(re: Regex, nslots: usize) -> Vm {
 }
 
 // the context bits of position `pos`: what ^, $, \A, \z, \b and \B ask about
-fn context(text: List[u8], pos: usize) -> usize {
+private fn context(text: List[u8], pos: usize) -> usize {
     let n = text.len()
     let mut bits: usize = 0
     let mut before = false
@@ -1374,7 +1374,7 @@ fn context(text: List[u8], pos: usize) -> usize {
 // first. This is what bounds the work per position by the size of the program. The stack
 // holds pairs: (pc, unused) to visit, or (ninst + slot, value) to put a slot back once
 // everything behind its save has been followed.
-fn add_thread(prog: List[Inst], inout q: Threads, inout stack: List[usize], inout cap: List[usize], nslots: usize, pc0: usize, pos: usize, ctx: usize) {
+private fn add_thread(prog: List[Inst], inout q: Threads, inout stack: List[usize], inout cap: List[usize], nslots: usize, pc0: usize, pos: usize, ctx: usize) {
     let ninst = prog.len()
     stack[0] = pc0
     let mut top: usize = 2
@@ -1433,7 +1433,7 @@ fn add_thread(prog: List[Inst], inout q: Threads, inout stack: List[usize], inou
 // it go to `nxt`, for the position `npos` after it (context `nctx`). A thread at the match
 // instruction ends the step: the threads after it have lower priority and are dropped. Its
 // slots go to `out`, and the result is true.
-fn step(re: Regex, inout cur: Threads, inout nxt: Threads, inout stack: List[usize], inout cap: List[usize], inout out: List[usize], nslots: usize, c: u32, npos: usize, nctx: usize) -> bool {
+private fn step(re: Regex, inout cur: Threads, inout nxt: Threads, inout stack: List[usize], inout cap: List[usize], inout out: List[usize], nslots: usize, c: u32, npos: usize, nctx: usize) -> bool {
     let mut hit = false
     let mut j: usize = 0
     while j < cur.n {
@@ -1477,7 +1477,7 @@ fn step(re: Regex, inout cur: Threads, inout nxt: Threads, inout stack: List[usi
 // The leftmost-first match of `re` in `text` that starts at `from` or later (the text
 // before `from` still counts as context for ^ and \b). True when there is one; its slots
 // are then in vm.out. With no slots it stops at the first position where a match is known.
-fn exec(re: Regex, inout vm: Vm, text: List[u8], from: usize) -> bool {
+private fn exec(re: Regex, inout vm: Vm, text: List[u8], from: usize) -> bool {
     let n = text.len()
     let nslots = vm.nslots
     vm.q0.n = 0
@@ -1546,13 +1546,13 @@ fn exec(re: Regex, inout vm: Vm, text: List[u8], from: usize) -> bool {
 // Successive matches, as RE2's GlobalReplace and Go's FindAll define them: each search
 // starts where the last match ended, an empty match right after a match is skipped, and
 // after an empty match the search moves on by one character.
-type Scan = { pos: usize, last_end: usize, done: bool }
+private type Scan = { pos: usize, last_end: usize, done: bool }
 
-fn scan_new() -> Scan { Scan(0, 0, false) }
+private fn scan_new() -> Scan { Scan(0, 0, false) }
 
 // the next match (in vm.out), or false when there is no more; last_end is the end of the
 // last match plus one, 0 before the first
-fn scan_next(re: Regex, inout vm: Vm, text: List[u8], inout sc: Scan) -> bool {
+private fn scan_next(re: Regex, inout vm: Vm, text: List[u8], inout sc: Scan) -> bool {
     let n = text.len()
     while !sc.done && sc.pos <= n {
         if !exec(re, inout vm, text, sc.pos) { break }
@@ -1577,7 +1577,7 @@ fn scan_next(re: Regex, inout vm: Vm, text: List[u8], inout sc: Scan) -> bool {
     false
 }
 
-fn captures_of(re: Regex, out: List[usize]) -> Captures {
+private fn captures_of(re: Regex, out: List[usize]) -> Captures {
     let mut groups: List[Option[Match]] = List.new()
     let mut i: usize = 0
     while i < re.names.len() {
@@ -1593,7 +1593,7 @@ fn captures_of(re: Regex, out: List[usize]) -> Captures {
 
 // Appends the replacement template `rep` for the match whose slots are `out`: `$1` and
 // `${1}` are a group by number, `$name` and `${name}` by name, `$$` is a `$`.
-fn expand(re: Regex, rep: String, text: String, out: List[usize], inout dst: String) {
+private fn expand(re: Regex, rep: String, text: String, out: List[usize], inout dst: String) {
     let n = rep.len()
     let mut lit: usize = 0
     let mut i: usize = 0
@@ -1775,7 +1775,7 @@ impl Regex {
 }
 
 // replaces the first `limit` matches (0: all)
-fn replace_n(re: Regex, text: String, rep: String, limit: usize) -> String {
+private fn replace_n(re: Regex, text: String, rep: String, limit: usize) -> String {
     let b = text.bytes()
     let mut vm = vm_new(re, 2 * re.names.len())
     let mut sc = scan_new()

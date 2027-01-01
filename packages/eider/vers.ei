@@ -5,15 +5,15 @@
 
 import std.bytes
 
-pub type Version = { major: u64, minor: u64, patch: u64 }
+type Version = { major: u64, minor: u64, patch: u64 }
 
 /// A request for a toolchain: the newest of all, the newest patch of a series, one version,
 /// or the newest from series `lo_major.lo_minor` on (`From`), below `hi_major.hi_minor`
 /// when there is a ceiling (`Between`). `FromPatch` and `BetweenPatch` are the same with a
 /// floor that names a patch (`>=X.Y.Z`): the newest that is not older than version `lo`.
-pub type Want = | Latest | Series(major: u64, minor: u64) | Exact(v: Version) | From(lo_major: u64, lo_minor: u64) | Between(lo_major: u64, lo_minor: u64, hi_major: u64, hi_minor: u64) | FromPatch(lo: Version) | BetweenPatch(lo: Version, hi_major: u64, hi_minor: u64)
+type Want = | Latest | Series(major: u64, minor: u64) | Exact(v: Version) | From(lo_major: u64, lo_minor: u64) | Between(lo_major: u64, lo_minor: u64, hi_major: u64, hi_minor: u64) | FromPatch(lo: Version) | BetweenPatch(lo: Version, hi_major: u64, hi_minor: u64)
 
-fn number(p: List[u8]) -> Option[u64] {
+private fn number(p: List[u8]) -> Option[u64] {
     if p.len() == 0 || p.len() > 9 { return None }
     // no leading zeros ("01"), as in semver
     if p.len() > 1 && p[0] == 48 { return None }
@@ -24,7 +24,7 @@ fn number(p: List[u8]) -> Option[u64] {
 }
 
 /// MAJOR.MINOR.PATCH, nothing else.
-pub fn parse(s: List[u8]) -> Option[Version] {
+fn parse(s: List[u8]) -> Option[Version] {
     let parts = bytes.split(s, 46)
     if parts.len() != 3 { return None }
     let a = number(parts[0])?
@@ -34,13 +34,13 @@ pub fn parse(s: List[u8]) -> Option[Version] {
 }
 
 /// A tag (`v0.1.0`) or a version (`0.1.0`).
-pub fn parse_tag(s: List[u8]) -> Option[Version] {
+fn parse_tag(s: List[u8]) -> Option[Version] {
     if s.len() > 0 && s[0] == 118 { return parse(bytes.slice(s, 1, s.len())) }
     parse(s)
 }
 
 /// What the user typed after `install` or `+`: `latest`, `0.1` (`v0.1`) or `0.1.0` (`v0.1.0`).
-pub fn parse_want(s0: List[u8]) -> Option[Want] {
+fn parse_want(s0: List[u8]) -> Option[Want] {
     if bytes.eq(s0, "latest".bytes()) { return Some(Latest) }
     let s = if s0.len() > 0 && s0[0] == 118 { bytes.slice(s0, 1, s0.len()) } else { s0.copy() }
     let parts = bytes.split(s, 46)
@@ -55,7 +55,7 @@ pub fn parse_want(s0: List[u8]) -> Option[Want] {
     }
 }
 
-fn series(s: List[u8]) -> Option[(u64, u64)] {
+private fn series(s: List[u8]) -> Option[(u64, u64)] {
     let parts = bytes.split(s, 46)
     if parts.len() != 2 { return None }
     let a = number(parts[0])?
@@ -63,14 +63,14 @@ fn series(s: List[u8]) -> Option[(u64, u64)] {
     Some((a, b))
 }
 
-fn series_lt(a: u64, b: u64, c: u64, d: u64) -> bool { a < c || (a == c && b < d) }
+private fn series_lt(a: u64, b: u64, c: u64, d: u64) -> bool { a < c || (a == c && b < d) }
 
 /// An `eider = "..."` value: `X.Y` (that series), `>=X.Y` (that series or any later one) or
 /// `>=X.Y, <A.B` (from X.Y up to, not including, A.B; A.B above X.Y). The floor of a range
 /// may name a patch: `>=X.Y.Z` (version X.Y.Z or any later toolchain), `>=X.Y.Z, <A.B`.
 /// Spaces around the parts are allowed. The compiler reads the same forms
 /// (compiler/resolve.ei parse_need).
-pub fn parse_need(s0: List[u8]) -> Option[Want] {
+fn parse_need(s0: List[u8]) -> Option[Want] {
     let s = bytes.trim(s0)
     if !(s.len() >= 2 && s[0] == 62 && s[1] == 61) {
         let (a, b) = series(s)?
@@ -109,14 +109,14 @@ pub fn parse_need(s0: List[u8]) -> Option[Want] {
     }
 }
 
-pub fn compare(a: Version, b: Version) -> i32 {
+fn compare(a: Version, b: Version) -> i32 {
     if a.major != b.major { return if a.major < b.major { -1 } else { 1 } }
     if a.minor != b.minor { return if a.minor < b.minor { -1 } else { 1 } }
     if a.patch != b.patch { return if a.patch < b.patch { -1 } else { 1 } }
     0
 }
 
-pub fn matches(w: Want, v: Version) -> bool {
+fn matches(w: Want, v: Version) -> bool {
     match w {
         Latest => true
         Series(a, b) => v.major == a && v.minor == b
@@ -130,12 +130,12 @@ pub fn matches(w: Want, v: Version) -> bool {
 
 /// The versions that `v` can be replaced by without changes to anyone's code: its MINOR's patches while MAJOR is 0 (there a
 /// MINOR may break compatibility), then its MAJOR's.
-pub fn compatible(v: Version) -> Want {
+fn compatible(v: Version) -> Want {
     if v.major == 0 { Series(v.major, v.minor) } else { Between(v.major, v.minor, v.major + 1, 0) }
 }
 
 /// The newest version in `vs` that `w` accepts.
-pub fn best(w: Want, vs: List[Version]) -> Option[Version] {
+fn best(w: Want, vs: List[Version]) -> Option[Version] {
     let mut found: Option[Version] = None
     for v in vs {
         if !matches(w, v) { continue }
@@ -148,7 +148,7 @@ pub fn best(w: Want, vs: List[Version]) -> Option[Version] {
 }
 
 /// `vs` from newest to oldest.
-pub fn sorted_desc(vs: List[Version]) -> List[Version] {
+fn sorted_desc(vs: List[Version]) -> List[Version] {
     let mut out: List[Version] = List.new()
     for v in vs {
         let mut next: List[Version] = List.new()
@@ -166,7 +166,7 @@ pub fn sorted_desc(vs: List[Version]) -> List[Version] {
     out
 }
 
-pub fn text(v: Version) -> List[u8] {
+fn text(v: Version) -> List[u8] {
     let mut out = bytes.from_u64(v.major)
     out.push(46)
     bytes.append(inout out, bytes.from_u64(v.minor))
@@ -175,7 +175,7 @@ pub fn text(v: Version) -> List[u8] {
     out
 }
 
-pub fn want_text(w: Want) -> List[u8] {
+fn want_text(w: Want) -> List[u8] {
     match w {
         Latest => "latest".bytes()
         Series(a, b) => {
@@ -206,7 +206,7 @@ pub fn want_text(w: Want) -> List[u8] {
 /// for a range `latest` (a floor) or its first series (with a ceiling, which the latest
 /// release may be past). The newest patch of the first series is at or above a floor that
 /// names a patch, once that patch is released.
-pub fn install_arg(w: Want) -> List[u8] {
+fn install_arg(w: Want) -> List[u8] {
     match w {
         From(_, _) => "latest".bytes()
         Between(a, b, _, _) => want_text(Series(a, b))

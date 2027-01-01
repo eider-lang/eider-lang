@@ -1,13 +1,13 @@
 (IImport 2:1 path="eiderc/lex" dotted)
-(IFn 4:4 name=stmts end=4:47
-  param (Param 4:10 name=xs
-    type (TGeneric 4:14 name=List
-      arg (TName 4:19 name=i32)))
-  param (Param 4:25 name=o
-    type (TGeneric 4:28 name=Option
-      arg (TName 4:35 name=i32)))
-  ret (TName 4:44 name=i32)
-  body (Block 4:48 end=55:1
+(IFn 4:12 name=stmts private end=4:55
+  param (Param 4:18 name=xs
+    type (TGeneric 4:22 name=List
+      arg (TName 4:27 name=i32)))
+  param (Param 4:33 name=o
+    type (TGeneric 4:36 name=Option
+      arg (TName 4:43 name=i32)))
+  ret (TName 4:52 name=i32)
+  body (Block 4:56 end=55:1
     stmt (SLet 5:5 name=a
       init (EInt 5:13 value=1))
     stmt (SLet 5:16 name=b let_mut

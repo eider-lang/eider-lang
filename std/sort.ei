@@ -6,17 +6,17 @@
 //! reorder an `inout` List with no second one (heapsort, not stable).
 
 // Runs this short are sorted by insertion before merging.
-const RUN: usize = 16
+private const RUN: usize = 16
 
 /// The elements in ascending order, stable.
-pub fn sort[T: Ord](xs: List[T]) -> List[T] { sort_by(xs, |a: T, b: T| -> Ordering a.compare(b)) }
+fn sort[T: Ord](xs: List[T]) -> List[T] { sort_by(xs, |a: T, b: T| -> Ordering a.compare(b)) }
 
 /// The elements in descending order, stable (equal elements keep their order).
-pub fn sort_desc[T: Ord](xs: List[T]) -> List[T] { sort_by(xs, |a: T, b: T| -> Ordering b.compare(a)) }
+fn sort_desc[T: Ord](xs: List[T]) -> List[T] { sort_by(xs, |a: T, b: T| -> Ordering b.compare(a)) }
 
 /// The elements ordered by `cmp`, stable. `cmp` must be a consistent total order (if it
 /// isn't, the result is some permutation of the input; never a trap).
-pub fn sort_by[T](xs: List[T], cmp: fn(T, T) -> Ordering) -> List[T] {
+fn sort_by[T](xs: List[T], cmp: fn(T, T) -> Ordering) -> List[T] {
     let n = xs.len()
     if n < 2 { return xs }
     // insertion sort on each run of RUN elements
@@ -76,12 +76,12 @@ pub fn sort_by[T](xs: List[T], cmp: fn(T, T) -> Ordering) -> List[T] {
 }
 
 /// The elements ordered by `key(x)`, stable.
-pub fn sort_by_key[T, K: Ord](xs: List[T], key: fn(T) -> K) -> List[T] {
+fn sort_by_key[T, K: Ord](xs: List[T], key: fn(T) -> K) -> List[T] {
     sort_by(xs, |a: T, b: T| -> Ordering key(a).compare(key(b)))
 }
 
 /// Whether the List is in ascending order.
-pub fn is_sorted[T: Ord](xs: List[T]) -> bool {
+fn is_sorted[T: Ord](xs: List[T]) -> bool {
     let mut i: usize = 1
     while i < xs.len() {
         if xs[i] < xs[i - 1] { return false }
@@ -91,7 +91,7 @@ pub fn is_sorted[T: Ord](xs: List[T]) -> bool {
 }
 
 /// The elements in reverse order.
-pub fn reverse[T](xs: List[T]) -> List[T] {
+fn reverse[T](xs: List[T]) -> List[T] {
     let mut out: List[T] = List.new()
     let mut i = xs.len()
     while i > 0 {
@@ -103,12 +103,12 @@ pub fn reverse[T](xs: List[T]) -> List[T] {
 
 /// In a List sorted ascending: Ok(index of an element equal to `x`), or Err(the index where
 /// `x` would go to keep it sorted).
-pub fn binary_search[T: Ord](xs: List[T], x: T) -> Result[usize, usize] {
+fn binary_search[T: Ord](xs: List[T], x: T) -> Result[usize, usize] {
     binary_search_by(xs, |e: T| -> Ordering e.compare(x))
 }
 
 /// `binary_search` with `f(element)` saying how the element compares to the target.
-pub fn binary_search_by[T](xs: List[T], f: fn(T) -> Ordering) -> Result[usize, usize] {
+fn binary_search_by[T](xs: List[T], f: fn(T) -> Ordering) -> Result[usize, usize] {
     let mut lo: usize = 0
     let mut hi = xs.len()
     while lo < hi {
@@ -123,7 +123,7 @@ pub fn binary_search_by[T](xs: List[T], f: fn(T) -> Ordering) -> Result[usize, u
 }
 
 /// The first index whose element is not less than `x` (sorted ascending).
-pub fn lower_bound[T: Ord](xs: List[T], x: T) -> usize {
+fn lower_bound[T: Ord](xs: List[T], x: T) -> usize {
     let mut lo: usize = 0
     let mut hi = xs.len()
     while lo < hi {
@@ -134,7 +134,7 @@ pub fn lower_bound[T: Ord](xs: List[T], x: T) -> usize {
 }
 
 /// The first index whose element is greater than `x` (sorted ascending).
-pub fn upper_bound[T: Ord](xs: List[T], x: T) -> usize {
+fn upper_bound[T: Ord](xs: List[T], x: T) -> usize {
     let mut lo: usize = 0
     let mut hi = xs.len()
     while lo < hi {
@@ -145,7 +145,7 @@ pub fn upper_bound[T: Ord](xs: List[T], x: T) -> usize {
 }
 
 /// Without consecutive repeats (on a sorted List: without duplicates).
-pub fn dedup[T: Eq](xs: List[T]) -> List[T] {
+fn dedup[T: Eq](xs: List[T]) -> List[T] {
     let mut out: List[T] = List.new()
     for x in xs {
         let n = out.len()
@@ -155,7 +155,7 @@ pub fn dedup[T: Eq](xs: List[T]) -> List[T] {
 }
 
 /// The smallest element (the first of equal ones).
-pub fn min[T: Ord](xs: List[T]) -> Option[T] {
+fn min[T: Ord](xs: List[T]) -> Option[T] {
     if xs.len() == 0 { return None }
     let mut m: usize = 0
     for i in 1..xs.len() {
@@ -165,7 +165,7 @@ pub fn min[T: Ord](xs: List[T]) -> Option[T] {
 }
 
 /// The largest element (the first of equal ones).
-pub fn max[T: Ord](xs: List[T]) -> Option[T] {
+fn max[T: Ord](xs: List[T]) -> Option[T] {
     if xs.len() == 0 { return None }
     let mut m: usize = 0
     for i in 1..xs.len() {
@@ -176,7 +176,7 @@ pub fn max[T: Ord](xs: List[T]) -> Option[T] {
 
 // ---- in place (heapsort over `swap`: no second List, O(n log n), not stable)
 
-fn sift_down[T](inout xs: List[T], start: usize, end: usize, cmp: fn(T, T) -> Ordering) {
+private fn sift_down[T](inout xs: List[T], start: usize, end: usize, cmp: fn(T, T) -> Ordering) {
     let mut root = start.copy()
     while 2 * root + 1 < end {
         let mut child = 2 * root + 1
@@ -192,7 +192,7 @@ fn sift_down[T](inout xs: List[T], start: usize, end: usize, cmp: fn(T, T) -> Or
 
 /// Sorts `xs` in place by `cmp`, with no second List: heapsort, O(n log n) in every case and
 /// not stable (equal elements may change places; use `sort_by` when that matters).
-pub fn sort_in_place_by[T](inout xs: List[T], cmp: fn(T, T) -> Ordering) {
+fn sort_in_place_by[T](inout xs: List[T], cmp: fn(T, T) -> Ordering) {
     let n = xs.len()
     if n < 2 { return }
     let mut s = n / 2
@@ -209,10 +209,10 @@ pub fn sort_in_place_by[T](inout xs: List[T], cmp: fn(T, T) -> Ordering) {
 }
 
 /// Sorts `xs` ascending in place (not stable).
-pub fn sort_in_place[T: Ord](inout xs: List[T]) { sort_in_place_by(inout xs, |a: T, b: T| -> Ordering a.compare(b)) }
+fn sort_in_place[T: Ord](inout xs: List[T]) { sort_in_place_by(inout xs, |a: T, b: T| -> Ordering a.compare(b)) }
 
 /// Reverses `xs` in place.
-pub fn reverse_in_place[T](inout xs: List[T]) {
+fn reverse_in_place[T](inout xs: List[T]) {
     let n = xs.len()
     let mut i: usize = 0
     while i < n / 2 {

@@ -74,7 +74,7 @@ U="file://$T/repos"
 # legacy: only required by util 1.0.0, so it must drop out once util 1.2.0 is selected
 newrepo legacy
 manifest "$T/repos/legacy" legacy 1.0.0
-printf 'pub fn old() -> i64 { 0 }\n' > "$T/repos/legacy/legacy.ei"
+printf 'fn old() -> i64 { 0 }\n' > "$T/repos/legacy/legacy.ei"
 commit legacy v1.0.0
 
 newrepo util
@@ -83,13 +83,13 @@ manifest "$T/repos/util" util 1.0.0 "
 git = \"$U/legacy\"
 version = \"1.0.0\"
 "
-printf 'pub fn level() -> i64 { 1 }\n' > "$T/repos/util/util.ei"
+printf 'fn level() -> i64 { 1 }\n' > "$T/repos/util/util.ei"
 commit util v1.0.0
 manifest "$T/repos/util" util 1.1.0
-printf 'pub fn level() -> i64 { 2 }\n' > "$T/repos/util/util.ei"
+printf 'fn level() -> i64 { 2 }\n' > "$T/repos/util/util.ei"
 commit util v1.1.0
 manifest "$T/repos/util" util 1.2.0
-printf 'pub fn level() -> i64 { 3 }\n' > "$T/repos/util/util.ei"
+printf 'fn level() -> i64 { 3 }\n' > "$T/repos/util/util.ei"
 commit util v1.2.0
 
 # alpha needs util >= 1.0.0, beta needs util >= 1.2.0: the diamond
@@ -99,7 +99,7 @@ manifest "$T/repos/alpha" alpha 1.0.0 "
 git = \"$U/util\"
 version = \"1.0.0\"
 "
-printf 'import util\n\npub fn value() -> i64 { util.level() * 10 }\n' > "$T/repos/alpha/alpha.ei"
+printf 'import util\n\nfn value() -> i64 { util.level() * 10 }\n' > "$T/repos/alpha/alpha.ei"
 commit alpha v1.0.0
 
 newrepo beta
@@ -108,22 +108,22 @@ manifest "$T/repos/beta" beta 1.0.0 "
 git = \"$U/util\"
 version = \"1.2.0\"
 "
-printf 'import util\n\npub fn value() -> i64 { util.level() + 100 }\n' > "$T/repos/beta/beta.ei"
+printf 'import util\n\nfn value() -> i64 { util.level() + 100 }\n' > "$T/repos/beta/beta.ei"
 commit beta v1.0.0
 
 # gamma is added by rev; its later commit must not be picked up
 newrepo gamma
 manifest "$T/repos/gamma" gamma 0.3.0
-printf 'pub fn value() -> i64 { 7 }\n' > "$T/repos/gamma/gamma.ei"
+printf 'fn value() -> i64 { 7 }\n' > "$T/repos/gamma/gamma.ei"
 commit gamma ""
 GAMMA=$(git -C "$T/repos/gamma" rev-parse HEAD)
-printf 'pub fn value() -> i64 { 8 }\n' > "$T/repos/gamma/gamma.ei"
+printf 'fn value() -> i64 { 8 }\n' > "$T/repos/gamma/gamma.ei"
 commit gamma ""
 
 # geom: a path dependency
 mkdir -p "$T/geom"
 manifest "$T/geom" geom 0.2.0
-printf 'pub fn area(w: i64, h: i64) -> i64 { w * h }\n' > "$T/geom/geom.ei"
+printf 'fn area(w: i64, h: i64) -> i64 { w * h }\n' > "$T/geom/geom.ei"
 
 # ---- init
 
@@ -363,7 +363,7 @@ exit 1" "$(printf '%s\n' "$got" | grep -c "no longer links dependencies into dep
 
 mkdir -p "$T/sneaky" "$T/sneakyapp"
 manifest "$T/sneaky" sneaky 0.1.0
-printf 'import geom\n\npub fn value() -> i64 { geom.area(2, 3) }\n' > "$T/sneaky/sneaky.ei"
+printf 'import geom\n\nfn value() -> i64 { geom.area(2, 3) }\n' > "$T/sneaky/sneaky.ei"
 manifest "$T/sneakyapp" sneakyapp 0.1.0 '
 [deps.geom]
 path = "../geom"
@@ -387,7 +387,7 @@ exit 0" "$(run sneakyapp)"
 # a dependency declared by hand is not locked until a fetch
 mkdir -p "$T/late"
 manifest "$T/late" late 0.1.0
-printf 'pub fn value() -> i64 { 9 }\n' > "$T/late/late.ei"
+printf 'fn value() -> i64 { 9 }\n' > "$T/late/late.ei"
 printf '\n[deps.late]\npath = "../late"\n' >> "$T/sneakyapp/eider.toml"
 printf 'import late\n\nfn main() uses io { print(late.value()) }\n' > "$T/sneakyapp/late.ei"
 got=$(run sneakyapp late.ei)
@@ -405,14 +405,14 @@ exit 0" "$(run sneakyapp late.ei)"
 
 mkdir -p "$T/fsdep" "$T/ffidep" "$T/plain" "$T/clockdep" "$T/capsapp"
 manifest "$T/fsdep" fsdep 0.1.0
-printf '// uses net (in a comment: ignored)\npub fn noop() -> i64 { 0 }\n\npub fn save()\n    uses fs {\n}\n' > "$T/fsdep/fsdep.ei"
+printf '// uses net (in a comment: ignored)\nfn noop() -> i64 { 0 }\n\nfn save()\n    uses fs {\n}\n' > "$T/fsdep/fsdep.ei"
 manifest "$T/ffidep" ffidep 0.1.0
-printf 'extern "c" fn abs(x: i32) -> i32 uses clock\nimport ffidep.helper\n\npub fn magnitude(x: i32) -> i32 uses clock, ffi { unsafe { abs(x) } }\n' > "$T/ffidep/ffidep.ei"
+printf 'extern "c" fn abs(x: i32) -> i32 uses clock\nimport ffidep.helper\n\nfn magnitude(x: i32) -> i32 uses clock, ffi { unsafe { abs(x) } }\n' > "$T/ffidep/ffidep.ei"
 # what the entry module reaches counts: helper.ei's `uses net`
-printf 'pub fn f()\n    uses net {\n}\n' > "$T/ffidep/helper.ei"
+printf 'fn f()\n    uses net {\n}\n' > "$T/ffidep/helper.ei"
 # and so does a module the entry doesn't import (a depender may `import ffidep.extra.side`)
 mkdir -p "$T/ffidep/extra"
-printf 'pub fn start() uses threads {\n}\n' > "$T/ffidep/extra/side.ei"
+printf 'fn start() uses threads {\n}\n' > "$T/ffidep/extra/side.ei"
 # a test program is not part of the package (nor are words that aren't capabilities, which
 # are compile errors: compile-fail tests have them)
 mkdir -p "$T/ffidep/tests"
@@ -420,9 +420,9 @@ printf 'fn f() uses fs {\n}\nfn g() uses telepathy {\n}\n' > "$T/ffidep/tests/ba
 # `uses ffi` with no unmanaged code means nothing outside the package, and core (whose
 # externs back sys.lit) is the toolchain's: plain needs no grant
 manifest "$T/plain" plain 0.1.0
-printf 'import core.sys\n\npub fn hello() -> u64 uses ffi { sys.lit("hi").len() as u64 }\n' > "$T/plain/plain.ei"
+printf 'import core.sys\n\nfn hello() -> u64 uses ffi { sys.lit("hi").len() as u64 }\n' > "$T/plain/plain.ei"
 manifest "$T/clockdep" clockdep 0.1.0
-printf 'pub fn now() uses clock {\n}\n' > "$T/clockdep/clockdep.ei"
+printf 'fn now() uses clock {\n}\n' > "$T/clockdep/clockdep.ei"
 check "init (caps)" "created package \`capsapp\`
 exit 0" "$(pkg capsapp init)"
 check "add grants what the package uses" "added fsdep 0.1.0 — it uses: fs (granted)
@@ -526,7 +526,7 @@ manifest "$T/wrapdep" wrapdep 0.1.0 '
 path = "../ffidep"
 uses = ["clock"]
 '
-printf 'pub fn w() -> i64 { 1 }\n' > "$T/wrapdep/wrapdep.ei"
+printf 'fn w() -> i64 { 1 }\n' > "$T/wrapdep/wrapdep.ei"
 manifest "$T/wrapapp" wrapapp 0.1.0
 check "a library's grant short of what its program reaches names everything missing" "eider-pkg: package \`ffidep\` uses ffi (ffidep.ei:1, \`extern\` functions: unmanaged code), net (helper.ei:2) but is only granted [clock]; its dependers must grant it \`uses = [\"clock\", \"ffi\", \"net\"]\` in their [deps.ffidep] table
 exit 1" "$(pkg wrapapp add wrapdep --path ../wrapdep)"
@@ -536,7 +536,7 @@ exit 1" "$(pkg wrapapp add wrapdep --path ../wrapdep)"
 
 mkdir -p "$T/growdep" "$T/growdep2" "$T/growapp"
 manifest "$T/growdep" growdep 0.1.0
-printf 'pub fn say() uses io {\n}\n' > "$T/growdep/growdep.ei"
+printf 'fn say() uses io {\n}\n' > "$T/growdep/growdep.ei"
 manifest "$T/growdep2" growdep2 0.1.0
 manifest "$T/growapp" growapp 0.1.0 '
 # reviewed by the team
@@ -553,7 +553,7 @@ path = "../growdep2"
 check "fetch (growth)" "locked 2 package(s)
 exit 0" "$(pkg growapp fetch)"
 cp "$T/growapp/eider.lock" "$T/grow.lock"
-printf 'pub fn say() uses io {\n}\n\npub fn keep() uses fs {\n}\n' > "$T/growdep/growdep.ei"
+printf 'fn say() uses io {\n}\n\nfn keep() uses fs {\n}\n' > "$T/growdep/growdep.ei"
 check "growth stops update with a diff" "eider-pkg: more capabilities than granted (eider.lock is not written):
   growdep 0.1.0 now also uses: fs (granted: io)
     first used: fs (growdep.ei:4)
@@ -571,13 +571,13 @@ uses = ["fs", "io"]   # reviewed
 # a pure helper
 [deps.growdep2]
 path = "../growdep2"' "$(sed -n '4,$p' "$T/growapp/eider.toml")"
-printf 'pub fn keep() uses fs {\n}\n' > "$T/growdep/growdep.ei"
+printf 'fn keep() uses fs {\n}\n' > "$T/growdep/growdep.ei"
 check "a shrinking use narrows the grant" "note: growdep 0.1.0 no longer uses: io; its grant is narrowed to: fs
 locked 2 package(s)
 exit 0
 uses = [\"fs\"]   # reviewed" "$(pkg growapp fetch; grep '^uses' "$T/growapp/eider.toml")"
-printf 'pub fn keep() uses fs, net {\n}\n' > "$T/growdep/growdep.ei"
-printf 'pub fn tick() uses clock {\n}\n' > "$T/growdep2/growdep2.ei"
+printf 'fn keep() uses fs, net {\n}\n' > "$T/growdep/growdep.ei"
+printf 'fn tick() uses clock {\n}\n' > "$T/growdep2/growdep2.ei"
 check "two grow: both in the diff" "eider-pkg: more capabilities than granted (eider.lock is not written):
   growdep 0.1.0 now also uses: net (granted: fs)
     first used: net (growdep.ei:1)
@@ -594,9 +594,9 @@ uses = [\"clock\"]" "$(pkg growapp update --grant-all; grep '^uses' "$T/growapp/
 
 mkdir -p "$T/netdep" "$T/sock" "$T/polapp"
 manifest "$T/netdep" netdep 0.1.0
-printf 'pub fn get() uses net {\n}\n' > "$T/netdep/netdep.ei"
+printf 'fn get() uses net {\n}\n' > "$T/netdep/netdep.ei"
 manifest "$T/sock" sock 0.1.0
-printf 'pub fn open() uses net {\n}\n' > "$T/sock/sock.ei"
+printf 'fn open() uses net {\n}\n' > "$T/sock/sock.ei"
 manifest "$T/polapp" polapp 0.1.0 '
 [policy]
 deny = ["ffi"]
@@ -629,7 +629,7 @@ disk = ["netdep"]
 # ---- lockfile pinning: a moved tag doesn't move a locked package
 
 manifest "$T/repos/util" util 1.2.0
-printf 'pub fn level() -> i64 { 4 }\n' > "$T/repos/util/util.ei"
+printf 'fn level() -> i64 { 4 }\n' > "$T/repos/util/util.ei"
 commit util v1.2.0
 UTIL12B=$(git -C "$T/repos/util" rev-parse v1.2.0)
 [ "$UTIL12" != "$UTIL12B" ] || { echo "FAIL tag didn't move"; fail=1; }
@@ -658,7 +658,7 @@ check "a rev stays put on update" "gamma#$GAMMA" "$(grep -o "gamma#[0-9a-f]*" "$
 UTILDIR=$(store_dir app util)
 chmod -R u+w "$UTILDIR"
 cp "$UTILDIR/util.ei" "$T/util.ei.bak"
-printf 'pub fn level() -> i64 { 666 }\n' > "$UTILDIR/util.ei"
+printf 'fn level() -> i64 { 666 }\n' > "$UTILDIR/util.ei"
 check "a tampered store dir is detected" "eider-pkg: the store copy of \`util\` at <T>/home/pkg/util-<hash16> was modified (content hash sha256-<hash>, exported as sha256-<hash>); delete that directory and fetch again
 exit 1" "$(pkg app fetch | mask)"
 cp "$T/util.ei.bak" "$UTILDIR/util.ei"
@@ -687,7 +687,7 @@ check "runs from .vendor/" "app
 7
 exit 0" "$(run app)"
 cp "$T/app/.vendor/util/util.ei" "$T/util.ei.bak"
-printf 'pub fn level() -> i64 { 666 }\n' > "$T/app/.vendor/util/util.ei"
+printf 'fn level() -> i64 { 666 }\n' > "$T/app/.vendor/util/util.ei"
 check "a tampered vendor dir is detected" "eider-pkg: .vendor/ doesn't match eider.lock for \`util\`: sha256-<hash> vs sha256-<hash>
 exit 1" "$(pkg app fetch --offline | mask)"
 cp "$T/util.ei.bak" "$T/app/.vendor/util/util.ei"
@@ -709,10 +709,10 @@ exit 0
 alpha
 beta
 util" "$(pkg app vendor; ls "$T/app/.vendor")"
-printf 'pub fn level() -> i64 { 666 }\n' > "$T/app/.vendor/util/util.ei"
+printf 'fn level() -> i64 { 666 }\n' > "$T/app/.vendor/util/util.ei"
 check "vendor repairs a modified .vendor/" "vendored git packages into .vendor/
 exit 0
-pub fn level() -> i64 { 4 }" "$(pkg app vendor; cat "$T/app/.vendor/util/util.ei")"
+fn level() -> i64 { 4 }" "$(pkg app vendor; cat "$T/app/.vendor/util/util.ei")"
 check "remove drops it from eider.lock" "0" "$(grep -c gamma "$T/app/eider.lock")"
 got=$(run app)
 check "a removed dependency can't be imported" "1
@@ -732,7 +732,7 @@ version = \"1.2.0\"
 "
 printf 'import util\n\nfn main() uses io { print(util.level()) }\n' > "$T/ov/main.ei"
 manifest "$T/ovutil" util 1.3.0
-printf 'pub fn level() -> i64 { 13 }\n' > "$T/ovutil/util.ei"
+printf 'fn level() -> i64 { 13 }\n' > "$T/ovutil/util.ei"
 printf 'build output\n' > "$T/ovutil/target/junk"
 check "without the override the repository is needed" "eider-pkg: offline: file://<T>/repos/no-such-util has no local copy of 1.2.0
 exit 1" "$(pkg ov fetch --offline)"
@@ -743,7 +743,7 @@ source = \"git+file://<T>/repos/no-such-util#override\"" "$(grep -E '^(source|ve
 check "override: the program runs on the checkout" "13
 exit 0" "$(run ov)"
 check "override: target/ stays out of the store" "util.ei" "$(cd "$(store_dir ov util)" && find . -type f ! -name eider.toml | sed 's|^\./||')"
-printf 'pub fn level() -> i64 { 14 }\n' > "$T/ovutil/util.ei"
+printf 'fn level() -> i64 { 14 }\n' > "$T/ovutil/util.ei"
 check "override: an edit is picked up by the next fetch" "14
 exit 0" "$(EIDER_PKG_OVERRIDE="util=$T/ovutil" pkg ov fetch --offline >/dev/null; run ov)"
 if command -v cygpath > /dev/null; then # Windows: a path as Git's shell writes it (/c/src)
@@ -772,7 +772,7 @@ exit 1" "$(EIDER_PKG_OVERRIDE="util" pkg ov fetch --offline)"
 # would commit is taken (not ignored files), and uncommitted edits count
 newrepo ovgit
 manifest "$T/repos/ovgit" ovgit 0.4.0
-printf 'pub fn value() -> i64 { 40 }\n' > "$T/repos/ovgit/ovgit.ei"
+printf 'fn value() -> i64 { 40 }\n' > "$T/repos/ovgit/ovgit.ei"
 printf 'target/\n' > "$T/repos/ovgit/.gitignore"
 commit ovgit v0.4.0
 mkdir -p "$T/repos/ovgit/target" && printf 'x\n' > "$T/repos/ovgit/target/junk"
@@ -792,7 +792,7 @@ exit 0" "$(EIDER_PKG_OVERRIDE="ovgit=$T/repos/ovgit" pkg ov2 update --offline)"
 cmp -s "$T/ov2.lock" "$T/ov2/eider.lock" && echo "ok   override: the lock is the network fetch's" || { echo "FAIL override: the lock is the network fetch's"; diff "$T/ov2.lock" "$T/ov2/eider.lock"; fail=1; }
 check "override: runs from the store copy" "40
 exit 0" "$(run ov2)"
-printf 'pub fn value() -> i64 { 41 }\n' > "$T/repos/ovgit/ovgit.ei"
+printf 'fn value() -> i64 { 41 }\n' > "$T/repos/ovgit/ovgit.ei"
 check "override: an uncommitted edit counts" "41
 exit 0" "$(EIDER_PKG_OVERRIDE="ovgit=$T/repos/ovgit" pkg ov2 fetch --offline >/dev/null; run ov2)"
 git -C "$T/repos/ovgit" checkout -q -- ovgit.ei
@@ -920,7 +920,7 @@ manifest "$T/repos/mover" mover 1.0.0 "
 git = \"file://$T/moved/util\"
 version = \"1.2.0\"
 "
-printf 'pub fn m() -> i64 { 1 }\n' > "$T/repos/mover/mover.ei"
+printf 'fn m() -> i64 { 1 }\n' > "$T/repos/mover/mover.ei"
 commit mover v1.0.0
 mkdir -p "$T/half"
 manifest "$T/half" half 0.1.0 "
@@ -957,7 +957,7 @@ done
 mkdir -p "$T/floorlib" "$T/rng"
 manifest "$T/floorlib" floorlib 0.1.0 'eider = ">=0.1"
 '
-printf 'pub fn n() -> i64 { 7 }\n' > "$T/floorlib/floorlib.ei"
+printf 'fn n() -> i64 { 7 }\n' > "$T/floorlib/floorlib.ei"
 manifest "$T/rng" rng 0.1.0 'main = "main.ei"
 eider = ">=0.1, <99.0"
 '
@@ -983,7 +983,7 @@ exit 1" "$(run rng | sed -n '1p;$p')"
 # a package with a floor that fails on a newer toolchain: the first error says so
 manifest "$T/floorlib" floorlib 0.1.0 'eider = ">=0.1"
 '
-printf 'pub fn n() -> i64 { true }\n' > "$T/floorlib/floorlib.ei"
+printf 'fn n() -> i64 { true }\n' > "$T/floorlib/floorlib.ei"
 check "a floor, a failure on a newer toolchain: the note" "  note: package \`floorlib\` declares \`eider = \">=0.1\"\` and this toolchain is $series: a change after 0.1 may be the cause
 exit 1" "$(run rng | grep -e 'note:' -e '^exit')"
 
@@ -991,7 +991,7 @@ exit 1" "$(run rng | grep -e 'note:' -e '^exit')"
 # patch release added). The patch counts in the floor's own series only.
 tver=$(sed -n 1p VERSION)
 tpatch=${tver##*.}
-printf 'pub fn n() -> i64 { 7 }\n' > "$T/floorlib/floorlib.ei"
+printf 'fn n() -> i64 { 7 }\n' > "$T/floorlib/floorlib.ei"
 for v in ">=$tver" ">=$series.0" ">=$tver, <99.0" " >= $tver , < 99.0 " '>=0.1.99'; do
   manifest "$T/floorlib" floorlib 0.1.0 "eider = \"$v\"
 "
@@ -1047,14 +1047,14 @@ exit 0" "$(run rng)"
 mkdir -p "$T/modsdep/a" "$T/modsdep/b" "$T/modsdep/sub" "$T/probeapp"
 manifest "$T/modsdep" modsdep 0.1.0
 # the entry uses nothing; a string that says `uses clock` is not a use
-printf 'pub fn label() -> str { "uses clock" }\n' > "$T/modsdep/modsdep.ei"
+printf 'fn label() -> str { "uses clock" }\n' > "$T/modsdep/modsdep.ei"
 # two modules with one last segment, each with a capability of its own
-printf 'pub fn save() uses fs {\n}\n' > "$T/modsdep/a/util.ei"
-printf 'pub fn dial() uses net {\n}\n' > "$T/modsdep/b/util.ei"
+printf 'fn save() uses fs {\n}\n' > "$T/modsdep/a/util.ei"
+printf 'fn dial() uses net {\n}\n' > "$T/modsdep/b/util.ei"
 # a module whose name is not an identifier: importable as "modsdep/sub/my-io"
-printf 'pub fn say() uses io {\n}\n' > "$T/modsdep/sub/my-io.ei"
+printf 'fn say() uses io {\n}\n' > "$T/modsdep/sub/my-io.ei"
 # a file no import by name can load, and that no module of the package loads
-printf 'pub fn spawn() uses threads {\n}\n' > "$T/modsdep/odd.name.ei"
+printf 'fn spawn() uses threads {\n}\n' > "$T/modsdep/odd.name.ei"
 manifest "$T/probeapp" probeapp 0.1.0 'main = "main.ei"
 '
 printf 'import modsdep\nimport modsdep.a.util as au\nimport modsdep.b.util as bu\nimport "modsdep/sub/my-io" as mio\n\nfn main() uses io, fs, net {\n    au.save()\n    bu.dial()\n    mio.say()\n    print(modsdep.label())\n}\n' > "$T/probeapp/main.ei"
@@ -1070,7 +1070,7 @@ check "the probe package is removed" "" "$(ls -A "$EIDER_HOME/tmp" 2>/dev/null)"
 check "the program imports the same modules by name" "uses clock
 exit 0" "$(run probeapp)"
 # a module of the package that loads the odd file by path makes it part of the package
-printf 'import "../odd.name.ei" as odd\n\npub fn say() uses io {\n}\n' > "$T/modsdep/sub/my-io.ei"
+printf 'import "../odd.name.ei" as odd\n\nfn say() uses io {\n}\n' > "$T/modsdep/sub/my-io.ei"
 check "what a module loads by path is reported too: the grant grew" "eider-pkg: more capabilities than granted (eider.lock is not written):
   modsdep 0.1.0 now also uses: threads (granted: fs, io, net)
     first used: threads (odd.name.ei:1)
@@ -1082,13 +1082,13 @@ exit 1" "$(pkg probeapp fetch)"
 
 newrepo big
 manifest "$T/repos/big" big 1.0.0
-printf 'pub fn a() -> i64 { 1 }\n' > "$T/repos/big/big.ei"
+printf 'fn a() -> i64 { 1 }\n' > "$T/repos/big/big.ei"
 # four modules of 2.5 MB of comment lines: more than two parts; the capabilities are first used in
 # different ones, and m3 loads m1 again
 awk 'BEGIN { for (i = 0; i < 25000; i++) print "// 3456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789" }' > "$T/pad"
 for n in 1 2 3 4; do
   case $n in 1) c=io ;; 2) c=clock ;; 3) c=io ;; 4) c=fs ;; esac
-  { [ $n = 3 ] && echo 'import big.m1'; cat "$T/pad"; printf 'pub fn f%s() uses %s {\n}\n' $n $c; } > "$T/repos/big/m$n.ei"
+  { [ $n = 3 ] && echo 'import big.m1'; cat "$T/pad"; printf 'fn f%s() uses %s {\n}\n' $n $c; } > "$T/repos/big/m$n.ei"
 done
 commit big v1.0.0
 mkdir -p "$T/bigapp"
@@ -1263,7 +1263,7 @@ exit 0" "$(pkg reg2 fetch)"
 # the tag moves after publishing: a project that has the version keeps it, a new one is stopped, also when a
 # dependency's dependency asks for it, and nothing is written
 git -C "$T/repos/util" checkout -q v1.0.0 2> /dev/null
-printf 'pub fn level() -> i64 { 666 }\n' > "$T/repos/util/util.ei"
+printf 'fn level() -> i64 { 666 }\n' > "$T/repos/util/util.ei"
 commit util v1.0.0
 moved="eider-pkg: \`util\` 1.0.0 is not what was published: its content is $(hash_at util v1.0.0) (commit <commit>), and the registry recorded $(sed -n 's/.*"version":"1.0.0".*"hash":"\([^"]*\)".*/\1/p' "$IX" | head -1) (commit <commit>). The tag in file://<T>/repos/util was moved, or its content changed; ask the package's authors before you use it
 exit 1"

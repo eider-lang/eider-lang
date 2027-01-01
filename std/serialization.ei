@@ -36,10 +36,10 @@ import std.validate
 /// Why serializing or deserializing failed, and where: `path` names the value (`items[3].qty`,
 /// empty for the document itself). `more` holds the other failures found in the same pass
 /// (check violations of other fields or list elements, `@[check]`), each with its own path.
-pub type Error = { path: List[u8], msg: List[u8], more: List[Error] }
+type Error = { path: List[u8], msg: List[u8], more: List[Error] }
 
 /// "<path>: <msg>", or the message alone at the top; one more line for each of `more`.
-pub fn error_text(e: Error) -> List[u8] {
+fn error_text(e: Error) -> List[u8] {
     let mut m = e.path.copy()
     if e.path.len() > 0 { bytes.append(inout m, ": ".bytes()) }
     bytes.append(inout m, e.msg)
@@ -51,7 +51,7 @@ pub fn error_text(e: Error) -> List[u8] {
 }
 
 /// Every failure in `e`, itself first, as a flat list (each with an empty `more`).
-pub fn errors(e: Error) -> List[Error] {
+fn errors(e: Error) -> List[Error] {
     let mut out: List[Error] = List.new()
     out.push(error_at(e.path.copy(), e.msg.copy()))
     for x in e.more {
@@ -61,14 +61,14 @@ pub fn errors(e: Error) -> List[Error] {
 }
 
 /// Each failure in `e` as a line of text ("path: message"), in order.
-pub fn messages(e: Error) -> List[List[u8]] {
+fn messages(e: Error) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for x in errors(e) { out.push(error_text(x)) }
     out
 }
 
 /// One error for several: the first, with the rest in `more`. `xs` must not be empty.
-pub fn combine(xs: List[Error]) -> Error {
+fn combine(xs: List[Error]) -> Error {
     let mut flat: List[Error] = List.new()
     for x in xs {
         for y in errors(x) { flat.push(y) }
@@ -79,14 +79,14 @@ pub fn combine(xs: List[Error]) -> Error {
 }
 
 /// An error with no path yet.
-pub fn error[T: strings.Text](msg: T) -> Error { Error(List.new(), msg.text().bytes(), List.new()) }
+fn error[T: strings.Text](msg: T) -> Error { Error(List.new(), msg.text().bytes(), List.new()) }
 
 /// An error with this message at `path`.
-pub fn error_at(path: List[u8], msg: List[u8]) -> Error { Error(path, msg, List.new()) }
+fn error_at(path: List[u8], msg: List[u8]) -> Error { Error(path, msg, List.new()) }
 
 /// The kinds of the data model, as a `Deserializer` sees a value. `Int` is any number without
 /// a fraction, `Float` any other.
-pub type Kind =
+type Kind =
     | KNull
     | KBool
     | KInt
@@ -98,7 +98,7 @@ pub type Kind =
     | KTime
 
 /// A path with a field appended: `a.b`, and `b` when the path is empty.
-pub fn path_field(path: List[u8], name: List[u8]) -> List[u8] {
+fn path_field(path: List[u8], name: List[u8]) -> List[u8] {
     let mut p = path.copy()
     if p.len() > 0 { p.push(46) }
     bytes.append(inout p, name)
@@ -106,7 +106,7 @@ pub fn path_field(path: List[u8], name: List[u8]) -> List[u8] {
 }
 
 /// A path with an index appended: `a[3]`.
-pub fn path_index(path: List[u8], i: usize) -> List[u8] {
+fn path_index(path: List[u8], i: usize) -> List[u8] {
     let mut p = path.copy()
     p.push(91)
     bytes.append(inout p, bytes.from_u64(i as u64))
@@ -119,7 +119,7 @@ pub fn path_index(path: List[u8], i: usize) -> List[u8] {
 /// begin/end pair), a map or a record or a variant has `key` (or `field`) and then the value.
 /// Every call may fail (a TOML list cannot hold an absent option); the caller stops
 /// at the first error.
-pub trait Serializer {
+trait Serializer {
     /// The format's name: `"json"`, `"toml"`, `"value"`.
     fn format(self) -> str
     fn bool(inout self, v: bool) -> Result[(), Error]
@@ -154,7 +154,7 @@ pub trait Serializer {
 /// getters go to a child (`at`, `get`, `key_at`, `value_at`) and the readers take the value as
 /// a type. A reader that does not find what it is asked for returns an `Error` that names the
 /// path: use `serialization.expected`.
-pub trait Deserializer {
+trait Deserializer {
     fn format(self) -> str
     /// The path to this value: `items[3].qty`, empty for the document itself.
     fn path(self) -> List[u8]
@@ -184,7 +184,7 @@ pub trait Deserializer {
 /// A value that can be written to any format. Implement it by hand, or derive it with
 /// `@[derive(Serialize)]` (records and enums).
 @[derive]
-pub trait Serialize {
+trait Serialize {
     fn serialize[S: Serializer](self, inout s: S) -> Result[(), Error] {
         comptime if is_enum_type[Self] { serialize_enum(self, inout s) } else { serialize_record(self, inout s) }
     }
@@ -193,7 +193,7 @@ pub trait Serialize {
 /// A value that can be read from any format. `missing` is the value of a record field whose
 /// member is absent: Some(None) for an Option, else None (the member is required).
 @[derive]
-pub trait Deserialize {
+trait Deserialize {
     fn deserialize[D: Deserializer](d: D) -> Result[Self, Error] {
         comptime if is_enum_type[Self] {
             deserialize_enum(d)
@@ -214,7 +214,7 @@ pub trait Deserialize {
 }
 
 /// The error for a value of the wrong kind: "expected <what>, found <kind>" at the path.
-pub fn expected[D: Deserializer, T: strings.Text](d: D, what: T) -> Error {
+fn expected[D: Deserializer, T: strings.Text](d: D, what: T) -> Error {
     let mut m = "expected ".bytes()
     bytes.append(inout m, what.text().bytes())
     bytes.append(inout m, ", found ".bytes())
@@ -223,10 +223,10 @@ pub fn expected[D: Deserializer, T: strings.Text](d: D, what: T) -> Error {
 }
 
 /// An error with this message at the path of `d`.
-pub fn fail[D: Deserializer, T: strings.Text](d: D, msg: T) -> Error { error_at(d.path(), msg.text().bytes()) }
+fn fail[D: Deserializer, T: strings.Text](d: D, msg: T) -> Error { error_at(d.path(), msg.text().bytes()) }
 
 /// The name of a kind: "null", "a boolean", ...
-pub fn kind_name(k: Kind) -> str {
+fn kind_name(k: Kind) -> str {
     match k {
         KNull => "null"
         KBool => "a boolean"
@@ -242,7 +242,7 @@ pub fn kind_name(k: Kind) -> str {
 
 // ---- the built-in types
 
-fn int_in_range[D: Deserializer](d: D, what: str, lo: i64, hi: i64) -> Result[i64, Error] {
+private fn int_in_range[D: Deserializer](d: D, what: str, lo: i64, hi: i64) -> Result[i64, Error] {
     let v = d.read_i64()?
     if v < lo || v > hi {
         let mut m = "expected ".bytes()
@@ -360,7 +360,7 @@ impl Serialize for str {
 
 /// Bytes, as opposed to a list of numbers: a format writes them its own way (base64 text in
 /// JSON and TOML).
-pub type Bytes = { data: List[u8] }
+type Bytes = { data: List[u8] }
 
 impl Serialize for Bytes {
     fn serialize[S: Serializer](self, inout s: S) -> Result[(), Error] { s.bytes(self.data) }
@@ -404,7 +404,7 @@ impl[T: Deserialize] Deserialize for List[T] {
 }
 
 /// A value that can be absent: `skip_none` asks a field's value (`Option[T]` is the one that is).
-pub trait Optional { fn is_absent(self) -> bool }
+trait Optional { fn is_absent(self) -> bool }
 
 impl[T] Optional for Option[T] {
     fn is_absent(self) -> bool {
@@ -492,7 +492,7 @@ impl[T: Deserialize] Deserialize for Map[String, T] {
     }
 }
 
-fn sort_keys(inout xs: List[String]) {
+private fn sort_keys(inout xs: List[String]) {
     // insertion sort: maps are small
     for i in 1..xs.len() {
         let mut j = i.copy()
@@ -508,12 +508,12 @@ fn sort_keys(inout xs: List[String]) {
 // ---- Value: the data model as a tree
 
 /// One member of a `VMap`.
-pub type Entry = { key: List[u8], value: Value }
+type Entry = { key: List[u8], value: Value }
 
 /// A value of the data model. A record, a map and a variant with fields are all a `VMap` (in
 /// the order they were written); a variant without fields is a `VStr`; an absent option is
 /// `VNull`, a present one its value.
-pub type Value =
+type Value =
     | VNull
     | VBool(bool)
     | VInt(i64)
@@ -526,7 +526,7 @@ pub type Value =
     | VTime(time.DateTime)
 
 /// The member `key` of a `VMap`, None when `v` is not one or has no such member.
-pub fn member[T: strings.Text](v: Value, key: T) -> Option[Value] {
+fn member[T: strings.Text](v: Value, key: T) -> Option[Value] {
     let k = key.text().bytes()
     match v {
         VMap(es) => {
@@ -540,7 +540,7 @@ pub fn member[T: strings.Text](v: Value, key: T) -> Option[Value] {
 }
 
 /// `x` as a `Value`.
-pub fn to_value[T: Serialize](x: T) -> Result[Value, Error] {
+fn to_value[T: Serialize](x: T) -> Result[Value, Error] {
     let mut s = ValueSerializer(List.new(), None, false)
     x.serialize(inout s)?
     match s.out {
@@ -554,11 +554,11 @@ pub fn to_value[T: Serialize](x: T) -> Result[Value, Error] {
 /// a value grows with the square of its depth; a recursive type (`Option[Box[Node]]`) makes the
 /// depth unbounded by the type. It is the depth eider-json's `parse` accepts. A different limit:
 /// `from_value_with`.
-pub const MAX_DEPTH: u32 = 512
+const MAX_DEPTH: u32 = 512
 
 /// True when `v` has lists or maps nested more than `left` levels deep. It stops at the limit, so
 /// it needs no more stack than the limit however deep `v` is.
-fn too_deep(v: Value, left: u32) -> bool {
+private fn too_deep(v: Value, left: u32) -> bool {
     match v {
         VList(xs) => {
             if left == 0 { return true }
@@ -580,19 +580,19 @@ fn too_deep(v: Value, left: u32) -> bool {
 
 /// The value of type T in `v`; an error when `v` has lists or maps nested more than `MAX_DEPTH`
 /// levels deep.
-pub fn from_value[T: Deserialize](v: Value) -> Result[T, Error] {
+fn from_value[T: Deserialize](v: Value) -> Result[T, Error] {
     from_value_with(v, MAX_DEPTH)
 }
 
 /// `from_value` with a limit of your own: at most `max_depth` lists and maps inside one another
 /// (0 allows only a scalar; a record of records of scalars is 2). A value that is deeper is an
 /// error that says so, before anything is read.
-pub fn from_value_with[T: Deserialize](v: Value, max_depth: u32) -> Result[T, Error] {
+fn from_value_with[T: Deserialize](v: Value, max_depth: u32) -> Result[T, Error] {
     if too_deep(v, max_depth) { return Err(depth_error(max_depth)) }
     T.deserialize(ValueDeserializer(v, List.new()))
 }
 
-fn depth_error(max_depth: u32) -> Error {
+private fn depth_error(max_depth: u32) -> Error {
     let mut m = "nesting is deeper than ".bytes()
     bytes.append(inout m, bytes.from_u64(max_depth as u64))
     bytes.append(inout m, " levels (`serialization.from_value_with` sets the limit)".bytes())
@@ -601,17 +601,17 @@ fn depth_error(max_depth: u32) -> Error {
 
 /// `from_value` that reports every field's errors (`all_errors`): a field that can't be read does
 /// not hide what is wrong with its siblings.
-pub fn from_value_all[T: Deserialize](v: Value) -> Result[T, Error] {
+fn from_value_all[T: Deserialize](v: Value) -> Result[T, Error] {
     if too_deep(v, MAX_DEPTH) { return Err(depth_error(MAX_DEPTH)) }
     T.deserialize(all_errors(ValueDeserializer(v, List.new())))
 }
 
 /// What a `ValueSerializer` has open: a list, or a map, record or variant filled with entries
 /// (`plain`: not a variant with the name as the one key).
-pub type Frame = { is_list: bool, items: List[Value], entries: List[Entry], key: List[u8], variant: List[u8], plain: bool, merged: bool }
+type Frame = { is_list: bool, items: List[Value], entries: List[Entry], key: List[u8], variant: List[u8], plain: bool, merged: bool }
 
 /// Writes a `Value` (`to_value`): the format named "value".
-pub type ValueSerializer = { stack: List[Frame], out: Option[Value], merge: bool }
+type ValueSerializer = { stack: List[Frame], out: Option[Value], merge: bool }
 
 impl ValueSerializer {
     fn put(inout self, v: Value) -> Result[(), Error] {
@@ -720,10 +720,10 @@ impl Serializer for ValueSerializer {
 }
 
 /// Reads a `Value` (`from_value`): a cursor on `v`, `path` the path to it.
-pub type ValueDeserializer = { v: Value, path: List[u8] }
+type ValueDeserializer = { v: Value, path: List[u8] }
 
 /// A reader of `v`.
-pub fn reader(v: Value) -> ValueDeserializer { ValueDeserializer(v, List.new()) }
+fn reader(v: Value) -> ValueDeserializer { ValueDeserializer(v, List.new()) }
 
 impl Deserializer for ValueDeserializer {
     fn format(self) -> str { "value" }
@@ -839,7 +839,7 @@ impl Deserializer for ValueDeserializer {
 
 /// On a `Deserializer` type: `all_errors` makes a derived record read through it report the
 /// errors of all its fields.
-attr reading { all_errors: bool = false }
+private attr reading { all_errors: bool = false }
 
 /// A reader that makes derived records report everything that is wrong with them (#170). Read
 /// through any other reader, a record stops at the first field that can't be read (a nested
@@ -856,10 +856,10 @@ attr reading { all_errors: bool = false }
 /// It is a choice of the code that reads, for one read, and works with every format: wrap the
 /// format's reader (`serialization.all_errors(json.deserializer(doc, doc.root))`).
 @[reading(all_errors)]
-pub type AllErrors[D] = { inner: D }
+type AllErrors[D] = { inner: D }
 
 /// `d` as a reader that reports every field's errors: `T.deserialize(serialization.all_errors(d))`.
-pub fn all_errors[D: Deserializer](d: D) -> AllErrors[D] { AllErrors(d) }
+fn all_errors[D: Deserializer](d: D) -> AllErrors[D] { AllErrors(d) }
 
 impl[D: Deserializer] Deserializer for AllErrors[D] {
     fn format(self) -> str { self.inner.format() }
@@ -903,13 +903,13 @@ impl[D: Deserializer] Deserializer for AllErrors[D] {
 /// - `format`: a name from `std/validate` (`email`, `uuid`, `uri`, `date`, `date-time`, `ipv4`,
 ///   `hostname`) for a `String`.
 /// - `one_of`: the allowed values of a `String`, comma separated (`"low,medium,high"`).
-/// - `by`: a module of yours with `pub fn validate(v: T) -> Result[(), String]` for the field's
+/// - `by`: a module of yours with `fn validate(v: T) -> Result[(), String]` for the field's
 ///   type; the `Err` text is the violation. Schemas do not describe it.
 ///
 /// Every violation of a record is reported at once, each at the path of its field
 /// (`lines[2].qty: must be at least 1`). A key that does not fit the field's type (`min` on a
 /// `String`) is itself a violation, so it shows the first time the type is read.
-pub attr check {
+attr check {
     @[key(on = "number")] min: i64 = -9223372036854775807 - 1,
     @[key(on = "number")] max: i64 = 9223372036854775807,
     @[key(on = "number")] fmin: f64 = -1.7976931348623157e308,
@@ -924,15 +924,15 @@ pub attr check {
 }
 
 /// The value of `check.min` and `check.max` when they are not set.
-pub const NO_MIN: i64 = -9223372036854775807 - 1
-pub const NO_MAX: i64 = 9223372036854775807
+const NO_MIN: i64 = -9223372036854775807 - 1
+const NO_MAX: i64 = 9223372036854775807
 /// The value of `check.fmin` and `check.above`, and of `check.fmax` and `check.below`, when they are not set.
-pub const NO_FMIN: f64 = -1.7976931348623157e308
-pub const NO_FMAX: f64 = 1.7976931348623157e308
+const NO_FMIN: f64 = -1.7976931348623157e308
+const NO_FMAX: f64 = 1.7976931348623157e308
 
-fn violation(path: List[u8], msg: List[u8], inout errs: List[Error]) { errs.push(error_at(path.copy(), msg)) }
+private fn violation(path: List[u8], msg: List[u8], inout errs: List[Error]) { errs.push(error_at(path.copy(), msg)) }
 
-fn misapplied(path: List[u8], key: str, inout errs: List[Error]) {
+private fn misapplied(path: List[u8], key: str, inout errs: List[Error]) {
     let mut m = "@[check(".bytes()
     bytes.append(inout m, key.bytes())
     bytes.append(inout m, ")] does not apply to this type".bytes())
@@ -940,14 +940,14 @@ fn misapplied(path: List[u8], key: str, inout errs: List[Error]) {
 }
 
 /// The float bounds (`fmin`, `fmax`, `above`, `below`) on a value that is not a float.
-fn not_float_rules(r: check, path: List[u8], inout errs: List[Error]) {
+private fn not_float_rules(r: check, path: List[u8], inout errs: List[Error]) {
     if r.fmin != NO_FMIN { misapplied(path.copy(), "fmin", inout errs) }
     if r.fmax != NO_FMAX { misapplied(path.copy(), "fmax", inout errs) }
     if r.above != NO_FMIN { misapplied(path.copy(), "above", inout errs) }
     if r.below != NO_FMAX { misapplied(path.copy(), "below", inout errs) }
 }
 
-fn range_violation(v: i64, r: check, path: List[u8], inout errs: List[Error]) {
+private fn range_violation(v: i64, r: check, path: List[u8], inout errs: List[Error]) {
     not_float_rules(r, path.copy(), inout errs)
     if r.min != NO_MIN && v < r.min {
         let mut m = "must be at least ".bytes()
@@ -961,19 +961,19 @@ fn range_violation(v: i64, r: check, path: List[u8], inout errs: List[Error]) {
     }
 }
 
-fn not_text_rules(r: check, path: List[u8], inout errs: List[Error]) {
+private fn not_text_rules(r: check, path: List[u8], inout errs: List[Error]) {
     if r.format.len() > 0 { misapplied(path.copy(), "format", inout errs) }
     if r.one_of.len() > 0 { misapplied(path.copy(), "one_of", inout errs) }
 }
 
 /// A value the rules of `@[check]` can judge.
-pub trait Checkable {
+trait Checkable {
     /// Appends a violation for each of `r`'s rules that `self` breaks; `path` names the value.
     fn check_value(self, r: check, path: List[u8], inout errs: List[Error])
 }
 
 /// A value with a size `@[check(min_len, max_len)]` can judge.
-pub trait Counted {
+trait Counted {
     /// The size, None when the value is absent (an `Option`).
     fn count(self) -> Option[usize]
     /// What `count` counts, in the singular: "character", "item", "entry".
@@ -981,7 +981,7 @@ pub trait Counted {
 }
 
 /// Checks the size of `v` against `min_len` and `max_len`.
-pub fn check_size[F: Counted](v: F, r: check, path: List[u8], inout errs: List[Error]) {
+fn check_size[F: Counted](v: F, r: check, path: List[u8], inout errs: List[Error]) {
     match v.count() {
         Some(n) => {
             if (n as i64) < r.min_len {
@@ -1009,7 +1009,7 @@ pub fn check_size[F: Counted](v: F, r: check, path: List[u8], inout errs: List[E
 }
 
 /// `noun` in the plural unless `n` is 1: "item" -> "items", "entry" -> "entries".
-fn plural(noun: str, n: i64) -> List[u8] {
+private fn plural(noun: str, n: i64) -> List[u8] {
     let mut w = noun.bytes()
     if n == 1 { return w }
     if w[w.len() - 1] == 121 {
@@ -1231,21 +1231,21 @@ impl[T: Checkable] Checkable for Map[String, T] {
 /// variant: `name`. On a type: `rename_all` (`snake_case`, `camelCase`, `kebab-case` or
 /// `SCREAMING_SNAKE_CASE`, for the names of its fields or variants), `tag` (an enum's tag key;
 /// without one a variant with fields is written under its name).
-pub attr serialization { name: str = "", skip: bool = false, skip_none: bool = false, default: bool = false, rename_all: str = "", tag: str = "", unknown: str = "", @[names_module] with: str = "" }
+attr serialization { name: str = "", skip: bool = false, skip_none: bool = false, default: bool = false, rename_all: str = "", tag: str = "", unknown: str = "", @[names_module] with: str = "" }
 
 /// `serialization` for JSON only: what is set here wins over `serialization`. Also `flatten` (a record
 /// field whose members are the outer object's; a record that has one accepts unknown members)
 /// and `unknown` (`deny`, the default, or `ignore`: what reading does with a member no field
 /// takes).
-pub attr json { name: str = "", skip: bool = false, skip_none: bool = false, default: bool = false, rename_all: str = "", tag: str = "", flatten: bool = false, unknown: str = "", @[names_module] with: str = "" }
+attr json { name: str = "", skip: bool = false, skip_none: bool = false, default: bool = false, rename_all: str = "", tag: str = "", flatten: bool = false, unknown: str = "", @[names_module] with: str = "" }
 
 /// `serialization` for TOML only: what is set here wins over `serialization`; `unknown` as in `json`.
-pub attr toml { name: str = "", skip: bool = false, skip_none: bool = false, default: bool = false, rename_all: str = "", tag: str = "", unknown: str = "", @[names_module] with: str = "" }
+attr toml { name: str = "", skip: bool = false, skip_none: bool = false, default: bool = false, rename_all: str = "", tag: str = "", unknown: str = "", @[names_module] with: str = "" }
 
-fn is_format(fmt: str, name: str) -> bool { bytes.eq(fmt.bytes(), name.bytes()) }
+private fn is_format(fmt: str, name: str) -> bool { bytes.eq(fmt.bytes(), name.bytes()) }
 
 /// The text for the format `fmt`: the one set for it, else the neutral one.
-pub fn pick(fmt: str, neutral: str, json: str, toml: str) -> str {
+fn pick(fmt: str, neutral: str, json: str, toml: str) -> str {
     if is_format(fmt, "json") && json.len() > 0 { return json }
     if is_format(fmt, "toml") && toml.len() > 0 { return toml }
     neutral
@@ -1254,7 +1254,7 @@ pub fn pick(fmt: str, neutral: str, json: str, toml: str) -> str {
 /// Which adapter module a field uses for the format `fmt`: 1 the `json` one, 2 the `toml` one,
 /// 3 the `serialization` one, 0 none (the type's own `Serialize`/`Deserialize`). Each argument says
 /// whether that attribute names a module (`with`).
-pub fn which(fmt: str, json: bool, toml: bool, neutral: bool) -> u32 {
+fn which(fmt: str, json: bool, toml: bool, neutral: bool) -> u32 {
     if json && is_format(fmt, "json") { return 1 }
     if toml && is_format(fmt, "toml") { return 2 }
     if neutral { return 3 }
@@ -1262,16 +1262,16 @@ pub fn which(fmt: str, json: bool, toml: bool, neutral: bool) -> u32 {
 }
 
 /// A value of type F from the cursor `d` (F from the context).
-fn read_one[F: Deserialize, D: Deserializer](d: D) -> Result[F, Error] { F.deserialize(d) }
+private fn read_one[F: Deserialize, D: Deserializer](d: D) -> Result[F, Error] { F.deserialize(d) }
 
 /// The flag for the format `fmt`: set neutrally or for it.
-pub fn flag(fmt: str, neutral: bool, json: bool, toml: bool) -> bool {
+fn flag(fmt: str, neutral: bool, json: bool, toml: bool) -> bool {
     neutral || (is_format(fmt, "json") && json) || (is_format(fmt, "toml") && toml)
 }
 
 /// The key of a field or variant named `name`: `rename` if given, else `name` in the case
 /// `rule` names.
-pub fn member_name(name: str, rename: str, rule: str) -> List[u8] {
+fn member_name(name: str, rename: str, rule: str) -> List[u8] {
     if rename.len() > 0 { return rename.bytes() }
     let src = name.bytes()
     let r = rule.bytes()
@@ -1305,19 +1305,19 @@ pub fn member_name(name: str, rename: str, rule: str) -> List[u8] {
     out
 }
 
-fn lower(c: u8) -> u8 {
+private fn lower(c: u8) -> u8 {
     if c >= 65 && c <= 90 { return c + 32 }
     c
 }
 
-fn upper(c: u8) -> u8 {
+private fn upper(c: u8) -> u8 {
     if c >= 97 && c <= 122 { return c - 32 }
     c
 }
 
 /// A record as a record of the data model: one field per field of the type (`serialization`, `json`
 /// and `toml`: renamed, skipped, flattened).
-pub fn serialize_record[T, S: Serializer](x: T, inout s: S) -> Result[(), Error] {
+fn serialize_record[T, S: Serializer](x: T, inout s: S) -> Result[(), Error] {
     let fmt = s.format()
     let rule = pick(fmt, attr[serialization](T).rename_all, attr[json](T).rename_all, attr[toml](T).rename_all)
     let mut n: usize = 0
@@ -1359,7 +1359,7 @@ pub fn serialize_record[T, S: Serializer](x: T, inout s: S) -> Result[(), Error]
 
 /// The member names of record type T for the format `fmt` ("json", "toml"), in field order,
 /// skipped fields left out. `proto` only names the type (pass `none`).
-pub fn member_names[T](proto: Option[T], fmt: str) -> List[List[u8]] {
+fn member_names[T](proto: Option[T], fmt: str) -> List[List[u8]] {
     let rule = pick(fmt, attr[serialization](T).rename_all, attr[json](T).rename_all, attr[toml](T).rename_all)
     let mut out: List[List[u8]] = List.new()
     comptime for f in fields(T) {
@@ -1373,7 +1373,7 @@ pub fn member_names[T](proto: Option[T], fmt: str) -> List[List[u8]] {
 /// An enum: a variant without fields as its name (a string), one with fields as a record of
 /// its fields under its name, or, with a tag key (`serialization(tag = "kind")`), as one with the tag
 /// first.
-pub fn serialize_enum[T, S: Serializer](x: T, inout s: S) -> Result[(), Error] {
+fn serialize_enum[T, S: Serializer](x: T, inout s: S) -> Result[(), Error] {
     let fmt = s.format()
     let rule = pick(fmt, attr[serialization](T).rename_all, attr[json](T).rename_all, attr[toml](T).rename_all)
     let tag = pick(fmt, attr[serialization](T).tag, attr[json](T).tag, attr[toml](T).tag)
@@ -1404,10 +1404,10 @@ pub fn serialize_enum[T, S: Serializer](x: T, inout s: S) -> Result[(), Error] {
     Err(error("a value of no variant"))
 }
 
-fn default_value[F: Default]() -> F { F.default() }
+private fn default_value[F: Default]() -> F { F.default() }
 
 /// The error for a member `key` that the map `d` is at does not have.
-fn missing_field[D: Deserializer](d: D, key: List[u8]) -> Error {
+private fn missing_field[D: Deserializer](d: D, key: List[u8]) -> Error {
     let mut m = "missing field `".bytes()
     bytes.append(inout m, key)
     m.push(96)
@@ -1415,7 +1415,7 @@ fn missing_field[D: Deserializer](d: D, key: List[u8]) -> Error {
 }
 
 /// Member `key` of the map `d` is at, read; absent: F.missing(), else an error.
-fn member_value[F: Deserialize, D: Deserializer](d: D, key: List[u8]) -> Result[F, Error] {
+private fn member_value[F: Deserialize, D: Deserializer](d: D, key: List[u8]) -> Result[F, Error] {
     match d.get(key.copy()) {
         Some(c) => F.deserialize(c)
         None => {
@@ -1432,16 +1432,16 @@ fn member_value[F: Deserialize, D: Deserializer](d: D, key: List[u8]) -> Result[
     }
 }
 
-fn member_or_default[F: Deserialize + Default, D: Deserializer](d: D, key: List[u8]) -> Result[F, Error] {
+private fn member_or_default[F: Deserialize + Default, D: Deserializer](d: D, key: List[u8]) -> Result[F, Error] {
     if d.get(key.copy()).is_none() { return Ok(F.default()) }
     member_value(d, key)
 }
 
 /// A flattened field: its type reads the same map.
-fn flat_value[F: Deserialize, D: Deserializer](d: D, inout known: List[List[u8]]) -> Result[F, Error] { F.deserialize_flat(d, inout known) }
+private fn flat_value[F: Deserialize, D: Deserializer](d: D, inout known: List[List[u8]]) -> Result[F, Error] { F.deserialize_flat(d, inout known) }
 
 /// An error for the first member of the map `d` is at that is not in `known`.
-fn reject_unknown[D: Deserializer](d: D, known: List[List[u8]]) -> Result[(), Error] {
+private fn reject_unknown[D: Deserializer](d: D, known: List[List[u8]]) -> Result[(), Error] {
     for i in 0..d.len() {
         let k = d.key_at(i)
         if !known.contains(k) {
@@ -1455,7 +1455,7 @@ fn reject_unknown[D: Deserializer](d: D, known: List[List[u8]]) -> Result[(), Er
 }
 
 /// The record itself: each field read from its member; the first field that can't be read ends it.
-fn record_read[T, D: Deserializer](d: D, fmt: str, rule: str, inout known: List[List[u8]]) -> Result[T, Error] {
+private fn record_read[T, D: Deserializer](d: D, fmt: str, rule: str, inout known: List[List[u8]]) -> Result[T, Error] {
     Ok(T(comptime for f in fields(T) {
                 comptime if attr[serialization](f).skip || attr[json](f).skip || attr[toml](f).skip {
                     default_value()
@@ -1507,7 +1507,7 @@ fn record_read[T, D: Deserializer](d: D, fmt: str, rule: str, inout known: List[
 /// its errors (a nested record's are all of its own). Fields with an adapter or `flatten` are not
 /// read again: `first` stands for them. Always an Err; the type is the record's so that it can be
 /// returned as it is.
-fn record_errors[T, D: Deserializer](d: D, fmt: str, rule: str, first: Error) -> Result[T, Error] {
+private fn record_errors[T, D: Deserializer](d: D, fmt: str, rule: str, first: Error) -> Result[T, Error] {
     let mut bad: List[Error] = List.new()
     comptime for f in fields(T) {
         comptime if !(attr[serialization](f).skip || attr[json](f).skip || attr[toml](f).skip) && attr[serialization](f).with == "" && attr[json](f).with == "" && attr[toml](f).with == "" && !attr[json](f).flatten {
@@ -1552,7 +1552,7 @@ fn record_errors[T, D: Deserializer](d: D, fmt: str, rule: str, first: Error) ->
 /// A record from a map: each field from its member. `part`: the map is shared with other
 /// fields (a flattened record), so members the record does not know are not its to judge: it
 /// adds the names it takes to `outer` and the record that holds it rejects the rest.
-pub fn deserialize_record[T, D: Deserializer](d: D, part: bool, inout outer: List[List[u8]]) -> Result[T, Error] {
+fn deserialize_record[T, D: Deserializer](d: D, part: bool, inout outer: List[List[u8]]) -> Result[T, Error] {
     if d.kind() != KMap { return Err(expected(d, "a map")) }
     let fmt = d.format()
     let rule = pick(fmt, attr[serialization](T).rename_all, attr[json](T).rename_all, attr[toml](T).rename_all)
@@ -1609,7 +1609,7 @@ pub fn deserialize_record[T, D: Deserializer](d: D, part: bool, inout outer: Lis
 
 /// An enum from a string (a variant without fields) or a map: the tag key names the variant,
 /// else the one key of the map does.
-pub fn deserialize_enum[T, D: Deserializer](d: D) -> Result[T, Error] {
+fn deserialize_enum[T, D: Deserializer](d: D) -> Result[T, Error] {
     let fmt = d.format()
     let rule = pick(fmt, attr[serialization](T).rename_all, attr[json](T).rename_all, attr[toml](T).rename_all)
     let tag = pick(fmt, attr[serialization](T).tag, attr[json](T).tag, attr[toml](T).tag)
@@ -1698,7 +1698,7 @@ pub fn deserialize_enum[T, D: Deserializer](d: D) -> Result[T, Error] {
 }
 
 /// The cursor on a variant's fields: the one member of the map, or the map itself.
-fn enum_body[D: Deserializer](d: D, external: bool) -> D {
+private fn enum_body[D: Deserializer](d: D, external: bool) -> D {
     if external { return d.value_at(0) }
     d
 }

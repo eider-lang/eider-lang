@@ -1,1 +1,1 @@
-extern "c" fn f() {}
+private extern "c" fn f() {}

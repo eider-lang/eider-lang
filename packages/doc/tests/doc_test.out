@@ -25,10 +25,10 @@ rel: ../../src/std/stream.ei.html#L3
 rel: api/index.html
 root: ../../
 -- highlight
-<span class="kw">pub</span> <span class="kw">fn</span> f(x: <span class="ty">List</span>[u8]) -&gt; <span class="ty">Option</span>[i64] <span class="kw">uses</span> io { <span class="co">// &lt;b&gt;</span>
+<span class="kw">private</span> <span class="kw">fn</span> f(x: <span class="ty">List</span>[u8]) -&gt; <span class="ty">Option</span>[i64] <span class="kw">uses</span> io { <span class="co">// &lt;b&gt;</span>
     <span class="kw">let</span> s = <span class="st">&quot;a\&quot;&lt;&quot;</span> + <span class="nu">0x1f</span>
 
-<span class="kw">pub</span> <span class="kw">fn</span> origin(p: <a href="../geo/shapes.html#Point">geo.Point</a>) -&gt; <span class="ty">Point</span>
+<span class="kw">fn</span> origin(p: <a href="../geo/shapes.html#Point">geo.Point</a>) -&gt; <span class="ty">Point</span>
 -- doc tests
   t.md:12 eider output=1
   t.md:22 eider,compile_fail=E0401

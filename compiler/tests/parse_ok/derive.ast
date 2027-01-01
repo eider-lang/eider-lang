@@ -1,4 +1,4 @@
-(ITrait 2:7 name=Enc
+(ITrait 2:15 name=Enc private
   method (IFn 3:8 name=enc end=3:36
     param (Param 3:12 name=self
       type (TName 3:12 name=Self))

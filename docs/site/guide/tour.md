@@ -789,15 +789,15 @@ line 3
 
 ## Modules and packages
 
-Every file is a module. `import` makes another file available under its name, and only what is marked `pub` can be used from outside:
+Every file is a module. `import` makes another file available under its name. Everything in it can be used from outside, except what is marked `private`:
 
 ```eider,ignore
 // geometry.ei
-pub type Point = { x: i32, y: i32 }
+type Point = { x: i32, y: i32 }
 
-pub fn distance(p: Point) -> i32 { abs(p.x) + abs(p.y) }
+fn distance(p: Point) -> i32 { abs(p.x) + abs(p.y) }
 
-fn abs(n: i32) -> i32 { if n < 0 { -n } else { n } }
+private fn abs(n: i32) -> i32 { if n < 0 { -n } else { n } }
 ```
 
 ```eider,ignore

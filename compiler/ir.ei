@@ -148,195 +148,195 @@ import eiderc.intern
 import eiderc.types
 import eiderc.diag
 
-pub const NONE: u32 = 4294967295
-pub const ARG_PLACE: u32 = 2147483648
+const NONE: u32 = 4294967295
+const ARG_PLACE: u32 = 2147483648
 
-pub const L_PARAM: u32 = 0
-pub const L_INOUT: u32 = 1
-pub const L_LET: u32 = 2
-pub const L_VAR: u32 = 3
-pub const L_TEMP: u32 = 4
-pub const L_CAPTURE: u32 = 5
-pub const L_CAPREF: u32 = 6
+const L_PARAM: u32 = 0
+const L_INOUT: u32 = 1
+const L_LET: u32 = 2
+const L_VAR: u32 = 3
+const L_TEMP: u32 = 4
+const L_CAPTURE: u32 = 5
+const L_CAPREF: u32 = 6
 /// A reference through heap memory ("C8.54"): the local holds the address of the place an
 /// S_ADDR names; the place P_LOCAL(it) is that place
-pub const L_REF: u32 = 7
+const L_REF: u32 = 7
 
 /// Whether a local of kind k is one of a closure function's captures.
-pub fn is_capture(k: u32) -> bool { k == L_CAPTURE || k == L_CAPREF }
+fn is_capture(k: u32) -> bool { k == L_CAPTURE || k == L_CAPREF }
 
-pub const O_INT: u32 = 0
-pub const O_BOOL: u32 = 1
-pub const O_STR: u32 = 2
-pub const O_UNIT: u32 = 3
-pub const O_LOCAL: u32 = 4
-pub const O_FLOAT: u32 = 5
+const O_INT: u32 = 0
+const O_BOOL: u32 = 1
+const O_STR: u32 = 2
+const O_UNIT: u32 = 3
+const O_LOCAL: u32 = 4
+const O_FLOAT: u32 = 5
 
-pub const P_LOCAL: u32 = 0
-pub const P_FIELD: u32 = 1
-pub const P_INDEX: u32 = 2
-pub const P_PAYLOAD: u32 = 3
-pub const P_DEREF: u32 = 4
+const P_LOCAL: u32 = 0
+const P_FIELD: u32 = 1
+const P_INDEX: u32 = 2
+const P_PAYLOAD: u32 = 3
+const P_DEREF: u32 = 4
 
-pub const U_NEG: u32 = 0
-pub const U_NOT: u32 = 1
-pub const U_BNOT: u32 = 2
+const U_NEG: u32 = 0
+const U_NOT: u32 = 1
+const U_BNOT: u32 = 2
 
-pub const S_COPY: u32 = 0
-pub const S_READ: u32 = 1
-pub const S_STORE: u32 = 2
-pub const S_UNARY: u32 = 3
-pub const S_BINARY: u32 = 4
-pub const S_CAST: u32 = 5
-pub const S_CALL: u32 = 6
-pub const S_RECORD: u32 = 7
-pub const S_VARIANT: u32 = 8
-pub const S_ARRAY: u32 = 9
-pub const S_REPEAT: u32 = 10
-pub const S_TAG: u32 = 11
-pub const S_PRINT: u32 = 12
-pub const S_NOWMS: u32 = 13
-pub const S_PANIC: u32 = 14
-pub const S_ASSERT: u32 = 15
-pub const S_IF: u32 = 16
-pub const S_LOOP: u32 = 17
-pub const S_BREAK: u32 = 18
-pub const S_CONTINUE: u32 = 19
-pub const S_RETURN: u32 = 20
-pub const S_TUPLE: u32 = 21
-pub const S_CLONE: u32 = 22
-pub const S_DROP: u32 = 23
-pub const S_MOVE: u32 = 24
-pub const S_BUILTIN: u32 = 25
-pub const S_CLOSURE: u32 = 26
-pub const S_FNREF: u32 = 27
-pub const S_CALLV: u32 = 28
-pub const S_NOTE: u32 = 29
-pub const S_CHECK: u32 = 30
-pub const S_DYN: u32 = 31
-pub const S_DYNCALL: u32 = 32
-pub const S_ADDR: u32 = 33
+const S_COPY: u32 = 0
+const S_READ: u32 = 1
+const S_STORE: u32 = 2
+const S_UNARY: u32 = 3
+const S_BINARY: u32 = 4
+const S_CAST: u32 = 5
+const S_CALL: u32 = 6
+const S_RECORD: u32 = 7
+const S_VARIANT: u32 = 8
+const S_ARRAY: u32 = 9
+const S_REPEAT: u32 = 10
+const S_TAG: u32 = 11
+const S_PRINT: u32 = 12
+const S_NOWMS: u32 = 13
+const S_PANIC: u32 = 14
+const S_ASSERT: u32 = 15
+const S_IF: u32 = 16
+const S_LOOP: u32 = 17
+const S_BREAK: u32 = 18
+const S_CONTINUE: u32 = 19
+const S_RETURN: u32 = 20
+const S_TUPLE: u32 = 21
+const S_CLONE: u32 = 22
+const S_DROP: u32 = 23
+const S_MOVE: u32 = 24
+const S_BUILTIN: u32 = 25
+const S_CLOSURE: u32 = 26
+const S_FNREF: u32 = 27
+const S_CALLV: u32 = 28
+const S_NOTE: u32 = 29
+const S_CHECK: u32 = 30
+const S_DYN: u32 = 31
+const S_DYNCALL: u32 = 32
+const S_ADDR: u32 = 33
 /// `yield` in a generator's body ("C8.112"), only until the checker has made the body a state machine (check.ei,
 /// `gen_finish`): a = the value (owned), [b/c] = the locals that own a value there, dst = its number
-pub const S_YIELD: u32 = 34
+const S_YIELD: u32 = 34
 
-pub const B_STR_FROM: u32 = 0
-pub const B_STR_FROM_INT: u32 = 1
-pub const B_LEN: u32 = 2
-pub const B_IS_EMPTY: u32 = 3
-pub const B_STR_PUSH: u32 = 4
-pub const B_STR_APPEND: u32 = 5
-pub const B_LIST_NEW: u32 = 6
-pub const B_MAP_NEW: u32 = 7
-pub const B_LIST_PUSH: u32 = 8
-pub const B_LIST_POP: u32 = 9
-pub const B_LIST_CLEAR: u32 = 10
-pub const B_LIST_CONTAINS: u32 = 11
-pub const B_LIST_SUM: u32 = 12
-pub const B_MAP_INSERT: u32 = 13
-pub const B_MAP_CONTAINS: u32 = 14
-pub const B_MAP_REMOVE: u32 = 15
-pub const B_MAP_GET: u32 = 16
-pub const B_BOX_NEW: u32 = 17
-pub const B_SPAWN: u32 = 18
-pub const B_TASK_JOIN: u32 = 19
-pub const B_MUTEX_NEW: u32 = 20
-pub const B_MUTEX_GET: u32 = 21
-pub const B_MUTEX_SET: u32 = 22
-pub const B_MUTEX_UPDATE: u32 = 23
-pub const B_CHAN_NEW: u32 = 24
-pub const B_CHAN_SEND: u32 = 25
-pub const B_CHAN_RECV: u32 = 26
-pub const B_CHAN_CLOSE: u32 = 27
-pub const B_STR_BYTE: u32 = 28
-pub const B_STR_SLICE: u32 = 29
-pub const B_STR_BYTES: u32 = 30
-pub const B_STR_FROM_BYTES: u32 = 31
-pub const B_STR_PUSH_BYTE: u32 = 32
-pub const B_COPY: u32 = 33
-pub const B_COMPARE: u32 = 34
-pub const B_HASH: u32 = 35
-pub const B_SHOW: u32 = 36
-pub const B_TO_STRING: u32 = 37
+const B_STR_FROM: u32 = 0
+const B_STR_FROM_INT: u32 = 1
+const B_LEN: u32 = 2
+const B_IS_EMPTY: u32 = 3
+const B_STR_PUSH: u32 = 4
+const B_STR_APPEND: u32 = 5
+const B_LIST_NEW: u32 = 6
+const B_MAP_NEW: u32 = 7
+const B_LIST_PUSH: u32 = 8
+const B_LIST_POP: u32 = 9
+const B_LIST_CLEAR: u32 = 10
+const B_LIST_CONTAINS: u32 = 11
+const B_LIST_SUM: u32 = 12
+const B_MAP_INSERT: u32 = 13
+const B_MAP_CONTAINS: u32 = 14
+const B_MAP_REMOVE: u32 = 15
+const B_MAP_GET: u32 = 16
+const B_BOX_NEW: u32 = 17
+const B_SPAWN: u32 = 18
+const B_TASK_JOIN: u32 = 19
+const B_MUTEX_NEW: u32 = 20
+const B_MUTEX_GET: u32 = 21
+const B_MUTEX_SET: u32 = 22
+const B_MUTEX_UPDATE: u32 = 23
+const B_CHAN_NEW: u32 = 24
+const B_CHAN_SEND: u32 = 25
+const B_CHAN_RECV: u32 = 26
+const B_CHAN_CLOSE: u32 = 27
+const B_STR_BYTE: u32 = 28
+const B_STR_SLICE: u32 = 29
+const B_STR_BYTES: u32 = 30
+const B_STR_FROM_BYTES: u32 = 31
+const B_STR_PUSH_BYTE: u32 = 32
+const B_COPY: u32 = 33
+const B_COMPARE: u32 = 34
+const B_HASH: u32 = 35
+const B_SHOW: u32 = 36
+const B_TO_STRING: u32 = 37
 /// B_MAP_KEYS(m) -> List[K], B_MAP_VALUES(m) -> List[V], B_MAP_ENTRIES(m) -> List[(K, V)]:
 /// owned Lists of copies, in slot order (docs/compiler.md, "C8.20")
-pub const B_MAP_KEYS: u32 = 38
-pub const B_MAP_VALUES: u32 = 39
-pub const B_MAP_ENTRIES: u32 = 40
+const B_MAP_KEYS: u32 = 38
+const B_MAP_VALUES: u32 = 39
+const B_MAP_ENTRIES: u32 = 40
 /// Ref[T] (docs/compiler.md, "C8.7"; the receiver is a borrowed operand): B_REF_NEW(v) -> ty
 /// (v moved in), B_REF_GET(r) -> T (a copy), B_REF_SET(r, v) (v moved in, the old value
 /// dropped), B_REF_READ(r, f) -> R (f: fn(T) -> R, borrowed, called on a borrow of the
 /// value), B_REF_UPDATE(r, f) -> R (f: fn(inout T) -> R, called on the value itself); each
 /// traps on an overlapping access (line)
-pub const B_REF_NEW: u32 = 41
-pub const B_REF_GET: u32 = 42
-pub const B_REF_SET: u32 = 43
-pub const B_REF_READ: u32 = 44
-pub const B_REF_UPDATE: u32 = 45
+const B_REF_NEW: u32 = 41
+const B_REF_GET: u32 = 42
+const B_REF_SET: u32 = 43
+const B_REF_READ: u32 = 44
+const B_REF_UPDATE: u32 = 45
 /// B_DEFAULT -> ty: the derived or built-in Default of ty (docs/compiler.md, "C8.23"; a type
 /// with its own impl is an S_CALL of it instead): 0, false, "", empty List/Map, None, and a
 /// record, tuple, array or Box of its parts' defaults
-pub const B_DEFAULT: u32 = 46
+const B_DEFAULT: u32 = 46
 /// Interpolation (docs/compiler.md, "C8.28"): B_STR_PAD(inout s, mark, spec) pads what follows
 /// byte offset `mark` of s to the spec's width; B_FMT_INT(inout s, n, spec) appends integer n
 /// formatted by the spec (an O_INT u64: check.ei's fmt_hole has the layout)
-pub const B_STR_PAD: u32 = 47
-pub const B_FMT_INT: u32 = 48
+const B_STR_PAD: u32 = 47
+const B_FMT_INT: u32 = 48
 /// B_STR_IS(s, lit) -> bool: String s has the text of str lit (a `str` pattern matching a
 /// String: docs/compiler.md, "C8.30")
-pub const B_STR_IS: u32 = 49
+const B_STR_IS: u32 = 49
 /// B_FMT_FLOAT(inout s, x, spec) appends float x (f32 or f64) formatted by the spec: width, fill,
 /// alignment, `+`, `0` and the precision in bits 52-62 (bit 63: a precision is given)
-pub const B_FMT_FLOAT: u32 = 50
+const B_FMT_FLOAT: u32 = 50
 /// In-place List operations (docs/compiler.md "C8.49"; the receiver is a place, +ARG_PLACE):
 /// B_LIST_INSERT(inout l, i, x) (x moved in; traps unless i <= len), B_LIST_REMOVE(inout l, i) -> T
 /// (moved out; traps unless i < len), B_LIST_TRUNCATE(inout l, n) (drops the tail), B_LIST_EXTEND(inout l,
 /// other) (other moved in; its elements are cloned onto l), B_LIST_SWAP(inout l, i, j),
 /// B_LIST_REMOVE_RANGE(inout l, a, b) (drops [a, b)), B_LIST_SLICE(l, a, b) -> List[T] (a copy of
 /// [a, b); l borrowed), B_LIST_FILLED(x, n) -> List[T] (n clones of x; x moved in)
-pub const B_LIST_INSERT: u32 = 51
-pub const B_LIST_REMOVE: u32 = 52
-pub const B_LIST_TRUNCATE: u32 = 53
-pub const B_LIST_EXTEND: u32 = 54
-pub const B_LIST_SWAP: u32 = 55
-pub const B_LIST_REMOVE_RANGE: u32 = 56
-pub const B_LIST_SLICE: u32 = 57
-pub const B_LIST_FILLED: u32 = 58
+const B_LIST_INSERT: u32 = 51
+const B_LIST_REMOVE: u32 = 52
+const B_LIST_TRUNCATE: u32 = 53
+const B_LIST_EXTEND: u32 = 54
+const B_LIST_SWAP: u32 = 55
+const B_LIST_REMOVE_RANGE: u32 = 56
+const B_LIST_SLICE: u32 = 57
+const B_LIST_FILLED: u32 = 58
 /// B_MAP_DETERMINISTIC -> ty: an empty Map with the fixed seed (`Map.deterministic()`, decision C805)
-pub const B_MAP_DETERMINISTIC: u32 = 59
+const B_MAP_DETERMINISTIC: u32 = 59
 /// B_TASK_CATCH(f) -> Result[T, String] (`Task.catch(f)`, f: fn() -> T borrowed): runs f; Ok(its
 /// result), or Err(the text of the trap that ended it) (docs/compiler.md, "C8.51")
-pub const B_TASK_CATCH: u32 = 60
+const B_TASK_CATCH: u32 = 60
 /// B_BYTES_LIT(x) -> List[u8]: a new list holding all the bytes of the string-table entry of the
 /// O_STR operand x, whatever they are (NUL included: the length is the entry's, not a C string's).
 /// The value of a `const X: List[u8] = comptime embed("file")` at each use (docs/compiler.md, "C8.87")
-pub const B_BYTES_LIT: u32 = 61
+const B_BYTES_LIT: u32 = 61
 /// B_TEST_FAIL(msg: str): the runtime's ei_test_fail (an `assert` in a test's own body failed; the checker
 /// follows it with the test's drops and defers and a return). B_TEST_SKIP(reason: str): ei_test_skip (the
 /// same, for `skip` in the test's own body). B_TEST_SKIP_NOW(reason: str): ei_test_skip_now, `skip` from a
 /// function the test called: it does not return (docs/compiler.md, "C8.94")
-pub const B_TEST_FAIL: u32 = 62
-pub const B_TEST_SKIP: u32 = 63
-pub const B_TEST_SKIP_NOW: u32 = 64
+const B_TEST_FAIL: u32 = 62
+const B_TEST_SKIP: u32 = 63
+const B_TEST_SKIP_NOW: u32 = 64
 /// B_TRACE_ADD(): the runtime's ei_trace_add: an Err passes the `?` at the statement's line. B_TRACE_RESET():
 /// ei_trace_reset, where an `Err(...)` starts a new error (docs/compiler.md, "Error traces")
-pub const B_TRACE_ADD: u32 = 65
-pub const B_TRACE_RESET: u32 = 66
+const B_TRACE_ADD: u32 = 65
+const B_TRACE_RESET: u32 = 66
 /// B_MUTEX_MODIFY(m, f) -> R (f: fn(inout T) -> R, borrowed: called on the Mutex's value itself
 /// with the lock held; the value and the result are made unique before the lock is released).
-pub const B_MUTEX_MODIFY: u32 = 67
+const B_MUTEX_MODIFY: u32 = 67
 /// B_RANGE_TRY(x, lo, hi) -> Option[R] (x, lo, hi of R's base type; "C8.109"): Some(x) when
 /// lo <= x <= hi, else None.
-pub const B_RANGE_TRY: u32 = 68
+const B_RANGE_TRY: u32 = 68
 /// B_LIST_STATIC(x) -> List[T]: the List whose packed value (consteval.ei `pack`: a K_LIST and its
 /// elements) is the string-table entry of the O_STR operand x, as a static table: the backend lays the
 /// elements out in the program's read-only data behind a buffer header whose count says "static"
 /// (never counted, never freed, copied before a change), and the value is that buffer, its length and
 /// a capacity of the same. Every part is an integer, a bool, (), text (str or String), a record, tuple,
 /// array or enum without `Drop`, or a List of such (check.ei `ct_static`; docs/compiler.md "C8.120")
-pub const B_LIST_STATIC: u32 = 69
+const B_LIST_STATIC: u32 = 69
 
-pub fn builtin_name(b: u32) -> str {
+fn builtin_name(b: u32) -> str {
     match b {
         0 => "string_from"
         1 => "string_from_int"
@@ -410,12 +410,12 @@ pub fn builtin_name(b: u32) -> str {
     }
 }
 
-pub type Local = { name: u32, ty: u32, kind: u32, line: u32 }
-type Op = { kind: u32, ty: u32, a: u32, v: u64 }
-type Place = { kind: u32, ty: u32, a: u32, b: u32, c: u32, line: u32 }
-pub type Stmt = { kind: u32, dst: u32, a: u32, b: u32, c: u32, ty: u32, line: u32 }
-pub type Block = { start: u32, len: u32 }
-pub type Fn = {
+type Local = { name: u32, ty: u32, kind: u32, line: u32 }
+private type Op = { kind: u32, ty: u32, a: u32, v: u64 }
+private type Place = { kind: u32, ty: u32, a: u32, b: u32, c: u32, line: u32 }
+type Stmt = { kind: u32, dst: u32, a: u32, b: u32, c: u32, ty: u32, line: u32 }
+type Block = { start: u32, len: u32 }
+type Fn = {
     name: List[u8], ret: u32, lstart: u32, lcount: u32, nparams: u32, body: u32,
     caps: List[u8], is_test: bool,
     /// the module whose source the body comes from (index into Ir.files; 0: the entry file)
@@ -427,12 +427,12 @@ pub type Fn = {
     line: u32,
     parent: u32,
 }
-type Const = { name: List[u8], ty: u32, op: u32 }
+private type Const = { name: List[u8], ty: u32, op: u32 }
 /// `foreign`: declared outside core and std, so the compiler guards its `inout List[u8]` buffers (docs/design/memory-safety.md S12).
-pub type Extern = { f: u32, symbol: List[u8], params: List[u32], foreign: bool }
-type Export = { f: u32, name: List[u8] }
+type Extern = { f: u32, symbol: List[u8], params: List[u32], foreign: bool }
+private type Export = { f: u32, name: List[u8] }
 
-pub type Ir = {
+type Ir = {
     fns: List[Fn],
     consts: List[Const],
     externs: List[Extern],
@@ -471,22 +471,22 @@ pub type Ir = {
     entry: List[u8],
 }
 
-type Outer = { cur: u32, building: List[Local] }
+private type Outer = { cur: u32, building: List[Local] }
 
-pub fn new() -> Ir {
+fn new() -> Ir {
     Ir(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), 0, List.new(), List.new(), 0, false, Map.new(), List.new(), 0, List.new())
 }
 
 // ---- building
 
 /// Declare function `i` (functions are declared in index order before any body is built).
-pub fn declare_fn(inout ir: Ir, name: List[u8], is_test: bool) -> u32 {
+fn declare_fn(inout ir: Ir, name: List[u8], is_test: bool) -> u32 {
     ir.fns.push(Fn(name, types.UNIT, 0, 0, 0, 0, List.new(), is_test, 0, false, 0, NONE))
     (ir.fns.len() - 1) as u32
 }
 
 /// Start building function f's body.
-pub fn begin_fn(inout ir: Ir, f: u32, ret: u32, caps: List[u8]) {
+fn begin_fn(inout ir: Ir, f: u32, ret: u32, caps: List[u8]) {
     ir.cur = f
     ir.building = List.new()
     let mut fd = ir.fns[f as usize].copy()
@@ -497,7 +497,7 @@ pub fn begin_fn(inout ir: Ir, f: u32, ret: u32, caps: List[u8]) {
 }
 
 /// Finish the function being built: its locals are stored and its body is block `body`.
-pub fn end_fn(inout ir: Ir, nparams: u32, body: u32) {
+fn end_fn(inout ir: Ir, nparams: u32, body: u32) {
     let mut fd = ir.fns[ir.cur as usize].copy()
     fd.lstart = ir.locals.len() as u32
     fd.lcount = ir.building.len() as u32
@@ -509,14 +509,14 @@ pub fn end_fn(inout ir: Ir, nparams: u32, body: u32) {
 }
 
 /// Start building function f (a closure body) inside the function being built.
-pub fn begin_nested(inout ir: Ir, f: u32, ret: u32, caps: List[u8]) {
+fn begin_nested(inout ir: Ir, f: u32, ret: u32, caps: List[u8]) {
     ir.outer.push(Outer(ir.cur, ir.building))
     ir.fns[f as usize].parent = ir.cur
     begin_fn(inout ir, f, ret, caps)
 }
 
 /// Finish a function started with begin_nested and resume its enclosing function.
-pub fn end_nested(inout ir: Ir, nparams: u32, body: u32) {
+fn end_nested(inout ir: Ir, nparams: u32, body: u32) {
     end_fn(inout ir, nparams, body)
     match ir.outer.pop() {
         Some(o) => {
@@ -528,92 +528,92 @@ pub fn end_nested(inout ir: Ir, nparams: u32, body: u32) {
 }
 
 /// Set the return type of the function being built (a closure's is known at its end).
-pub fn set_ret(inout ir: Ir, ret: u32) {
+fn set_ret(inout ir: Ir, ret: u32) {
     let mut fd = ir.fns[ir.cur as usize].copy()
     fd.ret = ret
     ir.fns[ir.cur as usize] = fd
 }
 
 /// The name of the function being built.
-pub fn cur_name(ir: Ir) -> List[u8] { ir.fns[ir.cur as usize].name }
+fn cur_name(ir: Ir) -> List[u8] { ir.fns[ir.cur as usize].name }
 
 /// A new local of the current function (its id is relative to the function).
-pub fn local(inout ir: Ir, name: u32, ty: u32, kind: u32, line: u32) -> u32 {
+fn local(inout ir: Ir, name: u32, ty: u32, kind: u32, line: u32) -> u32 {
     ir.building.push(Local(name, ty, kind, line))
     ir.building.len() as u32 - 1
 }
 
-pub fn temp(inout ir: Ir, ty: u32, line: u32) -> u32 { local(inout ir, 0, ty, L_TEMP, line) }
+fn temp(inout ir: Ir, ty: u32, line: u32) -> u32 { local(inout ir, 0, ty, L_TEMP, line) }
 
-fn op(inout ir: Ir, o: Op) -> u32 {
+private fn op(inout ir: Ir, o: Op) -> u32 {
     ir.ops.push(o)
     (ir.ops.len() - 1) as u32
 }
 
-pub fn op_int(inout ir: Ir, ty: u32, v: u64) -> u32 { op(inout ir, Op(O_INT, ty, 0, v)) }
-pub fn op_float(inout ir: Ir, ty: u32, bits: u64) -> u32 { op(inout ir, Op(O_FLOAT, ty, 0, bits)) }
-pub fn op_bool(inout ir: Ir, b: bool) -> u32 {
+fn op_int(inout ir: Ir, ty: u32, v: u64) -> u32 { op(inout ir, Op(O_INT, ty, 0, v)) }
+fn op_float(inout ir: Ir, ty: u32, bits: u64) -> u32 { op(inout ir, Op(O_FLOAT, ty, 0, bits)) }
+fn op_bool(inout ir: Ir, b: bool) -> u32 {
     let v: u64 = if b { 1 } else { 0 }
     op(inout ir, Op(O_BOOL, types.BOOL, 0, v))
 }
-pub fn op_str(inout ir: Ir, s: List[u8]) -> u32 {
+fn op_str(inout ir: Ir, s: List[u8]) -> u32 {
     ir.strs.push(s)
     let i = (ir.strs.len() - 1) as u32
     op(inout ir, Op(O_STR, types.STR, i, 0))
 }
-pub fn op_unit(inout ir: Ir) -> u32 { op(inout ir, Op(O_UNIT, types.UNIT, 0, 0)) }
-pub fn op_local(inout ir: Ir, l: u32, ty: u32) -> u32 { op(inout ir, Op(O_LOCAL, ty, l, 0)) }
+fn op_unit(inout ir: Ir) -> u32 { op(inout ir, Op(O_UNIT, types.UNIT, 0, 0)) }
+fn op_local(inout ir: Ir, l: u32, ty: u32) -> u32 { op(inout ir, Op(O_LOCAL, ty, l, 0)) }
 
-pub fn op_ty(ir: Ir, o: u32) -> u32 { ir.ops[o as usize].ty }
+fn op_ty(ir: Ir, o: u32) -> u32 { ir.ops[o as usize].ty }
 
 /// The local an operand reads, if it is a temporary.
-pub fn op_is_local(ir: Ir, o: u32) -> bool { ir.ops[o as usize].kind == O_LOCAL }
-pub fn op_local_id(ir: Ir, o: u32) -> u32 { ir.ops[o as usize].a }
+fn op_is_local(ir: Ir, o: u32) -> bool { ir.ops[o as usize].kind == O_LOCAL }
+fn op_local_id(ir: Ir, o: u32) -> u32 { ir.ops[o as usize].a }
 
-pub fn set_local_ty(inout ir: Ir, l: u32, ty: u32) {
+fn set_local_ty(inout ir: Ir, l: u32, ty: u32) {
     let mut x = ir.building[l as usize].copy()
     x.ty = ty
     ir.building[l as usize] = x
 }
 
-fn place(inout ir: Ir, p: Place) -> u32 {
+private fn place(inout ir: Ir, p: Place) -> u32 {
     ir.places.push(p)
     (ir.places.len() - 1) as u32
 }
 
-pub fn place_local(inout ir: Ir, l: u32, ty: u32) -> u32 { place(inout ir, Place(P_LOCAL, ty, l, 0, 0, 0)) }
-pub fn place_field(inout ir: Ir, base: u32, i: u32, ty: u32) -> u32 { place(inout ir, Place(P_FIELD, ty, base, i, 0, 0)) }
-pub fn place_index(inout ir: Ir, base: u32, idx: u32, ty: u32, line: u32) -> u32 { place(inout ir, Place(P_INDEX, ty, base, idx, 0, line)) }
-pub fn place_payload(inout ir: Ir, base: u32, v: u32, f: u32, ty: u32) -> u32 { place(inout ir, Place(P_PAYLOAD, ty, base, v, f, 0)) }
-pub fn place_deref(inout ir: Ir, base: u32, ty: u32) -> u32 { place(inout ir, Place(P_DEREF, ty, base, 0, 0, 0)) }
+fn place_local(inout ir: Ir, l: u32, ty: u32) -> u32 { place(inout ir, Place(P_LOCAL, ty, l, 0, 0, 0)) }
+fn place_field(inout ir: Ir, base: u32, i: u32, ty: u32) -> u32 { place(inout ir, Place(P_FIELD, ty, base, i, 0, 0)) }
+fn place_index(inout ir: Ir, base: u32, idx: u32, ty: u32, line: u32) -> u32 { place(inout ir, Place(P_INDEX, ty, base, idx, 0, line)) }
+fn place_payload(inout ir: Ir, base: u32, v: u32, f: u32, ty: u32) -> u32 { place(inout ir, Place(P_PAYLOAD, ty, base, v, f, 0)) }
+fn place_deref(inout ir: Ir, base: u32, ty: u32) -> u32 { place(inout ir, Place(P_DEREF, ty, base, 0, 0, 0)) }
 
 /// The kind of the last statement of the innermost open block (NONE if it is empty).
-pub fn last_kind(ir: Ir, mark: u32) -> u32 {
+fn last_kind(ir: Ir, mark: u32) -> u32 {
     if ir.pending.len() as u32 <= mark { return NONE }
     ir.stmts[ir.pending[ir.pending.len() - 1] as usize].kind
 }
 
 /// Append a statement to the innermost open block.
-pub fn emit(inout ir: Ir, kind: u32, dst: u32, a: u32, b: u32, c: u32, ty: u32, line: u32) {
+fn emit(inout ir: Ir, kind: u32, dst: u32, a: u32, b: u32, c: u32, ty: u32, line: u32) {
     ir.stmts.push(Stmt(kind, dst, a, b, c, ty, line))
     ir.pending.push((ir.stmts.len() - 1) as u32)
 }
 
 /// Store an argument list; returns its start in `extra`.
-pub fn list(inout ir: Ir, ids: List[u32]) -> u32 {
+fn list(inout ir: Ir, ids: List[u32]) -> u32 {
     let start = ir.extra.len() as u32
     for x in ids { ir.extra.push(x) }
     start
 }
 
 /// Append an existing statement to the innermost open block.
-pub fn reuse(inout ir: Ir, sid: u32) { ir.pending.push(sid) }
+fn reuse(inout ir: Ir, sid: u32) { ir.pending.push(sid) }
 
 /// Open a block: statements emitted from now on belong to it. Returns its mark.
-pub fn open(ir: Ir) -> u32 { ir.pending.len() as u32 }
+fn open(ir: Ir) -> u32 { ir.pending.len() as u32 }
 
 /// Close the block opened at `mark`; returns the block id.
-pub fn close(inout ir: Ir, mark: u32) -> u32 {
+fn close(inout ir: Ir, mark: u32) -> u32 {
     let start = ir.extra.len() as u32
     let mut i = mark as usize
     while i < ir.pending.len() {
@@ -627,18 +627,18 @@ pub fn close(inout ir: Ir, mark: u32) -> u32 {
 }
 
 /// An empty block.
-pub fn empty_block(inout ir: Ir) -> u32 {
+fn empty_block(inout ir: Ir) -> u32 {
     let m = open(ir)
     close(inout ir, m)
 }
 
-pub fn add_const(inout ir: Ir, name: List[u8], ty: u32, o: u32) {
+fn add_const(inout ir: Ir, name: List[u8], ty: u32, o: u32) {
     ir.consts.push(Const(name, ty, o))
 }
 
 /// Make function f (declared, never built) the `extern "c"` declaration of C symbol
 /// `symbol` with these parameter types and return type.
-pub fn add_extern(inout ir: Ir, f: u32, symbol: List[u8], params: List[u32], ret: u32, foreign: bool) {
+fn add_extern(inout ir: Ir, f: u32, symbol: List[u8], params: List[u32], ret: u32, foreign: bool) {
     let mut fd = ir.fns[f as usize].copy()
     fd.ret = ret
     ir.fns[f as usize] = fd
@@ -646,29 +646,29 @@ pub fn add_extern(inout ir: Ir, f: u32, symbol: List[u8], params: List[u32], ret
 }
 
 /// Function f is exported (as `eider_<name>` in a library).
-pub fn add_export(inout ir: Ir, f: u32, name: List[u8]) {
+fn add_export(inout ir: Ir, f: u32, name: List[u8]) {
     ir.exports.push(Export(f, name))
 }
 
 // ---- dump (`eiderc ir`): one line per local, statement and constant
 
-type Out = { b: List[u8] }
+private type Out = { b: List[u8] }
 
-fn put(inout o: Out, s: str) { bytes.append(inout o.b, sys.lit(s)) }
-fn putb(inout o: Out, s: List[u8]) { bytes.append(inout o.b, s) }
-fn putn(inout o: Out, n: u64) { bytes.append(inout o.b, bytes.from_u64(n)) }
-fn putty(inout o: Out, t: types.Types, names: intern.Interner, ty: u32) { types.show_into(inout o.b, t, names, ty) }
+private fn put(inout o: Out, s: str) { bytes.append(inout o.b, sys.lit(s)) }
+private fn putb(inout o: Out, s: List[u8]) { bytes.append(inout o.b, s) }
+private fn putn(inout o: Out, n: u64) { bytes.append(inout o.b, bytes.from_u64(n)) }
+private fn putty(inout o: Out, t: types.Types, names: intern.Interner, ty: u32) { types.show_into(inout o.b, t, names, ty) }
 
-fn ind(inout o: Out, depth: u32) {
+private fn ind(inout o: Out, depth: u32) {
     for i in 0..depth { put(inout o, "  ") }
 }
 
-fn put_local(inout o: Out, l: u32) {
+private fn put_local(inout o: Out, l: u32) {
     put(inout o, "%")
     putn(inout o, l as u64)
 }
 
-fn put_op(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, id: u32) {
+private fn put_op(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, id: u32) {
     let x = ir.ops[id as usize]
     match x.kind {
         0 => {
@@ -688,7 +688,7 @@ fn put_op(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, id: u32)
     }
 }
 
-fn put_place(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, id: u32) {
+private fn put_place(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, id: u32) {
     let x = ir.places[id as usize]
     match x.kind {
         0 => put_local(inout o, x.a)
@@ -718,7 +718,7 @@ fn put_place(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, id: u
     }
 }
 
-fn put_args(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, start: u32, n: u32) {
+private fn put_args(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, start: u32, n: u32) {
     put(inout o, "(")
     for i in 0..n {
         if i > 0 { put(inout o, ", ") }
@@ -733,19 +733,19 @@ fn put_args(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, start:
     put(inout o, ")")
 }
 
-fn put_dst(inout o: Out, dst: u32) {
+private fn put_dst(inout o: Out, dst: u32) {
     put_local(inout o, dst)
     put(inout o, " = ")
 }
 
-fn put_block(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, b: u32, depth: u32) {
+private fn put_block(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, b: u32, depth: u32) {
     let bl = ir.blocks[b as usize]
     for i in 0..bl.len {
         put_stmt(inout o, ir, t, names, ir.extra[(bl.start + i) as usize], depth)
     }
 }
 
-fn put_stmt(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, id: u32, depth: u32) {
+private fn put_stmt(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, id: u32, depth: u32) {
     let s = ir.stmts[id as usize]
     ind(inout o, depth)
     match s.kind {
@@ -960,7 +960,7 @@ fn put_stmt(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, id: u3
     put(inout o, "\n")
 }
 
-fn kind_text(k: u32) -> str {
+private fn kind_text(k: u32) -> str {
     match k {
         0 => "param"
         1 => "inout"
@@ -973,7 +973,7 @@ fn kind_text(k: u32) -> str {
     }
 }
 
-fn put_fn(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, f: Fn) {
+private fn put_fn(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, f: Fn) {
     put(inout o, "\n")
     if f.is_test { put(inout o, "test ") } else { put(inout o, "fn ") }
     putb(inout o, f.name)
@@ -1004,7 +1004,7 @@ fn put_fn(inout o: Out, ir: Ir, t: types.Types, names: intern.Interner, f: Fn) {
 }
 
 /// The text of the functions `want` (indexes into ir.fns), in order: `eiderc expand`.
-pub fn dump_fns(ir: Ir, t: types.Types, names: intern.Interner, want: List[u32]) -> List[u8] {
+fn dump_fns(ir: Ir, t: types.Types, names: intern.Interner, want: List[u32]) -> List[u8] {
     let mut o = Out(List.new())
     for i in 0..ir.fns.len() {
         if ir.fns[i].body == 0 || !want.contains(i as u32) { continue }
@@ -1014,7 +1014,7 @@ pub fn dump_fns(ir: Ir, t: types.Types, names: intern.Interner, want: List[u32])
 }
 
 /// The whole program as text.
-pub fn dump(ir: Ir, t: types.Types, names: intern.Interner) -> List[u8] {
+fn dump(ir: Ir, t: types.Types, names: intern.Interner) -> List[u8] {
     let mut o = Out(List.new())
     for c in ir.consts {
         put(inout o, "const ")

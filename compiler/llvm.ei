@@ -45,44 +45,44 @@ import eiderc.lower
 import eiderc.resolve
 import eiderc.llvm_abi as abi
 
-const NONE: u32 = 4294967295
-const PTR: u32 = 2147483648
+private const NONE: u32 = 4294967295
+private const PTR: u32 = 2147483648
 
 /// The module: its head (comment, triple, type definitions) and its parts, joined by `whole`;
 /// `owner[i]` is the IR function whose text `ll[i]` is, or GLUE for the glue and the entry
 /// points (the parts after the last owned one are the trailer: constants and declarations),
 /// which llvm_units.split uses to cut the module into units ("C8.27: incremental builds").
 /// `tests`: with the test driver, each test's name and function; `fns`: the others'.
-pub type Out = { head: List[u8], ll: List[List[u8]], owner: List[u32], tests: List[Test], fns: List[Test], names: List[List[u8]], asks: List[Asks] }
+type Out = { head: List[u8], ll: List[List[u8]], owner: List[u32], tests: List[Test], fns: List[Test], names: List[List[u8]], asks: List[Asks] }
 
 /// What the code of one function asks of the rest of the program: glue (lower.GK_* * 2^32 + id), and a place in the table
 /// of files (`lines`: it has a trap with a line of a module other than the entry file). `gone`: kept from a build whose
 /// program had a type that this one hasn't.
-pub type Asks = { glue: List[u64], lines: bool, gone: bool }
+type Asks = { glue: List[u64], lines: bool, gone: bool }
 
 /// The units whose code is taken from the last build (kept.ei; `on`, by number), the unit of each function, and what each
 /// function of theirs asks for. Of those functions only the first line is generated, which other units declare them from.
-pub type Skip = { on: List[bool], unit: List[u32], asks: Map[u32, Asks] }
+type Skip = { on: List[bool], unit: List[u32], asks: Map[u32, Asks] }
 
-pub fn skip_none() -> Skip { Skip(List.new(), List.new(), Map.new()) }
+fn skip_none() -> Skip { Skip(List.new(), List.new(), Map.new()) }
 
 /// Whether function f belongs to a unit of `s` that is taken.
-fn skips(s: Skip, f: usize) -> bool { f < s.unit.len() && (s.unit[f] as usize) < s.on.len() && s.on[s.unit[f] as usize] }
+private fn skips(s: Skip, f: usize) -> bool { f < s.unit.len() && (s.unit[f] as usize) < s.on.len() && s.on[s.unit[f] as usize] }
 
 /// `at`: its place in the program's functions (ir.Ir.fns).
-type Test = { name: List[u8], f: List[u8], at: u32 }
+private type Test = { name: List[u8], f: List[u8], at: u32 }
 
 /// The owner of the glue's and the entry points' parts (one unit of their own).
-pub const GLUE: u32 = 4294967295
+const GLUE: u32 = 4294967295
 
 /// The whole module.
-pub fn whole(o: Out) -> List[u8] {
+fn whole(o: Out) -> List[u8] {
     let mut m = o.head.copy()
     for x in o.ll { bytes.append(inout m, x) }
     m
 }
 
-type E = {
+private type E = {
     /// the function being emitted: its entry allocas, its body, and the module so far
     ent: List[u8],
     o: List[u8],
@@ -179,14 +179,14 @@ type E = {
 // ---- text
 
 /// The bytes of a literal (one copy, where sys.lit reads them one by one).
-fn lit(s: str) -> List[u8] { s.bytes() }
+private fn lit(s: str) -> List[u8] { s.bytes() }
 
-fn w(inout e: E, s: str) { bytes.append(inout e.o, lit(s)) }
-fn wb(inout e: E, s: List[u8]) { bytes.append(inout e.o, s) }
-fn wn(inout e: E, n: u64) { wd(inout e.o, n) }
+private fn w(inout e: E, s: str) { bytes.append(inout e.o, lit(s)) }
+private fn wb(inout e: E, s: List[u8]) { bytes.append(inout e.o, s) }
+private fn wn(inout e: E, n: u64) { wd(inout e.o, n) }
 
 /// Append n in decimal to o, in place (no list of its own).
-fn wd(inout o: List[u8], n: u64) {
+private fn wd(inout o: List[u8], n: u64) {
     if n == 0 {
         o.push(48)
         return
@@ -208,37 +208,37 @@ fn wd(inout o: List[u8], n: u64) {
     }
 }
 
-fn cat(a: List[u8], s: str) -> List[u8] {
+private fn cat(a: List[u8], s: str) -> List[u8] {
     let mut o = a.copy()
     bytes.append(inout o, lit(s))
     o
 }
 
-fn catb(a: List[u8], b: List[u8]) -> List[u8] {
+private fn catb(a: List[u8], b: List[u8]) -> List[u8] {
     let mut o = a.copy()
     bytes.append(inout o, b)
     o
 }
 
-fn num(s: str, n: u64) -> List[u8] {
+private fn num(s: str, n: u64) -> List[u8] {
     let mut o = lit(s)
     wd(inout o, n)
     o
 }
 
-fn pick(c: bool, a: str, b: str) -> str {
+private fn pick(c: bool, a: str, b: str) -> str {
     if c { return a }
     b
 }
 
-fn h64(s: List[u8]) -> u64 {
+private fn h64(s: List[u8]) -> u64 {
     let mut h: u64 = 14695981039346656037
     for b in s { h = (h ^ (b as u64)) *% 1099511628211 }
     h
 }
 
 /// Begin an instruction line (in a fresh block when the last one was terminated).
-fn ins(inout e: E) {
+private fn ins(inout e: E) {
     if e.term {
         let n = e.nlbl.copy()
         e.nlbl += 1
@@ -253,7 +253,7 @@ fn ins(inout e: E) {
 }
 
 /// End an instruction line (with its source location).
-fn fin(inout e: E) {
+private fn fin(inout e: E) {
     if e.dloc > 0 {
         w(inout e, ", !dbg !")
         let d = e.dloc.copy()
@@ -262,7 +262,7 @@ fn fin(inout e: E) {
     e.o.push(10)
 }
 
-fn reg(inout e: E) -> List[u8] {
+private fn reg(inout e: E) -> List[u8] {
     e.nreg += 1
     let mut r: List[u8] = List.new()
     r.push(37)
@@ -272,21 +272,21 @@ fn reg(inout e: E) -> List[u8] {
 }
 
 /// Make sure there is an open block (so e.cur names the block the next instruction is in).
-fn live(inout e: E) {
+private fn live(inout e: E) {
     if e.term {
         let n = new_label(inout e)
         label(inout e, n)
     }
 }
 
-fn new_label(inout e: E) -> u32 {
+private fn new_label(inout e: E) -> u32 {
     let n = e.nlbl
     e.nlbl += 1
     n
 }
 
 /// Start block L<n> (falling through to it from an unterminated block).
-fn label(inout e: E, n: u32) {
+private fn label(inout e: E, n: u32) {
     if !e.term {
         w(inout e, "  br label %L")
         wn(inout e, n as u64)
@@ -299,7 +299,7 @@ fn label(inout e: E, n: u32) {
     e.term = false
 }
 
-fn br(inout e: E, n: u32) {
+private fn br(inout e: E, n: u32) {
     ins(inout e)
     w(inout e, "br label %L")
     wn(inout e, n as u64)
@@ -307,7 +307,7 @@ fn br(inout e: E, n: u32) {
     e.term = true
 }
 
-fn condbr(inout e: E, c: List[u8], t: u32, f: u32) {
+private fn condbr(inout e: E, c: List[u8], t: u32, f: u32) {
     ins(inout e)
     w(inout e, "br i1 ")
     wb(inout e, c)
@@ -320,7 +320,7 @@ fn condbr(inout e: E, c: List[u8], t: u32, f: u32) {
 }
 
 /// Begin an instruction `  %r<n> = ` (its text follows, then `fin`); returns the register.
-fn begin(inout e: E) -> List[u8] {
+private fn begin(inout e: E) -> List[u8] {
     let r = reg(inout e)
     ins(inout e)
     wb(inout e, r)
@@ -329,7 +329,7 @@ fn begin(inout e: E) -> List[u8] {
 }
 
 /// `<dst> = <text>` as one instruction; returns dst.
-fn val(inout e: E, text: List[u8]) -> List[u8] {
+private fn val(inout e: E, text: List[u8]) -> List[u8] {
     let r = reg(inout e)
     ins(inout e)
     wb(inout e, r)
@@ -339,23 +339,23 @@ fn val(inout e: E, text: List[u8]) -> List[u8] {
     r
 }
 
-fn stmt_text(inout e: E, text: List[u8]) {
+private fn stmt_text(inout e: E, text: List[u8]) {
     ins(inout e)
     wb(inout e, text)
     fin(inout e)
 }
 
-fn unsupported(inout e: E, what: str) {
+private fn unsupported(inout e: E, what: str) {
     if e.fail.len() == 0 { e.fail = lit(what) }
 }
 
 // ---- types
 
-fn kind(p: lower.P, ty: u32) -> u32 { types.kind(p.t, ty) }
+private fn kind(p: lower.P, ty: u32) -> u32 { types.kind(p.t, ty) }
 
-fn is_void(ty: u32) -> bool { ty == types.UNIT || ty == types.NEVER }
+private fn is_void(ty: u32) -> bool { ty == types.UNIT || ty == types.NEVER }
 
-fn int_ty(k: u32) -> str {
+private fn int_ty(k: u32) -> str {
     match k {
         0 => "i32"
         1 => "i64"
@@ -367,7 +367,7 @@ fn int_ty(k: u32) -> str {
     }
 }
 
-fn int_bits(k: u32) -> u32 {
+private fn int_bits(k: u32) -> u32 {
     match k {
         0 => 32
         1 => 64
@@ -380,7 +380,7 @@ fn int_bits(k: u32) -> u32 {
 }
 
 /// The LLVM type of a value of type ty in memory.
-fn mty(inout e: E, p: lower.P, ty: u32) -> List[u8] {
+private fn mty(inout e: E, p: lower.P, ty: u32) -> List[u8] {
     if ty >= PTR { return lit("ptr") }
     let t = types.get(p.t, ty)
     let k = t.kind
@@ -394,14 +394,14 @@ fn mty(inout e: E, p: lower.P, ty: u32) -> List[u8] {
 }
 
 /// The LLVM type of a scalar value in a register (bool: i1).
-fn vty(inout e: E, p: lower.P, ty: u32) -> List[u8] {
+private fn vty(inout e: E, p: lower.P, ty: u32) -> List[u8] {
     if ty < PTR && kind(p, ty) == types.T_BOOL { return lit("i1") }
     mty(inout e, p, ty)
 }
 
-fn is_scalar(p: lower.P, ty: u32) -> bool { abi.scalar(p, ty) }
+private fn is_scalar(p: lower.P, ty: u32) -> bool { abi.scalar(p, ty) }
 
-fn members(inout e: E, p: lower.P, ms: List[u32]) -> List[u8] {
+private fn members(inout e: E, p: lower.P, ms: List[u32]) -> List[u8] {
     let mut o = lit(r"{ ")
     if ms.len() == 0 { bytes.append(inout o, lit("i8")) }
     for i in 0..ms.len() {
@@ -412,7 +412,7 @@ fn members(inout e: E, p: lower.P, ms: List[u32]) -> List[u8] {
     o
 }
 
-fn tdef(inout e: E, name: List[u8], body: List[u8]) {
+private fn tdef(inout e: E, name: List[u8], body: List[u8]) {
     bytes.append(inout e.tdefs, name)
     bytes.append(inout e.tdefs, lit(" = type "))
     bytes.append(inout e.tdefs, body)
@@ -420,7 +420,7 @@ fn tdef(inout e: E, name: List[u8], body: List[u8]) {
 }
 
 /// Define %t<ty> (and its variant or buffer structs) once.
-fn def_ty(inout e: E, p: lower.P, ty: u32) {
+private fn def_ty(inout e: E, p: lower.P, ty: u32) {
     if e.tdone[ty as usize] { return }
     e.tdone[ty as usize] = true
     let t = types.get(p.t, ty)
@@ -472,11 +472,11 @@ fn def_ty(inout e: E, p: lower.P, ty: u32) {
     }
 }
 
-fn size(inout e: E, p: lower.P, ty: u32) -> u64 { abi.size(inout e.lay, p, ty) }
-fn align(inout e: E, p: lower.P, ty: u32) -> u64 { abi.align(inout e.lay, p, ty) }
+private fn size(inout e: E, p: lower.P, ty: u32) -> u64 { abi.size(inout e.lay, p, ty) }
+private fn align(inout e: E, p: lower.P, ty: u32) -> u64 { abi.align(inout e.lay, p, ty) }
 
 /// Whether values of ty own heap data (lower.ei's `owns`), memoized.
-fn owns(inout e: E, p: lower.P, ty: u32) -> bool {
+private fn owns(inout e: E, p: lower.P, ty: u32) -> bool {
     let m = e.own[ty as usize]
     if m > 0 { return m == 2 }
     let t = types.get(p.t, ty)
@@ -511,16 +511,16 @@ fn owns(inout e: E, p: lower.P, ty: u32) -> bool {
 }
 
 /// The glue name `<op><C type name>` (lower.ei's gname).
-fn gname(e: E, op: str, ty: u32) -> List[u8] { catb(lit(op), e.tn[ty as usize]) }
+private fn gname(e: E, op: str, ty: u32) -> List[u8] { catb(lit(op), e.tn[ty as usize]) }
 
 /// Ask for glue item (kind, id) (glue_all emits it).
-fn gneed(inout e: E, kind: u32, id: u32) {
+private fn gneed(inout e: E, kind: u32, id: u32) {
     let key = (kind as u64) * 4294967296 + id as u64
     if !e.ask.glue.contains(key) { e.ask.glue.push(key) }
     ask_glue(inout e, key)
 }
 
-fn ask_glue(inout e: E, key: u64) {
+private fn ask_glue(inout e: E, key: u64) {
     if e.nseen.contains(key) { return }
     e.nseen.insert(key, true)
     e.needs.push(key)
@@ -529,7 +529,7 @@ fn ask_glue(inout e: E, key: u64) {
 // ---- constants
 
 /// An integer constant of kind k as LLVM text (signed kinds as signed decimals).
-fn int_text(k: u32, v: u64) -> List[u8] {
+private fn int_text(k: u32, v: u64) -> List[u8] {
     if types.signed(k) && v >= 9223372036854775808 {
         let mut o = lit("-")
         bytes.append(inout o, bytes.from_u64(0 -% v))
@@ -550,7 +550,7 @@ fn int_text(k: u32, v: u64) -> List[u8] {
     bytes.from_u64(v)
 }
 
-fn c_string(inout out: List[u8], s: List[u8]) {
+private fn c_string(inout out: List[u8], s: List[u8]) {
     out.push(99)
     out.push(34)
     for b in s {
@@ -567,7 +567,7 @@ fn c_string(inout out: List[u8], s: List[u8]) {
 }
 
 /// A private constant for a runtime message (the same text the C runtime prints).
-fn msg(inout e: E, text: str) -> List[u8] {
+private fn msg(inout e: E, text: str) -> List[u8] {
     let s = lit(text)
     let k = h64(s)
     match e.msgs.get(k) {
@@ -588,7 +588,7 @@ fn msg(inout e: E, text: str) -> List[u8] {
 }
 
 /// The source line for the runtime (lower.ei's put_line).
-fn line_of(inout e: E, line: u32) -> List[u8] {
+private fn line_of(inout e: E, line: u32) -> List[u8] {
     if e.file == 0 || line >= 1048576 { return bytes.from_u64(line as u64) }
     e.ask.lines = true
     if !e.tfiles.contains(e.file) { e.tfiles.push(e.file) }
@@ -597,7 +597,7 @@ fn line_of(inout e: E, line: u32) -> List[u8] {
 
 // ---- declarations and calls
 
-fn declare(inout e: E, name: List[u8], text: List[u8]) {
+private fn declare(inout e: E, name: List[u8], text: List[u8]) {
     let k = h64(name)
     if e.didx.contains(k) { return }
     e.didx.insert(k, e.dnames.len() as u32)
@@ -606,7 +606,7 @@ fn declare(inout e: E, name: List[u8], text: List[u8]) {
 }
 
 /// The extension attribute of a direct argument or result (none on AArch64).
-fn ext_of(p: lower.P, a: abi.Arg) -> str {
+private fn ext_of(p: lower.P, a: abi.Arg) -> str {
     if a.c1 == abi.NOEXT { return "" }
     let ty = a.ty
     if ty >= PTR { return "" }
@@ -618,7 +618,7 @@ fn ext_of(p: lower.P, a: abi.Arg) -> str {
 
 /// The LLVM type of one coerced piece of class cls and width bits: an integer, or what an SSE
 /// piece holds (llvm_abi.ei, C_SSEV).
-fn piece_ty(cls: u32, bits: u32) -> List[u8] {
+private fn piece_ty(cls: u32, bits: u32) -> List[u8] {
     if cls == abi.C_SSEV { return lit("<2 x float>") }
     if cls == abi.C_SSE {
         if bits == 32 { return lit("float") }
@@ -627,11 +627,11 @@ fn piece_ty(cls: u32, bits: u32) -> List[u8] {
     num("i", bits as u64)
 }
 
-fn piece0(a: abi.Arg) -> List[u8] { piece_ty(a.c0, a.b0) }
-fn piece1(a: abi.Arg) -> List[u8] { piece_ty(a.c1, a.b1) }
+private fn piece0(a: abi.Arg) -> List[u8] { piece_ty(a.c0, a.b0) }
+private fn piece1(a: abi.Arg) -> List[u8] { piece_ty(a.c1, a.b1) }
 
 /// An AArch64 homogeneous float aggregate's type: `[n x float]` or `[n x double]`.
-fn hfa_ty(a: abi.Arg) -> List[u8] {
+private fn hfa_ty(a: abi.Arg) -> List[u8] {
     let mut o = num("[", a.n as u64)
     bytes.append(inout o, lit(" x "))
     bytes.append(inout o, lit(pick(a.b0 == 32, "float", "double")))
@@ -639,7 +639,7 @@ fn hfa_ty(a: abi.Arg) -> List[u8] {
     o
 }
 
-fn coerce_ty(a: abi.Arg) -> List[u8] {
+private fn coerce_ty(a: abi.Arg) -> List[u8] {
     if a.c0 == abi.C_HFA { return hfa_ty(a) }
     if a.n == 1 { return piece0(a) }
     if a.c0 == abi.C_PAIR { return lit("[2 x i64]") }
@@ -651,7 +651,7 @@ fn coerce_ty(a: abi.Arg) -> List[u8] {
     o
 }
 
-fn ret_text(inout e: E, p: lower.P, s: abi.Sig) -> List[u8] {
+private fn ret_text(inout e: E, p: lower.P, s: abi.Sig) -> List[u8] {
     let r = s.ret
     if r.kind == abi.A_VOID || r.kind == abi.A_SRET { return lit("void") }
     if r.kind == abi.A_DIRECT {
@@ -668,7 +668,7 @@ fn ret_text(inout e: E, p: lower.P, s: abi.Sig) -> List[u8] {
 /// The parameter types of a signature (for a declare or define; `names` names them).
 /// `internal`: the internal convention's define, with the attributes the language
 /// guarantees (see `param_attrs`).
-fn params_text(inout e: E, p: lower.P, s: abi.Sig, names: List[List[u8]], internal: bool) -> List[u8] {
+private fn params_text(inout e: E, p: lower.P, s: abi.Sig, names: List[List[u8]], internal: bool) -> List[u8] {
     let mut o: List[u8] = List.new()
     let mut first = true
     let mut ni: usize = 0
@@ -768,7 +768,7 @@ fn params_text(inout e: E, p: lower.P, s: abi.Sig, names: List[List[u8]], intern
 
 /// The alignment of a byval copy: 8 on x86-64 (the psABI's stack slots), the type's own on
 /// wasm32 (as clang passes it).
-fn byval_align(inout e: E, p: lower.P, ty: u32) -> u64 {
+private fn byval_align(inout e: E, p: lower.P, ty: u32) -> u64 {
     if e.lay.wasm { return align(inout e, p, ty) }
     8
 }
@@ -782,7 +782,7 @@ fn byval_align(inout e: E, p: lower.P, ty: u32) -> u64 {
 /// - an A_REF pointer is the caller's value, not written by the callee and not reachable from
 ///   the call's other arguments (call_internal): `noalias nocapture readonly`, aligned and
 ///   dereferenceable.
-fn param_attrs(inout e: E, p: lower.P, inout o: List[u8], a: abi.Arg) {
+private fn param_attrs(inout e: E, p: lower.P, inout o: List[u8], a: abi.Arg) {
     if a.kind == A_REF || a.ty >= PTR {
         let t = if a.ty >= PTR { a.ty - PTR } else { a.ty }
         if a.kind == A_REF { bytes.append(inout o, lit(" noalias nocapture readonly noundef align ")) } else { bytes.append(inout o, lit(" noalias noundef align ")) }
@@ -795,7 +795,7 @@ fn param_attrs(inout e: E, p: lower.P, inout o: List[u8], a: abi.Arg) {
     bytes.append(inout o, lit(" noundef"))
 }
 
-fn declare_sig(inout e: E, p: lower.P, name: List[u8], s: abi.Sig, noreturn: bool) {
+private fn declare_sig(inout e: E, p: lower.P, name: List[u8], s: abi.Sig, noreturn: bool) {
     if e.didx.contains(h64(name)) { return }
     let mut d = lit("declare ")
     bytes.append(inout d, ret_text(inout e, p, s))
@@ -810,7 +810,7 @@ fn declare_sig(inout e: E, p: lower.P, name: List[u8], s: abi.Sig, noreturn: boo
 }
 
 /// Load a piece of LLVM type pt at byte offset `off` of address a.
-fn load_piece(inout e: E, a: List[u8], off: u64, pt: List[u8]) -> List[u8] {
+private fn load_piece(inout e: E, a: List[u8], off: u64, pt: List[u8]) -> List[u8] {
     let mut at = a.copy()
     if off > 0 {
         let mut g = lit("getelementptr inbounds i8, ptr ")
@@ -826,7 +826,7 @@ fn load_piece(inout e: E, a: List[u8], off: u64, pt: List[u8]) -> List[u8] {
     val(inout e, t)
 }
 
-fn store_piece(inout e: E, v: List[u8], a: List[u8], off: u64, pt: List[u8]) {
+private fn store_piece(inout e: E, v: List[u8], a: List[u8], off: u64, pt: List[u8]) {
     let mut at = a.copy()
     if off > 0 {
         let mut g = lit("getelementptr inbounds i8, ptr ")
@@ -847,7 +847,7 @@ fn store_piece(inout e: E, v: List[u8], a: List[u8], off: u64, pt: List[u8]) {
 /// Call `name` (signature ptys -> ret, the C ABI) with args: a scalar's value (bool as i1),
 /// or an aggregate's address. An aggregate result is written to `dst` (an address; a fresh
 /// temporary when empty); a scalar result is returned.
-fn call(inout e: E, p: lower.P, name: List[u8], ptys: List[u32], args: List[List[u8]], ret: u32, dst: List[u8]) -> List[u8] {
+private fn call(inout e: E, p: lower.P, name: List[u8], ptys: List[u32], args: List[List[u8]], ret: u32, dst: List[u8]) -> List[u8] {
     let s = csig_of(inout e, p, ptys, ret)
     declare_sig(inout e, p, name, s, false)
     call_sig(inout e, p, catb(lit("@"), name), s, args, dst)
@@ -855,7 +855,7 @@ fn call(inout e: E, p: lower.P, name: List[u8], ptys: List[u32], args: List[List
 
 /// The C convention of (ptys) -> ret, memoized (glue and runtime calls repeat a few
 /// hundred signatures many thousand times).
-fn csig_of(inout e: E, p: lower.P, ptys: List[u32], ret: u32) -> abi.Sig {
+private fn csig_of(inout e: E, p: lower.P, ptys: List[u32], ret: u32) -> abi.Sig {
     let mut h: u64 = 14695981039346656037
     for t in ptys { h = (h ^ (t as u64)) *% 1099511628211 }
     h = (h ^ (ret as u64 + 4294967296)) *% 1099511628211
@@ -882,7 +882,7 @@ fn csig_of(inout e: E, p: lower.P, ptys: List[u32], ret: u32) -> abi.Sig {
     s
 }
 
-fn call_sig(inout e: E, p: lower.P, callee: List[u8], s: abi.Sig, args: List[List[u8]], dst: List[u8]) -> List[u8] {
+private fn call_sig(inout e: E, p: lower.P, callee: List[u8], s: abi.Sig, args: List[List[u8]], dst: List[u8]) -> List[u8] {
     let mut d = dst.copy()
     if (s.ret.kind == abi.A_SRET || s.ret.kind == abi.A_COERCE) && d.len() == 0 { d = temp(inout e, p, s.ret.ty) }
     // the pieces of coerced arguments, loaded before the call
@@ -1003,7 +1003,7 @@ fn call_sig(inout e: E, p: lower.P, callee: List[u8], s: abi.Sig, args: List[Lis
 }
 
 /// A fresh temporary of type ty in the entry block; returns its address.
-fn temp(inout e: E, p: lower.P, ty: u32) -> List[u8] {
+private fn temp(inout e: E, p: lower.P, ty: u32) -> List[u8] {
     let r = reg(inout e)
     bytes.append(inout e.ent, lit("  "))
     bytes.append(inout e.ent, r)
@@ -1017,61 +1017,61 @@ fn temp(inout e: E, p: lower.P, ty: u32) -> List[u8] {
     r
 }
 
-fn rt_call(inout e: E, p: lower.P, name: str, ptys: List[u32], args: List[List[u8]], ret: u32) -> List[u8] {
+private fn rt_call(inout e: E, p: lower.P, name: str, ptys: List[u32], args: List[List[u8]], ret: u32) -> List[u8] {
     let none: List[u8] = List.new()
     call(inout e, p, lit(name), ptys, args, ret, none)
 }
 
-fn tys1(a: u32) -> List[u32] {
+private fn tys1(a: u32) -> List[u32] {
     let mut o: List[u32] = List.new()
     o.push(a)
     o
 }
 
-fn tys2(a: u32, b: u32) -> List[u32] {
+private fn tys2(a: u32, b: u32) -> List[u32] {
     let mut o = tys1(a)
     o.push(b)
     o
 }
 
-fn tys3(a: u32, b: u32, c: u32) -> List[u32] {
+private fn tys3(a: u32, b: u32, c: u32) -> List[u32] {
     let mut o = tys2(a, b)
     o.push(c)
     o
 }
 
-fn args1(a: List[u8]) -> List[List[u8]] {
+private fn args1(a: List[u8]) -> List[List[u8]] {
     let mut o: List[List[u8]] = List.new()
     o.push(a)
     o
 }
 
-fn args2(a: List[u8], b: List[u8]) -> List[List[u8]] {
+private fn args2(a: List[u8], b: List[u8]) -> List[List[u8]] {
     let mut o = args1(a)
     o.push(b)
     o
 }
 
-fn tys4(a: u32, b: u32, c: u32, d: u32) -> List[u32] {
+private fn tys4(a: u32, b: u32, c: u32, d: u32) -> List[u32] {
     let mut o = tys3(a, b, c)
     o.push(d)
     o
 }
 
-fn args4(a: List[u8], b: List[u8], c: List[u8], d: List[u8]) -> List[List[u8]] {
+private fn args4(a: List[u8], b: List[u8], c: List[u8], d: List[u8]) -> List[List[u8]] {
     let mut o = args3(a, b, c)
     o.push(d)
     o
 }
 
-fn args3(a: List[u8], b: List[u8], c: List[u8]) -> List[List[u8]] {
+private fn args3(a: List[u8], b: List[u8], c: List[u8]) -> List[List[u8]] {
     let mut o = args2(a, b)
     o.push(c)
     o
 }
 
 /// Trap with a runtime message when i1 `c` holds: `br c, trap, ok`.
-fn trap_if(inout e: E, c: List[u8], text: str, line: u32) {
+private fn trap_if(inout e: E, c: List[u8], text: str, line: u32) {
     let t = new_label(inout e)
     let ok = new_label(inout e)
     condbr(inout e, c, t, ok)
@@ -1082,13 +1082,13 @@ fn trap_if(inout e: E, c: List[u8], text: str, line: u32) {
 }
 
 /// The line a `panic` or `assert` at `line` reports: the caller's in a `@[track_caller]` function.
-fn user_line(inout e: E, line: u32) -> List[u8] {
+private fn user_line(inout e: E, line: u32) -> List[u8] {
     if e.cline.len() > 0 { return e.cline.copy() }
     line_of(inout e, line)
 }
 
 /// `trap_with` for a `panic` or `assert` the program wrote (`user_line`).
-fn user_trap(inout e: E, m: List[u8], line: u32) {
+private fn user_trap(inout e: E, m: List[u8], line: u32) {
     declare(inout e, lit("ei_trap"), lit("declare void @ei_trap(ptr, i32) noreturn"))
     let mut t = lit("call void @ei_trap(ptr ")
     bytes.append(inout t, m)
@@ -1101,7 +1101,7 @@ fn user_trap(inout e: E, m: List[u8], line: u32) {
 }
 
 /// `call ei_trap(m, line); unreachable` (m: a pointer value).
-fn trap_with(inout e: E, m: List[u8], line: u32) {
+private fn trap_with(inout e: E, m: List[u8], line: u32) {
     declare(inout e, lit("ei_trap"), lit("declare void @ei_trap(ptr, i32) noreturn"))
     let mut t = lit("call void @ei_trap(ptr ")
     bytes.append(inout t, m)
@@ -1116,7 +1116,7 @@ fn trap_with(inout e: E, m: List[u8], line: u32) {
 // ---- memory
 
 /// The local whose address text is a (`%l<n>`), when it is an SSA value; else NONE.
-fn ssa_slot(e: E, a: List[u8]) -> u32 {
+private fn ssa_slot(e: E, a: List[u8]) -> u32 {
     if a.len() < 3 || a[0] != 37 || a[1] != 108 { return NONE }
     let mut n: u32 = 0
     for i in 2..a.len() {
@@ -1128,7 +1128,7 @@ fn ssa_slot(e: E, a: List[u8]) -> u32 {
     NONE
 }
 
-fn load(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] {
+private fn load(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] {
     let sl = ssa_slot(e, a)
     if sl != NONE {
         if e.vals[sl as usize].len() == 0 {
@@ -1151,7 +1151,7 @@ fn load(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] {
     r
 }
 
-fn store(inout e: E, p: lower.P, ty: u32, v: List[u8], a: List[u8]) {
+private fn store(inout e: E, p: lower.P, ty: u32, v: List[u8], a: List[u8]) {
     let sl = ssa_slot(e, a)
     if sl != NONE {
         e.vals[sl as usize] = v.copy()
@@ -1172,7 +1172,7 @@ fn store(inout e: E, p: lower.P, ty: u32, v: List[u8], a: List[u8]) {
     fin(inout e)
 }
 
-fn memcpy(inout e: E, p: lower.P, ty: u32, dst: List[u8], src: List[u8]) {
+private fn memcpy(inout e: E, p: lower.P, ty: u32, dst: List[u8], src: List[u8]) {
     declare(inout e, lit("llvm.memcpy.p0.p0.i64"), lit("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)"))
     let n = size(inout e, p, ty)
     ins(inout e)
@@ -1186,7 +1186,7 @@ fn memcpy(inout e: E, p: lower.P, ty: u32, dst: List[u8], src: List[u8]) {
     fin(inout e)
 }
 
-fn zero(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
+private fn zero(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
     if is_scalar(p, ty) {
         let z = if ty < PTR && kind(p, ty) == types.T_STR { "null" } else if ty < PTR && kind(p, ty) == types.T_BOOL { "false" } else if ty < PTR && kind(p, ty) == types.T_FLOAT { "0.0" } else { "0" }
         store(inout e, p, ty, lit(z), a)
@@ -1202,7 +1202,7 @@ fn zero(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
 }
 
 /// Copy a value of type ty from address src to address dst.
-fn copy_mem(inout e: E, p: lower.P, ty: u32, dst: List[u8], src: List[u8]) {
+private fn copy_mem(inout e: E, p: lower.P, ty: u32, dst: List[u8], src: List[u8]) {
     if is_scalar(p, ty) {
         let v = load(inout e, p, ty, src)
         store(inout e, p, ty, v, dst)
@@ -1212,7 +1212,7 @@ fn copy_mem(inout e: E, p: lower.P, ty: u32, dst: List[u8], src: List[u8]) {
 }
 
 /// The address of member i of the struct %t<ty> (or a variant/buffer struct named by sfx).
-fn gep(inout e: E, p: lower.P, sty: List[u8], a: List[u8], i: u32) -> List[u8] {
+private fn gep(inout e: E, p: lower.P, sty: List[u8], a: List[u8], i: u32) -> List[u8] {
     // a struct's first member is at its own address
     if i == 0 { return a.copy() }
     let r = begin(inout e)
@@ -1226,24 +1226,24 @@ fn gep(inout e: E, p: lower.P, sty: List[u8], a: List[u8], i: u32) -> List[u8] {
     r
 }
 
-fn field_addr(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32) -> List[u8] {
+private fn field_addr(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32) -> List[u8] {
     let st = mty(inout e, p, ty)
     gep(inout e, p, st, a, i)
 }
 
 /// A pointer member i of the aggregate at a, loaded.
-fn load_ptr_field(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32) -> List[u8] {
+private fn load_ptr_field(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32) -> List[u8] {
     let f = field_addr(inout e, p, ty, a, i)
     val(inout e, catb(lit("load ptr, ptr "), f))
 }
 
-fn load_i64_field(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32) -> List[u8] {
+private fn load_i64_field(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32) -> List[u8] {
     let f = field_addr(inout e, p, ty, a, i)
     val(inout e, catb(lit("load i64, ptr "), f))
 }
 
 /// The address of variant v's field f of the enum at a.
-fn payload_addr(inout e: E, p: lower.P, ty: u32, a: List[u8], v: u32, f: u32) -> List[u8] {
+private fn payload_addr(inout e: E, p: lower.P, ty: u32, a: List[u8], v: u32, f: u32) -> List[u8] {
     let u = field_addr(inout e, p, ty, a, 1)
     let mut vn = num("%t", ty as u64)
     bytes.append(inout vn, lit(".v"))
@@ -1253,12 +1253,12 @@ fn payload_addr(inout e: E, p: lower.P, ty: u32, a: List[u8], v: u32, f: u32) ->
 
 // ---- locals, operands, places
 
-fn loc(p: lower.P, e: E, l: u32) -> ir.Local { p.ir.locals[(e.lbase + l) as usize] }
+private fn loc(p: lower.P, e: E, l: u32) -> ir.Local { p.ir.locals[(e.lbase + l) as usize] }
 
-fn laddr(l: u32) -> List[u8] { num("%l", l as u64) }
+private fn laddr(l: u32) -> List[u8] { num("%l", l as u64) }
 
 /// A scalar operand's value (bool: i1; () : 0).
-fn opv(inout e: E, p: lower.P, id: u32) -> List[u8] {
+private fn opv(inout e: E, p: lower.P, id: u32) -> List[u8] {
     let x = p.ir.ops[id as usize]
     if x.kind == ir.O_INT { return int_text(types.ik(p.t, x.ty), x.v) }
     if x.kind == ir.O_FLOAT { return float_const(e.fx, types.get(p.t, x.ty).a, x.v) }
@@ -1277,7 +1277,7 @@ fn opv(inout e: E, p: lower.P, id: u32) -> List[u8] {
 }
 
 /// An aggregate operand's address (it is always a local).
-fn opa(inout e: E, p: lower.P, id: u32) -> List[u8] {
+private fn opa(inout e: E, p: lower.P, id: u32) -> List[u8] {
     let x = p.ir.ops[id as usize]
     if x.kind != ir.O_LOCAL {
         unsupported(inout e, "an aggregate constant")
@@ -1287,13 +1287,13 @@ fn opa(inout e: E, p: lower.P, id: u32) -> List[u8] {
 }
 
 /// An operand as a call argument of its own type: its value if scalar, else its address.
-fn oparg(inout e: E, p: lower.P, id: u32) -> List[u8] {
+private fn oparg(inout e: E, p: lower.P, id: u32) -> List[u8] {
     if is_scalar(p, ir.op_ty(p.ir, id)) { return opv(inout e, p, id) }
     opa(inout e, p, id)
 }
 
 /// Store operand id (of type ty) at address a.
-fn put_op(inout e: E, p: lower.P, ty: u32, id: u32, a: List[u8]) {
+private fn put_op(inout e: E, p: lower.P, ty: u32, id: u32, a: List[u8]) {
     if is_scalar(p, ty) {
         let v = opv(inout e, p, id)
         store(inout e, p, ty, v, a)
@@ -1305,7 +1305,7 @@ fn put_op(inout e: E, p: lower.P, ty: u32, id: u32, a: List[u8]) {
 
 /// An index operand widened to i64 (index operands are usize; others are converted as C's
 /// `(uint64_t)` cast would).
-fn idx64(inout e: E, p: lower.P, id: u32) -> List[u8] {
+private fn idx64(inout e: E, p: lower.P, id: u32) -> List[u8] {
     let ty = ir.op_ty(p.ir, id)
     let v = opv(inout e, p, id)
     let k = types.ik(p.t, ty)
@@ -1323,13 +1323,13 @@ fn idx64(inout e: E, p: lower.P, id: u32) -> List[u8] {
 /// every statement that addresses a place first checks its indices (`checks`, outermost
 /// first), except a closure call's `inout` arguments (S_CALLV, as in the C backend), whose
 /// element addresses are therefore plain GEPs.
-fn gep_kw(e: E) -> str {
+private fn gep_kw(e: E) -> str {
     if e.unchecked { return "getelementptr " }
     "getelementptr inbounds "
 }
 
 /// The address of a place (its indices are checked already).
-fn paddr(inout e: E, p: lower.P, id: u32) -> List[u8] {
+private fn paddr(inout e: E, p: lower.P, id: u32) -> List[u8] {
     let x = p.ir.places[id as usize]
     if x.kind == ir.P_LOCAL {
         // a pointer reference (S_ADDR): its slot holds the address
@@ -1371,7 +1371,7 @@ fn paddr(inout e: E, p: lower.P, id: u32) -> List[u8] {
 }
 
 /// Bounds checks of every index in place id, outermost first (lower.ei's `checks`).
-fn checks(inout e: E, p: lower.P, id: u32) {
+private fn checks(inout e: E, p: lower.P, id: u32) {
     let x = p.ir.places[id as usize]
     if x.kind == ir.P_LOCAL { return }
     checks(inout e, p, x.a)
@@ -1393,7 +1393,7 @@ fn checks(inout e: E, p: lower.P, id: u32) {
 }
 
 /// `uniq_` (or ei_str_unique) of the value of type ty at address a (lower.ei's uniq_call).
-fn uniq_call(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
+private fn uniq_call(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
     let k = kind(p, ty)
     let none: List[u8] = List.new()
     if k == types.T_STRING {
@@ -1406,7 +1406,7 @@ fn uniq_call(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
 }
 
 /// Copy-on-write before a write into place id (lower.ei's `uniqs`).
-fn uniqs(inout e: E, p: lower.P, id: u32) {
+private fn uniqs(inout e: E, p: lower.P, id: u32) {
     let x = p.ir.places[id as usize]
     if x.kind == ir.P_LOCAL { return }
     uniqs(inout e, p, x.a)
@@ -1417,16 +1417,16 @@ fn uniqs(inout e: E, p: lower.P, id: u32) {
     }
 }
 
-fn barg(p: lower.P, s: ir.Stmt, i: u32) -> u32 { p.ir.extra[(s.b + i) as usize] }
+private fn barg(p: lower.P, s: ir.Stmt, i: u32) -> u32 { p.ir.extra[(s.b + i) as usize] }
 
-fn arg_ty(p: lower.P, a: u32) -> u32 {
+private fn arg_ty(p: lower.P, a: u32) -> u32 {
     if a >= ir.ARG_PLACE { return p.ir.places[(a - ir.ARG_PLACE) as usize].ty }
     ir.op_ty(p.ir, a)
 }
 
 /// A builtin or call argument by value: a scalar's value, else an address (a place's or an
 /// operand's).
-fn argval(inout e: E, p: lower.P, a: u32) -> List[u8] {
+private fn argval(inout e: E, p: lower.P, a: u32) -> List[u8] {
     let ty = arg_ty(p, a)
     if a >= ir.ARG_PLACE {
         let ad = paddr(inout e, p, a - ir.ARG_PLACE)
@@ -1440,7 +1440,7 @@ fn argval(inout e: E, p: lower.P, a: u32) -> List[u8] {
 }
 
 /// A builtin argument's address (`&arg`).
-fn argptr(inout e: E, p: lower.P, a: u32) -> List[u8] {
+private fn argptr(inout e: E, p: lower.P, a: u32) -> List[u8] {
     if a >= ir.ARG_PLACE { return paddr(inout e, p, a - ir.ARG_PLACE) }
     let x = p.ir.ops[a as usize]
     if x.kind == ir.O_LOCAL && !e.ssa[x.a as usize] { return laddr(x.a) }
@@ -1453,7 +1453,7 @@ fn argptr(inout e: E, p: lower.P, a: u32) -> List[u8] {
 
 // ---- glue calls (lower.ei's drop_call, clone_expr, eq_expr, cmp_expr, hash_text, show_into)
 
-fn drop_at(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
+private fn drop_at(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
     if !owns(inout e, p, ty) { return }
     let none: List[u8] = List.new()
     if kind(p, ty) == types.T_STRING {
@@ -1466,7 +1466,7 @@ fn drop_at(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
 }
 
 /// A deep copy (clone) of the value at src written to dst.
-fn clone_to(inout e: E, p: lower.P, ty: u32, src: List[u8], dst: List[u8]) {
+private fn clone_to(inout e: E, p: lower.P, ty: u32, src: List[u8], dst: List[u8]) {
     if !owns(inout e, p, ty) {
         copy_mem(inout e, p, ty, dst, src)
         return
@@ -1480,7 +1480,7 @@ fn clone_to(inout e: E, p: lower.P, ty: u32, src: List[u8], dst: List[u8]) {
     }
 }
 
-fn copy_to(inout e: E, p: lower.P, ty: u32, src: List[u8], dst: List[u8]) {
+private fn copy_to(inout e: E, p: lower.P, ty: u32, src: List[u8], dst: List[u8]) {
     let mut seen: Map[u32, bool] = Map.new()
     if !lower.deep(p, ty, inout seen) {
         clone_to(inout e, p, ty, src, dst)
@@ -1491,26 +1491,26 @@ fn copy_to(inout e: E, p: lower.P, ty: u32, src: List[u8], dst: List[u8]) {
     call(inout e, p, gn_, tys1(PTR + ty), args1(src), ty, dst)
 }
 
-fn str_ptr(inout e: E, p: lower.P, ty: u32, v: List[u8]) -> List[u8] {
+private fn str_ptr(inout e: E, p: lower.P, ty: u32, v: List[u8]) -> List[u8] {
     if kind(p, ty) == types.T_STRING { return load_ptr_field(inout e, p, ty, v, 0) }
     v
 }
 
 /// strlen(v) as an i64 (size_t is 32 bits on wasm32).
-fn strlen64(inout e: E, p: lower.P, v: List[u8]) -> List[u8] {
+private fn strlen64(inout e: E, p: lower.P, v: List[u8]) -> List[u8] {
     if !e.lay.wasm { return rt_call(inout e, p, "strlen", tys1(types.STR), args1(v), types.U64) }
     let r = rt_call(inout e, p, "strlen", tys1(types.STR), args1(v), types.U32)
     val(inout e, catb(lit("zext i32 "), cat(r, " to i64")))
 }
 
-fn strcmp(inout e: E, p: lower.P, ty: u32, a: List[u8], b: List[u8]) -> List[u8] {
+private fn strcmp(inout e: E, p: lower.P, ty: u32, a: List[u8], b: List[u8]) -> List[u8] {
     let x = str_ptr(inout e, p, ty, a)
     let y = str_ptr(inout e, p, ty, b)
     rt_call(inout e, p, "strcmp", tys2(types.STR, types.STR), args2(x, y), types.I32)
 }
 
 /// `a == b` as i1 for values (scalar values or aggregate addresses) of type ty.
-fn eq_val(inout e: E, p: lower.P, ty: u32, a: List[u8], b: List[u8]) -> List[u8] {
+private fn eq_val(inout e: E, p: lower.P, ty: u32, a: List[u8], b: List[u8]) -> List[u8] {
     let k = kind(p, ty)
     if k == types.T_STR || k == types.T_STRING {
         let c = strcmp(inout e, p, ty, a, b)
@@ -1532,13 +1532,13 @@ fn eq_val(inout e: E, p: lower.P, ty: u32, a: List[u8], b: List[u8]) -> List[u8]
     val(inout e, t)
 }
 
-fn rt_call_b(inout e: E, p: lower.P, name: List[u8], ptys: List[u32], args: List[List[u8]], ret: u32) -> List[u8] {
+private fn rt_call_b(inout e: E, p: lower.P, name: List[u8], ptys: List[u32], args: List[List[u8]], ret: u32) -> List[u8] {
     let none: List[u8] = List.new()
     call(inout e, p, name, ptys, args, ret, none)
 }
 
 /// The order of a and b as an i32 whose sign is the order (lower.ei's cmp_expr).
-fn cmp_val(inout e: E, p: lower.P, ty: u32, a: List[u8], b: List[u8]) -> List[u8] {
+private fn cmp_val(inout e: E, p: lower.P, ty: u32, a: List[u8], b: List[u8]) -> List[u8] {
     let k = kind(p, ty)
     if k == types.T_STR || k == types.T_STRING { return strcmp(inout e, p, ty, a, b) }
     let gn_ = gname(e, "cmp_", ty)
@@ -1554,7 +1554,7 @@ fn cmp_val(inout e: E, p: lower.P, ty: u32, a: List[u8], b: List[u8]) -> List[u8
     val(inout e, catb(lit("sub i32 "), catb(g32, catb(lit(", "), l32))))
 }
 
-fn icmp(inout e: E, op: str, t: List[u8], a: List[u8], b: List[u8]) -> List[u8] {
+private fn icmp(inout e: E, op: str, t: List[u8], a: List[u8], b: List[u8]) -> List[u8] {
     let r = begin(inout e)
     w(inout e, "icmp ")
     w(inout e, op)
@@ -1569,7 +1569,7 @@ fn icmp(inout e: E, op: str, t: List[u8], a: List[u8], b: List[u8]) -> List[u8] 
 }
 
 /// ei_hash_u64 inline (core/eider_rt.h).
-fn mix64(inout e: E, x: List[u8]) -> List[u8] {
+private fn mix64(inout e: E, x: List[u8]) -> List[u8] {
     let mut v = x.copy()
     for i in 0..3 {
         let s = val(inout e, catb(lit("lshr i64 "), cat(v, ", 33")))
@@ -1584,7 +1584,7 @@ fn mix64(inout e: E, x: List[u8]) -> List[u8] {
 /// the map's two key words) it is the Map key hash: SipHash-1-3 under that key
 /// (core/eider_sip.inc); without one (empty), the unseeded structural hash that `x.hash()` and
 /// the comptime interpreter give.
-fn hash_val(inout e: E, p: lower.P, ty: u32, v: List[u8], seed: List[u8]) -> List[u8] {
+private fn hash_val(inout e: E, p: lower.P, ty: u32, v: List[u8], seed: List[u8]) -> List[u8] {
     let k = kind(p, ty)
     let sd = seed.len() > 0
     if k == types.T_STRING || k == types.T_STR {
@@ -1620,7 +1620,7 @@ fn hash_val(inout e: E, p: lower.P, ty: u32, v: List[u8], seed: List[u8]) -> Lis
 }
 
 /// Append the text of value v (of type ty) to the String at address o (lower.ei's show_into).
-fn show_into(inout e: E, p: lower.P, ty: u32, o: List[u8], v: List[u8]) {
+private fn show_into(inout e: E, p: lower.P, ty: u32, o: List[u8], v: List[u8]) {
     let t = types.get(p.t, ty)
     let k = t.kind
     let none: List[u8] = List.new()
@@ -1668,12 +1668,12 @@ fn show_into(inout e: E, p: lower.P, ty: u32, o: List[u8], v: List[u8]) {
     }
 }
 
-fn load_tag(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] {
+private fn load_tag(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] {
     let f = field_addr(inout e, p, ty, a, 0)
     val(inout e, catb(lit("load i32, ptr "), f))
 }
 
-fn store_tag(inout e: E, p: lower.P, ty: u32, a: List[u8], tag: u32) {
+private fn store_tag(inout e: E, p: lower.P, ty: u32, a: List[u8], tag: u32) {
     let f = field_addr(inout e, p, ty, a, 0)
     let mut t = num("store i32 ", tag as u64)
     bytes.append(inout t, lit(", ptr "))
@@ -1683,7 +1683,7 @@ fn store_tag(inout e: E, p: lower.P, ty: u32, a: List[u8], tag: u32) {
 
 // ---- statements
 
-fn block(inout e: E, p: lower.P, b: u32) {
+private fn block(inout e: E, p: lower.P, b: u32) {
     let bl = p.ir.blocks[b as usize]
     for i in 0..bl.len {
         if e.fail.len() > 0 { return }
@@ -1691,7 +1691,7 @@ fn block(inout e: E, p: lower.P, b: u32) {
     }
 }
 
-fn set_line(inout e: E, line: u32) {
+private fn set_line(inout e: E, line: u32) {
     if !e.dbg || line == 0 { return }
     let k = line as u64
     match e.dlines.get(k) {
@@ -1714,9 +1714,9 @@ fn set_line(inout e: E, line: u32) {
     e.dloc = id
 }
 
-fn dst_addr(l: u32) -> List[u8] { laddr(l) }
+private fn dst_addr(l: u32) -> List[u8] { laddr(l) }
 
-fn stmt(inout e: E, p: lower.P, id: u32) {
+private fn stmt(inout e: E, p: lower.P, id: u32) {
     let s = p.ir.stmts[id as usize]
     let k = s.kind
     set_line(inout e, s.line)
@@ -1949,12 +1949,12 @@ fn stmt(inout e: E, p: lower.P, id: u32) {
     }
 }
 
-fn mutates(b: u32) -> bool {
+private fn mutates(b: u32) -> bool {
     b == ir.B_SHOW || b == ir.B_LIST_INSERT || b == ir.B_LIST_REMOVE || b == ir.B_LIST_TRUNCATE || b == ir.B_LIST_EXTEND || b == ir.B_LIST_SWAP || b == ir.B_LIST_REMOVE_RANGE || b == ir.B_STR_PAD || b == ir.B_FMT_INT || b == ir.B_FMT_FLOAT || b == ir.B_STR_PUSH || b == ir.B_STR_APPEND || b == ir.B_STR_PUSH_BYTE || b == ir.B_LIST_PUSH || b == ir.B_LIST_POP || b == ir.B_LIST_CLEAR || b == ir.B_MAP_INSERT || b == ir.B_MAP_REMOVE
 }
 
 /// `[x; n]`: a loop storing x into every element.
-fn repeat(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn repeat(inout e: E, p: lower.P, s: ir.Stmt) {
     let d = dst_addr(s.dst)
     let et = types.get(p.t, s.ty).a
     live(inout e)
@@ -1996,7 +1996,7 @@ fn repeat(inout e: E, p: lower.P, s: ir.Stmt) {
     label(inout e, lx)
 }
 
-fn unary(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn unary(inout e: E, p: lower.P, s: ir.Stmt) {
     let v = opv(inout e, p, s.b)
     let d = dst_addr(s.dst)
     if s.a == ir.U_NOT {
@@ -2023,7 +2023,7 @@ fn unary(inout e: E, p: lower.P, s: ir.Stmt) {
     store(inout e, p, s.ty, r, d)
 }
 
-fn arith2(inout e: E, op: str, it: List[u8], a: List[u8], b: List[u8]) -> List[u8] {
+private fn arith2(inout e: E, op: str, it: List[u8], a: List[u8], b: List[u8]) -> List[u8] {
     let r = begin(inout e)
     w(inout e, op)
     w(inout e, " ")
@@ -2036,7 +2036,7 @@ fn arith2(inout e: E, op: str, it: List[u8], a: List[u8], b: List[u8]) -> List[u
     r
 }
 
-fn checked(inout e: E, intr: str, it: List[u8], a: List[u8], b: List[u8], text: str, line: u32) -> List[u8] {
+private fn checked(inout e: E, intr: str, it: List[u8], a: List[u8], b: List[u8], text: str, line: u32) -> List[u8] {
     let mut name = lit("llvm.")
     bytes.append(inout name, lit(intr))
     bytes.append(inout name, lit(".with.overflow."))
@@ -2086,7 +2086,7 @@ fn checked(inout e: E, intr: str, it: List[u8], a: List[u8], b: List[u8], text: 
     val(inout e, t2)
 }
 
-fn binary(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn binary(inout e: E, p: lower.P, s: ir.Stmt) {
     let o = s.a
     let d = dst_addr(s.dst)
     let tk = kind(p, s.ty)
@@ -2172,7 +2172,7 @@ fn binary(inout e: E, p: lower.P, s: ir.Stmt) {
 }
 
 /// `x as target` (lower.ei's cast through ei_s2s/s2u/u2s/u2u).
-fn cast(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn cast(inout e: E, p: lower.P, s: ir.Stmt) {
     let fty = ir.op_ty(p.ir, s.a)
     if kind(p, fty) == types.T_FLOAT || kind(p, s.ty) == types.T_FLOAT {
         float_cast(inout e, p, s, fty)
@@ -2209,7 +2209,7 @@ fn cast(inout e: E, p: lower.P, s: ir.Stmt) {
     store(inout e, p, s.ty, r, dst_addr(s.dst))
 }
 
-fn print(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn print(inout e: E, p: lower.P, s: ir.Stmt) {
     let t = types.get(p.t, s.ty)
     let none: List[u8] = List.new()
     if !lower.plain_show(p, s.ty) {
@@ -2263,7 +2263,7 @@ fn print(inout e: E, p: lower.P, s: ir.Stmt) {
 
 /// The parameter types of function f in its C convention (inout: a pointer; a
 /// closure body: the environment pointer first).
-fn fn_ptys(e: E, p: lower.P, f: u32) -> List[u32] {
+private fn fn_ptys(e: E, p: lower.P, f: u32) -> List[u32] {
     let fd = p.ir.fns[f as usize]
     let mut out: List[u32] = List.new()
     if e.clo[f as usize] { out.push(types.STR) }
@@ -2277,14 +2277,14 @@ fn fn_ptys(e: E, p: lower.P, f: u32) -> List[u32] {
 
 /// An argument passed by reference between Eider functions (the internal convention): a
 /// pointer to the caller's value, which the callee never writes (`noalias readonly`).
-const A_REF: u32 = 5
+private const A_REF: u32 = 5
 
 /// The internal convention of function f (calls from Eider to Eider, `@<name>.i`): the C
 /// convention's classification of each parameter, except that an aggregate the C ABI passes
 /// in memory (byval: a copy on the stack) is passed by reference (A_REF), and registers are
 /// not counted (an aggregate of up to 16 bytes is always two integers). The result is
 /// returned as in C. Memoized per function.
-fn isig(inout e: E, p: lower.P, f: u32) -> abi.Sig {
+private fn isig(inout e: E, p: lower.P, f: u32) -> abi.Sig {
     if e.isok[f as usize] { return e.isigs[f as usize].copy() }
     let fd = p.ir.fns[f as usize]
     let ptys = fn_ptys(e, p, f)
@@ -2301,7 +2301,7 @@ fn isig(inout e: E, p: lower.P, f: u32) -> abi.Sig {
 }
 
 /// The C convention of function f (its exported symbol `@<name>`), memoized.
-fn csig(inout e: E, p: lower.P, f: u32) -> abi.Sig {
+private fn csig(inout e: E, p: lower.P, f: u32) -> abi.Sig {
     if e.csok[f as usize] { return e.csigs[f as usize].copy() }
     let ptys = fn_ptys(e, p, f)
     let s = abi.sig(inout e.lay, p, ptys, p.ir.fns[f as usize].ret)
@@ -2312,12 +2312,12 @@ fn csig(inout e: E, p: lower.P, f: u32) -> abi.Sig {
 
 /// Whether function f is called through the internal convention: every function with a
 /// body except closure bodies (only ever called through a fn value, with the C convention).
-fn internal_fn(e: E, p: lower.P, f: u32) -> bool { p.ir.fns[f as usize].body > 0 && !e.clo[f as usize] }
+private fn internal_fn(e: E, p: lower.P, f: u32) -> bool { p.ir.fns[f as usize].body > 0 && !e.clo[f as usize] }
 
-fn iname(e: E, f: u32) -> List[u8] { cat(e.fnn[f as usize], ".i") }
+private fn iname(e: E, f: u32) -> List[u8] { cat(e.fnn[f as usize], ".i") }
 
 /// Whether local l of the current function is the root of a place among s's arguments.
-fn arg_root_is(p: lower.P, s: ir.Stmt, l: u32) -> bool {
+private fn arg_root_is(p: lower.P, s: ir.Stmt, l: u32) -> bool {
     for i in 0..s.c {
         let a = p.ir.extra[(s.b + i) as usize]
         if a >= ir.ARG_PLACE && place_root(p, a - ir.ARG_PLACE) == l { return true }
@@ -2325,7 +2325,7 @@ fn arg_root_is(p: lower.P, s: ir.Stmt, l: u32) -> bool {
     false
 }
 
-fn place_root(p: lower.P, id: u32) -> u32 {
+private fn place_root(p: lower.P, id: u32) -> u32 {
     let x = p.ir.places[id as usize]
     if x.kind == ir.P_LOCAL { return x.a }
     place_root(p, x.a)
@@ -2341,7 +2341,7 @@ fn place_root(p: lower.P, id: u32) -> u32 {
 /// then it is first copied to a temporary of its own; the same goes for the destination (the
 /// callee's `noalias sret`). `inout` places are exclusive (E0301, C8.6) and made unique
 /// (copy-on-write) before the call.
-fn call_internal(inout e: E, p: lower.P, f: u32, s: ir.Stmt, dst: List[u8], dstl: u32) -> List[u8] {
+private fn call_internal(inout e: E, p: lower.P, f: u32, s: ir.Stmt, dst: List[u8], dstl: u32) -> List[u8] {
     let sg = isig(inout e, p, f)
     e.iused[f as usize] = true
     let mut args: List[List[u8]] = List.new()
@@ -2373,14 +2373,14 @@ fn call_internal(inout e: E, p: lower.P, f: u32, s: ir.Stmt, dst: List[u8], dstl
     r
 }
 
-fn extern_of(p: lower.P, f: u32) -> u32 {
+private fn extern_of(p: lower.P, f: u32) -> u32 {
     for i in 0..p.ir.externs.len() {
         if p.ir.externs[i].f == f { return i as u32 }
     }
     NONE
 }
 
-fn call_fn(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn call_fn(inout e: E, p: lower.P, s: ir.Stmt) {
     let fd = p.ir.fns[s.a as usize]
     if fd.track {
         // leave the line of this call for the callee (a tracked caller passes its own caller's on)
@@ -2452,7 +2452,7 @@ fn call_fn(inout e: E, p: lower.P, s: ir.Stmt) {
 }
 
 /// The C ABI of a fn value's `call`: (void *env, params...) -> ret.
-fn fnval_sig(inout e: E, p: lower.P, fty: u32) -> abi.Sig {
+private fn fnval_sig(inout e: E, p: lower.P, fty: u32) -> abi.Sig {
     let mut ptys: List[u32] = List.new()
     ptys.push(types.STR)
     for x in types.elems(p.t, fty) {
@@ -2461,7 +2461,7 @@ fn fnval_sig(inout e: E, p: lower.P, fty: u32) -> abi.Sig {
     abi.sig(inout e.lay, p, ptys, types.get(p.t, fty).b)
 }
 
-fn callv(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn callv(inout e: E, p: lower.P, s: ir.Stmt) {
     let fty = ir.op_ty(p.ir, s.a)
     let fv = opa(inout e, p, s.a)
     let sg = fnval_sig(inout e, p, fty)
@@ -2491,7 +2491,7 @@ fn callv(inout e: E, p: lower.P, s: ir.Stmt) {
 // second.
 
 /// The vtable of S_DYN statement s, made once per environment function.
-fn dyn_vtable(inout e: E, p: lower.P, s: ir.Stmt) -> List[u8] {
+private fn dyn_vtable(inout e: E, p: lower.P, s: ir.Stmt) -> List[u8] {
     let key = h64(cat(e.fnn[s.a as usize], "!vt"))
     match e.msgs.get(key) {
         Some(i) => { return num("@.m", i as u64) }
@@ -2523,7 +2523,7 @@ fn dyn_vtable(inout e: E, p: lower.P, s: ir.Stmt) -> List[u8] {
 }
 
 /// S_DYN: the environment holding the value, and the dyn value pointing at it and the vtable.
-fn dyn_value(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn dyn_value(inout e: E, p: lower.P, s: ir.Stmt) {
     let d = dst_addr(s.dst)
     zero(inout e, p, s.ty, d)
     let fname = e.fnn[s.a as usize].copy()
@@ -2558,7 +2558,7 @@ fn dyn_value(inout e: E, p: lower.P, s: ir.Stmt) {
 /// S_DYNCALL: the method's function out of the vtable, called with the environment, the
 /// `self` pointer (the environment) and the arguments. For a method with `inout self` the dyn value is
 /// the place that is the first argument (made unique by `stmt`, as a store to it would be), not operand a.
-fn dyn_call(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn dyn_call(inout e: E, p: lower.P, s: ir.Stmt) {
     let mut dty = NONE
     let mut dv: List[u8] = List.new()
     let mut first: u32 = 1
@@ -2594,7 +2594,7 @@ fn dyn_call(inout e: E, p: lower.P, s: ir.Stmt) {
     if s.dst != NONE && is_scalar(p, s.ty) && !is_void(s.ty) { store(inout e, p, s.ty, r, d) }
 }
 
-fn declare_thunk(inout e: E, p: lower.P, f: u32, name: List[u8]) {
+private fn declare_thunk(inout e: E, p: lower.P, f: u32, name: List[u8]) {
     let fd = p.ir.fns[f as usize]
     let mut ptys: List[u32] = List.new()
     ptys.push(types.STR)
@@ -2605,7 +2605,7 @@ fn declare_thunk(inout e: E, p: lower.P, f: u32, name: List[u8]) {
 
 /// The type of capture i of closure body f in its environment: the capture's own, or for a
 /// capture by reference (L_CAPREF) a word holding the address.
-fn env_ty(p: lower.P, f: u32, i: u32) -> u32 {
+private fn env_ty(p: lower.P, f: u32, i: u32) -> u32 {
     let l = p.ir.locals[(p.ir.fns[f as usize].lstart + i) as usize]
     if l.kind == ir.L_CAPREF { return types.U64 }
     l.ty
@@ -2613,7 +2613,7 @@ fn env_ty(p: lower.P, f: u32, i: u32) -> u32 {
 
 /// S_CLOSURE: a new environment holding the captures, and the fn value pointing at the body
 /// and the environment's glue (lower.ei's `closure`).
-fn closure(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn closure(inout e: E, p: lower.P, s: ir.Stmt) {
     let d = dst_addr(s.dst)
     zero(inout e, p, s.ty, d)
     let fname = e.fnn[s.a as usize].copy()
@@ -2655,7 +2655,7 @@ fn closure(inout e: E, p: lower.P, s: ir.Stmt) {
     }
 }
 
-fn ret(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn ret(inout e: E, p: lower.P, s: ir.Stmt) {
     let r = e.rsig.copy()
     prof_leave(inout e)
     if s.a == 0 || r.kind == abi.A_VOID {
@@ -2683,7 +2683,7 @@ fn ret(inout e: E, p: lower.P, s: ir.Stmt) {
 }
 
 /// Return the aggregate at address a in the registers of its coerced result r.
-fn ret_pieces(inout e: E, r: abi.Arg, a: List[u8]) {
+private fn ret_pieces(inout e: E, r: abi.Arg, a: List[u8]) {
     if r.c0 == abi.C_HFA {
         let hv = load_piece(inout e, a, 0, hfa_ty(r))
         stmt_text(inout e, catb(lit("ret "), catb(hfa_ty(r), catb(lit(" "), hv))))
@@ -2708,12 +2708,12 @@ fn ret_pieces(inout e: E, r: abi.Arg, a: List[u8]) {
 // ---- builtins
 
 /// An Option value at d: None, or Some with the value at address v (of type vt).
-fn option_none(inout e: E, p: lower.P, oty: u32, d: List[u8]) {
+private fn option_none(inout e: E, p: lower.P, oty: u32, d: List[u8]) {
     zero(inout e, p, oty, d)
     store_tag(inout e, p, oty, d, lower.none_idx(p, oty))
 }
 
-fn option_some_from(inout e: E, p: lower.P, oty: u32, d: List[u8], src: List[u8]) {
+private fn option_some_from(inout e: E, p: lower.P, oty: u32, d: List[u8], src: List[u8]) {
     zero(inout e, p, oty, d)
     let si = lower.some_idx(p, oty)
     store_tag(inout e, p, oty, d, si)
@@ -2723,22 +2723,22 @@ fn option_some_from(inout e: E, p: lower.P, oty: u32, d: List[u8], src: List[u8]
 }
 
 /// Store a builtin's scalar result r (when the statement has a destination).
-fn bset(inout e: E, p: lower.P, s: ir.Stmt, r: List[u8]) {
+private fn bset(inout e: E, p: lower.P, s: ir.Stmt, r: List[u8]) {
     if s.dst != NONE && !is_void(s.ty) { store(inout e, p, s.ty, r, dst_addr(s.dst)) }
 }
 
 /// The destination address for an aggregate builtin result (a temporary when discarded).
-fn bdst(inout e: E, p: lower.P, s: ir.Stmt) -> List[u8] {
+private fn bdst(inout e: E, p: lower.P, s: ir.Stmt) -> List[u8] {
     if s.dst != NONE { return dst_addr(s.dst) }
     temp(inout e, p, s.ty)
 }
 
-fn len_field(p: lower.P, ty: u32) -> u32 {
+private fn len_field(p: lower.P, ty: u32) -> u32 {
     if kind(p, ty) == types.T_MAP { return 3 }
     1
 }
 
-fn builtin(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn builtin(inout e: E, p: lower.P, s: ir.Stmt) {
     let b = s.a
     let none: List[u8] = List.new()
     if b == ir.B_STR_FROM || b == ir.B_STR_FROM_INT {
@@ -3202,7 +3202,7 @@ fn builtin(inout e: E, p: lower.P, s: ir.Stmt) {
 
 /// B_MAP_KEYS, B_MAP_VALUES, B_MAP_ENTRIES: a new List of copies, in slot order (lower.ei's
 /// map_lists).
-fn map_lists(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn map_lists(inout e: E, p: lower.P, s: ir.Stmt) {
     let b = s.a
     let x = barg(p, s, 0)
     let mt = arg_ty(p, x)
@@ -3281,7 +3281,7 @@ fn map_lists(inout e: E, p: lower.P, s: ir.Stmt) {
 }
 
 /// &m.k[i] (field 0) or &m.v[i] (field 1) of the Map at mp.
-fn elem_addr(inout e: E, p: lower.P, mt: u32, mp: List[u8], fi: u32, et: u32, i: List[u8]) -> List[u8] {
+private fn elem_addr(inout e: E, p: lower.P, mt: u32, mp: List[u8], fi: u32, et: u32, i: List[u8]) -> List[u8] {
     let base = load_ptr_field(inout e, p, mt, mp, fi)
     let mut g = lit("getelementptr inbounds ")
     bytes.append(inout g, mty(inout e, p, et))
@@ -3294,7 +3294,7 @@ fn elem_addr(inout e: E, p: lower.P, mt: u32, mp: List[u8], fi: u32, et: u32, i:
 
 /// Ref[T] (lower.ei's ref_builtin): the access state `st` and the value `v` of the shared
 /// buffer `{ int64_t st; T v; }`, with the runtime's access checks inline.
-fn ref_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn ref_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
     let b = s.a
     if b == ir.B_REF_NEW {
         let a = barg(p, s, 0)
@@ -3385,12 +3385,12 @@ fn ref_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
     if old.len() > 0 { drop_at(inout e, p, el, old) }
 }
 
-fn rt_call3_line(inout e: E, p: lower.P, o: List[u8], v: List[u8], line: u32) {
+private fn rt_call3_line(inout e: E, p: lower.P, o: List[u8], v: List[u8], line: u32) {
     let ln = line_of(inout e, line)
     rt_call(inout e, p, "ei_str_push_byte", tys3(PTR + types.STRING, types.U8, types.I32), args3(o, v, ln), types.UNIT)
 }
 
-fn list_sum(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn list_sum(inout e: E, p: lower.P, s: ir.Stmt) {
     let l = barg(p, s, 0)
     let lt = arg_ty(p, l)
     let lp = argptr(inout e, p, l)
@@ -3455,7 +3455,7 @@ fn list_sum(inout e: E, p: lower.P, s: ir.Stmt) {
     label(inout e, lx)
 }
 
-fn default_to(inout e: E, p: lower.P, ty: u32, d: List[u8]) {
+private fn default_to(inout e: E, p: lower.P, ty: u32, d: List[u8]) {
     let k = kind(p, ty)
     let f = lower.custom_fn(p, 7, ty)
     if f != NONE {
@@ -3484,7 +3484,7 @@ fn default_to(inout e: E, p: lower.P, ty: u32, d: List[u8]) {
 }
 
 /// Interpolation's B_STR_PAD and B_FMT_INT: the runtime's ei_str_pad and ei_str_fmt_i64/u64.
-fn fmt_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn fmt_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
     let none: List[u8] = List.new()
     let sp = PTR + types.STRING
     let o = argptr(inout e, p, barg(p, s, 0))
@@ -3510,7 +3510,7 @@ fn fmt_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
     }
 }
 
-fn trait_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn trait_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
     let b = s.a
     if b == ir.B_SHOW {
         let o = argptr(inout e, p, barg(p, s, 0))
@@ -3564,7 +3564,7 @@ fn trait_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
 }
 
 /// Task, Mutex and Chan operations: glue (g_thread), called with every argument by value.
-fn thread_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn thread_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
     let b = s.a
     let mut op = "new_"
     let mut gty = s.ty.copy()
@@ -3620,14 +3620,14 @@ fn thread_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
 // assignment dominates every read) and not read by unreachable code, is an SSA value: it
 // has no alloca, its assignment records the value and its reads use it (`ssa_slot`).
 
-type Scan = { da: List[bool], nz: List[bool], wr: List[bool], log: List[u32], tmp: List[bool], dead: bool, ndef: List[u32], placed: List[bool], deaduse: List[bool] }
+private type Scan = { da: List[bool], nz: List[bool], wr: List[bool], log: List[u32], tmp: List[bool], dead: bool, ndef: List[u32], placed: List[bool], deaduse: List[bool] }
 
-fn sc_use(inout sc: Scan, l: u32) {
+private fn sc_use(inout sc: Scan, l: u32) {
     if sc.dead { sc.deaduse[l as usize] = true }
     if !sc.dead && !sc.da[l as usize] { sc.nz[l as usize] = true }
 }
 
-fn sc_def(inout sc: Scan, l: u32) {
+private fn sc_def(inout sc: Scan, l: u32) {
     sc.wr[l as usize] = true
     sc.ndef[l as usize] += 1
     if sc.dead || sc.da[l as usize] { return }
@@ -3636,7 +3636,7 @@ fn sc_def(inout sc: Scan, l: u32) {
 }
 
 /// Forget the assignments logged since `mark`; returns them.
-fn sc_undo(inout sc: Scan, mark: usize) -> List[u32] {
+private fn sc_undo(inout sc: Scan, mark: usize) -> List[u32] {
     let mut out: List[u32] = List.new()
     while sc.log.len() > mark {
         let l = sc.log.pop().unwrap()
@@ -3646,7 +3646,7 @@ fn sc_undo(inout sc: Scan, mark: usize) -> List[u32] {
     out
 }
 
-fn sc_redef(inout sc: Scan, ls: List[u32]) {
+private fn sc_redef(inout sc: Scan, ls: List[u32]) {
     for l in ls {
         if !sc.da[l as usize] {
             sc.da[l as usize] = true
@@ -3655,13 +3655,13 @@ fn sc_redef(inout sc: Scan, ls: List[u32]) {
     }
 }
 
-fn sc_op(p: lower.P, inout sc: Scan, o: u32) {
+private fn sc_op(p: lower.P, inout sc: Scan, o: u32) {
     let x = p.ir.ops[o as usize]
     if x.kind == ir.O_LOCAL { sc_use(inout sc, x.a) }
 }
 
 /// The local a place is rooted at (its index operands are uses).
-fn sc_place(p: lower.P, inout sc: Scan, id: u32) -> u32 {
+private fn sc_place(p: lower.P, inout sc: Scan, id: u32) -> u32 {
     let x = p.ir.places[id as usize]
     if x.kind == ir.P_LOCAL {
         sc_use(inout sc, x.a)
@@ -3673,7 +3673,7 @@ fn sc_place(p: lower.P, inout sc: Scan, id: u32) -> u32 {
 }
 
 /// The arguments [b/c] of s: operands, or places (+ARG_PLACE; written when `writes`).
-fn sc_args(p: lower.P, inout sc: Scan, s: ir.Stmt, writes: bool) {
+private fn sc_args(p: lower.P, inout sc: Scan, s: ir.Stmt, writes: bool) {
     for i in 0..s.c {
         let a = p.ir.extra[(s.b + i) as usize]
         if a >= ir.ARG_PLACE {
@@ -3685,12 +3685,12 @@ fn sc_args(p: lower.P, inout sc: Scan, s: ir.Stmt, writes: bool) {
     }
 }
 
-fn sc_block(p: lower.P, inout sc: Scan, b: u32) {
+private fn sc_block(p: lower.P, inout sc: Scan, b: u32) {
     let bl = p.ir.blocks[b as usize]
     for i in 0..bl.len { sc_stmt(p, inout sc, p.ir.extra[(bl.start + i) as usize]) }
 }
 
-fn sc_stmt(p: lower.P, inout sc: Scan, id: u32) {
+private fn sc_stmt(p: lower.P, inout sc: Scan, id: u32) {
     let s = p.ir.stmts[id as usize]
     let k = s.kind
     if k == ir.S_IF {
@@ -3804,7 +3804,7 @@ fn sc_stmt(p: lower.P, inout sc: Scan, id: u32) {
 }
 
 /// The walk over function f: parameters and captures start assigned.
-fn scan(p: lower.P, f: u32) -> Scan {
+private fn scan(p: lower.P, f: u32) -> Scan {
     let fd = p.ir.fns[f as usize]
     let n = fd.lcount as usize
     let mut sc = Scan(List.new(), List.new(), List.new(), List.new(), List.new(), false, List.new(), List.new(), List.new())
@@ -3826,7 +3826,7 @@ fn scan(p: lower.P, f: u32) -> Scan {
 
 // ---- functions
 
-fn sig_names(sg: abi.Sig) -> List[List[u8]] {
+private fn sig_names(sg: abi.Sig) -> List[List[u8]] {
     // parameter names: %sret, then per argument %a<i> (direct, byval, ref) or %a<i>.0/.1
     let mut names: List[List[u8]] = List.new()
     if sg.ret.kind == abi.A_SRET { names.push(lit("%sret")) }
@@ -3844,7 +3844,7 @@ fn sig_names(sg: abi.Sig) -> List[List[u8]] {
 
 /// At a function's entry: an AArch64 pair `[2 x i64] %a<i>` as the pieces %a<i>.0 and
 /// %a<i>.1 (of the piece's own width), as the other conventions name them.
-fn unpack_pairs(inout e: E, sg: abi.Sig) {
+private fn unpack_pairs(inout e: E, sg: abi.Sig) {
     for i in 0..sg.args.len() {
         let a = sg.args[i].copy()
         if a.kind != abi.A_COERCE || a.c0 != abi.C_PAIR { continue }
@@ -3859,7 +3859,7 @@ fn unpack_pairs(inout e: E, sg: abi.Sig) {
     }
 }
 
-fn signature_params(inout e: E, p: lower.P, sg: abi.Sig, internal: bool) -> List[u8] {
+private fn signature_params(inout e: E, p: lower.P, sg: abi.Sig, internal: bool) -> List[u8] {
     let names = sig_names(sg)
     params_text(inout e, p, sg, names, internal)
 }
@@ -3868,7 +3868,7 @@ fn signature_params(inout e: E, p: lower.P, sg: abi.Sig, internal: bool) -> List
 /// this backend doesn't lower yet. A function called from Eider is `internal` with the
 /// internal convention (`@<name>.i`); its C-convention symbol, when one is needed, is
 /// a wrapper emitted at the end (c_wrapper). A closure body keeps the C convention.
-fn function(inout e: E, p: lower.P, f: u32) -> bool {
+private fn function(inout e: E, p: lower.P, f: u32) -> bool {
     let fd = p.ir.fns[f as usize]
     e.ent = List.new()
     e.o = List.new()
@@ -3995,7 +3995,7 @@ fn function(inout e: E, p: lower.P, f: u32) -> bool {
 }
 
 /// A function of a unit whose code is kept: its first line, and what it asks for, in its place among the others.
-fn kept_function(inout e: E, p: lower.P, f: u32, a: Asks) {
+private fn kept_function(inout e: E, p: lower.P, f: u32, a: Asks) {
     let internal = internal_fn(e, p, f)
     let sg = if internal { isig(inout e, p, f) } else { csig(inout e, p, f) }
     e.ask = a.copy()
@@ -4006,7 +4006,7 @@ fn kept_function(inout e: E, p: lower.P, f: u32, a: Asks) {
 }
 
 /// The first line of function f's definition, and the label of its first block.
-fn define(inout e: E, p: lower.P, f: u32, sg: abi.Sig, internal: bool) -> List[u8] {
+private fn define(inout e: E, p: lower.P, f: u32, sg: abi.Sig, internal: bool) -> List[u8] {
     let mut h = lit("define ")
     if internal {
         bytes.append(inout h, lit("internal "))
@@ -4025,7 +4025,7 @@ fn define(inout e: E, p: lower.P, f: u32, sg: abi.Sig, internal: bool) -> List[u
 }
 
 /// The function in e.ent and e.o, with header h, onto the module.
-fn flush_fn(inout e: E, h: List[u8]) {
+private fn flush_fn(inout e: E, h: List[u8]) {
     let ent = e.ent.copy()
     let body = e.o.copy()
     let mut h2 = h.copy()
@@ -4037,7 +4037,7 @@ fn flush_fn(inout e: E, h: List[u8]) {
     e.fns.push(lit("\x7d\n\n"))
 }
 
-fn alloca(inout e: E, p: lower.P, l: u32, ty: u32) {
+private fn alloca(inout e: E, p: lower.P, l: u32, ty: u32) {
     let mt = if loc(p, e, l).kind == ir.L_REF { lit("ptr") } else { mty(inout e, p, ty) }
     bytes.append(inout e.ent, lit("  %l"))
     wd(inout e.ent, l as u64)
@@ -4047,7 +4047,7 @@ fn alloca(inout e: E, p: lower.P, l: u32, ty: u32) {
 }
 
 /// The first source line of a function: its first local's or statement's.
-fn first_line_of(p: lower.P, fd: ir.Fn) -> u32 {
+private fn first_line_of(p: lower.P, fd: ir.Fn) -> u32 {
     for i in 0..fd.lcount {
         let l = p.ir.locals[(fd.lstart + i) as usize]
         if l.line > 0 { return l.line }
@@ -4062,7 +4062,7 @@ fn first_line_of(p: lower.P, fd: ir.Fn) -> u32 {
 
 // ---- debug info
 
-fn file_md(inout e: E, m: u32) -> u32 {
+private fn file_md(inout e: E, m: u32) -> u32 {
     let k = m as u64
     match e.fmd.get(k) {
         Some(id) => { return id }
@@ -4083,7 +4083,7 @@ fn file_md(inout e: E, m: u32) -> u32 {
     id
 }
 
-fn md_string(inout out: List[u8], s: List[u8]) {
+private fn md_string(inout out: List[u8], s: List[u8]) {
     out.push(34)
     for b in s {
         if b >= 32 && b < 127 && b != 34 && b != 92 {
@@ -4098,7 +4098,7 @@ fn md_string(inout out: List[u8], s: List[u8]) {
     out.push(34)
 }
 
-fn subprogram(inout e: E, p: lower.P, f: u32, line: u32) {
+private fn subprogram(inout e: E, p: lower.P, f: u32, line: u32) {
     let fd = p.ir.fns[f as usize]
     let fm = file_md(inout e, fd.file)
     let id = e.nmd.copy()
@@ -4119,7 +4119,7 @@ fn subprogram(inout e: E, p: lower.P, f: u32, line: u32) {
 /// DWARF variables (`-g`): a DILocalVariable for every parameter and named local that has an
 /// address (SSA values are unnamed temporaries), declared at that address; an `inout`
 /// parameter's address is the caller's value.
-fn declare_locals(inout e: E, p: lower.P, f: u32) {
+private fn declare_locals(inout e: E, p: lower.P, f: u32) {
     let fd = p.ir.fns[f as usize]
     let fm = file_md(inout e, fd.file)
     declare(inout e, lit("llvm.dbg.declare"), lit("declare void @llvm.dbg.declare(metadata, metadata, metadata)"))
@@ -4155,7 +4155,7 @@ fn declare_locals(inout e: E, p: lower.P, f: u32) {
 
 /// The DWARF description of type ty (memoized; a node's number is taken before its members
 /// are described, so recursive types refer to themselves).
-fn di_type(inout e: E, p: lower.P, ty: u32) -> u32 {
+private fn di_type(inout e: E, p: lower.P, ty: u32) -> u32 {
     if e.dty[ty as usize] > 0 { return e.dty[ty as usize] }
     let id = e.nmd.copy()
     e.nmd += 1
@@ -4309,7 +4309,7 @@ fn di_type(inout e: E, p: lower.P, ty: u32) -> u32 {
     id
 }
 
-fn di_char(inout e: E) -> u32 {
+private fn di_char(inout e: E) -> u32 {
     let id = e.nmd.copy()
     e.nmd += 1
     bytes.append(inout e.md, num("!", id as u64))
@@ -4317,13 +4317,13 @@ fn di_char(inout e: E) -> u32 {
     id
 }
 
-fn di_member(inout e: E, p: lower.P, name: List[u8], ty: u32, off: u64) -> u32 {
+private fn di_member(inout e: E, p: lower.P, name: List[u8], ty: u32, off: u64) -> u32 {
     let t = di_type(inout e, p, ty)
     let bits = size(inout e, p, ty) * 8
     di_member_node(inout e, name, t, bits, off)
 }
 
-fn di_member_node(inout e: E, name: List[u8], t: u32, bits: u64, off: u64) -> u32 {
+private fn di_member_node(inout e: E, name: List[u8], t: u32, bits: u64, off: u64) -> u32 {
     let id = e.nmd.copy()
     e.nmd += 1
     bytes.append(inout e.md, num("!", id as u64))
@@ -4336,7 +4336,7 @@ fn di_member_node(inout e: E, name: List[u8], t: u32, bits: u64, off: u64) -> u3
     id
 }
 
-fn di_struct(inout e: E, name: List[u8], bits: u64, ms: List[u32]) -> u32 {
+private fn di_struct(inout e: E, name: List[u8], bits: u64, ms: List[u32]) -> u32 {
     let id = e.nmd.copy()
     e.nmd += 1
     bytes.append(inout e.md, num("!", id as u64))
@@ -4357,21 +4357,21 @@ fn di_struct(inout e: E, name: List[u8], bits: u64, ms: List[u32]) -> u32 {
 /// ei_prof_enter(id) (the runtime's: out of line, so that no thread-local address of ours can
 /// be kept across a task's park, decision C894): pushes the frame, with the function and line
 /// 0, and returns the address of its line field (the frame's second float).
-fn prof_enter(inout e: E, id: u64) -> List[u8] {
+private fn prof_enter(inout e: E, id: u64) -> List[u8] {
     declare(inout e, lit("ei_prof_enter"), lit("declare ptr @ei_prof_enter(i32)"))
     let f = val(inout e, catb(lit("call ptr @ei_prof_enter(i32 "), cat(num("", id), ")")))
     val(inout e, catb(lit(r"getelementptr inbounds { float, float }, ptr "), cat(f, ", i32 0, i32 1")))
 }
 
 /// ei_prof_leave() before a return of a framed function.
-fn prof_leave(inout e: E) {
+private fn prof_leave(inout e: E) {
     if !e.pframe { return }
     declare(inout e, lit("ei_prof_leave"), lit("declare void @ei_prof_leave()"))
     stmt_text(inout e, lit("call void @ei_prof_leave()"))
 }
 
 /// The frame's line before a statement that calls, allocates or drops (unless it is set).
-fn prof_line(inout e: E, line: u32) {
+private fn prof_line(inout e: E, line: u32) {
     if !e.pframe || line == 0 || line == e.pline { return }
     let a = e.pf.copy()
     stmt_text(inout e, catb(lit("store volatile float "), catb(num("", line as u64), catb(lit(".0, ptr "), a))))
@@ -4379,23 +4379,23 @@ fn prof_line(inout e: E, line: u32) {
 }
 
 /// ei_prof_ev(kind, n) (n: an i64 value) in a profiled program.
-fn prof_ev(inout e: E, p: lower.P, kind: u32, n: List[u8]) {
+private fn prof_ev(inout e: E, p: lower.P, kind: u32, n: List[u8]) {
     if e.prof == 0 { return }
     let none: List[u8] = List.new()
     call(inout e, p, lit("ei_prof_ev"), tys2(types.I32, types.U64), args2(bytes.from_u64(kind as u64), n), types.UNIT, none)
 }
 
 // the runtime's event kinds (core/eider_rt.h EI_PEV_*)
-const PEV_COW: u32 = 1
-const PEV_COPY: u32 = 2
-const PEV_DROP: u32 = 3
-const PEV_GROW: u32 = 4
-const PEV_REHASH: u32 = 5
-const PEV_REF: u32 = 6
+private const PEV_COW: u32 = 1
+private const PEV_COPY: u32 = 2
+private const PEV_DROP: u32 = 3
+private const PEV_GROW: u32 = 4
+private const PEV_REHASH: u32 = 5
+private const PEV_REF: u32 = 6
 
 /// `ei_prof_init(&ei_prof_tab)`: the name table (every function, its file), the files, what
 /// to record, the program and the toolchain's version.
-fn prof_init(inout e: E, p: lower.P, file: List[u8]) {
+private fn prof_init(inout e: E, p: lower.P, file: List[u8]) {
     if e.prof == 0 { return }
     let n = p.ir.fns.len() + 1
     let mut t = lit("@ei_prof_names = private unnamed_addr constant [")
@@ -4451,9 +4451,9 @@ fn prof_init(inout e: E, p: lower.P, file: List[u8]) {
 
 /// A glue function being built: its name, signature and, per parameter, its value (a scalar,
 /// or a pointer parameter's pointer) or, for an aggregate, its address.
-type GF = { name: List[u8], sig: abi.Sig, args: List[List[u8]] }
+private type GF = { name: List[u8], sig: abi.Sig, args: List[List[u8]] }
 
-fn gfn_begin(inout e: E, p: lower.P, name: List[u8], ptys: List[u32], ret: u32) -> GF {
+private fn gfn_begin(inout e: E, p: lower.P, name: List[u8], ptys: List[u32], ret: u32) -> GF {
     let sg = csig_of(inout e, p, ptys, ret)
     e.o = List.new()
     e.ent = List.new()
@@ -4494,7 +4494,7 @@ fn gfn_begin(inout e: E, p: lower.P, name: List[u8], ptys: List[u32], ret: u32) 
 }
 
 /// The function onto the module (a block left open returns: void, or unreachable).
-fn gfn_end(inout e: E, p: lower.P, gf: GF) {
+private fn gfn_end(inout e: E, p: lower.P, gf: GF) {
     if !e.term {
         if gf.sig.ret.kind == abi.A_VOID || gf.sig.ret.kind == abi.A_SRET {
             stmt_text(inout e, lit("ret void"))
@@ -4516,7 +4516,7 @@ fn gfn_end(inout e: E, p: lower.P, gf: GF) {
 }
 
 /// Return the scalar value v (bool: i1).
-fn gret_v(inout e: E, p: lower.P, v: List[u8]) {
+private fn gret_v(inout e: E, p: lower.P, v: List[u8]) {
     let r = e.rsig.copy()
     let _h1 = catb(lit("ret "), catb(vty(inout e, p, r.ty), catb(lit(" "), v)))
     stmt_text(inout e, _h1)
@@ -4524,7 +4524,7 @@ fn gret_v(inout e: E, p: lower.P, v: List[u8]) {
 }
 
 /// Return the aggregate at address a.
-fn gret_a(inout e: E, p: lower.P, a: List[u8]) {
+private fn gret_a(inout e: E, p: lower.P, a: List[u8]) {
     let r = e.rsig.copy()
     if r.kind == abi.A_SRET {
         memcpy(inout e, p, r.ty, lit("%sret"), a)
@@ -4539,16 +4539,16 @@ fn gret_a(inout e: E, p: lower.P, a: List[u8]) {
     }
 }
 
-fn gret_void(inout e: E) {
+private fn gret_void(inout e: E) {
     stmt_text(inout e, lit("ret void"))
     e.term = true
 }
 
 /// `for i in 0..n` (n: an i64 value): the loop's counter, index value and labels. The body
 /// follows; loop_next closes it.
-type Loop = { ctr: List[u8], iv: List[u8], head: u32, done: u32 }
+private type Loop = { ctr: List[u8], iv: List[u8], head: u32, done: u32 }
 
-fn loop_n(inout e: E, p: lower.P, n: List[u8]) -> Loop {
+private fn loop_n(inout e: E, p: lower.P, n: List[u8]) -> Loop {
     let ctr = temp(inout e, p, types.U64)
     stmt_text(inout e, catb(lit("store i64 0, ptr "), ctr))
     let head = new_label(inout e)
@@ -4562,7 +4562,7 @@ fn loop_n(inout e: E, p: lower.P, n: List[u8]) -> Loop {
     Loop(ctr, iv, head, done)
 }
 
-fn loop_next(inout e: E, lp: Loop) {
+private fn loop_next(inout e: E, lp: Loop) {
     if !e.term {
         let nx = val(inout e, catb(lit("add nuw i64 "), cat(lp.iv, ", 1")))
         stmt_text(inout e, catb(lit("store i64 "), catb(nx, catb(lit(", ptr "), lp.ctr))))
@@ -4572,7 +4572,7 @@ fn loop_next(inout e: E, lp: Loop) {
 }
 
 /// `if c {` (c: i1): returns the label after the block (if_end).
-fn if_then(inout e: E, c: List[u8]) -> u32 {
+private fn if_then(inout e: E, c: List[u8]) -> u32 {
     let t = new_label(inout e)
     let j = new_label(inout e)
     condbr(inout e, c, t, j)
@@ -4580,10 +4580,10 @@ fn if_then(inout e: E, c: List[u8]) -> u32 {
     j
 }
 
-fn if_end(inout e: E, j: u32) { label(inout e, j) }
+private fn if_end(inout e: E, j: u32) { label(inout e, j) }
 
 /// The address of element i (an i64 value) of an array of el at pointer d.
-fn elem(inout e: E, p: lower.P, el: u32, d: List[u8], i: List[u8]) -> List[u8] {
+private fn elem(inout e: E, p: lower.P, el: u32, d: List[u8], i: List[u8]) -> List[u8] {
     let mut g = lit("getelementptr inbounds ")
     bytes.append(inout g, mty(inout e, p, el))
     bytes.append(inout g, lit(", ptr "))
@@ -4593,28 +4593,28 @@ fn elem(inout e: E, p: lower.P, el: u32, d: List[u8], i: List[u8]) -> List[u8] {
     val(inout e, g)
 }
 
-fn store_ptr(inout e: E, v: List[u8], a: List[u8]) { stmt_text(inout e, catb(lit("store ptr "), catb(v, catb(lit(", ptr "), a)))) }
-fn store_i64(inout e: E, v: List[u8], a: List[u8]) { stmt_text(inout e, catb(lit("store i64 "), catb(v, catb(lit(", ptr "), a)))) }
-fn load_i64(inout e: E, a: List[u8]) -> List[u8] { val(inout e, catb(lit("load i64, ptr "), a)) }
-fn load_p(inout e: E, a: List[u8]) -> List[u8] { val(inout e, catb(lit("load ptr, ptr "), a)) }
-fn store_field_ptr(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32, v: List[u8]) {
+private fn store_ptr(inout e: E, v: List[u8], a: List[u8]) { stmt_text(inout e, catb(lit("store ptr "), catb(v, catb(lit(", ptr "), a)))) }
+private fn store_i64(inout e: E, v: List[u8], a: List[u8]) { stmt_text(inout e, catb(lit("store i64 "), catb(v, catb(lit(", ptr "), a)))) }
+private fn load_i64(inout e: E, a: List[u8]) -> List[u8] { val(inout e, catb(lit("load i64, ptr "), a)) }
+private fn load_p(inout e: E, a: List[u8]) -> List[u8] { val(inout e, catb(lit("load ptr, ptr "), a)) }
+private fn store_field_ptr(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32, v: List[u8]) {
     let f = field_addr(inout e, p, ty, a, i)
     store_ptr(inout e, v, f)
 }
-fn store_field_i64(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32, v: List[u8]) {
+private fn store_field_i64(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32, v: List[u8]) {
     let f = field_addr(inout e, p, ty, a, i)
     store_i64(inout e, v, f)
 }
-fn not_null(inout e: E, v: List[u8]) -> List[u8] { val(inout e, catb(lit("icmp ne ptr "), cat(v, ", null"))) }
+private fn not_null(inout e: E, v: List[u8]) -> List[u8] { val(inout e, catb(lit("icmp ne ptr "), cat(v, ", null"))) }
 
 // ---- shared buffers: the count in the 16-byte header before the data (core/eider_rt.h,
 // ei_buf_*; not atomic)
 
-fn buf_hdr(inout e: E, d: List[u8]) -> List[u8] { val(inout e, catb(lit("getelementptr inbounds i8, ptr "), cat(d, ", i64 -16"))) }
+private fn buf_hdr(inout e: E, d: List[u8]) -> List[u8] { val(inout e, catb(lit("getelementptr inbounds i8, ptr "), cat(d, ", i64 -16"))) }
 
 /// ei_buf_inc(d). `st`: the buffer may be a static one (a List's: "C8.120"), whose count, all
 /// ones (eider_rt.h EI_BUF_STATIC), is never written: one more would be zero.
-fn buf_inc(inout e: E, d: List[u8], st: bool) {
+private fn buf_inc(inout e: E, d: List[u8], st: bool) {
     let _h2 = not_null(inout e, d)
     let j = if_then(inout e, _h2)
     let h = buf_hdr(inout e, d)
@@ -4632,7 +4632,7 @@ fn buf_inc(inout e: E, d: List[u8], st: bool) {
 
 /// ei_buf_dec(d): one holder fewer; an i1, true when that was the last (false for null, and with
 /// `st` for a static buffer, which is left alone: one fewer than all ones is negative).
-fn buf_dec(inout e: E, p: lower.P, d: List[u8], st: bool) -> List[u8] {
+private fn buf_dec(inout e: E, p: lower.P, d: List[u8], st: bool) -> List[u8] {
     let r = temp(inout e, p, types.BOOL)
     stmt_text(inout e, catb(lit("store i8 0, ptr "), r))
     let _h3 = not_null(inout e, d)
@@ -4654,15 +4654,15 @@ fn buf_dec(inout e: E, p: lower.P, d: List[u8], st: bool) -> List[u8] {
 }
 
 /// ei_owner_leave(d) or ei_owner_alone(d) of the buffer d (not null) of a record with its own Drop: an i1.
-fn owner_ask(inout e: E, p: lower.P, name: str, d: List[u8]) -> List[u8] {
+private fn owner_ask(inout e: E, p: lower.P, name: str, d: List[u8]) -> List[u8] {
     rt_call(inout e, p, name, tys1(types.STR), args1(d), types.BOOL)
 }
 
-type Ends = { a: u32, b: u32 }
+private type Ends = { a: u32, b: u32 }
 
 /// The branch taken when buffer d of a record with its own Drop has a count of copies (a header
 /// with `owners`: "C8.126"), without a call for the many that have none; false for null.
-fn if_owners(inout e: E, d: List[u8]) -> Ends {
+private fn if_owners(inout e: E, d: List[u8]) -> Ends {
     let some = not_null(inout e, d)
     let a = if_then(inout e, some)
     let at = val(inout e, catb(lit("getelementptr inbounds i8, ptr "), cat(d, ", i64 -8")))
@@ -4672,7 +4672,7 @@ fn if_owners(inout e: E, d: List[u8]) -> Ends {
 }
 
 /// ei_buf_shared(d): more than one holder (false for null).
-fn buf_shared(inout e: E, p: lower.P, d: List[u8]) -> List[u8] {
+private fn buf_shared(inout e: E, p: lower.P, d: List[u8]) -> List[u8] {
     let r = temp(inout e, p, types.BOOL)
     stmt_text(inout e, catb(lit("store i8 0, ptr "), r))
     let _h4 = not_null(inout e, d)
@@ -4686,35 +4686,35 @@ fn buf_shared(inout e: E, p: lower.P, d: List[u8]) -> List[u8] {
 }
 
 /// ei_buf_count(d) == 1 (d not null)
-fn buf_single(inout e: E, d: List[u8]) -> List[u8] {
+private fn buf_single(inout e: E, d: List[u8]) -> List[u8] {
     let h = buf_hdr(inout e, d)
     let n = load_i64(inout e, h)
     val(inout e, catb(lit("icmp eq i64 "), cat(n, ", 1")))
 }
 
-fn buf_free(inout e: E, p: lower.P, d: List[u8]) {
+private fn buf_free(inout e: E, p: lower.P, d: List[u8]) {
     let none: List[u8] = List.new()
     call(inout e, p, lit("ei_buf_free"), tys1(types.STR), args1(d), types.UNIT, none)
 }
 
-fn buf_alloc(inout e: E, p: lower.P, n: List[u8], size: u64) -> List[u8] {
+private fn buf_alloc(inout e: E, p: lower.P, n: List[u8], size: u64) -> List[u8] {
     rt_call(inout e, p, "ei_buf_alloc", tys2(types.U64, types.U64), args2(n, bytes.from_u64(size)), types.STR)
 }
 
-fn rt_free(inout e: E, p: lower.P, d: List[u8]) {
+private fn rt_free(inout e: E, p: lower.P, d: List[u8]) {
     let none: List[u8] = List.new()
     call(inout e, p, lit("ei_free"), tys1(types.STR), args1(d), types.UNIT, none)
 }
 
 /// Append text t to the String at o (ei_str_push with a constant).
-fn show_text(inout e: E, p: lower.P, o: List[u8], t: List[u8]) {
+private fn show_text(inout e: E, p: lower.P, o: List[u8], t: List[u8]) {
     let none: List[u8] = List.new()
     let m = msgb(inout e, t)
     call(inout e, p, lit("ei_str_push"), tys2(PTR + types.STRING, types.STR), args2(o, m), types.UNIT, none)
 }
 
 /// msg for any bytes (glue's names and labels).
-fn msgb(inout e: E, s: List[u8]) -> List[u8] {
+private fn msgb(inout e: E, s: List[u8]) -> List[u8] {
     let k = h64(s)
     match e.msgs.get(k) {
         Some(i) => { return num("@.m", i as u64) }
@@ -4740,7 +4740,7 @@ fn msgb(inout e: E, s: List[u8]) -> List[u8] {
 // target is). The first buffer is the List's own; the buffers of the Lists and Strings inside it and
 // the text of each `str` follow, and a pointer to one is its address inside the same constant.
 
-fn st_u64(blob: List[u8], inout pos: usize) -> u64 {
+private fn st_u64(blob: List[u8], inout pos: usize) -> u64 {
     let mut v: u64 = 0
     for i in 0..8 { v = v + ((blob[pos + (i as usize)] as u64) << ((i * 8) as u64)) }
     pos += 8
@@ -4748,13 +4748,13 @@ fn st_u64(blob: List[u8], inout pos: usize) -> u64 {
 }
 
 /// The n low bytes of v at img[at..], little-endian.
-fn st_put(inout img: List[u8], at: u64, v: u64, n: u64) {
+private fn st_put(inout img: List[u8], at: u64, v: u64, n: u64) {
     for i in 0..n { img[(at + i) as usize] = ((v >> (i * 8)) & 255) as u8 }
 }
 
 /// A static buffer of n zero bytes at the end of img (16-aligned, after its header): the offset of
 /// its data.
-fn st_buf(inout img: List[u8], n: u64) -> u64 {
+private fn st_buf(inout img: List[u8], n: u64) -> u64 {
     while img.len() % 16 != 0 { img.push(0) }
     // the count: EI_BUF_STATIC, all ones
     for i in 0..8 { img.push(255) }
@@ -4767,7 +4767,7 @@ fn st_buf(inout img: List[u8], n: u64) -> u64 {
 /// Writes the value packed at blob[pos..] (consteval.ei `pack`), of type ty, at img[at..] (zeroed, of
 /// ty's size); what it points to is added at the end of img, and `fix` maps the offset of each pointer
 /// to the offset it points to.
-fn st_val(inout e: E, p: lower.P, ty: u32, blob: List[u8], inout pos: usize, inout img: List[u8], inout fix: Map[u64, u64], at: u64) {
+private fn st_val(inout e: E, p: lower.P, ty: u32, blob: List[u8], inout pos: usize, inout img: List[u8], inout fix: Map[u64, u64], at: u64) {
     let k = blob[pos] as u32
     pos += 1
     // ()
@@ -4829,7 +4829,7 @@ fn st_val(inout e: E, p: lower.P, ty: u32, blob: List[u8], inout pos: usize, ino
 }
 
 /// `[n x i8] c"..."` of img[a..b) (every byte that is not plain ASCII as `\XX`).
-fn st_bytes(inout out: List[u8], img: List[u8], a: u64, b: u64) {
+private fn st_bytes(inout out: List[u8], img: List[u8], a: u64, b: u64) {
     out.push(91)
     wd(inout out, b - a)
     bytes.append(inout out, lit(" x i8] c\""))
@@ -4849,7 +4849,7 @@ fn st_bytes(inout out: List[u8], img: List[u8], a: u64, b: u64) {
 
 /// The constant of the static List of type ty packed in string-table entry si (`@.q<n>`; the List's
 /// elements start 16 bytes in): one per packed value and type, made on first use.
-fn static_list(inout e: E, p: lower.P, ty: u32, si: u32) -> List[u8] {
+private fn static_list(inout e: E, p: lower.P, ty: u32, si: u32) -> List[u8] {
     let key = (si as u64) * 4294967296 + (ty as u64)
     let hk = (h64(p.ir.strs[si as usize]) *% 1099511628211) ^ (ty as u64)
     match e.stat.get(hk) {
@@ -4937,7 +4937,7 @@ fn static_list(inout e: E, p: lower.P, ty: u32, si: u32) -> List[u8] {
 
 /// The value of type ty at address a, for a call argument: a scalar's value, an aggregate's
 /// address.
-fn argof(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] {
+private fn argof(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] {
     if is_scalar(p, ty) && !is_void(ty) {
         return load(inout e, p, ty, a)
     }
@@ -4945,7 +4945,7 @@ fn argof(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] {
 }
 
 /// The address of a value of type ty given as a glue parameter (a scalar's value is stored).
-fn addrof(inout e: E, p: lower.P, ty: u32, v: List[u8]) -> List[u8] {
+private fn addrof(inout e: E, p: lower.P, ty: u32, v: List[u8]) -> List[u8] {
     if is_scalar(p, ty) && !is_void(ty) {
         let t = temp(inout e, p, ty)
         store(inout e, p, ty, v, t)
@@ -4956,7 +4956,7 @@ fn addrof(inout e: E, p: lower.P, ty: u32, v: List[u8]) -> List[u8] {
 
 /// The fields of a struct-like type (record, tuple; a variant with v) with their addresses in
 /// the value at a: for a shared record, in its buffer.
-fn part_addr(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32) -> List[u8] {
+private fn part_addr(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32) -> List[u8] {
     if kind(p, ty) == types.T_RECORD && lower.shared_rec(p, ty) {
         let q = load_ptr_field(inout e, p, ty, a, 0)
         return gep(inout e, p, cat(num("%t", ty as u64), ".d"), q, i)
@@ -4966,7 +4966,7 @@ fn part_addr(inout e: E, p: lower.P, ty: u32, a: List[u8], i: u32) -> List[u8] {
 
 /// Call user function f (a trait impl) with the internal convention: args are values for
 /// scalars, addresses for aggregates; an aggregate result goes to dst.
-fn call_user(inout e: E, p: lower.P, f: u32, args: List[List[u8]], dst: List[u8]) -> List[u8] {
+private fn call_user(inout e: E, p: lower.P, f: u32, args: List[List[u8]], dst: List[u8]) -> List[u8] {
     let sg = isig(inout e, p, f)
     let mut d = dst.copy()
     if (sg.ret.kind == abi.A_SRET || sg.ret.kind == abi.A_COERCE) && d.len() == 0 {
@@ -4978,12 +4978,12 @@ fn call_user(inout e: E, p: lower.P, f: u32, args: List[List[u8]], dst: List[u8]
 }
 
 /// The tag of the enum at a (i32).
-fn tag_of(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] { load_tag(inout e, p, ty, a) }
+private fn tag_of(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] { load_tag(inout e, p, ty, a) }
 
 /// Whether an i32 tag value t is variant i (i1).
-fn tag_is(inout e: E, t: List[u8], i: u32) -> List[u8] { val(inout e, catb(lit("icmp eq i32 "), catb(t, num(", ", i as u64)))) }
+private fn tag_is(inout e: E, t: List[u8], i: u32) -> List[u8] { val(inout e, catb(lit("icmp eq i32 "), catb(t, num(", ", i as u64)))) }
 
-fn variant_owns(inout e: E, p: lower.P, ty: u32, i: u32) -> bool {
+private fn variant_owns(inout e: E, p: lower.P, ty: u32, i: u32) -> bool {
     let d = types.def_of(p.t, ty)
     let v = types.variant(p.t, d, i)
     for j in 0..v.flen {
@@ -4995,7 +4995,7 @@ fn variant_owns(inout e: E, p: lower.P, ty: u32, i: u32) -> bool {
 }
 
 /// An early `return false` unless i1 c.
-fn ret_false_unless(inout e: E, p: lower.P, c: List[u8]) {
+private fn ret_false_unless(inout e: E, p: lower.P, c: List[u8]) {
     let nc = val(inout e, catb(lit("xor i1 "), cat(c, ", true")))
     let j = if_then(inout e, nc)
     gret_v(inout e, p, lit("false"))
@@ -5003,7 +5003,7 @@ fn ret_false_unless(inout e: E, p: lower.P, c: List[u8]) {
 }
 
 /// The address of element i (i64 value) of the array value at a (`{ [n x T] }`).
-fn arr_elem(inout e: E, p: lower.P, ty: u32, a: List[u8], i: List[u8]) -> List[u8] {
+private fn arr_elem(inout e: E, p: lower.P, ty: u32, a: List[u8], i: List[u8]) -> List[u8] {
     let mut g = lit("getelementptr inbounds ")
     bytes.append(inout g, mty(inout e, p, ty))
     bytes.append(inout g, lit(", ptr "))
@@ -5015,7 +5015,7 @@ fn arr_elem(inout e: E, p: lower.P, ty: u32, a: List[u8], i: List[u8]) -> List[u
 
 /// own(a): the value of type ty at a about to be seen by another thread gets buffers of
 /// its own (lower.ei's own_call).
-fn own_at(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
+private fn own_at(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
     if !owns(inout e, p, ty) || types.is_handle(kind(p, ty)) {
         return
     }
@@ -5031,7 +5031,7 @@ fn own_at(inout e: E, p: lower.P, ty: u32, a: List[u8]) {
 
 /// Call the function pointer at field i of the fn value at fv with (env) when it is set:
 /// its drop (2) or own (4).
-fn fnval_hook(inout e: E, p: lower.P, fty: u32, fv: List[u8], i: u32) {
+private fn fnval_hook(inout e: E, p: lower.P, fty: u32, fv: List[u8], i: u32) {
     let h = load_ptr_field(inout e, p, fty, fv, i)
     let _h5 = not_null(inout e, h)
     let j = if_then(inout e, _h5)
@@ -5041,21 +5041,21 @@ fn fnval_hook(inout e: E, p: lower.P, fty: u32, fv: List[u8], i: u32) {
 }
 
 /// The struct of a Ref's buffer, `{ i64 st, T v }`: the offset of v.
-fn ref_voff(inout e: E, p: lower.P, el: u32) -> u64 {
+private fn ref_voff(inout e: E, p: lower.P, el: u32) -> u64 {
     let mut ms: List[u32] = List.new()
     ms.push(types.I64)
     ms.push(el)
     abi.offset_of(inout e.lay, p, ms, 1)
 }
 
-fn ref_size(inout e: E, p: lower.P, el: u32) -> u64 {
+private fn ref_size(inout e: E, p: lower.P, el: u32) -> u64 {
     let mut ms: List[u32] = List.new()
     ms.push(types.I64)
     ms.push(el)
     abi.struct_of(inout e.lay, p, ms)[0]
 }
 
-fn off_ptr(inout e: E, q: List[u8], off: u64) -> List[u8] {
+private fn off_ptr(inout e: E, q: List[u8], off: u64) -> List[u8] {
     if off == 0 {
         return q.copy()
     }
@@ -5063,7 +5063,7 @@ fn off_ptr(inout e: E, q: List[u8], off: u64) -> List[u8] {
 }
 
 /// The size of a shared record's buffer struct.
-fn rec_dsize(inout e: E, p: lower.P, ty: u32) -> u64 {
+private fn rec_dsize(inout e: E, p: lower.P, ty: u32) -> u64 {
     let d = types.def_of(p.t, ty)
     if d.len == 0 {
         return 1
@@ -5071,17 +5071,17 @@ fn rec_dsize(inout e: E, p: lower.P, ty: u32) -> u64 {
     abi.struct_of(inout e.lay, p, abi.parts(p, ty, NONE))[0]
 }
 
-fn dyn_memcpy(inout e: E, dst: List[u8], src: List[u8], n: List[u8]) {
+private fn dyn_memcpy(inout e: E, dst: List[u8], src: List[u8], n: List[u8]) {
     declare(inout e, lit("llvm.memcpy.p0.p0.i64"), lit("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)"))
     stmt_text(inout e, catb(lit("call void @llvm.memcpy.p0.p0.i64(ptr "), catb(dst, catb(lit(", ptr "), catb(src, catb(lit(", i64 "), cat(n, ", i1 false)")))))))
 }
 
-fn dyn_memset0(inout e: E, dst: List[u8], n: List[u8]) {
+private fn dyn_memset0(inout e: E, dst: List[u8], n: List[u8]) {
     declare(inout e, lit("llvm.memset.p0.i64"), lit("declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)"))
     stmt_text(inout e, catb(lit("call void @llvm.memset.p0.i64(ptr "), catb(dst, catb(lit(", i8 0, i64 "), cat(n, ", i1 false)")))))
 }
 
-fn mul_const(inout e: E, n: List[u8], k: u64) -> List[u8] {
+private fn mul_const(inout e: E, n: List[u8], k: u64) -> List[u8] {
     if k == 1 {
         return n.copy()
     }
@@ -5090,7 +5090,7 @@ fn mul_const(inout e: E, n: List[u8], k: u64) -> List[u8] {
 
 // ---- drop, clone, copy, uniq, own
 
-fn g_drop(inout e: E, p: lower.P, ty: u32) {
+private fn g_drop(inout e: E, p: lower.P, ty: u32) {
     let _h6 = gname(e, "drop_", ty)
     let gf = gfn_begin(inout e, p, _h6, tys1(PTR + ty), types.UNIT)
     let x = gf.args[0].copy()
@@ -5238,7 +5238,7 @@ fn g_drop(inout e: E, p: lower.P, ty: u32) {
     gfn_end(inout e, p, gf)
 }
 
-fn g_clone(inout e: E, p: lower.P, ty: u32) {
+private fn g_clone(inout e: E, p: lower.P, ty: u32) {
     let _h24 = gname(e, "clone_", ty)
     let gf = gfn_begin(inout e, p, _h24, tys1(PTR + ty), ty)
     let x = gf.args[0].copy()
@@ -5313,14 +5313,14 @@ fn g_clone(inout e: E, p: lower.P, ty: u32) {
 
 /// dst = a copy of src (`.copy()` of part ty, lower.ei's copy_part), when ty owns anything
 /// (else the memcpy of the whole already copied it).
-fn copy_part(inout e: E, p: lower.P, ty: u32, src: List[u8], dst: List[u8]) {
+private fn copy_part(inout e: E, p: lower.P, ty: u32, src: List[u8], dst: List[u8]) {
     if !owns(inout e, p, ty) {
         return
     }
     copy_to(inout e, p, ty, src, dst)
 }
 
-fn g_copy(inout e: E, p: lower.P, ty: u32) {
+private fn g_copy(inout e: E, p: lower.P, ty: u32) {
     let _h34 = gname(e, "copy_", ty)
     let gf = gfn_begin(inout e, p, _h34, tys1(PTR + ty), ty)
     let x = gf.args[0].copy()
@@ -5479,7 +5479,7 @@ fn g_copy(inout e: E, p: lower.P, ty: u32) {
 }
 
 /// A new buffer with a copy of the fields in buffer b of a record with its own Drop.
-fn rec_dup(inout e: E, p: lower.P, ty: u32, b: List[u8]) -> List[u8] {
+private fn rec_dup(inout e: E, p: lower.P, ty: u32, b: List[u8]) -> List[u8] {
     let d = types.def_of(p.t, ty)
     let dt = cat(num("%t", ty as u64), ".d")
     let ds = rec_dsize(inout e, p, ty)
@@ -5498,7 +5498,7 @@ fn rec_dup(inout e: E, p: lower.P, ty: u32, b: List[u8]) -> List[u8] {
 
 /// The record with its own Drop at x becomes what its type's own Copy makes of it, and the old
 /// value has one holder fewer: its last one, when the other threads' copies went meanwhile.
-fn own_copy(inout e: E, p: lower.P, ty: u32, x: List[u8]) {
+private fn own_copy(inout e: E, p: lower.P, ty: u32, x: List[u8]) {
     let n = temp(inout e, p, ty)
     let _h60 = args1(argof(inout e, p, ty, x))
     call_user(inout e, p, lower.custom_fn(p, lower.TR_COPY, ty), _h60, n)
@@ -5511,7 +5511,7 @@ fn own_copy(inout e: E, p: lower.P, ty: u32, x: List[u8]) {
 /// A record with its own Drop is also shared when another thread has a copy of the value
 /// ("C8.126"): x becomes a value of its own, through the type's own Copy if it has one, else by
 /// leaving the others (the buffer is already x's alone).
-fn g_uniq(inout e: E, p: lower.P, ty: u32) {
+private fn g_uniq(inout e: E, p: lower.P, ty: u32) {
     let _h58 = gname(e, "uniq_", ty)
     let gf = gfn_begin(inout e, p, _h58, tys1(PTR + ty), types.UNIT)
     let x = gf.args[0].copy()
@@ -5629,7 +5629,7 @@ fn g_uniq(inout e: E, p: lower.P, ty: u32) {
     gfn_end(inout e, p, gf)
 }
 
-fn g_own(inout e: E, p: lower.P, ty: u32) {
+private fn g_own(inout e: E, p: lower.P, ty: u32) {
     let _h74 = gname(e, "own_", ty)
     let gf = gfn_begin(inout e, p, _h74, tys1(PTR + ty), types.UNIT)
     let x = gf.args[0].copy()
@@ -5741,7 +5741,7 @@ fn g_own(inout e: E, p: lower.P, ty: u32) {
 
 // ---- ==, cmp, hash, Show, variant names
 
-fn g_eq(inout e: E, p: lower.P, ty: u32) {
+private fn g_eq(inout e: E, p: lower.P, ty: u32) {
     let _h86 = gname(e, "eq_", ty)
     let gf = gfn_begin(inout e, p, _h86, tys2(ty, ty), types.BOOL)
     let a = gf.args[0].copy()
@@ -5870,7 +5870,7 @@ fn g_eq(inout e: E, p: lower.P, ty: u32) {
 }
 
 /// One part of a lexicographic order: return its order (-1 or 1) when it isn't 0.
-fn cmp_part(inout e: E, p: lower.P, ty: u32, xa: List[u8], xb: List[u8]) {
+private fn cmp_part(inout e: E, p: lower.P, ty: u32, xa: List[u8], xb: List[u8]) {
     let _h100 = argof(inout e, p, ty, xa)
     let _h263 = argof(inout e, p, ty, xb)
     let r = cmp_val(inout e, p, ty, _h100, _h263)
@@ -5882,7 +5882,7 @@ fn cmp_part(inout e: E, p: lower.P, ty: u32, xa: List[u8], xb: List[u8]) {
     if_end(inout e, j)
 }
 
-fn g_cmp(inout e: E, p: lower.P, ty: u32) {
+private fn g_cmp(inout e: E, p: lower.P, ty: u32) {
     let _h103 = gname(e, "cmp_", ty)
     let gf = gfn_begin(inout e, p, _h103, tys2(ty, ty), types.I32)
     let a = gf.args[0].copy()
@@ -5970,7 +5970,7 @@ fn g_cmp(inout e: E, p: lower.P, ty: u32) {
 }
 
 /// The state h folded with x: mix64(h ^ x), or with a seed SipHash-1-3 of the two words.
-fn hash_fold(inout e: E, p: lower.P, h: List[u8], x: List[u8], seed: List[u8]) -> List[u8] {
+private fn hash_fold(inout e: E, p: lower.P, h: List[u8], x: List[u8], seed: List[u8]) -> List[u8] {
     if seed.len() > 0 {
         return rt_call(inout e, p, "ei_sip13_w2", tys3(types.STR, types.U64, types.U64), args3(seed, h, x), types.U64)
     }
@@ -5979,7 +5979,7 @@ fn hash_fold(inout e: E, p: lower.P, h: List[u8], x: List[u8], seed: List[u8]) -
 }
 
 /// h = fold(h, <hash of the part at xa>), h in the alloca at ha.
-fn hash_part(inout e: E, p: lower.P, ty: u32, ha: List[u8], xa: List[u8], seed: List[u8]) {
+private fn hash_part(inout e: E, p: lower.P, ty: u32, ha: List[u8], xa: List[u8], seed: List[u8]) {
     let _h113 = argof(inout e, p, ty, xa)
     let hv = hash_val(inout e, p, ty, _h113, seed)
     let h = load_i64(inout e, ha)
@@ -5990,7 +5990,7 @@ fn hash_part(inout e: E, p: lower.P, ty: u32, ha: List[u8], xa: List[u8], seed: 
 /// `hash_T(x)` (the structural hash of Hash, Map keys of other types than integers, bool and
 /// text before C805) or, seeded, `shash_T(x, seed)`: the Map key hash, the same walk with
 /// every step through SipHash-1-3 under the map's seed.
-fn g_hash(inout e: E, p: lower.P, ty: u32, seeded: bool) {
+private fn g_hash(inout e: E, p: lower.P, ty: u32, seeded: bool) {
     let hname = if seeded { gname(e, "shash_", ty) } else { gname(e, "hash_", ty) }
     let hty = if seeded { tys2(ty, types.STR) } else { tys1(ty) }
     let gf = gfn_begin(inout e, p, hname, hty, types.U64)
@@ -6073,7 +6073,7 @@ fn g_hash(inout e: E, p: lower.P, ty: u32, seeded: bool) {
 
 /// Append the text of the value of type ty at address xa to the String at o, as a part of
 /// another value: text quoted (lower.ei's show_into with `quoted`).
-fn show_part(inout e: E, p: lower.P, ty: u32, o: List[u8], xa: List[u8]) {
+private fn show_part(inout e: E, p: lower.P, ty: u32, o: List[u8], xa: List[u8]) {
     let k = kind(p, ty)
     if k == types.T_STR || k == types.T_STRING {
         let s = if k == types.T_STRING { load_ptr_field(inout e, p, ty, xa, 0) } else { load(inout e, p, ty, xa) }
@@ -6085,7 +6085,7 @@ fn show_part(inout e: E, p: lower.P, ty: u32, o: List[u8], xa: List[u8]) {
     show_into(inout e, p, ty, o, _h125)
 }
 
-fn g_show(inout e: E, p: lower.P, ty: u32) {
+private fn g_show(inout e: E, p: lower.P, ty: u32) {
     let sp = PTR + types.STRING
     let _h126 = gname(e, "show_", ty)
     let gf = gfn_begin(inout e, p, _h126, tys2(sp, ty), types.UNIT)
@@ -6217,10 +6217,10 @@ fn g_show(inout e: E, p: lower.P, ty: u32) {
 }
 
 /// A type or variant name as printing (derived Show) spells it (lower.ei's shown_name).
-fn shown_name(p: lower.P, key: u64) -> List[u8] { intern.name(p.names, resolve.key_sym(key)) }
+private fn shown_name(p: lower.P, key: u64) -> List[u8] { intern.name(p.names, resolve.key_sym(key)) }
 
 /// `name_T(u32 tag) -> ptr`: the variant's name, from a constant table.
-fn g_name(inout e: E, p: lower.P, ty: u32) {
+private fn g_name(inout e: E, p: lower.P, ty: u32) {
     let d = types.def_of(p.t, ty)
     let mut tab = catb(lit("@names."), e.tn[ty as usize])
     let mut def = tab.copy()
@@ -6254,7 +6254,7 @@ fn g_name(inout e: E, p: lower.P, ty: u32) {
 // ---- in-place List operations (docs/compiler.md, "C8.49")
 
 /// ei_list_open: a gap of n elements at index `at` of the List at lp (its buffer is unique).
-fn list_open(inout e: E, p: lower.P, lt: u32, lp: List[u8], at: List[u8], n: List[u8]) {
+private fn list_open(inout e: E, p: lower.P, lt: u32, lp: List[u8], at: List[u8], n: List[u8]) {
     let el = types.get(p.t, lt).a
     let none: List[u8] = List.new()
     let fd = field_addr(inout e, p, lt, lp, 0)
@@ -6270,7 +6270,7 @@ fn list_open(inout e: E, p: lower.P, lt: u32, lp: List[u8], at: List[u8], n: Lis
 }
 
 /// ei_list_close: removes the n elements at index `at` (moved out or dropped already).
-fn list_close(inout e: E, p: lower.P, lt: u32, lp: List[u8], at: List[u8], n: List[u8]) {
+private fn list_close(inout e: E, p: lower.P, lt: u32, lp: List[u8], at: List[u8], n: List[u8]) {
     let el = types.get(p.t, lt).a
     let none: List[u8] = List.new()
     let d = load_ptr_field(inout e, p, lt, lp, 0)
@@ -6282,20 +6282,20 @@ fn list_close(inout e: E, p: lower.P, lt: u32, lp: List[u8], at: List[u8], n: Li
     call(inout e, p, lit("ei_list_close"), ptys, args, types.UNIT, none)
 }
 
-fn add64(inout e: E, a: List[u8], b: List[u8]) -> List[u8] {
+private fn add64(inout e: E, a: List[u8], b: List[u8]) -> List[u8] {
     val(inout e, catb(lit("add i64 "), catb(a, catb(lit(", "), b))))
 }
 
-fn sub64(inout e: E, a: List[u8], b: List[u8]) -> List[u8] {
+private fn sub64(inout e: E, a: List[u8], b: List[u8]) -> List[u8] {
     val(inout e, catb(lit("sub i64 "), catb(a, catb(lit(", "), b))))
 }
 
-fn icmp64(inout e: E, cond: str, a: List[u8], b: List[u8]) -> List[u8] {
+private fn icmp64(inout e: E, cond: str, a: List[u8], b: List[u8]) -> List[u8] {
     val(inout e, catb(lit("icmp "), catb(lit(cond), catb(lit(" i64 "), catb(a, catb(lit(", "), b))))))
 }
 
 /// Drop the elements [from, from + cnt) of the buffer at d (when the element type owns heap data).
-fn list_drop_range(inout e: E, p: lower.P, el: u32, d: List[u8], from: List[u8], cnt: List[u8]) {
+private fn list_drop_range(inout e: E, p: lower.P, el: u32, d: List[u8], from: List[u8], cnt: List[u8]) {
     if !owns(inout e, p, el) { return }
     let lp = loop_n(inout e, p, cnt)
     let ix = add64(inout e, from, lp.iv)
@@ -6306,7 +6306,7 @@ fn list_drop_range(inout e: E, p: lower.P, el: u32, d: List[u8], from: List[u8],
 
 /// Copy cnt elements from sd[sfrom..] to dd[dfrom..]: a clone of each when the element type
 /// owns heap data, else one move of the bytes.
-fn list_clone_range(inout e: E, p: lower.P, el: u32, sd: List[u8], sfrom: List[u8], dd: List[u8], dfrom: List[u8], cnt: List[u8]) {
+private fn list_clone_range(inout e: E, p: lower.P, el: u32, sd: List[u8], sfrom: List[u8], dd: List[u8], dfrom: List[u8], cnt: List[u8]) {
     if is_void(el) { return }
     if !owns(inout e, p, el) {
         let sa = elem(inout e, p, el, sd, sfrom)
@@ -6326,7 +6326,7 @@ fn list_clone_range(inout e: E, p: lower.P, el: u32, sd: List[u8], sfrom: List[u
 }
 
 /// B_LIST_INSERT .. B_LIST_FILLED (ir.ei).
-fn list_ops(inout e: E, p: lower.P, s: ir.Stmt, b: u32) {
+private fn list_ops(inout e: E, p: lower.P, s: ir.Stmt, b: u32) {
     if b == ir.B_LIST_FILLED {
         let x = barg(p, s, 0)
         let el = arg_ty(p, x)
@@ -6467,7 +6467,7 @@ fn list_ops(inout e: E, p: lower.P, s: ir.Stmt, b: u32) {
 
 // ---- List, text, Box, Map
 
-fn g_push(inout e: E, p: lower.P, ty: u32) {
+private fn g_push(inout e: E, p: lower.P, ty: u32) {
     let el = types.get(p.t, ty).a
     let _h140 = gname(e, "push_", ty)
     let gf = gfn_begin(inout e, p, _h140, tys2(PTR + ty, el), types.UNIT)
@@ -6500,7 +6500,7 @@ fn g_push(inout e: E, p: lower.P, ty: u32) {
     gfn_end(inout e, p, gf)
 }
 
-fn g_has(inout e: E, p: lower.P, ty: u32) {
+private fn g_has(inout e: E, p: lower.P, ty: u32) {
     let el = types.get(p.t, ty).a
     let _h145 = gname(e, "has_", ty)
     let gf = gfn_begin(inout e, p, _h145, tys2(PTR + ty, el), types.BOOL)
@@ -6523,7 +6523,7 @@ fn g_has(inout e: E, p: lower.P, ty: u32) {
 /// `bytes_L(s, n)`: a List[u8] holding bytes s[0..n); `utf8_R(d, n)`: Ok(the String of
 /// bytes d[0..n)) when they are valid UTF-8 without NUL, else Err(offset of the first bad
 /// byte), for R = Result[String, usize].
-fn g_text(inout e: E, p: lower.P, kd: u32, ty: u32) {
+private fn g_text(inout e: E, p: lower.P, kd: u32, ty: u32) {
     if kd == lower.GK_BYTES {
         let _h147 = gname(e, "bytes_", ty)
         let gf = gfn_begin(inout e, p, _h147, tys2(types.STR, types.U64), ty)
@@ -6570,7 +6570,7 @@ fn g_text(inout e: E, p: lower.P, kd: u32, ty: u32) {
 }
 
 /// `new_B(v)` for Box type ty (moves v in).
-fn g_box(inout e: E, p: lower.P, ty: u32) {
+private fn g_box(inout e: E, p: lower.P, ty: u32) {
     let el = types.get(p.t, ty).a
     let _h152 = gname(e, "new_", ty)
     let gf = gfn_begin(inout e, p, _h152, tys1(el), ty)
@@ -6587,19 +6587,19 @@ fn g_box(inout e: E, p: lower.P, ty: u32) {
 }
 
 /// hash(key) & (cap - 1)
-fn slot_of(inout e: E, p: lower.P, kt: u32, kv: List[u8], cap: List[u8], seed: List[u8]) -> List[u8] {
+private fn slot_of(inout e: E, p: lower.P, kt: u32, kv: List[u8], cap: List[u8], seed: List[u8]) -> List[u8] {
     let h = hash_val(inout e, p, kt, kv, seed)
     let m = val(inout e, catb(lit("sub i64 "), cat(cap, ", 1")))
     val(inout e, catb(lit("and i64 "), catb(h, catb(lit(", "), m))))
 }
 
-fn next_slot(inout e: E, i: List[u8], cap: List[u8]) -> List[u8] {
+private fn next_slot(inout e: E, i: List[u8], cap: List[u8]) -> List[u8] {
     let m = val(inout e, catb(lit("sub i64 "), cat(cap, ", 1")))
     let n = val(inout e, catb(lit("add i64 "), cat(i, ", 1")))
     val(inout e, catb(lit("and i64 "), catb(n, catb(lit(", "), m))))
 }
 
-fn slot_state(inout e: E, p: lower.P, s: List[u8], i: List[u8]) -> List[u8] {
+private fn slot_state(inout e: E, p: lower.P, s: List[u8], i: List[u8]) -> List[u8] {
     let a = elem(inout e, p, types.U8, s, i)
     val(inout e, catb(lit("load i8, ptr "), a))
 }
@@ -6607,7 +6607,7 @@ fn slot_state(inout e: E, p: lower.P, s: List[u8], i: List[u8]) -> List[u8] {
 /// The Map operations: `find_M` (slot or -1), `get_M` (pointer to the value or null), `ins_M`
 /// (moves key and value in; an existing key keeps its slot, its old value and the new key
 /// are dropped), `rem_M` (drops the entry; true if it was there).
-fn g_map(inout e: E, p: lower.P, kd: u32, ty: u32) {
+private fn g_map(inout e: E, p: lower.P, kd: u32, ty: u32) {
     let t = types.get(p.t, ty)
     let kt = t.a
     let vt = t.b
@@ -6849,7 +6849,7 @@ fn g_map(inout e: E, p: lower.P, kd: u32, ty: u32) {
 
 /// The environment of closure body f (`{ c0, c1, ... }`) and its drop (`edrop_F`), clone
 /// (`eclone_F`) and own (`eown_F`), which the closure value points to.
-fn g_env(inout e: E, p: lower.P, f: u32) {
+private fn g_env(inout e: E, p: lower.P, f: u32) {
     let n = e.ncap[f as usize].copy()
     let fname = e.fnn[f as usize].copy()
     let mut cts: List[u32] = List.new()
@@ -6892,7 +6892,7 @@ fn g_env(inout e: E, p: lower.P, f: u32) {
 }
 
 /// `k_F(env, params...)`: function f called through a fn value (no environment).
-fn g_thunk(inout e: E, p: lower.P, f: u32) {
+private fn g_thunk(inout e: E, p: lower.P, f: u32) {
     let fd = p.ir.fns[f as usize]
     // as fn values are called (fnval_sig): the environment, then the parameters
     let mut ptys: List[u32] = List.new()
@@ -6924,7 +6924,7 @@ fn g_thunk(inout e: E, p: lower.P, f: u32) {
 // ---- records with their own Drop, Default, Ref
 
 /// `rnew_T(fields...)`: a record with its own Drop, its fields moved into a new buffer.
-fn g_rnew(inout e: E, p: lower.P, ty: u32) {
+private fn g_rnew(inout e: E, p: lower.P, ty: u32) {
     let ms = abi.parts(p, ty, NONE)
     let _h199 = gname(e, "rnew_", ty)
     let gf = gfn_begin(inout e, p, _h199, ms, ty)
@@ -6949,7 +6949,7 @@ fn g_rnew(inout e: E, p: lower.P, ty: u32) {
 }
 
 /// `default_T()`: each part's Default (a record, tuple, array or Box).
-fn g_default(inout e: E, p: lower.P, ty: u32) {
+private fn g_default(inout e: E, p: lower.P, ty: u32) {
     let _h202 = gname(e, "default_", ty)
     let gf = gfn_begin(inout e, p, _h202, List.new(), ty)
     let r = temp(inout e, p, ty)
@@ -6980,7 +6980,7 @@ fn g_default(inout e: E, p: lower.P, ty: u32) {
 }
 
 /// `new_R(v)`: a new Ref holding v (moved in).
-fn g_refnew(inout e: E, p: lower.P, ty: u32) {
+private fn g_refnew(inout e: E, p: lower.P, ty: u32) {
     let el = types.get(p.t, ty).a
     let _h206 = gname(e, "new_", ty)
     let gf = gfn_begin(inout e, p, _h206, tys1(el), ty)
@@ -7003,34 +7003,34 @@ fn g_refnew(inout e: E, p: lower.P, ty: u32) {
 // `ei_h_*`: a count, a lock, a thread and a channel), with the program's part in their data:
 // a Task's closure and result `{ f, r }`, a Mutex's value
 
-fn task_fn(p: lower.P, el: u32) -> u32 { types.find_comp(p.t, types.T_FN, types.EMPTY, el) }
+private fn task_fn(p: lower.P, el: u32) -> u32 { types.find_comp(p.t, types.T_FN, types.EMPTY, el) }
 
 /// A Task's data: `{ fn () -> T f, T r }` (the offset of r).
-fn task_roff(inout e: E, p: lower.P, el: u32) -> u64 {
+private fn task_roff(inout e: E, p: lower.P, el: u32) -> u64 {
     let mut ms: List[u32] = List.new()
     ms.push(task_fn(p, el))
     ms.push(el)
     abi.offset_of(inout e.lay, p, ms, 1)
 }
 
-fn task_dsize(inout e: E, p: lower.P, el: u32) -> u64 {
+private fn task_dsize(inout e: E, p: lower.P, el: u32) -> u64 {
     let mut ms: List[u32] = List.new()
     ms.push(task_fn(p, el))
     ms.push(el)
     abi.struct_of(inout e.lay, p, ms)[0]
 }
 
-fn h_obj(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] { load_ptr_field(inout e, p, ty, a, 0) }
+private fn h_obj(inout e: E, p: lower.P, ty: u32, a: List[u8]) -> List[u8] { load_ptr_field(inout e, p, ty, a, 0) }
 
-fn h_data(inout e: E, p: lower.P, h: List[u8]) -> List[u8] { rt_call(inout e, p, "ei_h_data", tys1(types.STR), args1(h), types.STR) }
+private fn h_data(inout e: E, p: lower.P, h: List[u8]) -> List[u8] { rt_call(inout e, p, "ei_h_data", tys1(types.STR), args1(h), types.STR) }
 
-fn h_void(inout e: E, p: lower.P, name: str, h: List[u8]) {
+private fn h_void(inout e: E, p: lower.P, name: str, h: List[u8]) {
     let none: List[u8] = List.new()
     call(inout e, p, lit(name), tys1(types.STR), args1(h), types.UNIT, none)
 }
 
 /// The drop of a handle at x: the last holder drops the program's part and frees the object.
-fn handle_drop(inout e: E, p: lower.P, ty: u32, x: List[u8]) {
+private fn handle_drop(inout e: E, p: lower.P, ty: u32, x: List[u8]) {
     let t = types.get(p.t, ty)
     let h = h_obj(inout e, p, ty, x)
     let last = rt_call(inout e, p, "ei_h_dec", tys1(types.STR), args1(h), types.BOOL)
@@ -7062,7 +7062,7 @@ fn handle_drop(inout e: E, p: lower.P, ty: u32, x: List[u8]) {
 }
 
 /// Keep the old value at a (when T owns heap data) to drop after the unlock.
-fn old_save(inout e: E, p: lower.P, el: u32, a: List[u8]) -> List[u8] {
+private fn old_save(inout e: E, p: lower.P, el: u32, a: List[u8]) -> List[u8] {
     if !owns(inout e, p, el) {
         return List.new()
     }
@@ -7071,7 +7071,7 @@ fn old_save(inout e: E, p: lower.P, el: u32, a: List[u8]) -> List[u8] {
     o
 }
 
-fn g_thread(inout e: E, p: lower.P, kd: u32, ty: u32) {
+private fn g_thread(inout e: E, p: lower.P, kd: u32, ty: u32) {
     let el = types.get(p.t, ty).a
     let unit_r = is_void(el)
     let none: List[u8] = List.new()
@@ -7256,7 +7256,7 @@ fn g_thread(inout e: E, p: lower.P, kd: u32, ty: u32) {
 // or, if a trap ends it, Err(the trap's text). `catchrun_R(fv, slot)` is what ei_try calls: it
 // calls the closure at fv and keeps its result in slot.
 
-fn g_catch(inout e: E, p: lower.P, ty: u32) {
+private fn g_catch(inout e: E, p: lower.P, ty: u32) {
     let d = types.def_of(p.t, ty)
     let el = types.field(p.t, types.variant(p.t, d, 0).fstart, 0).ty
     let unit_r = is_void(el)
@@ -7309,7 +7309,7 @@ fn g_catch(inout e: E, p: lower.P, ty: u32) {
 // ---- the worklist
 
 /// Emit the IR of glue item `key` (GK_* * 2^32 + id).
-fn glue(inout e: E, p: lower.P, key: u64) {
+private fn glue(inout e: E, p: lower.P, key: u64) {
     let kd = (key / 4294967296) as u32
     let id = (key % 4294967296) as u32
     if kd == lower.GK_EQ {
@@ -7362,7 +7362,7 @@ fn glue(inout e: E, p: lower.P, key: u64) {
 }
 
 /// Every glue item the program needs, until none is new (glue asks for glue).
-fn glue_all(inout e: E, p: lower.P) {
+private fn glue_all(inout e: E, p: lower.P) {
     let mut i: usize = 0
     while i < e.needs.len() {
         let k = e.needs[i].copy()
@@ -7375,7 +7375,7 @@ fn glue_all(inout e: E, p: lower.P) {
 // wrappers were): the trap file table, `main`, the test driver, the exports
 
 /// `ei_set_file(file); ei_set_files(@ei_files, n)` (the table is made by files_table).
-fn set_files(inout e: E, p: lower.P, file: List[u8]) {
+private fn set_files(inout e: E, p: lower.P, file: List[u8]) {
     let none: List[u8] = List.new()
     let _h232 = args1(msgb(inout e, file))
     call(inout e, p, lit("ei_set_file"), tys1(types.STR), _h232, types.UNIT, none)
@@ -7392,7 +7392,7 @@ fn set_files(inout e: E, p: lower.P, file: List[u8]) {
 }
 
 /// `@ei_files`: the module files whose lines traps encode (file index * 2^20 + line), by index.
-fn files_table(inout e: E, p: lower.P) {
+private fn files_table(inout e: E, p: lower.P) {
     if e.tfiles.len() == 0 {
         return
     }
@@ -7425,7 +7425,7 @@ fn files_table(inout e: E, p: lower.P) {
 /// 0..255 it traps at main's line); a Result[(), E]'s Err prints `error: <the error>` (or
 /// `error: main returned Err` when E can't be printed) to stderr, is dropped, and exits 1.
 /// The body runs on the runtime's guarded thread (core/RUNTIME.md "Stack overflow").
-fn main_fn(inout e: E, p: lower.P, file: List[u8], f: u32) {
+private fn main_fn(inout e: E, p: lower.P, file: List[u8], f: u32) {
     let gf = gfn_begin(inout e, p, lit("ei_main_body"), List.new(), types.I32)
     set_files(inout e, p, file)
     prof_init(inout e, p, file)
@@ -7506,7 +7506,7 @@ fn main_fn(inout e: E, p: lower.P, file: List[u8], f: u32) {
 
 /// The capability set `caps` (a function's `uses` as the IR has it: names separated by `, `) as
 /// a mask: bit i is capability i of types.cap_name (what ec_sandbox takes, core/ABI.md "Sandbox").
-fn caps_mask(caps: List[u8]) -> u64 {
+private fn caps_mask(caps: List[u8]) -> u64 {
     let mut mask: u64 = 0
     let mut bit: u64 = 1
     for i in 0..types.NCAPS {
@@ -7529,7 +7529,7 @@ fn caps_mask(caps: List[u8]) -> u64 {
 /// from the top down (stack probing), so no frame steps over the 64 KiB guard of a thread
 /// (#196). WebAssembly has no guard to skip. Every function definition ends its attributes with
 /// this, so the sanitizers' attributes (san_attr) follow it here.
-fn probe_attr(e: E) -> List[u8] {
+private fn probe_attr(e: E) -> List[u8] {
     if e.lay.wasm { return lit("") }
     // (on Windows the system's convention has every function probe its stack)
     if e.lay.win { return san_attr(e) }
@@ -7540,14 +7540,14 @@ fn probe_attr(e: E) -> List[u8] {
 /// bits of the `san` of `program`. clang's passes instrument a function only when it carries
 /// the attribute its front end gives every C function; without it the flag checks the C core and
 /// the intercepted libc calls and nothing the program itself loads or stores.
-pub const SAN_ADDRESS: u32 = 1
-pub const SAN_THREAD: u32 = 2
-pub const SAN_MEMORY: u32 = 4
-pub const SAN_HWADDRESS: u32 = 8
+const SAN_ADDRESS: u32 = 1
+const SAN_THREAD: u32 = 2
+const SAN_MEMORY: u32 = 4
+const SAN_HWADDRESS: u32 = 8
 
 /// The attributes of every function this module defines, for the sanitizers of e.san ("" for
 /// none, so the IR of a build without a sanitizer is what it always was).
-fn san_attr(e: E) -> List[u8] {
+private fn san_attr(e: E) -> List[u8] {
     let mut a: List[u8] = List.new()
     if e.san == 0 || e.lay.wasm { return a }
     if e.san % 2 == 1 { bytes.append(inout a, lit(" sanitize_address")) }
@@ -7559,7 +7559,7 @@ fn san_attr(e: E) -> List[u8] {
 
 /// `main`: the runtime runs ei_main_body on its guarded thread. With `sandbox` it first applies
 /// the runtime sandbox for the capability set `caps` of the Eider `main` (core/platform/linux/sandbox.inc).
-fn entry_main(inout e: E, p: lower.P, sandbox: bool, caps: u64) {
+private fn entry_main(inout e: E, p: lower.P, sandbox: bool, caps: u64) {
     declare(inout e, lit("ei_main"), lit("declare i32 @ei_main(ptr)"))
     let mut pre: List[u8] = List.new()
     if sandbox {
@@ -7572,7 +7572,7 @@ fn entry_main(inout e: E, p: lower.P, sandbox: bool, caps: u64) {
 /// The test driver: each `test` block through the runtime's ei_test (it prints `test <name>
 /// ... ok`, or FAILED with the trap that ended it), then the summary (ei_tests_done: the
 /// counts, the leak report when none failed, the exit code).
-fn test_main(inout e: E, p: lower.P, file: List[u8]) {
+private fn test_main(inout e: E, p: lower.P, file: List[u8]) {
     let gf = gfn_begin(inout e, p, lit("ei_main_body"), List.new(), types.I32)
     set_files(inout e, p, file)
     prof_init(inout e, p, file)
@@ -7607,7 +7607,7 @@ fn test_main(inout e: E, p: lower.P, file: List[u8]) {
 /// must not leave C's frames: docs/compiler.md "C8.124"), and the symbol is weak: C code that
 /// already defines `eider_<name>` keeps its own, and a name an `extern "c"` of the program binds is
 /// left to what the program links, both as before 0.10.6.
-fn export_fns(inout e: E, p: lower.P, lib: bool) {
+private fn export_fns(inout e: E, p: lower.P, lib: bool) {
     for x in p.ir.exports {
         // for WebAssembly, an export that takes or returns a String or a List[u8] is the
         // inner `eider.raw.<name>` (not exported); wasm.ei's C wrapper exports `eider_<name>`
@@ -7727,7 +7727,7 @@ fn export_fns(inout e: E, p: lower.P, lib: bool) {
 
 /// The export wrapper gf onto the module.
 /// `lib`: of a library, where Windows wants it marked; that one mark also keeps the linker from showing every other function (#385).
-fn export_end(inout e: E, p: lower.P, gf: GF, weak: bool, wasm_name: bool, lib: bool) {
+private fn export_end(inout e: E, p: lower.P, gf: GF, weak: bool, wasm_name: bool, lib: bool) {
     let dll = lib && e.lay.win
     // (GNU's linker for Windows exports no weak function: there, one that two libraries have is a COMDAT)
     let fold = dll && weak
@@ -7758,7 +7758,7 @@ fn export_end(inout e: E, p: lower.P, gf: GF, weak: bool, wasm_name: bool, lib: 
 
 /// Drop the copies an export wrapper made of its String and List[u8] arguments. (A handle is the
 /// caller's: borrowed for the call.)
-fn export_drops(inout e: E, p: lower.P, ptys: List[u32], args: List[List[u8]]) {
+private fn export_drops(inout e: E, p: lower.P, ptys: List[u32], args: List[List[u8]]) {
     if e.lay.wasm { return }
     for i in 0..ptys.len() {
         let k = lower.export_cross(p.t, ptys[i])
@@ -7768,10 +7768,10 @@ fn export_drops(inout e: E, p: lower.P, ptys: List[u32], args: List[List[u8]]) {
 
 /// The type of what C gets for a String or a List[u8]: a pointer and a length (check.ei record_ffi
 /// interns it).
-fn ptr_len(p: lower.P) -> u32 { types.find_comp(p.t, types.T_TUPLE, types.find_list(p.t, tys2(types.STR, types.U64)), 2) }
+private fn ptr_len(p: lower.P) -> u32 { types.find_comp(p.t, types.T_TUPLE, types.find_list(p.t, tys2(types.STR, types.U64)), 2) }
 
 /// `eider_free` and the `eider_<T>_release` functions the exports' types ask for, each once.
-fn export_extras(inout e: E, p: lower.P, lib: bool) {
+private fn export_extras(inout e: E, p: lower.P, lib: bool) {
     let mut done: List[List[u8]] = List.new()
     for x in p.ir.exports {
         let fd = p.ir.fns[x.f as usize]
@@ -7815,14 +7815,14 @@ fn export_extras(inout e: E, p: lower.P, lib: bool) {
 
 /// The end of a program's export wrapper: the thread is C's caller again (`saved`: what
 /// ei_callback_enter kept; "" in a library, which has none).
-fn callback_leave(inout e: E, p: lower.P, saved: List[u8]) {
+private fn callback_leave(inout e: E, p: lower.P, saved: List[u8]) {
     if saved.len() == 0 { return }
     let none: List[u8] = List.new()
     call(inout e, p, lit("ei_callback_leave"), tys1(types.STR), args1(saved), types.UNIT, none)
 }
 
 /// Whether an `extern "c"` function of the program binds the C symbol `name`.
-fn binds(p: lower.P, name: List[u8]) -> bool {
+private fn binds(p: lower.P, name: List[u8]) -> bool {
     for x in p.ir.externs {
         if bytes.eq(x.symbol, name) { return true }
     }
@@ -7841,7 +7841,7 @@ fn binds(p: lower.P, name: List[u8]) -> bool {
 /// function that calls or loops (lower.framed) keeps a frame on the runtime's shadow stack (eider_rt.h
 /// ei_prof_*, inline here), stores the line of each statement that calls, allocates or drops (lower.prof_marks),
 /// and the glue reports copy-on-write, growth, rehash, Drop, `.copy()` and Ref events.
-pub fn program(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32, what: u32, version: List[u8], fx: bool, sandbox: u32, san: u32) -> Result[Out, List[u8]] {
+fn program(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32, what: u32, version: List[u8], fx: bool, sandbox: u32, san: u32) -> Result[Out, List[u8]] {
     let wasm = arch == abi.WASM32
     let mut e = E(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), abi.new_lay(p, arch), List.new(), names.tys, names.fns, List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Map.new(), 0, 0, 0, false, List.new(), 0, 0, 0, List.new(), List.new(), false, abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new(), debug, false, List.new(), List.new(), List.new(), 4, 0, 0, Map.new(), Map.new(), paths, dir, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Asks(List.new(), false, false), List.new(), Map.new(), List.new(), Map.new(), what, version, false, List.new(), 0, fx, List.new(), sandbox, Map.new(),List.new(), san)
     let nosig = abi.Sig(abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new())
@@ -7974,7 +7974,7 @@ pub fn program(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], tests
     Ok(Out(head, e.fns, owner, ts, others, e.fnn, asks))
 }
 
-fn is_closure_name(s: List[u8]) -> bool {
+private fn is_closure_name(s: List[u8]) -> bool {
     let mut i = s.len()
     while i > 0 && bytes.is_digit(s[i - 1]) {
         i -= 1
@@ -7999,20 +7999,20 @@ fn is_closure_name(s: List[u8]) -> bool {
 
 /// The first LLVM that reads `f0x<bits>` float constants (23.1, 2026-08-25; 22 and older
 /// reject it).
-pub const F0X_LLVM: u64 = 23
+const F0X_LLVM: u64 = 23
 
-fn float_ty(a: u32) -> List[u8] {
+private fn float_ty(a: u32) -> List[u8] {
     if a == 0 { return lit("float") }
     lit("double")
 }
 
 /// `0x` and the 16 hex digits of v, a double's bits (every LLVM since 17).
-fn hex16(v: u64) -> List[u8] { hexn(lit("0x"), v, 16) }
+private fn hex16(v: u64) -> List[u8] { hexn(lit("0x"), v, 16) }
 
 /// `f0x` and the n hex digits of v: a double's bits (16) or a float's (8), LLVM 23's spelling.
-fn f0x(v: u64, n: u32) -> List[u8] { hexn(lit("f0x"), v, n) }
+private fn f0x(v: u64, n: u32) -> List[u8] { hexn(lit("f0x"), v, n) }
 
-fn hexn(prefix: List[u8], v: u64, n: u32) -> List[u8] {
+private fn hexn(prefix: List[u8], v: u64, n: u32) -> List[u8] {
     let hx = lit("0123456789ABCDEF")
     let mut o = prefix.copy()
     for k in 0..n {
@@ -8024,7 +8024,7 @@ fn hexn(prefix: List[u8], v: u64, n: u32) -> List[u8] {
 
 /// The constant of float kind a (0: f32, 1: f64) with these bits.
 /// With fx (LLVM 23): `f0x` and the bits, 16 digits for an f64 and 8 for an f32.
-fn float_const(fx: bool, a: u32, bits: u64) -> List[u8] {
+private fn float_const(fx: bool, a: u32, bits: u64) -> List[u8] {
     if fx {
         if a == 1 { return f0x(bits, 16) }
         return f0x(bits % 4294967296, 8)
@@ -8036,7 +8036,7 @@ fn float_const(fx: bool, a: u32, bits: u64) -> List[u8] {
     o
 }
 
-fn fcmp(inout e: E, cc: str, ft: List[u8], a: List[u8], b: List[u8]) -> List[u8] {
+private fn fcmp(inout e: E, cc: str, ft: List[u8], a: List[u8], b: List[u8]) -> List[u8] {
     let r = begin(inout e)
     w(inout e, "fcmp ")
     w(inout e, cc)
@@ -8050,13 +8050,13 @@ fn fcmp(inout e: E, cc: str, ft: List[u8], a: List[u8], b: List[u8]) -> List[u8]
     r
 }
 
-fn float_neg(inout e: E, p: lower.P, s: ir.Stmt, v: List[u8], d: List[u8]) {
+private fn float_neg(inout e: E, p: lower.P, s: ir.Stmt, v: List[u8], d: List[u8]) {
     let ft = float_ty(types.get(p.t, s.ty).a)
     let r = val(inout e, catb(lit("fneg "), catb(ft, catb(lit(" "), v))))
     store(inout e, p, s.ty, r, d)
 }
 
-fn float_binary(inout e: E, p: lower.P, s: ir.Stmt) {
+private fn float_binary(inout e: E, p: lower.P, s: ir.Stmt) {
     let o = s.a
     let d = dst_addr(s.dst)
     let ft = float_ty(types.get(p.t, s.ty).a)
@@ -8078,7 +8078,7 @@ fn float_binary(inout e: E, p: lower.P, s: ir.Stmt) {
 }
 
 /// The exact value 2^n as a float constant of kind a (n: 31, 32, 63, 64 and the like).
-fn pow2_const(fx: bool, a: u32, n: u32, neg: bool) -> List[u8] {
+private fn pow2_const(fx: bool, a: u32, n: u32, neg: bool) -> List[u8] {
     let one: u64 = 1
     if fx && a == 0 {
         // binary32 bits: exponent field 127 + n, mantissa 0
@@ -8094,7 +8094,7 @@ fn pow2_const(fx: bool, a: u32, n: u32, neg: bool) -> List[u8] {
 }
 
 /// `x as T` where a float is the source or the target.
-fn float_cast(inout e: E, p: lower.P, s: ir.Stmt, fty: u32) {
+private fn float_cast(inout e: E, p: lower.P, s: ir.Stmt, fty: u32) {
     let d = dst_addr(s.dst)
     let v = opv(inout e, p, s.a)
     let sf = kind(p, fty) == types.T_FLOAT
@@ -8142,7 +8142,7 @@ fn float_cast(inout e: E, p: lower.P, s: ir.Stmt, fty: u32) {
     store(inout e, p, s.ty, r, d)
 }
 
-fn trunc_name(a: u32) -> List[u8] {
+private fn trunc_name(a: u32) -> List[u8] {
     if a == 0 { return lit("llvm.trunc.f32") }
     lit("llvm.trunc.f64")
 }

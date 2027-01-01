@@ -5,7 +5,7 @@ import gone = comptime made("abcdef")
 /// An import that fails is reported once, also when a function uses it (#344).
 fn made(q: str) -> String {
     if q.len() > 3 { panic("no such column") }
-    String.from("pub fn one() -> i32 {{ 1 }}\n")
+    String.from("fn one() -> i32 {{ 1 }}\n")
 }
 fn load() -> i32 { gone.one() }
 

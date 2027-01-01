@@ -3,8 +3,8 @@
 // Math through env.ec_m_* (exp, sin, pow, ...), and text is the runtime's shortest round-trip form.
 import std.math
 
-extern "c" fn host_half(v: f64) -> f64
-extern "c" fn host_third(v: f32) -> f32
+private extern "c" fn host_half(v: f64) -> f64
+private extern "c" fn host_third(v: f32) -> f32
 
 export fn mean(a: f64, b: f64) -> f64 { (a + b) / 2.0 }
 

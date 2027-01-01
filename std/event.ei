@@ -27,17 +27,17 @@ import std.ioerror
 /// - `Ready(token, ev)`: a watched descriptor is ready (`ev` says how).
 /// - `Timer(id)`: the timer `id` is due (it fires once).
 /// - `Woken`: another thread called `wake` (several wakes before a round are one).
-pub type Event = | Ready(token: i64, ev: poll.Event) | Timer(id: i64) | Woken
+type Event = | Ready(token: i64, ev: poll.Event) | Timer(id: i64) | Woken
 
-type Entry = { at: i64, id: i64 }
+private type Entry = { at: i64, id: i64 }
 
 /// An event loop: a poller, a waker, and timers.
-pub type Loop = { p: i32, w: poll.Waker, heap: List[Entry], live: Map[i64, bool], next_id: i64 }
+type Loop = { p: i32, w: poll.Waker, heap: List[Entry], live: Map[i64, bool], next_id: i64 }
 
 /// The token of the loop's own waker (descriptor tokens are 0 up to, not including, this).
-const WAKE: i64 = 9223372036854775807
+private const WAKE: i64 = 9223372036854775807
 
-pub fn new() -> Result[Loop, ioerror.Error] uses io {
+fn new() -> Result[Loop, ioerror.Error] uses io {
     let p = poll.create()?
     match poll.waker() {
         Ok(w) => {
@@ -58,7 +58,7 @@ pub fn new() -> Result[Loop, ioerror.Error] uses io {
     }
 }
 
-fn less(a: Entry, b: Entry) -> bool { a.at < b.at || (a.at == b.at && a.id < b.id) }
+private fn less(a: Entry, b: Entry) -> bool { a.at < b.at || (a.at == b.at && a.id < b.id) }
 
 impl Loop {
     /// Watch `f` for `interest` (poll.READ | poll.WRITE | poll.EDGE | poll.ONESHOT); its

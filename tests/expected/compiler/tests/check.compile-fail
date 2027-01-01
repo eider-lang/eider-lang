@@ -1,6 +1,6 @@
 compile-fail tests (compiler/tests/check/fail)
   ok   e0001_gen_no_item.ei         E0001 at 2:17
-  ok   e0001_mod_parse_error_in_module.ei E0001 at 2:14
+  ok   e0001_mod_parse_error_in_module.ei E0001 at 2:10
   ok   e0001_type_const_instance.ei E0001 at 3:15
   ok   e0001_type_const_trait_impl.ei E0001 at 4:5
   ok   e0002_add_and.ei             E0002 at 3:11 (fix compiles)
@@ -27,12 +27,12 @@ compile-fail tests (compiler/tests/check/fail)
   ok   e0111_main_returns.ei        E0111 at 2:4
   ok   e0111_main_u8.ei             E0111 at 2:4
   ok   e0111_main_with_params.ei    E0111 at 2:4
-  ok   e0112_mod_root_name_missing.ei E0112 at 17:30
+  ok   e0112_mod_root_name_missing.ei E0112 at 17:26
   ok   e0112_mod_unknown_function.ei E0112 at 4:5
   ok   e0115_reflect_missing_trait.ei E0115 at 6:46
   ok   e0123_fn_grows.ei            E0123 at 2:4
   ok   e0123_in_branch.ei           E0123 at 3:6
-  ok   e0201_comptime_mod_io.ei     E0201 at 6:29
+  ok   e0201_comptime_mod_io.ei     E0201 at 6:25
   ok   e0201_comptime_other_fn.ei   E0201 at 3:5
   ok   e0201_core_os_needs_net.ei   E0201 at 7:13 (fix compiles)
   ok   e0201_core_wrapper_needs_fs.ei E0201 at 7:13 (fix compiles)
@@ -147,8 +147,8 @@ compile-fail tests (compiler/tests/check/fail)
   ok   e0308_through_alias.ei       E0308 at 7:9 (fix compiles)
   ok   e0309_break_in_defer.ei      E0309 at 4:28
   ok   e0309_try_in_errdefer.ei     E0309 at 3:17
-  ok   e0401_mod_bad_generic_body.ei E0401 at 24:32
-  ok   e0401_mod_error_in_module_body.ei E0401 at 2:26
+  ok   e0401_mod_bad_generic_body.ei E0401 at 24:28
+  ok   e0401_mod_error_in_module_body.ei E0401 at 2:22
   ok   e0401_mod_point_wrong.ei     E0401 at 3:49
   ok   e0401_mod_type_display.ei    E0401 at 4:27
   ok   e0401_mod_variant_of_other_enum.ei E0401 at 5:9
@@ -191,7 +191,7 @@ compile-fail tests (compiler/tests/check/fail)
   ok   e0801_mod_private_fn.ei      E0801 at 3:21
   ok   e0801_mod_private_fn_via_alias.ei E0801 at 4:13
   ok   e0801_mod_private_type_annotation.ei E0801 at 4:12
-  ok   e0801_mod_private_type_in_public_field.ei E0801 at 3:27
+  ok   e0801_mod_private_type_in_public_field.ei E0801 at 3:23
   ok   e0801_std_private_fn.ei      E0801 at 3:21
   ok   e0801_type_const_private.ei  E0801 at 4:20
   ok   e0801_type_const_private_pattern.ei E0801 at 5:18
@@ -202,7 +202,7 @@ compile-fail tests (compiler/tests/check/fail)
   ok   e0803_ffi_export_nested_bad.ei E0803 at 4:13
   ok   e0803_ffi_export_ref.ei      E0803 at 3:13
   ok   e0803_ffi_extern_inout.ei    E0803 at 2:26
-  ok   e0803_ffi_mod_extern.ei      E0803 at 3:19
+  ok   e0803_ffi_mod_extern.ei      E0803 at 3:27
   ok   e0804_mod_missing_nested.ei  E0804 at 2:1
   ok   e0805_ffi_export_added_name.ei E0805 at 6:11
   ok   e0805_ffi_generic_export_bounded.ei E0805 at 3:11
@@ -213,7 +213,7 @@ compile-fail tests (compiler/tests/check/fail)
   ok   e0807_comptime_div_zero.ei   E0807 at 3:7
   ok   e0807_comptime_drop.ei       E0807 at 10:7
   ok   e0807_comptime_index.ei      E0807 at 6:7
-  ok   e0807_comptime_mod_trap.ei   E0807 at 3:11
+  ok   e0807_comptime_mod_trap.ei   E0807 at 3:7
   ok   e0807_comptime_mul_i64.ei    E0807 at 3:7
   ok   e0807_comptime_panic.ei      E0807 at 3:7
   ok   e0807_comptime_recursion.ei  E0807 at 3:7

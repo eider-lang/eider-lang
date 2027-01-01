@@ -163,7 +163,7 @@ You keep closures, generics, unions that the compiler checks, and modules with e
 | `await f()` | `f()` |
 | `Promise.all([...])` | `task.map(items, f)` ([Concurrency](concurrency.md#do-the-same-for-every-item)) |
 | `Promise.any([...])` | `task.first(items, f)` |
-| `export`, `npm install` | `pub`, `eider add` |
+| `export`, `npm install` | nothing (`private` is the one you write), `eider add` |
 
 What will surprise you:
 

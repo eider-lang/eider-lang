@@ -1,11 +1,11 @@
 // Constants in impls ("C8.127"), among methods, and the patterns that name them.
 import x.m
 impl Span {
-    pub const ZERO: Span = 0
+    const ZERO: Span = 0
     fn f(self) -> bool { self == Self.ZERO }
     @[allow(all)]
     const A: Self = comptime Self.ZERO
-    pub(pkg) const B: List[Self] = comptime List[Self.ZERO, m.Other.C]
+    internal const B: List[Self] = comptime List[Self.ZERO, m.Other.C]
     fn g() {}
 }
 impl m.Span { const D: m.Span = 1 }

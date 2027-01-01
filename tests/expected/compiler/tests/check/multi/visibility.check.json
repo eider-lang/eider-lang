@@ -1,0 +1,11 @@
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/visibility.ei","line":26,"col":1},"message":"an `impl` has no visibility: write it before its methods and constants"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/visibility.ei","line":27,"col":1},"message":"a test has no visibility: nothing can call it"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/visibility.ei","line":28,"col":1},"message":"an `export` function is always public"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/visibility.ei","line":29,"col":9},"message":"one visibility is enough: `private`, `internal` or none"}
+{"error":"E0001","span":{"file":"compiler/tests/check/multi/visibility.ei","line":31,"col":24},"message":"a trait's method is as visible as the trait: write `fn`"}
+{"error":"E0801","span":{"file":"compiler/tests/check/multi/visibility.ei","line":23,"col":38},"message":"field `n` of `Fd` is private to the type","help":"it says `private`: only the type's own `impl` blocks, in its file, can use it"}
+{"error":"E0801","span":{"file":"compiler/tests/check/multi/visibility.ei","line":13,"col":7},"message":"field `n` of `Fd` is private to the type","help":"it says `private`: only the type's own `impl` blocks, in its file, can use it"}
+{"error":"E0801","span":{"file":"compiler/tests/check/multi/visibility.ei","line":14,"col":13},"message":"`Fd(...)` can't be used here: its field `n` is private to the type","help":"make the value with a function of the type"}
+{"error":"E0801","span":{"file":"compiler/tests/check/multi/visibility.ei","line":15,"col":14},"message":"field `n` of `Fd` is private to the type","help":"it says `private`: only the type's own `impl` blocks, in its file, can use it"}
+{"error":"E0801","span":{"file":"compiler/tests/check/multi/visibility.ei","line":17,"col":10},"message":"method `odd` of `Fd` is private to the type","help":"it says `private`: only the type's own `impl` blocks, in its file, can use it"}
+{"error":"E0801","span":{"file":"compiler/tests/check/multi/visibility.ei","line":17,"col":21},"message":"constant `LOW` of `Fd` is private to the type","help":"it says `private`: only the type's own `impl` blocks, in its file, can use it"}

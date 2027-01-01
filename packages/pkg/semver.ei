@@ -2,9 +2,9 @@
 
 import std.bytes
 
-pub type Version = { major: u64, minor: u64, patch: u64 }
+type Version = { major: u64, minor: u64, patch: u64 }
 
-pub fn parse(s: List[u8]) -> Option[Version] {
+fn parse(s: List[u8]) -> Option[Version] {
     let parts = bytes.split(s, 46)
     if parts.len() != 3 { return None }
     for p in parts {
@@ -17,14 +17,14 @@ pub fn parse(s: List[u8]) -> Option[Version] {
     Some(Version(a, b, c))
 }
 
-pub fn compare(a: Version, b: Version) -> i32 {
+fn compare(a: Version, b: Version) -> i32 {
     if a.major != b.major { return if a.major < b.major { -1 } else { 1 } }
     if a.minor != b.minor { return if a.minor < b.minor { -1 } else { 1 } }
     if a.patch != b.patch { return if a.patch < b.patch { -1 } else { 1 } }
     0
 }
 
-pub fn text(v: Version) -> List[u8] {
+fn text(v: Version) -> List[u8] {
     let mut out = bytes.from_u64(v.major)
     out.push(46)
     bytes.append(inout out, bytes.from_u64(v.minor))

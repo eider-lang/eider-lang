@@ -212,7 +212,7 @@ out=$(e toolchain install 2.0.8); check "a toolchain.toml for another version" "
 out=$(cd "$T" && env EIDER_HOME="$H" EIDER_RELEASES="file://$REL" EIDER_RELEASE_PUBKEY="$T/other.pub" "$E" toolchain install 1.2.3 --force 2>&1)
 check "the wrong key (EIDER_RELEASE_PUBKEY)" "the signature was made by key" "$out"
 out=$(cd "$T" && env -u EIDER_RELEASE_PUBKEY EIDER_HOME="$H" EIDER_RELEASES="file://$REL" "$E" toolchain install 1.2.3 --force 2>&1)
-case $(sed -n 's/^pub const KEY_ID: str = "\(.*\)"$/\1/p' packages/eider/release_key.ei) in
+case $(sed -n 's/^const KEY_ID: str = "\(.*\)"$/\1/p' packages/eider/release_key.ei) in
   0000000000000000) check "the embedded key is a placeholder" "built without a release key" "$out" ;;
   *) check "the embedded release key refuses test-signed releases" "the signature was made by key" "$out" ;;
 esac

@@ -6,4 +6,4 @@ import std
 import shapes.util.geo
 
 /// How long a shape takes to draw.
-pub fn draw_time(v: geo.Vec) -> std.time.Duration { std.time.nanos(geo.len(v)) }
+fn draw_time(v: geo.Vec) -> std.time.Duration { std.time.nanos(geo.len(v)) }

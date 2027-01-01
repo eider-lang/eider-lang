@@ -14,18 +14,18 @@ import eiderc.passes
 import eiderc.track
 import eiderc.tree
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
 /// `needs[i]`: what test `names[i]` depends on; `open[i]`: also on what is outside the code (inputs.ei). `asked`: what comptime code read, with the
 /// answers. `sum`: the tree that was last compiled or checked without an error (tree.text), as a hash.
-pub type Links = { mods: List[u8], names: List[List[u8]], needs: List[tree.Needs], open: List[bool], asked: track.Rec, sum: List[u8] }
+type Links = { mods: List[u8], names: List[List[u8]], needs: List[tree.Needs], open: List[bool], asked: track.Rec, sum: List[u8] }
 
 /// The modules of a tree, as one hash of their paths.
-fn mods_of(paths: List[List[u8]]) -> List[u8] { build.key(paths) }
+private fn mods_of(paths: List[List[u8]]) -> List[u8] { build.key(paths) }
 
 /// The links of a program just compiled. `runs`: what each test can run (graph.runs); `f`: the program's functions; `t`: the tree
 /// as loaded, before comptime code made modules of its own; `asked`: the questions comptime code asked.
-pub fn of(t: tree.Tree, paths: List[List[u8]], names: List[List[u8]], runs: List[graph.Runs], f: ir.Ir, whole: bool, asked: track.Rec, sum: List[u8]) -> Links {
+fn of(t: tree.Tree, paths: List[List[u8]], names: List[List[u8]], runs: List[graph.Runs], f: ir.Ir, whole: bool, asked: track.Rec, sum: List[u8]) -> Links {
     let mut at: Map[u64, List[u32]] = Map.new()
     for i in 0..t.defs.len() {
         let k = (t.defs[i].m as u64) * 4294967296 + t.defs[i].own as u64
@@ -68,19 +68,19 @@ pub fn of(t: tree.Tree, paths: List[List[u8]], names: List[List[u8]], runs: List
 }
 
 /// The tests, with their keys for the tree `t`; `base`: what else decides a result.
-pub fn tests(l: Links, t: tree.Tree, base: List[u8]) -> passes.Tests {
+fn tests(l: Links, t: tree.Tree, base: List[u8]) -> passes.Tests {
     let mut keys: List[List[u8]] = List.new()
     for n in l.needs { keys.push(tree.key(t, n, base)) }
     passes.of_names(l.names, keys, l.open)
 }
 
-fn word(inout out: List[u8], n: u32) {
+private fn word(inout out: List[u8], n: u32) {
     out.push(32)
     bytes.append(inout out, bytes.from_u64(n as u64))
 }
 
 /// Keeps the links and the tree (`text`: tree.text) for the program with manifest key `key`.
-pub fn store(cache: List[u8], key: List[u8], l: Links, t: tree.Tree, text: List[u8]) uses io, fs {
+fn store(cache: List[u8], key: List[u8], l: Links, t: tree.Tree, text: List[u8]) uses io, fs {
     if l.asked.bad { return }
     let mut out = s("eiderc links 2\n")
     bytes.append(inout out, l.mods)
@@ -123,7 +123,7 @@ pub fn store(cache: List[u8], key: List[u8], l: Links, t: tree.Tree, text: List[
 
 /// The links kept under `key`, for the tree `t` of the sources as they are now. None: there are none, or the program has other
 /// modules, or a definition is gone.
-pub fn load(cache: List[u8], key: List[u8], t: tree.Tree, paths: List[List[u8]]) -> Option[Links] uses fs {
+fn load(cache: List[u8], key: List[u8], t: tree.Tree, paths: List[List[u8]]) -> Option[Links] uses fs {
     let ls = bytes.split(build.kept(cache, "tree", key)?, 10)
     if ls.len() < 4 || !bytes.eq(ls[0], s("eiderc links 2")) || !bytes.eq(ls[1], mods_of(paths)) { return None }
     let mut out = Links(ls[1], List.new(), List.new(), List.new(), track.new(), ls[2])
@@ -167,7 +167,7 @@ pub fn load(cache: List[u8], key: List[u8], t: tree.Tree, paths: List[List[u8]])
 }
 
 /// Whether comptime code asked the same questions and got the same answers.
-pub fn same(a: track.Rec, b: track.Rec) -> bool {
+fn same(a: track.Rec, b: track.Rec) -> bool {
     if a.bad || b.bad || a.kinds.len() != b.kinds.len() { return false }
     for i in 0..a.kinds.len() {
         if a.kinds[i] != b.kinds[i] || !bytes.eq(a.paths[i], b.paths[i]) || !bytes.eq(a.vals[i], b.vals[i]) { return false }
@@ -177,7 +177,7 @@ pub fn same(a: track.Rec, b: track.Rec) -> bool {
 
 /// What decides the result of every test of a program besides its definitions: the compiler (its hash), `entry` (its file: a module's tests count
 /// once for each file that imports it), what its files other than sources say (eider.toml, eider.lock), and what comptime code read.
-pub fn base(compiler: List[u8], entry: List[u8], loaded: track.Rec, asked: track.Rec) -> List[u8] {
+fn base(compiler: List[u8], entry: List[u8], loaded: track.Rec, asked: track.Rec) -> List[u8] {
     let mut parts = List[compiler, entry]
     for i in 0..loaded.kinds.len() {
         if loaded.kinds[i] != track.READ || bytes.ends_with(loaded.paths[i], s(".ei")) { continue }
@@ -193,7 +193,7 @@ pub fn base(compiler: List[u8], entry: List[u8], loaded: track.Rec, asked: track
 }
 
 /// Whether what comptime code read is as it was.
-pub fn holds(l: Links) -> bool uses fs {
+fn holds(l: Links) -> bool uses fs {
     for i in 0..l.asked.kinds.len() { if !track.holds(l.asked.kinds[i], l.asked.paths[i], l.asked.vals[i]) { return false } }
     true
 }

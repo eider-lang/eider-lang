@@ -23,12 +23,12 @@ import std.fs
 import std.proc
 import pkg.store
 
-pub type Override = { name: List[u8], dir: List[u8] }
+type Override = { name: List[u8], dir: List[u8] }
 
-fn text(b: List[u8]) -> String { sys.to_string(b) }
+private fn text(b: List[u8]) -> String { sys.to_string(b) }
 
 /// `/c/src` as `C:/src` on Windows; any other path, and any on another system, as it is.
-fn native(dir: List[u8]) -> List[u8] {
+private fn native(dir: List[u8]) -> List[u8] {
     if sys.OS != "windows" || dir.len() < 2 || dir[0] != 47 || !bytes.is_alpha(dir[1]) { return dir }
     if dir.len() > 2 && dir[2] != 47 { return dir }
     let mut out: List[u8] = List.new()
@@ -40,7 +40,7 @@ fn native(dir: List[u8]) -> List[u8] {
 }
 
 /// The overrides `EIDER_PKG_OVERRIDE` names (none when it is unset or empty).
-pub fn from_env() -> Result[List[Override], error.Failure] uses io, fs {
+fn from_env() -> Result[List[Override], error.Failure] uses io, fs {
     let mut out: List[Override] = List.new()
     let v = match env.get(sys.lit("EIDER_PKG_OVERRIDE")) {
         Some(v) => v
@@ -83,7 +83,7 @@ pub fn from_env() -> Result[List[Override], error.Failure] uses io, fs {
 }
 
 /// The directory overriding package `name`, if any.
-pub fn find(os: List[Override], name: List[u8]) -> Option[List[u8]] {
+fn find(os: List[Override], name: List[u8]) -> Option[List[u8]] {
     for o in os {
         if bytes.eq(o.name, name) { return Some(o.dir) }
     }
@@ -91,7 +91,7 @@ pub fn find(os: List[Override], name: List[u8]) -> Option[List[u8]] {
 }
 
 /// Run git in `dir` with the space-separated `args`; its stdout when it succeeds.
-fn git_out(dir: List[u8], args: str) -> Option[List[u8]] uses io, fs, net {
+private fn git_out(dir: List[u8], args: str) -> Option[List[u8]] uses io, fs, net {
     let mut argv: List[List[u8]] = List.new()
     argv.push(sys.lit("git"))
     argv.push(sys.lit("-C"))
@@ -109,7 +109,7 @@ fn git_out(dir: List[u8], args: str) -> Option[List[u8]] uses io, fs, net {
 /// The files git would commit in `dir` (relative to it), when git knows the package: the
 /// listing has its eider.toml. (A directory git ignores, or one outside any work tree, has no
 /// listing.)
-fn git_files(dir: List[u8]) -> Option[List[List[u8]]] uses io, fs, net {
+private fn git_files(dir: List[u8]) -> Option[List[List[u8]]] uses io, fs, net {
     let listing = git_out(dir, "ls-files -z --cached --others --exclude-standard")?
     let mut out: List[List[u8]] = List.new()
     let mut has_manifest = false
@@ -125,7 +125,7 @@ fn git_files(dir: List[u8]) -> Option[List[List[u8]]] uses io, fs, net {
 }
 
 /// The checkout's HEAD commit, or nothing when git doesn't know the package.
-pub fn head(dir: List[u8]) -> List[u8] uses io, fs, net {
+fn head(dir: List[u8]) -> List[u8] uses io, fs, net {
     if git_files(dir).is_none() { return List.new() }
     match git_out(dir, "rev-parse --verify --quiet HEAD") {
         Some(c) => bytes.trim(c)
@@ -135,7 +135,7 @@ pub fn head(dir: List[u8]) -> List[u8] uses io, fs, net {
 
 /// The files of the package at `dir`, relative to it: git's, else every file but .git,
 /// deps, .vendor and target.
-fn files(dir: List[u8]) -> Result[List[List[u8]], error.Failure] uses io, fs, net {
+private fn files(dir: List[u8]) -> Result[List[List[u8]], error.Failure] uses io, fs, net {
     match git_files(dir) {
         Some(listed) => Ok(listed)
         None => {
@@ -147,7 +147,7 @@ fn files(dir: List[u8]) -> Result[List[List[u8]], error.Failure] uses io, fs, ne
 }
 
 /// Copy the package at `src` into the store under its content hash.
-pub fn copy_in(home: List[u8], name: List[u8], src: List[u8]) -> Result[store.Export, error.Failure] uses io, fs, net {
+fn copy_in(home: List[u8], name: List[u8], src: List[u8]) -> Result[store.Export, error.Failure] uses io, fs, net {
     if !fs.is_dir(src) {
         let mut m = String.from("EIDER_PKG_OVERRIDE: `")
         m.append(text(name))

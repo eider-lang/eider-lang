@@ -15,7 +15,7 @@ import std.fs
 import std.io
 import eiderc.fmt
 
-fn skipped() -> List[List[u8]] {
+private fn skipped() -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     out.push(sys.lit("target"))
     out.push(sys.lit(".git"))
@@ -26,7 +26,7 @@ fn skipped() -> List[List[u8]] {
 
 /// The `.ei` files under `root` (a file is itself), sorted; build output, VCS and vendored
 /// directories are skipped.
-fn files_of(root: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
+private fn files_of(root: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
     if !fs.is_dir(root) {
         let mut one: List[List[u8]] = List.new()
         one.push(root)
@@ -40,19 +40,19 @@ fn files_of(root: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
     Ok(out)
 }
 
-fn say(prefix: str, path: List[u8], rest: List[u8]) -> List[u8] {
+private fn say(prefix: str, path: List[u8], rest: List[u8]) -> List[u8] {
     let mut m = sys.lit(prefix)
     bytes.append(inout m, path)
     bytes.append(inout m, rest)
     m
 }
 
-fn why(path: List[u8], text: List[u8]) -> List[u8] {
+private fn why(path: List[u8], text: List[u8]) -> List[u8] {
     say("eiderc: fmt: ", path, bytes.concat(sys.lit(": "), text))
 }
 
 /// Run the command; the exit code.
-pub fn run(path: List[u8], write: bool, check: bool) -> i32 uses io, fs {
+fn run(path: List[u8], write: bool, check: bool) -> i32 uses io, fs {
     if write && check {
         io.errln(sys.lit("eiderc: fmt: `--write` and `--check` exclude each other"))
         return 2

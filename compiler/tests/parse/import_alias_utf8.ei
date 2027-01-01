@@ -2,4 +2,4 @@
 // qualified type and the first error is the `1` on line 5
 import "dé.ei"
 
-fn f(x: d_.T, 1) {}
+private fn f(x: d_.T, 1) {}

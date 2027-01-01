@@ -754,7 +754,7 @@ format for users). Without `--json` it prints a text listing like `go doc`.
   `//` block, so a licence header or a commented-out line never becomes a module doc. The
   file headers of std, core and the packages are now `//!` comments. The prelude's positions
   are fixed, so it got its `//!` lines in place and at its end.
-- **Visibility and anchors.** Only `pub` items are documented (everything in the prelude),
+- **Visibility and anchors.** Only public items are documented (everything in the prelude),
   unless `--private` is given. An impl is shown unless its type or trait is a private item of
   the module.
   - An anchor is the item's name, or `Owner.member` for a member.
@@ -2750,8 +2750,8 @@ everywhere (assignable both ways, the same methods, the same C), and a mismatch 
 type itself ("expected i32, found u64"). A generic alias is resolved at each use with its
 parameters bound to the use's arguments (`type Table[T] = List[(String, T)]`); in a generic
 signature its arguments take part in inference like any type's (`fn second[T](p: Pair[T])`
-infers T from a `(i32, i32)`). `pub type` exports an alias like any type (E0801 for a
-private one used from another module); it may name private types of its module (as a pub
+infers T from a `(i32, i32)`). An alias is public like any type (E0801 for a
+private one used from another module); it may name private types of its module (as a public
 function's signature may). Rules, each the simplest sound one (decision C62):
 
 - An alias names a type only: it is not a constructor (`Pt(1)` for `type Pt = Point` is
@@ -4858,8 +4858,8 @@ E0112 when the module has no such function, E0801 when it is private. In the bou
 parameter) the call is checked in its instances.
 
 **Adapters.** `serialization`, `json` and `toml` have `@[names_module] with`. The adapter module has
-`pub fn serialize[S: Serializer](v: T, inout s: S) -> Result[(), Error]` and
-`pub fn deserialize[D: Deserializer](d: D) -> Result[T, Error]` for the field's type T. The
+`fn serialize[S: Serializer](v: T, inout s: S) -> Result[(), Error]` and
+`fn deserialize[D: Deserializer](d: D) -> Result[T, Error]` for the field's type T. The
 derived bodies pick the module for the format being read or written (`serialization.which`: the format's
 own `with`, else `serialization`'s, else the type's own implementation), so `@[json(with = as_text)]`
 changes only JSON. A field with `serialization(with = m)` does not need Serialize or Deserialize for its
@@ -5639,17 +5639,25 @@ tests/checks/fail/e0822_check_format.ei, e0822_check_on_text.ei, e0822_check_on_
 e0821_key_unknown.ei, e0822_key_on_value.ei; tests/std/validate_formats.ei holds the attribute's list to
 `validate.names()`.
 
-## C8.98: `pub(pkg)` (#112)
+## C8.98: Visibility (#112, #393)
 
-`parse.ei` reads `(pkg)` after `pub` (anything else in the parentheses: E0001 "expected `pkg`"). The AST keeps it
-without a new field: a function has the flag `ast.FN_PKG` (and not `FN_PUBLIC`), a type, trait, constant or
-attribute has `b = ast.PKG_ONLY` (2; `b == 1` stays "public", so every existing reader sees a `pub(pkg)` item as
-not public: `eider-doc` leaves it out, the checker's `public` booleans are false). The six E0801 checks call
-`vis` instead of `visible`: a `pub(pkg)` item (`pkg_marked`, read from the declaration's node) is also visible
-when the using module's `pkg` is the declaring module's (for `NOPKG`: the same directory). E0801's help then
-says the item is `pub(pkg)` (`priv_err`). The formatter works on tokens and needs nothing. Tests:
-compiler/tests/pkgs/geo/pkg_ok.ei (inside the package), compiler/tests/pkgs/app/pkg_only.ei (from a dependent:
-E0801 for the function, the type and the constant), tests/checks/fail/e0001_pub_level.ei.
+No word is public, `internal` the package, `private` the file or, for a member of a type, the type (decision C1040). Until 0.14 an
+item was private unless it said `pub` or `pub(pkg)`.
+
+- **Parser.** `visibility` reads the word: 1 public, `ast.PKG_ONLY` (2) internal, 0 private. `vis_word` takes `private` and `internal`
+  for a visibility only before a name on the same line. A function keeps it as `FN_PUBLIC`, `FN_PKG` or neither, a type, trait,
+  constant or attribute in `b`, a field in `e`. `pub` is reserved; it is reported with a fix and then read as what it meant, so the
+  rest of the file is checked too.
+- **Items.** `vis` is `visible` or an `internal` item of the same package (`same_pkg`; for `NOPKG`: the same directory).
+- **Members.** `member_vis` compares `C.own`, the head of the type whose `impl` the body is in, with the member's type, and the module
+  with the type's. So a trait impl in another module doesn't see private fields, and a default method of a trait doesn't either.
+  Fields are checked where they are read or written (`place_expr`), in `construct` and in record patterns; methods in `call_decl`.
+  Reflection and derived code see all fields: they belong to the type.
+- **Unused items.** A file with a `main` is imported by nothing, so its items are reported without a `private`.
+- **The release before.** It builds the compiler from these sources, so `scripts/previous.sh tree` writes them with `pub` again.
+
+Tests: compiler/tests/pkgs/geo/pkg_ok.ei (inside the package), compiler/tests/pkgs/app/pkg_only.ei (from a dependent),
+tests/checks/fail/e0801_*.ei, tests/checks/fail/e0001_pub_level.ei.
 
 ## C8.99: Error traces (#108)
 
@@ -5780,7 +5788,7 @@ A comptime result usable at item level: the expression gives the source text of 
   the quoted line to the help of any diagnostic inside a generated module, since no file holds the text.
   `eiderc expand <file> --generated` prints each module's text under `// <file>#<name>`.
 
-Not done: a generated module visible to other files (re-export it through `pub` items), and imports inside the
+Not done: a generated module visible to other files (re-export it through public items), and imports inside the
 text. Tests: compiler/tests/run/comptime_module.ei, tests/checks/fail/e0807_generated_syntax.ei,
 e0807_generated_import.ei, e0801_generated_private.ei, e0401_generated_body.ei, e0401_generated_not_text.ei.
 
@@ -6794,13 +6802,13 @@ Copy even ran it at each crossing.
 
 ## C8.127: constants on types (#295, #292)
 
-Decisions C987 and C988. `impl Span { pub const ZERO: Span = 0 }` declares a constant of the type,
+Decisions C987 and C988. `impl Span { const ZERO: Span = 0 }` declares a constant of the type,
 read as `Span.ZERO`.
 
 **One mechanism with module constants.** The parser gives the constant the symbol `Span.ZERO`, which no
 identifier can spell, and puts it among the module's items, right before its impl (IConst `g`, `h`, `i`;
 IImpl `[i/j]`). Everything that walks items then treats it as a module constant: comptime evaluation
-(`consteval.ei`), the order of declarations, `pub` and `pub(pkg)`, keys with the module's prefix. `Self` in it is
+(`consteval.ei`), the order of declarations, visibility, keys with the module's prefix. `Self` in it is
 replaced by the impl's target while parsing, since `__ct`, the function that evaluates it, is no method. What walks
 the arena by position (`caps_of`, `mentions`, `embed_all`) must know that such an item lies inside
 another: `first_node`, `holders`.

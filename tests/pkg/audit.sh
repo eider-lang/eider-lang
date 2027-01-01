@@ -49,15 +49,15 @@ db() { d="$T/db-$1"; shift; mkdir -p "$d"; for n in "$@"; do cp "$ADV/EIDER-2026
 mkdir -p "$T/repos/jsonx"
 git -C "$T/repos/jsonx" init -q -b main
 printf '[package]\nname = "jsonx"\nversion = "1.2.0"\n' > "$T/repos/jsonx/eider.toml"
-printf 'pub fn parse(n: i64) -> i64 { depth(n) }\n\nfn depth(n: i64) -> i64 { n + 1 }\n\npub fn unused() -> i64 { 0 }\n' > "$T/repos/jsonx/jsonx.ei"
+printf 'fn parse(n: i64) -> i64 { depth(n) }\n\nprivate fn depth(n: i64) -> i64 { n + 1 }\n\nfn unused() -> i64 { 0 }\n' > "$T/repos/jsonx/jsonx.ei"
 git -C "$T/repos/jsonx" add -A
 git -C "$T/repos/jsonx" commit -q -m v1.2.0
 git -C "$T/repos/jsonx" tag v1.2.0
 
 mkdir -p "$T/httpx"
 printf '[package]\nname = "httpx"\nversion = "0.3.1"\n' > "$T/httpx/eider.toml"
-printf 'pub fn version() -> i64 { 3 }\n' > "$T/httpx/httpx.ei"
-printf 'import core.sys\nimport std.io\n\npub fn listen() uses io { io.outln(sys.lit("listening")) }\n\npub fn port() -> i64 { 8080 }\n' > "$T/httpx/server.ei"
+printf 'fn version() -> i64 { 3 }\n' > "$T/httpx/httpx.ei"
+printf 'import core.sys\nimport std.io\n\nfn listen() uses io { io.outln(sys.lit("listening")) }\n\nfn port() -> i64 { 8080 }\n' > "$T/httpx/server.ei"
 
 mkdir -p "$T/app"
 printf '[package]\nname = "app"\nversion = "0.1.0"\nmain = "main.ei"\n' > "$T/app/eider.toml"
@@ -226,7 +226,7 @@ exit 0" "$(pkg app vet)"
 
 # the content of a path package changed since the audit
 cp "$T/httpx/server.ei" "$T/server.keep"
-printf '\npub fn extra() -> i64 { 1 }\n' >> "$T/httpx/server.ei"
+printf '\nfn extra() -> i64 { 1 }\n' >> "$T/httpx/server.ei"
 check "vet: hash differs" "unvetted: httpx 0.3.1: hash differs from the audited one: audited sha256-<hash>, locked sha256-<hash>
 vetted 1 of 2 package(s); 1 unvetted (after an audit: eider vet certify <package> --who <name>)
 exit 1" "$(pkg app vet)"

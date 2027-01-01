@@ -1,1 +1,1 @@
-{"error":"E0801","span":{"file":"compiler/tests/check/fail/e0801_type_const_private_pattern.ei","line":5,"col":18},"message":"constant `type_consts_lib.Span.HIDDEN` is private to module `compiler/tests/check/fail/../../run/lib/type_consts_lib.ei`"}
+{"error":"E0801","span":{"file":"compiler/tests/check/fail/e0801_type_const_private_pattern.ei","line":5,"col":18},"message":"constant `HIDDEN` of `type_consts_lib.Span` is private to the type","help":"it says `private`: only the type's own `impl` blocks, in its file, can use it"}

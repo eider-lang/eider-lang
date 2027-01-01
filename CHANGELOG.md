@@ -5,6 +5,28 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.14.0
+
+**To upgrade:** set `eider = "0.14"` in your `eider.toml`, and ask for version 0.14.0 of the Eider libraries you use. Then change `pub`,
+as the first point says. Everything in 0.13.1 is in 0.14.0. From now on 0.13 only gets security fixes.
+
+- **Breaking:** everything is public unless it says otherwise, and `pub` is gone (#393). `internal` before a function, type, trait, constant or
+  `attr` keeps it in the package, `private` in the file. In each file that others import:
+
+  | Before | Now |
+  |---|---|
+  | `pub fn load()` | `fn load()` |
+  | `pub(pkg) fn load()` | `internal fn load()` |
+  | `fn load()` | `private fn load()` |
+
+  `pub` is an error that says what to write. An item that had no word is now public, which breaks nothing but shows more than you may want: write
+  `private` before it. A file with a `main` needs no `private`: nothing imports it, and unused functions in it are still reported.
+- New: fields, methods and the constants of a type can be `private` or `internal` too (#389, #393). `private` there means the type's own `impl`
+  blocks. `type Account = { owner: String, private cents: i64 }` can't be made or changed from outside except through its functions.
+- **Breaking:** the number in `stream.Fd`, `fd.Owned` and `netlink.Socket` can't be read or set as a field any more, as 0.13.1 announced. Use
+  `s.raw()`, and make a stream from a number with `stream.fd(n)`. The fields of `fs.Lock` are hidden too: a lock is only held or let go (#389).
+- `eiderc doc` leaves out a program's main file, which nothing can import; `--private` shows it.
+
 ## 0.13.1
 
 - New: `task.map(urls, |u| fetch(u))` runs a function for every item of a list, up to 64 at a time (`at_once`), and gives the results in order or

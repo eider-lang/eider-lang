@@ -1,5 +1,5 @@
 // std/fd Owned and std/fs Lock: every copy is the same descriptor or lock, however it is made, so it is closed once,
-// when the last one goes (#300). To 0.10.7 `.copy()` and a write to a shared one made a second owner of the same number:
+// when the last one goes (#300). To 0.10.7 `.copy()` made a second owner of the same number:
 // the first to go closed it under the other, and the second closed whatever had the number by then.
 
 import core.sys
@@ -10,7 +10,6 @@ fn is_open(n: i32) -> bool uses fs { fd.stat(n).is_ok() }
 
 type Conn = { f: fd.Owned, name: String }
 
-@[allow(deprecated)] // (it changes a field that will be private)
 fn main() uses io, fs, threads {
     let dir = sys.lit("target/tmp/std_fd_copies")
     fs.remove_all(dir).unwrap()
@@ -50,20 +49,15 @@ fn main() uses io, fs, threads {
     }
     print("in records: open at the end {is_open(n)}")
 
-    // a write to a shared one: the other holder keeps its descriptor
+    // one of two holders is replaced: the other keeps its descriptor
     {
         let a = fd.open_owned(path, fd.READ, 0).unwrap()
         n = a.raw()
-        {
-            let mut held = List[a]
-            held[0].fd = -1
-        }
-        print("written: open {is_open(n)}, still the same {a.raw() == n}")
         let mut xs = List[a]
         xs[0] = fd.open_owned(path, fd.READ, 0).unwrap()
         print("replaced: open {is_open(n)}")
     }
-    print("written: open at the end {is_open(n)}")
+    print("replaced: open at the end {is_open(n)}")
 
     // on another thread
     {

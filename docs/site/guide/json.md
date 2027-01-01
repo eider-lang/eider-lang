@@ -99,7 +99,7 @@ All broken rules of a record are reported together. `serialization.error_text(e)
 | `min_len`, `max_len` | the characters of a `String`, the items of a `List`, the entries of a `Map` |
 | `format` | `email`, `uuid`, `uri`, `date`, `date-time`, `ipv4` or `hostname` |
 | `one_of` | the texts that are allowed, separated by commas |
-| `by = module` | your own rule: `pub fn validate(v: T) -> Result[(), String]` in that module |
+| `by = module` | your own rule: `fn validate(v: T) -> Result[(), String]` in that module |
 
 A rule that compares two fields is code: write it after reading.
 
@@ -227,8 +227,8 @@ type Event = { name: String, @[serialization(with = unix_millis)] at: time.DateT
 
 ```eider,ignore
 // unix_millis.ei, in the package `app`
-pub fn serialize[S: serialization.Serializer](v: time.DateTime, inout s: S) -> Result[(), serialization.Error] { ... }
-pub fn deserialize[D: serialization.Deserializer](d: D) -> Result[time.DateTime, serialization.Error] { ... }
+fn serialize[S: serialization.Serializer](v: time.DateTime, inout s: S) -> Result[(), serialization.Error] { ... }
+fn deserialize[D: serialization.Deserializer](d: D) -> Result[time.DateTime, serialization.Error] { ... }
 ```
 
 ## Work with any document

@@ -35,7 +35,7 @@ import std.sync
 // ---- assertions
 
 // the first byte offset where two texts differ
-fn first_diff(a: String, b: String) -> usize {
+private fn first_diff(a: String, b: String) -> usize {
     let n = if a.len() < b.len() { a.len() } else { b.len() }
     for i in 0..n {
         if a.byte(i) != b.byte(i) { return i }
@@ -43,7 +43,7 @@ fn first_diff(a: String, b: String) -> usize {
     n
 }
 
-fn has_newline(s: String) -> bool {
+private fn has_newline(s: String) -> bool {
     for i in 0..s.len() {
         if s.byte(i) == 10 { return true }
     }
@@ -52,7 +52,7 @@ fn has_newline(s: String) -> bool {
 
 /// The message `assert_eq` prints: both values' text, where they first differ, and for
 /// multi-line text a line diff.
-pub fn difference[T: Show](what: String, got: T, want: T) -> String {
+fn difference[T: Show](what: String, got: T, want: T) -> String {
     let g = got.to_string()
     let w = want.to_string()
     let mut m = what.copy()
@@ -72,14 +72,14 @@ pub fn difference[T: Show](what: String, got: T, want: T) -> String {
 
 /// Traps (exit 101) unless `got == want`; the message is both values.
 @[track_caller]
-pub fn assert_eq[T: Eq + Show](got: T, want: T) {
+fn assert_eq[T: Eq + Show](got: T, want: T) {
     if got == want { return }
     panic(difference(String.from("assertion failed: values differ"), got, want))
 }
 
 /// Traps unless `got != avoid`.
 @[track_caller]
-pub fn assert_ne[T: Eq + Show](got: T, avoid: T) {
+fn assert_ne[T: Eq + Show](got: T, avoid: T) {
     if got != avoid { return }
     let mut m = String.from("assertion failed: both are ")
     m.append(got.to_string())
@@ -88,7 +88,7 @@ pub fn assert_ne[T: Eq + Show](got: T, avoid: T) {
 
 /// The value of an Ok; traps on an Err, with the error in the message.
 @[track_caller]
-pub fn assert_ok[T, E: Show](r: Result[T, E]) -> T {
+fn assert_ok[T, E: Show](r: Result[T, E]) -> T {
     match r {
         Ok(v) => v
         Err(e) => {
@@ -104,9 +104,9 @@ pub fn assert_ok[T, E: Show](r: Result[T, E]) -> T {
 /// `t.eq("one", got, want)` and `t.check("two", cond)`, and finally `t.done()`, the exit
 /// code for a `main` that returns i32 (0 when every check passed, 1 otherwise). Failures and
 /// the summary go to stderr, so stdout holds only what the program itself prints.
-pub type Suite = { name: String, checks: i32, failed: i32 }
+type Suite = { name: String, checks: i32, failed: i32 }
 
-pub fn suite[T: strings.Text](name: T) -> Suite { Suite(name.text(), 0, 0) }
+fn suite[T: strings.Text](name: T) -> Suite { Suite(name.text(), 0, 0) }
 
 impl Suite {
     fn eq[T: Eq + Show](inout self, what: str, got: T, want: T) -> bool uses io {
@@ -149,7 +149,7 @@ impl Suite {
 }
 
 // the lines of a text (a final newline doesn't add an empty one)
-fn split_lines(s: String) -> List[String] {
+private fn split_lines(s: String) -> List[String] {
     let mut out: List[String] = List.new()
     let mut a: usize = 0
     for i in 0..s.len() {
@@ -165,7 +165,7 @@ fn split_lines(s: String) -> List[String] {
 /// The lines of `a` and `b` as a diff over their longest common subsequence: "  " same,
 /// "- " only in `a`, "+ " only in `b`, one per line. For test output, not huge texts (it is
 /// O(lines of a * lines of b)).
-pub fn diff_lines(a: String, b: String) -> String {
+fn diff_lines(a: String, b: String) -> String {
     let x = split_lines(a)
     let y = split_lines(b)
     let n = x.len()
@@ -217,10 +217,10 @@ pub fn diff_lines(a: String, b: String) -> String {
 /// A Clock for tests: it starts at the given instants and moves only by `advance`, `set`
 /// and `sleep` (which returns at once, having moved the clock on). Copies share their time,
 /// so the test and the code under test can each hold one.
-pub type FakeClock = { mono: Mutex[i64], wall: Mutex[i64] }
+type FakeClock = { mono: Mutex[i64], wall: Mutex[i64] }
 
 /// A fake clock at monotonic time `mono_ns` and wall time `wall_ns`.
-pub fn fake_clock(mono_ns: i64, wall_ns: i64) -> FakeClock { FakeClock(Mutex.new(mono_ns), Mutex.new(wall_ns)) }
+fn fake_clock(mono_ns: i64, wall_ns: i64) -> FakeClock { FakeClock(Mutex.new(mono_ns), Mutex.new(wall_ns)) }
 
 impl FakeClock {
     /// Moves both clocks on by `d`.
@@ -247,17 +247,17 @@ impl time.Clock for FakeClock {
 /// One event of a scripted Reader: some bytes, a pause (a deadline read times out there; a
 /// plain read goes past it), an error, or the end of the stream (every read after it is
 /// empty).
-pub type Step = | Data(bytes: List[u8]) | Pause | Fail(kind: ioerror.Kind) | End
+type Step = | Data(bytes: List[u8]) | Pause | Fail(kind: ioerror.Kind) | End
 
 /// A Reader that plays back `steps`, giving at most `chunk` bytes per read (short reads on
 /// purpose). After the last step the stream ends.
-pub type Script = { steps: List[Step], at: usize, off: usize, chunk: usize }
+type Script = { steps: List[Step], at: usize, off: usize, chunk: usize }
 
 /// A scripted Reader (`chunk` 0 means no limit beyond the reader's `max`).
-pub fn script(steps: List[Step], chunk: usize) -> Script { Script(steps, 0, 0, chunk) }
+fn script(steps: List[Step], chunk: usize) -> Script { Script(steps, 0, 0, chunk) }
 
 /// A scripted Reader giving `data` `chunk` bytes at a time, then the end.
-pub fn chunks(data: List[u8], chunk: usize) -> Script {
+fn chunks(data: List[u8], chunk: usize) -> Script {
     let mut s: List[Step] = List.new()
     s.push(Data(data))
     script(s, chunk)
@@ -310,13 +310,13 @@ impl stream.Reader for Script {
 /// A Writer for tests: it keeps what it was given, takes at most `per_write` bytes per write
 /// (0: no limit), and after `fail_at` bytes in total fails every write with `kind` (for a
 /// deadline write: TimedOut), until `heal`.
-pub type Sink = { data: List[u8], per_write: usize, fail_at: usize, kind: ioerror.Kind, flushes: i32 }
+type Sink = { data: List[u8], per_write: usize, fail_at: usize, kind: ioerror.Kind, flushes: i32 }
 
 /// A Sink that never fails.
-pub fn sink(per_write: usize) -> Sink { Sink(List.new(), per_write, 18446744073709551615, ioerror.Other, 0) }
+fn sink(per_write: usize) -> Sink { Sink(List.new(), per_write, 18446744073709551615, ioerror.Other, 0) }
 
 /// A Sink that fails with `kind` once it holds `fail_at` bytes.
-pub fn failing_sink(per_write: usize, fail_at: usize, kind: ioerror.Kind) -> Sink { Sink(List.new(), per_write, fail_at, kind, 0) }
+fn failing_sink(per_write: usize, fail_at: usize, kind: ioerror.Kind) -> Sink { Sink(List.new(), per_write, fail_at, kind, 0) }
 
 impl Sink {
     fn bytes(self) -> List[u8] { self.data }
@@ -361,21 +361,21 @@ impl stream.Writer for Sink {
 
 // ---- an in-memory pipe
 
-type PipeState = { data: List[u8], closed: bool, reader_gone: bool }
+private type PipeState = { data: List[u8], closed: bool, reader_gone: bool }
 
 /// The read end of an in-memory pipe. Reading an empty pipe whose writer is still open
 /// doesn't wait (nothing else will write in a single-threaded test): `read` fails with
 /// WouldBlock and `read_by` times out at once. Empty and closed: end of stream.
-pub type PipeReader = { st: Mutex[PipeState] }
+type PipeReader = { st: Mutex[PipeState] }
 
 /// The write end of an in-memory pipe; `close` it to end the stream. Writing after the
 /// reader closed is BrokenPipe.
-pub type PipeWriter = { st: Mutex[PipeState] }
+type PipeWriter = { st: Mutex[PipeState] }
 
-pub type MemPipe = { r: PipeReader, w: PipeWriter }
+type MemPipe = { r: PipeReader, w: PipeWriter }
 
 /// A connected pair: bytes written to `w` are read from `r`.
-pub fn pipe() -> MemPipe {
+fn pipe() -> MemPipe {
     let m = Mutex.new(PipeState(List.new(), false, false))
     MemPipe(PipeReader(m), PipeWriter(m))
 }
@@ -439,7 +439,7 @@ impl stream.Writer for PipeWriter {
 /// test fails once, after the last case, so one run shows all that is wrong.
 ///
 ///     testing.table("clamp", cases, |x: i32| -> i32 clamp(x))   // cases: List[(i32, i32)]
-pub fn table[T: Show + Copy, R: Eq + Show + Copy, N: strings.Text](name: N, cases: List[(T, R)], f: fn(T) -> R) uses io {
+fn table[T: Show + Copy, R: Eq + Show + Copy, N: strings.Text](name: N, cases: List[(T, R)], f: fn(T) -> R) uses io {
     let mut failed = 0
     for i in 0..cases.len() {
         let c = cases[i].copy()
@@ -470,12 +470,12 @@ pub fn table[T: Show + Copy, R: Eq + Show + Copy, N: strings.Text](name: N, case
     }
 }
 
-fn env_flag(name: str) -> Option[List[u8]] uses io {
+private fn env_flag(name: str) -> Option[List[u8]] uses io {
     env.get(name.bytes())
 }
 
 /// Whether `eiderc test --bench` asked for measurements (EIDER_TEST_BENCH).
-pub fn benching() -> bool uses io {
+fn benching() -> bool uses io {
     match env_flag("EIDER_TEST_BENCH") {
         Some(v) => v.len() > 0 && v[0] != 48
         None => false
@@ -488,7 +488,7 @@ pub fn benching() -> bool uses io {
 /// nanoseconds per run measured (0 when it only ran once).
 ///
 ///     test "bench: parse a request" { testing.bench("parse", 10000, || { parse(req) }) }
-pub fn bench[N: strings.Text](name: N, runs: u64, f: fn()) -> i64 uses io, clock {
+fn bench[N: strings.Text](name: N, runs: u64, f: fn()) -> i64 uses io, clock {
     f()
     if !benching() || runs == 0 { return 0 }
     let t0 = time.mono_ns()
@@ -510,7 +510,7 @@ pub fn bench[N: strings.Text](name: N, runs: u64, f: fn()) -> i64 uses io, clock
 }
 
 /// How many generated inputs a fuzz target tries: 200, or what `eiderc test --fuzz N` says.
-pub fn fuzz_cases() -> u64 uses io {
+fn fuzz_cases() -> u64 uses io {
     match env_flag("EIDER_TEST_FUZZ") {
         Some(v) => {
             match bytes.parse_u64(v) {
@@ -523,7 +523,7 @@ pub fn fuzz_cases() -> u64 uses io {
 }
 
 // xorshift64*: the generator of fuzz inputs; the same seed gives the same inputs everywhere
-fn next_rand(inout s: u64) -> u64 {
+private fn next_rand(inout s: u64) -> u64 {
     let mut x = s.copy()
     x = x ^ (x >> 12)
     x = x ^ (x << 25)
@@ -535,7 +535,7 @@ fn next_rand(inout s: u64) -> u64 {
 // ---- seeds and replay codes (`eiderc test --seed`, `--replay`; docs/compiler.md "C8.137")
 
 /// The seeds to try and how many from the first on: the test's own, or what `--seed N` or `--seeds FROM:COUNT` says.
-fn seeds(own: u64) -> (u64, u64) uses io {
+private fn seeds(own: u64) -> (u64, u64) uses io {
     match env_flag("EIDER_TEST_SEEDS") {
         Some(v) => {
             match bytes.find(v, ":".bytes(), 0) {
@@ -552,18 +552,18 @@ fn seeds(own: u64) -> (u64, u64) uses io {
     }
 }
 
-fn start_state(seed: u64) -> u64 { if seed == 0 { 88172645463325252 } else { seed } }
+private fn start_state(seed: u64) -> u64 { if seed == 0 { 88172645463325252 } else { seed } }
 
-fn checksum(b: List[u8]) -> u32 {
+private fn checksum(b: List[u8]) -> u32 {
     let mut h: u32 = 2166136261
     for x in b { h = (h ^ (x as u32)) *% 16777619 }
     h
 }
 
-fn hex32(n: u32) -> String { encoding.hex(List[(n >> 24) as u8, ((n >> 16) & 255) as u8, ((n >> 8) & 255) as u8, (n & 255) as u8]) }
+private fn hex32(n: u32) -> String { encoding.hex(List[(n >> 24) as u8, ((n >> 16) & 255) as u8, ((n >> 8) & 255) as u8, (n & 255) as u8]) }
 
 /// Tells the driver something about the running test.
-fn note(line: String) uses io {
+private fn note(line: String) uses io {
     match env_flag("EIDER_TEST_LOG") {
         Some(path) => {
             sys.send_all(List[path, "{line}\n".bytes()])
@@ -574,19 +574,19 @@ fn note(line: String) uses io {
 }
 
 /// The largest input a replay code holds; a larger one would not fit on a command line everywhere.
-const MAX_CODE: usize = 2000
+private const MAX_CODE: usize = 2000
 
 /// Leaves the replay code of a failure: what kind of test, a checksum of its name and of the value that
 /// failed, and the bytes the value is made from.
-fn note_code(kind: str, name: String, value: List[u8], data: List[u8]) uses io {
+private fn note_code(kind: str, name: String, value: List[u8], data: List[u8]) uses io {
     if data.len() > MAX_CODE { return }
     note("code {kind}{hex32(checksum(name.bytes()))}{hex32(checksum(value))}-{encoding.hex(data)}")
 }
 
-type Replay = { value: String, data: List[u8] }
+private type Replay = { value: String, data: List[u8] }
 
 /// The replay code this run was asked for, when it was made by the `kind` test `name`.
-fn replay_of(kind: str, name: String) -> Option[Replay] uses io {
+private fn replay_of(kind: str, name: String) -> Option[Replay] uses io {
     let parts = bytes.split(env_flag("EIDER_TEST_REPLAY")?, 45)
     if parts.len() != 3 { return None }
     let who = "{kind}{hex32(checksum(name.bytes()))}".bytes()
@@ -596,11 +596,11 @@ fn replay_of(kind: str, name: String) -> Option[Replay] uses io {
     Some(Replay(String.from_bytes(bytes.slice(parts[1], who.len(), parts[1].len())).unwrap_or(String.from("")), data))
 }
 
-fn replaying() -> bool uses io { env_flag("EIDER_TEST_REPLAY").is_some() }
+private fn replaying() -> bool uses io { env_flag("EIDER_TEST_REPLAY").is_some() }
 
 // a property's choices as bytes: 7 bits each, the low ones first, the top bit set when more follow; trailing zeros are left
 // out, since a value reads 0 once the choices run out
-fn pack(tape: List[u64]) -> List[u8] {
+private fn pack(tape: List[u64]) -> List[u8] {
     let mut n = tape.len()
     while n > 0 && tape[n - 1] == 0 { n -= 1 }
     let mut out: List[u8] = List.new()
@@ -615,7 +615,7 @@ fn pack(tape: List[u64]) -> List[u8] {
     out
 }
 
-fn unpack(b: List[u8]) -> List[u64] {
+private fn unpack(b: List[u8]) -> List[u64] {
     let mut out: List[u64] = List.new()
     let mut v: u64 = 0
     let mut shift: u64 = 0
@@ -638,7 +638,7 @@ fn unpack(b: List[u8]) -> List[u64] {
 /// printed at the end, runs that input again; add it to `corpus` to keep it.
 ///
 ///     test "fuzz: decode never traps" { testing.fuzz("decode", 1, corpus, |b: List[u8]| { decode(b) }) }
-pub fn fuzz[N: strings.Text](name: N, seed: u64, corpus: List[List[u8]], f: fn(List[u8])) uses io {
+fn fuzz[N: strings.Text](name: N, seed: u64, corpus: List[List[u8]], f: fn(List[u8])) uses io {
     if replaying() {
         match replay_of("f", name.text()) {
             Some(r) => {
@@ -732,7 +732,7 @@ pub fn fuzz[N: strings.Text](name: N, seed: u64, corpus: List[List[u8]], f: fn(L
 
 /// Where generated values come from: `draw` gives the next choice. While a failure is shrunk the
 /// choices are replayed from `tape` (0 once it runs out).
-pub type Gen = { state: u64, tape: List[u64], pos: usize, replay: bool }
+type Gen = { state: u64, tape: List[u64], pos: usize, replay: bool }
 
 impl Gen {
     /// The next choice: any u64. Smaller choices should give simpler values (0 the simplest):
@@ -758,19 +758,19 @@ impl Gen {
 /// A type `property` can generate. `@[derive(Arbitrary)]` writes it for a record (each field
 /// generated in order) and for an enum (a variant chosen, then its fields).
 @[derive]
-pub trait Arbitrary {
+trait Arbitrary {
     fn arbitrary(inout g: Gen) -> Self {
         comptime if is_enum_type[Self] { arbitrary_enum(inout g) } else { arbitrary_record(inout g) }
     }
 }
 
-fn arbitrary_field[V: Arbitrary](inout g: Gen) -> V { V.arbitrary(inout g) }
+private fn arbitrary_field[V: Arbitrary](inout g: Gen) -> V { V.arbitrary(inout g) }
 
-pub fn arbitrary_record[T](inout g: Gen) -> T {
+fn arbitrary_record[T](inout g: Gen) -> T {
     T(comptime for f in fields(T) { arbitrary_field(inout g) })
 }
 
-pub fn arbitrary_enum[T](inout g: Gen) -> T {
+fn arbitrary_enum[T](inout g: Gen) -> T {
     let mut count: u64 = 0
     comptime for v in variants(T) { count += 1 }
     let pick = g.below(count)
@@ -784,7 +784,7 @@ pub fn arbitrary_enum[T](inout g: Gen) -> T {
 
 /// An integer of up to 64 bits, small ones as likely as large ones: the first choice picks how
 /// many bits, the second the bits. Both 0 give 0.
-fn arbitrary_bits(inout g: Gen, max_bits: u64) -> u64 {
+private fn arbitrary_bits(inout g: Gen, max_bits: u64) -> u64 {
     let widths: [u64; 8] = [4, 8, 8, 16, 16, 32, 48, 64]
     let mut bits = widths[g.below(8) as usize]
     if bits > max_bits { bits = max_bits }
@@ -794,7 +794,7 @@ fn arbitrary_bits(inout g: Gen, max_bits: u64) -> u64 {
 }
 
 /// 0, -1, 1, -2, 2, ...: a signed value from an unsigned one, small for small.
-fn zigzag(v: u64) -> i64 { if v % 2 == 0 { (v / 2) as i64 } else { -((v / 2) as i64) - 1 } }
+private fn zigzag(v: u64) -> i64 { if v % 2 == 0 { (v / 2) as i64 } else { -((v / 2) as i64) - 1 } }
 
 impl Arbitrary for bool { fn arbitrary(inout g: Gen) -> bool { g.below(2) == 1 } }
 impl Arbitrary for u8 { fn arbitrary(inout g: Gen) -> u8 { arbitrary_bits(inout g, 8) as u8 } }
@@ -840,7 +840,7 @@ impl[T: Arbitrary] Arbitrary for Option[T] {
 }
 
 /// Whether the value built from `tape` makes `f` trap; `used` is how much of the tape it read.
-fn fails_on[T: Arbitrary](tape: List[u64], f: fn(T), inout used: usize) -> Option[String] {
+private fn fails_on[T: Arbitrary](tape: List[u64], f: fn(T), inout used: usize) -> Option[String] {
     let mut g = Gen(0, tape, 0, true)
     let v: T = T.arbitrary(inout g)
     used = g.pos
@@ -850,7 +850,7 @@ fn fails_on[T: Arbitrary](tape: List[u64], f: fn(T), inout used: usize) -> Optio
     }
 }
 
-fn show_of[T: Show](v: T) -> String {
+private fn show_of[T: Show](v: T) -> String {
     let mut out = String.from("")
     v.show(inout out)
     out
@@ -859,7 +859,7 @@ fn show_of[T: Show](v: T) -> String {
 /// `property` for `--replay`: the one value the code holds. The code has a checksum of that value's text, so one made
 /// for another input type is refused, not taken for a different value.
 @[track_caller]
-fn replay_value[T: Arbitrary + Show](name: String, r: Replay, f: fn(T)) uses io {
+private fn replay_value[T: Arbitrary + Show](name: String, r: Replay, f: fn(T)) uses io {
     let mut g = Gen(0, unpack(r.data), 0, true)
     let v: T = T.arbitrary(inout g)
     let text = show_of(v)
@@ -890,7 +890,7 @@ fn replay_value[T: Arbitrary + Show](name: String, r: Replay, f: fn(T)) uses io 
 /// `T` is `Arbitrary`: the integers, `bool`, `String`, `List`, `Option`, and records and enums
 /// with `@[derive(Arbitrary)]`.
 @[track_caller]
-pub fn property[T: Arbitrary + Show, N: strings.Text](name: N, seed: u64, runs: u64, f: fn(T)) uses io {
+fn property[T: Arbitrary + Show, N: strings.Text](name: N, seed: u64, runs: u64, f: fn(T)) uses io {
     if replaying() {
         match replay_of("p", name.text()) {
             Some(r) => replay_value(name.text(), r, f)
@@ -1006,9 +1006,9 @@ pub fn property[T: Arbitrary + Show, N: strings.Text](name: N, seed: u64, runs: 
 // `eiderc test` leaves out a test that passed when its code is the same. One that reads files or starts programs runs every time,
 // unless it says what it depends on: then it is left out while those are the same, too.
 
-fn depends(kind: str, on: String) uses io { note(depend_line(kind, on)) }
+private fn depends(kind: str, on: String) uses io { note(depend_line(kind, on)) }
 
-fn depend_line(kind: str, on: String) -> String {
+private fn depend_line(kind: str, on: String) -> String {
     for b in on.bytes() { if b < 32 { return String.from("input !") } }
     "input {kind}{on}"
 }
@@ -1021,14 +1021,14 @@ fn depend_line(kind: str, on: String) -> String {
 ///         testing.input("tests/examples")
 ///         ...
 ///     }
-pub fn input[P: strings.Text](path: P) uses io { depends("f ", path.text()) }
+fn input[P: strings.Text](path: P) uses io { depends("f ", path.text()) }
 
 /// Like `input`, for a program that the test starts by its name, such as `git`: another version of it is a change. For a program
 /// that your own build makes, use `input` with its path.
-pub fn program[N: strings.Text](name: N) uses io { depends("p ", name.text()) }
+fn program[N: strings.Text](name: N) uses io { depends("p ", name.text()) }
 
 /// Like `input`, for an environment variable; gives its value.
-pub fn setting[N: strings.Text](name: N) -> Option[List[u8]] uses io {
+fn setting[N: strings.Text](name: N) -> Option[List[u8]] uses io {
     let n = name.text()
     depends("e ", n)
     env.get(n.bytes())
@@ -1036,9 +1036,9 @@ pub fn setting[N: strings.Text](name: N) -> Option[List[u8]] uses io {
 
 /// Says that the running test depends on nothing but its code, though it uses files, tasks or the clock: a test that writes and
 /// reads its own temporary files, for example.
-pub fn no_inputs() uses io { note(String.from("input -")) }
+fn no_inputs() uses io { note(String.from("input -")) }
 
-fn unix_lines(t: List[u8]) -> List[u8] {
+private fn unix_lines(t: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     for i in 0..t.len() { if t[i] != 13 || i + 1 == t.len() || t[i + 1] != 10 { out.push(t[i]) } }
     out
@@ -1049,14 +1049,14 @@ fn unix_lines(t: List[u8]) -> List[u8] {
 ///
 ///     testing.recorded("tests/report.txt", report(orders))
 @[track_caller]
-pub fn recorded[P: strings.Text, T: strings.Text](path: P, got: T) uses io, fs {
+fn recorded[P: strings.Text, T: strings.Text](path: P, got: T) uses io, fs {
     let name = path.text()
     depends("f ", name)
     compare(name, got.text())
 }
 
 @[track_caller]
-fn compare(name: String, text: String) uses io, fs {
+private fn compare(name: String, text: String) uses io, fs {
     let want = fs.read(name.bytes())
     match want {
         Ok(w) if bytes.eq(unix_lines(w), unix_lines(text.bytes())) => { return }
@@ -1083,7 +1083,7 @@ fn compare(name: String, text: String) uses io, fs {
 // ---- a case for each file
 
 /// One file of `cases`. `path` is where it is, from the directory that the tests run in.
-pub type Case = { path: String, id: String }
+type Case = { path: String, id: String }
 
 impl Case {
     /// The path of the file beside this one with another ending: `beside(".out")` of `tests/calc/add.txt` is `tests/calc/add.out`.
@@ -1121,7 +1121,7 @@ impl Case {
 }
 
 /// The name of the running test, from the log.
-fn running() -> String uses io, fs {
+private fn running() -> String uses io, fs {
     let mut out: List[u8] = List.new()
     for l in bytes.lines(fs.read(env_flag("EIDER_TEST_LOG").unwrap_or(List.new())).unwrap_or(List.new())) {
         if bytes.starts_with(l, "test ".bytes()) && l.len() > 14 { out = bytes.slice(l, 14, l.len()) }
@@ -1138,7 +1138,7 @@ fn running() -> String uses io, fs {
 ///         testing.cases("tests/calc", ".txt", |c: testing.Case| { c.recorded(c.beside(".out"), calc(c.text())) })
 ///     }
 @[track_caller]
-pub fn cases[P: strings.Text](folder: P, ending: str, f: fn(Case)) uses io, fs, threads {
+fn cases[P: strings.Text](folder: P, ending: str, f: fn(Case)) uses io, fs, threads {
     let dir = folder.text()
     let line = depend_line("f ", dir)
     // (of the test alone: another file in the folder is nothing to a case)
@@ -1214,7 +1214,7 @@ pub fn cases[P: strings.Text](folder: P, ending: str, f: fn(Case)) uses io, fs, 
 /// A fresh directory for a test's files (a fixture), under `$TMPDIR` (which `eiderc test --jobs`
 /// sets to a directory of the test file's own) or /tmp; remove it with `testing.remove_dir(dir)`
 /// (a `defer` right after is the usual way).
-pub fn temp_dir[N: strings.Text](prefix: N) -> Result[List[u8], ioerror.Error] uses fs, clock, io {
+fn temp_dir[N: strings.Text](prefix: N) -> Result[List[u8], ioerror.Error] uses fs, clock, io {
     let mut name = env.temp_dir()
     name.push(47)
     bytes.append(inout name, prefix.text().bytes())
@@ -1224,7 +1224,7 @@ pub fn temp_dir[N: strings.Text](prefix: N) -> Result[List[u8], ioerror.Error] u
     Ok(name)
 }
 
-pub fn remove_dir(dir: List[u8]) uses fs {
+fn remove_dir(dir: List[u8]) uses fs {
     let _ = fs.remove_all(dir)
 }
 
@@ -1239,7 +1239,7 @@ pub fn remove_dir(dir: List[u8]) uses fs {
 /// little and one that needs seconds on a loaded machine is still found.
 ///
 ///     assert testing.wait_until(time.after(time.seconds(10)), || { ready.get() }), "the server did not start"
-pub fn wait_until(dl: time.Deadline, f: fn() -> bool) -> bool uses clock {
+fn wait_until(dl: time.Deadline, f: fn() -> bool) -> bool uses clock {
     let mut pause: i64 = 1
     while true {
         if f() { return true }
@@ -1251,12 +1251,12 @@ pub fn wait_until(dl: time.Deadline, f: fn() -> bool) -> bool uses clock {
 }
 
 /// A listening TCP socket on 127.0.0.1 and the port the system gave it.
-pub type Listening = { fd: i32, port: i32 }
+type Listening = { fd: i32, port: i32 }
 
 /// Listens on 127.0.0.1 at a port the system chooses (port 0), so two tests never ask for the
 /// same one and none is taken from the range of outgoing connections by hand. Close `fd` when
 /// done.
-pub fn listen_local(nonblock: bool) -> Result[Listening, ioerror.Error] uses net {
+fn listen_local(nonblock: bool) -> Result[Listening, ioerror.Error] uses net {
     let s = net.listener(net.ipv4(127, 0, 0, 1, 0), nonblock)?
     let a = net.local_addr(s)?
     Ok(Listening(s, a.port))
@@ -1265,7 +1265,7 @@ pub fn listen_local(nonblock: bool) -> Result[Listening, ioerror.Error] uses net
 /// A TCP port on 127.0.0.1 that was free a moment ago: for a server the test starts as another
 /// process, which must be told its port. Another process can take the port before the server
 /// does; prefer `listen_local` when the test owns the listener.
-pub fn free_port() -> Result[i32, ioerror.Error] uses net, io {
+fn free_port() -> Result[i32, ioerror.Error] uses net, io {
     let l = listen_local(false)?
     let _ = fd.close(l.fd)
     Ok(l.port)

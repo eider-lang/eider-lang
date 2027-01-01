@@ -24,37 +24,37 @@
 
 import core.libm
 
-pub const PI: f64 = 3.141592653589793
-pub const TAU: f64 = 6.283185307179586
-pub const E: f64 = 2.718281828459045
-pub const SQRT_2: f64 = 1.4142135623730951
-pub const LN_2: f64 = 0.6931471805599453
-pub const LN_10: f64 = 2.302585092994046
-pub const FRAC_PI_2: f64 = 1.5707963267948966
-pub const FRAC_PI_4: f64 = 0.7853981633974483
+const PI: f64 = 3.141592653589793
+const TAU: f64 = 6.283185307179586
+const E: f64 = 2.718281828459045
+const SQRT_2: f64 = 1.4142135623730951
+const LN_2: f64 = 0.6931471805599453
+const LN_10: f64 = 2.302585092994046
+const FRAC_PI_2: f64 = 1.5707963267948966
+const FRAC_PI_4: f64 = 0.7853981633974483
 // The limits are also constants of the types (`f64.EPSILON`, `f32.MAX`); these are the same values.
 /// The difference between 1.0 and the next f64.
-pub const EPSILON: f64 = 2.220446049250313e-16
+const EPSILON: f64 = 2.220446049250313e-16
 /// The largest finite f64.
-pub const MAX: f64 = 1.7976931348623157e308
+const MAX: f64 = 1.7976931348623157e308
 /// The smallest positive normal f64.
-pub const MIN_POSITIVE: f64 = 2.2250738585072014e-308
-pub const PI_F32: f32 = 3.14159274f32
-pub const TAU_F32: f32 = 6.2831855f32
-pub const E_F32: f32 = 2.7182817f32
-pub const SQRT_2_F32: f32 = 1.4142135f32
-pub const EPSILON_F32: f32 = 1.1920929e-7f32
-pub const MAX_F32: f32 = 3.4028235e38f32
-pub const MIN_POSITIVE_F32: f32 = 1.17549435e-38f32
+const MIN_POSITIVE: f64 = 2.2250738585072014e-308
+const PI_F32: f32 = 3.14159274f32
+const TAU_F32: f32 = 6.2831855f32
+const E_F32: f32 = 2.7182817f32
+const SQRT_2_F32: f32 = 1.4142135f32
+const EPSILON_F32: f32 = 1.1920929e-7f32
+const MAX_F32: f32 = 3.4028235e38f32
+const MIN_POSITIVE_F32: f32 = 1.17549435e-38f32
 
 /// The positive quiet NaN, with identical bits on every target.
-pub fn nan() -> f64 { libm.f64_from_bits(9221120237041090560) }
-pub fn infinity() -> f64 { 1.0 / 0.0 }
-pub fn neg_infinity() -> f64 { -1.0 / 0.0 }
+fn nan() -> f64 { libm.f64_from_bits(9221120237041090560) }
+fn infinity() -> f64 { 1.0 / 0.0 }
+fn neg_infinity() -> f64 { -1.0 / 0.0 }
 /// The positive quiet NaN, with identical bits on every target.
-pub fn nan_f32() -> f32 { libm.f32_from_bits(2143289344) }
-pub fn infinity_f32() -> f32 { 1.0f32 / 0.0f32 }
-pub fn neg_infinity_f32() -> f32 { -1.0f32 / 0.0f32 }
+fn nan_f32() -> f32 { libm.f32_from_bits(2143289344) }
+fn infinity_f32() -> f32 { 1.0f32 / 0.0f32 }
+fn neg_infinity_f32() -> f32 { -1.0f32 / 0.0f32 }
 
 impl f64 {
     fn to_bits(self) -> u64 { libm.f64_bits(self) }
@@ -264,12 +264,12 @@ impl f32 {
 }
 
 /// The unsigned key whose order is the IEEE total order of the float with these bits.
-fn total_key(bits: u64) -> u64 {
+private fn total_key(bits: u64) -> u64 {
     if bits >> 63 == 1 { return ~bits }
     bits ^ 9223372036854775808
 }
 
-fn total_key32(bits: u32) -> u32 {
+private fn total_key32(bits: u32) -> u32 {
     if bits >> 31 == 1 { return ~bits }
     bits ^ 2147483648
 }

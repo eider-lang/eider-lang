@@ -1,13 +1,13 @@
 (IImport 4:1 path="eiderc/ast" dotted)
 (IImport 5:1 path="eiderc/intern" alias=names dotted)
-(IType 7:10 name=Pair pub
-  generic (GParam 7:15 name=A)
-  generic (GParam 7:18 name=B)
-  member (Field 7:25 name=first
-    type (TName 7:32 name=A))
-  member (Field 7:35 name=second
-    type (TName 7:43 name=B)))
-(IType 9:6 name=Shape
+(IType 7:6 name=Pair
+  generic (GParam 7:11 name=A)
+  generic (GParam 7:14 name=B)
+  member (Field 7:21 name=first
+    type (TName 7:28 name=A))
+  member (Field 7:31 name=second
+    type (TName 7:39 name=B)))
+(IType 9:14 name=Shape private
   member (Variant 10:7 name=Circle
     field (VField 10:14 index=0
       type (TName 10:14 name=i64)))
@@ -17,14 +17,14 @@
     field (VField 11:20 name=h
       type (TName 11:23 name=i64)))
   member (Variant 12:7 name=Empty))
-(IType 14:6 name=Wrap
-  member (Variant 14:15 name=One
-    field (VField 14:19 index=0
-      type (TGeneric 14:19 name=List
-        arg (TName 14:24 name=Node qual=ast)))
-    field (VField 14:35 index=1
-      type (TName 14:35 name=Interner qual=names))))
-(ITrait 16:11 name=Area pub
+(IType 14:14 name=Wrap private
+  member (Variant 14:23 name=One
+    field (VField 14:27 index=0
+      type (TGeneric 14:27 name=List
+        arg (TName 14:32 name=Node qual=ast)))
+    field (VField 14:43 index=1
+      type (TName 14:43 name=Interner qual=names))))
+(ITrait 16:7 name=Area
   method (IFn 17:8 name=area end=17:25
     param (Param 17:13 name=self
       type (TName 17:13 name=Self))
@@ -64,13 +64,13 @@
     cap (Cap 26:58 name=io)
     cap (Cap 26:62 name=ffi)
     body (Block 26:66 end=26:67)))
-(IFn 29:15 name=ec_now flags=extern,unsafe end=29:30
-  ret (TName 29:27 name=i64))
-(IFn 30:19 name=ec_put flags=pub,extern,unsafe end=30:39
-  param (Param 30:26 name=b
-    type (TName 30:29 name=u8))
-  ret (TName 30:36 name=i32))
-(IFn 32:11 name=add flags=pub,export end=32:37
+(IFn 29:23 name=ec_now private flags=extern,unsafe end=29:38
+  ret (TName 29:35 name=i64))
+(IFn 30:15 name=ec_put flags=extern,unsafe end=30:35
+  param (Param 30:22 name=b
+    type (TName 30:25 name=u8))
+  ret (TName 30:32 name=i32))
+(IFn 32:11 name=add flags=export end=32:37
   param (Param 32:15 name=a
     type (TName 32:18 name=i32))
   param (Param 32:23 name=b
@@ -81,9 +81,9 @@
       expr (EBinary 32:42 op=`+`
         lhs (EIdent 32:40 name=a)
         rhs (EIdent 32:44 name=b)))))
-(IFn 34:11 name=raw flags=unsafe end=34:16
-  body (Block 34:17 end=34:18))
-(IFn 36:8 name=types flags=pub end=46:12
+(IFn 34:19 name=raw private flags=unsafe end=34:24
+  body (Block 34:25 end=34:26))
+(IFn 36:4 name=types end=46:12
   param (Param 37:5 name=a
     type (TArray 37:8 len=4
       elem (TName 37:9 name=u8)))
@@ -112,16 +112,16 @@
   body (Block 47:1 end=49:1
     stmt (SExpr 48:5
       expr (EIdent 48:5 name=None))))
-(IConst 51:7 name=LIMIT
-  type (TName 51:14 name=u32)
-  value (EInt 51:20 value=10))
-(IConst 52:11 name=SIZE pub comptime
-  type (TName 52:17 name=u64)
-  value (EBinary 52:45 op=`*`
-    lhs (ECast 52:38
-      expr (EIdent 52:32 name=LIMIT)
-      type (TName 52:41 name=u64))
-    rhs (EInt 52:47 value=2)))
+(IConst 51:15 name=LIMIT private
+  type (TName 51:22 name=u32)
+  value (EInt 51:28 value=10))
+(IConst 52:7 name=SIZE comptime
+  type (TName 52:13 name=u64)
+  value (EBinary 52:41 op=`*`
+    lhs (ECast 52:34
+      expr (EIdent 52:28 name=LIMIT)
+      type (TName 52:37 name=u64))
+    rhs (EInt 52:43 value=2)))
 (ITest 54:1 name="adds"
   body (Block 54:13 end=56:1
     stmt (SAssert 55:5

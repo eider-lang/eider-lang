@@ -1,13 +1,13 @@
 // helper module for compiler/tests/run/modules.ei
-pub type Dir = | North | East | South | West
-pub type Pos = { x: i32, y: i32 }
-pub type Move = | Step(d: Dir, n: i32) | Jump(to: Pos) | Stay
+type Dir = | North | East | South | West
+type Pos = { x: i32, y: i32 }
+type Move = | Step(d: Dir, n: i32) | Jump(to: Pos) | Stay
 
-pub const ORIGIN: i32 = 0
-pub const NAME: str = "geo"
-const SECRET: u8 = 7
+const ORIGIN: i32 = 0
+const NAME: str = "geo"
+private const SECRET: u8 = 7
 
-pub fn apply(p: Pos, m: Move) -> Pos {
+fn apply(p: Pos, m: Move) -> Pos {
     match m {
         Step(North, n) => Pos(p.x, p.y + n)
         Step(East, n) => Pos(p.x + n, p.y)
@@ -18,7 +18,7 @@ pub fn apply(p: Pos, m: Move) -> Pos {
     }
 }
 
-pub fn turn(d: Dir) -> Dir {
+fn turn(d: Dir) -> Dir {
     match d {
         North => East
         East => South
@@ -27,14 +27,14 @@ pub fn turn(d: Dir) -> Dir {
     }
 }
 
-pub fn secret() -> u8 { SECRET + helper_priv() }
+fn secret() -> u8 { SECRET + helper_priv() }
 
-fn helper_priv() -> u8 { 1 }
+private fn helper_priv() -> u8 { 1 }
 
 /// the same name as a function of the importing file
-pub fn helper() -> u8 { 2 }
+fn helper() -> u8 { 2 }
 
-pub fn walk(inout p: Pos, d: Dir) {
+fn walk(inout p: Pos, d: Dir) {
     p = apply(p, Step(d, 1))
 }
 

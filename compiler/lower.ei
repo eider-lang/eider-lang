@@ -61,68 +61,68 @@ import eiderc.types
 import eiderc.resolve
 import eiderc.ir
 
-const NONE: u32 = 4294967295
+private const NONE: u32 = 4294967295
 
 /// The program being lowered.
-pub type P = { ir: ir.Ir, t: types.Types, names: intern.Interner }
+type P = { ir: ir.Ir, t: types.Types, names: intern.Interner }
 
 // glue kinds (a glue item is kind * 2^32 + type id, or + function id for env/thunk)
-pub const GK_EQ: u32 = 1
-pub const GK_DROP: u32 = 2
-pub const GK_CLONE: u32 = 3
-pub const GK_NAME: u32 = 4
-pub const GK_PUSH: u32 = 5
-pub const GK_HAS: u32 = 6
-pub const GK_FIND: u32 = 7
-pub const GK_GET: u32 = 8
-pub const GK_INS: u32 = 9
-pub const GK_REM: u32 = 10
-pub const GK_NEW: u32 = 11
-pub const GK_ENV: u32 = 12
-pub const GK_THUNK: u32 = 13
+const GK_EQ: u32 = 1
+const GK_DROP: u32 = 2
+const GK_CLONE: u32 = 3
+const GK_NAME: u32 = 4
+const GK_PUSH: u32 = 5
+const GK_HAS: u32 = 6
+const GK_FIND: u32 = 7
+const GK_GET: u32 = 8
+const GK_INS: u32 = 9
+const GK_REM: u32 = 10
+const GK_NEW: u32 = 11
+const GK_ENV: u32 = 12
+const GK_THUNK: u32 = 13
 // threads (keyed by the handle type)
-pub const GK_SPAWN: u32 = 14
-pub const GK_JOIN: u32 = 15
-pub const GK_MXNEW: u32 = 16
-pub const GK_MXGET: u32 = 17
-pub const GK_MXSET: u32 = 18
-pub const GK_MXUPD: u32 = 19
-pub const GK_CHNEW: u32 = 20
-pub const GK_CHSEND: u32 = 21
-pub const GK_CHRECV: u32 = 22
+const GK_SPAWN: u32 = 14
+const GK_JOIN: u32 = 15
+const GK_MXNEW: u32 = 16
+const GK_MXGET: u32 = 17
+const GK_MXSET: u32 = 18
+const GK_MXUPD: u32 = 19
+const GK_CHNEW: u32 = 20
+const GK_CHSEND: u32 = 21
+const GK_CHRECV: u32 = 22
 // copy-on-write (keyed by the type): give a List, Map or Box a buffer of its own (uniq_),
 // make every buffer a value reaches its own before it crosses to another thread (own_)
-pub const GK_UNIQ: u32 = 23
-pub const GK_OWN: u32 = 24
+const GK_UNIQ: u32 = 23
+const GK_OWN: u32 = 24
 // bytes of text (C8.2): `bytes_L` (List[u8] L from bytes), `utf8_R` (String.from_bytes, R its
 // Result[String, usize])
-pub const GK_BYTES: u32 = 25
-pub const GK_UTF8: u32 = 26
+const GK_BYTES: u32 = 25
+const GK_UTF8: u32 = 26
 // operation traits (C8.4; "Operation traits" below): `cmp_T` (Ord), `hash_T` (Map keys and
 // `hash` of other types than integers, bool and text), `show_T` (text), `copy_T`
 // (`.copy()` where it is more than a clone), `rnew_R` (a record with its own Drop), and the
 // text helpers `showq_` (quoted text) and `showi_`/`showu_` (numbers), keyed by type 0
-pub const GK_CMP: u32 = 27
-pub const GK_HASH: u32 = 28
-pub const GK_SHOW: u32 = 29
-pub const GK_COPY: u32 = 32
-pub const GK_RNEW: u32 = 33
+const GK_CMP: u32 = 27
+const GK_HASH: u32 = 28
+const GK_SHOW: u32 = 29
+const GK_COPY: u32 = 32
+const GK_RNEW: u32 = 33
 // Ref[T] (C8.7): `new_R`, a new Ref holding a value
-pub const GK_REFNEW: u32 = 34
+const GK_REFNEW: u32 = 34
 // Default (C8.23): `default_T`, the derived Default of a record, tuple, array or Box
-pub const GK_DEFAULT: u32 = 35
+const GK_DEFAULT: u32 = 35
 // the Map key hash (decision C805): `shash_T`, the seeded SipHash-1-3 walk of a key type
-pub const GK_SHASH: u32 = 36
+const GK_SHASH: u32 = 36
 // `Task.catch`: `catch_R` for R = Result[T, String] (C8.51)
-pub const GK_CATCH: u32 = 37
+const GK_CATCH: u32 = 37
 // the traits, as check.ei numbers them in ir.Ir.impls
-pub const TR_COPY: u32 = 0
-pub const TR_EQ: u32 = 1
-pub const TR_ORD: u32 = 2
-pub const TR_HASH: u32 = 3
-pub const TR_SHOW: u32 = 4
-pub const TR_DROP: u32 = 6
-pub const TR_DEFAULT: u32 = 7
+const TR_COPY: u32 = 0
+const TR_EQ: u32 = 1
+const TR_ORD: u32 = 2
+const TR_HASH: u32 = 3
+const TR_SHOW: u32 = 4
+const TR_DROP: u32 = 6
+const TR_DEFAULT: u32 = 7
 
 /// Output and lowering state. `o` is the text being written; `pr` collects glue prototypes
 /// and `envs` closure environment structs while glue is generated. Per type: its C name
@@ -131,7 +131,7 @@ pub const TR_DEFAULT: u32 = 7
 /// body and how many captures it has. The function being lowered: its first local and the
 /// loops around the current statement (the label number of each, NONE when `continue` can be
 /// a plain C `continue` because the loop's step block is empty).
-type G = {
+private type G = {
     o: List[u8],
     lbase: u32,
     loops: List[u32],
@@ -179,13 +179,13 @@ type G = {
 // Eider programs slow (copy-on-write unshares, `.copy()`, Drop calls, List growth, Map
 // rehashes) with `ei_prof_ev`. Without --profile none of this is emitted.
 
-const PROF_CPU: u32 = 1
-const PROF_MEM: u32 = 2
-const PROF_CONC: u32 = 4
+private const PROF_CPU: u32 = 1
+private const PROF_MEM: u32 = 2
+private const PROF_CONC: u32 = 4
 
 /// What `--profile[=cpu,mem,conc]` asks for (PROF_CPU | PROF_MEM | PROF_CONC); a bare
 /// `--profile` is all three. 0: not a valid selection.
-pub fn prof_what(arg: List[u8]) -> u32 {
+fn prof_what(arg: List[u8]) -> u32 {
     if bytes.eq(arg, sys.lit("--profile")) { return PROF_CPU + PROF_MEM + PROF_CONC }
     if !bytes.starts_with(arg, sys.lit("--profile=")) { return 0 }
     let mut what: u32 = 0
@@ -209,7 +209,7 @@ pub fn prof_what(arg: List[u8]) -> u32 {
 /// compiler inlines, its time, allocations and copies count for its caller, at the line of
 /// the call. That keeps the profiler cheap on code made of many small functions (eiderc:
 /// +31% instead of +52%), and every function that can take time of its own is still named.
-pub fn framed(p: P, b: u32) -> bool {
+fn framed(p: P, b: u32) -> bool {
     let bl = p.ir.blocks[b as usize]
     for i in 0..bl.len {
         let s = p.ir.stmts[p.ir.extra[(bl.start + i) as usize] as usize]
@@ -225,14 +225,14 @@ pub fn framed(p: P, b: u32) -> bool {
 /// sites of allocations and copies). Other statements don't: a store per statement costs
 /// more than the rest of the profiler (eiderc: +75% against +20%), so time in call-free code
 /// is attributed to its function at the line of its last call.
-pub fn prof_marks(p: P, s: ir.Stmt) -> bool {
+fn prof_marks(p: P, s: ir.Stmt) -> bool {
     let k = s.kind
     if k == ir.S_CALL || k == ir.S_CALLV || k == ir.S_DYNCALL || k == ir.S_BUILTIN || k == ir.S_CLOSURE || k == ir.S_DYN || k == ir.S_PRINT || k == ir.S_DROP { return true }
     k == ir.S_RECORD && shared_rec(p, s.ty)
 }
 
 /// Identifier characters of `s`; anything else becomes `_`.
-fn ident_into(inout out: List[u8], s: List[u8]) {
+private fn ident_into(inout out: List[u8], s: List[u8]) {
     for b in s {
         if bytes.is_ident(b) { out.push(b) } else { out.push(95) }
     }
@@ -242,14 +242,14 @@ fn ident_into(inout out: List[u8], s: List[u8]) {
 
 /// A 64-bit hash of `s` (FNV-style, written without bitwise operators). Only used to make
 /// short, stable C names; clashes are caught by `register`.
-fn h64(s: List[u8]) -> u64 {
+private fn h64(s: List[u8]) -> u64 {
     let mut h: u64 = 14695981039346656037
     for b in s { h = (h +% (b as u64)) *% 1099511628211 }
     h
 }
 
 /// The top 32 bits of `h` as 8 lowercase hex digits.
-fn hex8(inout out: List[u8], h: u64) {
+private fn hex8(inout out: List[u8], h: u64) {
     let mut x = h / 4294967296
     let mut ds: List[u8] = List.new()
     for i in 0..8 {
@@ -265,7 +265,7 @@ fn hex8(inout out: List[u8], h: u64) {
 }
 
 /// Claim C name `name` for `from` (what it names). False if something else has it.
-fn register(inout g: G, name: List[u8], from: List[u8]) -> bool {
+private fn register(inout g: G, name: List[u8], from: List[u8]) -> bool {
     let k = h64(name)
     match g.reg.get(k) {
         Some(i) => {
@@ -281,7 +281,7 @@ fn register(inout g: G, name: List[u8], from: List[u8]) -> bool {
     true
 }
 
-fn clash(inout g: G, name: List[u8], from: List[u8]) {
+private fn clash(inout g: G, name: List[u8], from: List[u8]) {
     if g.err.len() > 0 { return }
     let mut m = sys.lit("C name clash: `")
     bytes.append(inout m, name)
@@ -297,12 +297,12 @@ fn clash(inout g: G, name: List[u8], from: List[u8]) {
     g.err = m
 }
 
-pub fn is_struct_kind(k: u32) -> bool {
+fn is_struct_kind(k: u32) -> bool {
     k == types.T_ENUM || k == types.T_RECORD || k == types.T_ARRAY || k == types.T_TUPLE || k == types.T_LIST || k == types.T_MAP || k == types.T_BOX || k == types.T_FN || k == types.T_DYN || types.is_handle(k) || k == types.T_REF
 }
 
 /// Whether type `ty` is concrete (no generic template inside it).
-fn usable(p: P, ty: u32) -> bool {
+private fn usable(p: P, ty: u32) -> bool {
     let t = types.get(p.t, ty)
     let k = t.kind
     if k == types.T_ENUM || k == types.T_RECORD {
@@ -327,7 +327,7 @@ fn usable(p: P, ty: u32) -> bool {
 }
 
 /// The C name of struct type `ty` (see the top of the file).
-fn type_name(p: P, ty: u32) -> List[u8] {
+private fn type_name(p: P, ty: u32) -> List[u8] {
     let k = types.kind(p.t, ty)
     let mut out: List[u8] = List.new()
     let shown = types.show_caps(p.t, p.names, ty)
@@ -357,7 +357,7 @@ fn type_name(p: P, ty: u32) -> List[u8] {
 }
 
 /// Where `.closure<digits>` starts at the end of `s` (a closure body's name), if it does.
-fn closure_at(s: List[u8]) -> Option[usize] {
+private fn closure_at(s: List[u8]) -> Option[usize] {
     let mut i = s.len()
     while i > 0 && bytes.is_digit(s[i - 1]) { i -= 1 }
     if i == s.len() || i < 8 { return None }
@@ -368,7 +368,7 @@ fn closure_at(s: List[u8]) -> Option[usize] {
 
 /// The name texts with closure bodies numbered per enclosing function (`main.closure1`,
 /// `main.closure2`, ...) instead of by the checker's program-wide counter.
-fn renumber(p: P) -> List[List[u8]] {
+private fn renumber(p: P) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     let mut count: Map[u64, u32] = Map.new()
     let mut byold: Map[u64, u32] = Map.new()
@@ -405,7 +405,7 @@ fn renumber(p: P) -> List[List[u8]] {
 }
 
 /// `f_<name>[_<h>]` for a function named `text` (see the top of the file).
-fn fn_cname(text: List[u8]) -> List[u8] {
+private fn fn_cname(text: List[u8]) -> List[u8] {
     let mut out = sys.lit("f_")
     let mut depth: u32 = 0
     let mut args = false
@@ -434,7 +434,7 @@ fn fn_cname(text: List[u8]) -> List[u8] {
 }
 
 /// `x_<name>_<h>` for a test block named `text`.
-fn test_cname(text: List[u8]) -> List[u8] {
+private fn test_cname(text: List[u8]) -> List[u8] {
     let mut out = sys.lit("x_")
     let mut n: usize = 0
     for b in text {
@@ -447,7 +447,7 @@ fn test_cname(text: List[u8]) -> List[u8] {
     out
 }
 
-fn ncaptures(p: P, f: u32) -> u32 {
+private fn ncaptures(p: P, f: u32) -> u32 {
     let fd = p.ir.fns[f as usize]
     let mut n: u32 = 0
     while n < fd.lcount && ir.is_capture(p.ir.locals[(fd.lstart + n) as usize].kind) { n += 1 }
@@ -455,7 +455,7 @@ fn ncaptures(p: P, f: u32) -> u32 {
 }
 
 /// Names for every type and function, with the clash check.
-fn name_all(inout g: G, p: P) {
+private fn name_all(inout g: G, p: P) {
     for ty in 0..p.t.tys.len() {
         let k = types.kind(p.t, ty as u32)
         let mut n: List[u8] = List.new()
@@ -514,9 +514,9 @@ fn name_all(inout g: G, p: P) {
 
 // ---- types
 
-fn ty_kind(p: P, ty: u32) -> u32 { types.kind(p.t, ty) }
+private fn ty_kind(p: P, ty: u32) -> u32 { types.kind(p.t, ty) }
 
-fn int_cty(k: u32) -> str {
+private fn int_cty(k: u32) -> str {
     match k {
         0 => "int32_t"
         1 => "int64_t"
@@ -528,7 +528,7 @@ fn int_cty(k: u32) -> str {
     }
 }
 
-pub fn any_payload(p: P, d: types.Def) -> bool {
+fn any_payload(p: P, d: types.Def) -> bool {
     for i in 0..d.len {
         if types.variant(p.t, d, i).flen > 0 { return true }
     }
@@ -536,7 +536,7 @@ pub fn any_payload(p: P, d: types.Def) -> bool {
 }
 
 /// The indices of Option's `Some` (the variant with a field) and `None`.
-pub fn some_idx(p: P, ty: u32) -> u32 {
+fn some_idx(p: P, ty: u32) -> u32 {
     let d = types.def_of(p.t, ty)
     for i in 0..d.len {
         if types.variant(p.t, d, i).flen > 0 { return i }
@@ -544,7 +544,7 @@ pub fn some_idx(p: P, ty: u32) -> u32 {
     0
 }
 
-pub fn none_idx(p: P, ty: u32) -> u32 {
+fn none_idx(p: P, ty: u32) -> u32 {
     let d = types.def_of(p.t, ty)
     for i in 0..d.len {
         if types.variant(p.t, d, i).flen == 0 { return i }
@@ -566,7 +566,7 @@ pub fn none_idx(p: P, ty: u32) -> u32 {
 // through the type's Copy (uniq_), and its drop runs when the last holder goes.
 
 /// The function implementing trait tr's method for type ty, or NONE (derived).
-pub fn custom_fn(p: P, tr: u32, ty: u32) -> u32 {
+fn custom_fn(p: P, tr: u32, ty: u32) -> u32 {
     match p.ir.impls.get((tr as u64) * 4294967296 + ty as u64) {
         Some(f) => f
         None => NONE
@@ -574,11 +574,11 @@ pub fn custom_fn(p: P, tr: u32, ty: u32) -> u32 {
 }
 
 /// Whether ty is a record with its own Drop.
-pub fn shared_rec(p: P, ty: u32) -> bool { ty_kind(p, ty) == types.T_RECORD && custom_fn(p, TR_DROP, ty) != NONE }
+fn shared_rec(p: P, ty: u32) -> bool { ty_kind(p, ty) == types.T_RECORD && custom_fn(p, TR_DROP, ty) != NONE }
 
 /// Whether ty is shown by print's own code (an integer, bool, str, String, or an enum
 /// without payloads that doesn't have its own Show): what `print` showed before C8.4.
-pub fn plain_show(p: P, ty: u32) -> bool {
+fn plain_show(p: P, ty: u32) -> bool {
     let k = ty_kind(p, ty)
     if k == types.T_INT || k == types.T_FLOAT || k == types.T_BOOL || k == types.T_STR || k == types.T_STRING { return true }
     k == types.T_ENUM && !types.def_of(p.t, ty).payload && custom_fn(p, TR_SHOW, ty) == NONE
@@ -586,7 +586,7 @@ pub fn plain_show(p: P, ty: u32) -> bool {
 
 /// Whether `.copy()` of ty is more than a clone: something inside is a Mutex (a copy gets a
 /// new one), has its own Copy, or is a record with its own Drop (a copy gets its own buffer).
-pub fn deep(p: P, ty: u32, inout seen: Map[u32, bool]) -> bool {
+fn deep(p: P, ty: u32, inout seen: Map[u32, bool]) -> bool {
     if seen.contains(ty) { return false }
     seen.insert(ty, true)
     let t = types.get(p.t, ty)
@@ -623,7 +623,7 @@ pub fn deep(p: P, ty: u32, inout seen: Map[u32, bool]) -> bool {
 // ---- statements
 
 /// The integer range of kind k as (min, max) in 64-bit two's complement.
-pub fn kmin(k: u32) -> u64 {
+fn kmin(k: u32) -> u64 {
     match k {
         0 => 18446744071562067968
         1 => 9223372036854775808
@@ -632,7 +632,7 @@ pub fn kmin(k: u32) -> u64 {
     }
 }
 
-pub fn kmax(k: u32) -> u64 {
+fn kmax(k: u32) -> u64 {
     match k {
         0 => 2147483647
         1 => 9223372036854775807
@@ -646,9 +646,9 @@ pub fn kmax(k: u32) -> u64 {
 
 /// The C names of every type (`tys`; empty for types that are not C structs) and function
 /// (`fns`; `xc_<name>` for `extern "c"` ones): llvm.ei's symbols.
-pub type Names = { tys: List[List[u8]], fns: List[List[u8]] }
+type Names = { tys: List[List[u8]], fns: List[List[u8]] }
 
-pub fn c_names(p: P) -> Result[Names, List[u8]] {
+fn c_names(p: P) -> Result[Names, List[u8]] {
     let mut g = G(List.new(), 0, List.new(), 0, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), List.new(), Map.new(), List.new(), List.new(), List.new(), 0, List.new(), List.new(), 0, NONE, false, List.new(), List.new())
     name_all(inout g, p)
     if g.err.len() > 0 { return Err(g.err) }
@@ -660,7 +660,7 @@ pub fn c_names(p: P) -> Result[Names, List[u8]] {
 // to the header tests/expected records; the layouts equal the C's `t_` structs, which is all the ABI needs.
 
 /// The C name of a type's spelling (the mangling the recorded headers use).
-fn mangle(inout out: List[u8], s: List[u8]) {
+private fn mangle(inout out: List[u8], s: List[u8]) {
     for b in s {
         if bytes.is_ident(b) {
             out.push(b)
@@ -687,7 +687,7 @@ fn mangle(inout out: List[u8], s: List[u8]) {
 }
 
 /// A type as the header spells it (records are `R_<mangled name>`).
-fn h_ty(inout out: List[u8], p: P, ty: u32) {
+private fn h_ty(inout out: List[u8], p: P, ty: u32) {
     let k = ty_kind(p, ty)
     if k == types.T_INT {
         bytes.append(inout out, sys.lit(int_cty(types.ik(p.t, ty))))
@@ -717,7 +717,7 @@ fn h_ty(inout out: List[u8], p: P, ty: u32) {
 /// A record and the records in it, each once, in dependency order. Each gets its typedef
 /// (deliberately: the recorded header gave one only to parameter and return records, so it
 /// did not compile when a record is a field of another).
-fn h_def(inout out: List[u8], p: P, ty: u32, inout done: Map[u32, bool], inout names: List[List[u8]]) {
+private fn h_def(inout out: List[u8], p: P, ty: u32, inout done: Map[u32, bool], inout names: List[List[u8]]) {
     if ty_kind(p, ty) != types.T_RECORD || done.contains(ty) { return }
     done.insert(ty, true)
     let mut name: List[u8] = List.new()
@@ -746,12 +746,12 @@ fn h_def(inout out: List[u8], p: P, ty: u32, inout done: Map[u32, bool], inout n
 
 /// How ty crosses an export for C other than as itself (docs/compiler.md, "C8.134"):
 /// X_STR a String, X_BYTES a List[u8] (a pointer and a length), X_HANDLE a Mutex[T] (a pointer).
-pub const X_PLAIN: u32 = 0
-pub const X_STR: u32 = 1
-pub const X_BYTES: u32 = 2
-pub const X_HANDLE: u32 = 3
+const X_PLAIN: u32 = 0
+const X_STR: u32 = 1
+const X_BYTES: u32 = 2
+const X_HANDLE: u32 = 3
 
-pub fn export_cross(t: types.Types, ty: u32) -> u32 {
+fn export_cross(t: types.Types, ty: u32) -> u32 {
     let k = types.kind(t, ty)
     if k == types.T_STRING { return X_STR }
     if k == types.T_LIST { return X_BYTES }
@@ -760,14 +760,14 @@ pub fn export_cross(t: types.Types, ty: u32) -> u32 {
 }
 
 /// The C name of the T of a handle Mutex[T], without `eider_`.
-fn handle_name(t: types.Types, names: intern.Interner, ty: u32) -> List[u8] {
+private fn handle_name(t: types.Types, names: intern.Interner, ty: u32) -> List[u8] {
     let mut o: List[u8] = List.new()
     mangle(inout o, resolve.shown(types.show(t, names, types.get(t, ty).a)))
     o
 }
 
 /// The release function of a handle type, without `eider_`.
-pub fn release_name(t: types.Types, names: intern.Interner, ty: u32) -> List[u8] {
+fn release_name(t: types.Types, names: intern.Interner, ty: u32) -> List[u8] {
     let mut o = handle_name(t, names, ty)
     bytes.append(inout o, sys.lit("_release"))
     o
@@ -775,7 +775,7 @@ pub fn release_name(t: types.Types, names: intern.Interner, ty: u32) -> List[u8]
 
 /// The functions (without `eider_`) the C interface needs because of the types of exported
 /// function f: `free`, and a release function per handle type.
-pub fn export_extras(t: types.Types, names: intern.Interner, x: ir.Ir, f: u32) -> List[List[u8]] {
+fn export_extras(t: types.Types, names: intern.Interner, x: ir.Ir, f: u32) -> List[List[u8]] {
     let fd = x.fns[f as usize]
     let mut out: List[List[u8]] = List.new()
     let r = export_cross(t, fd.ret)
@@ -791,7 +791,7 @@ pub fn export_extras(t: types.Types, names: intern.Interner, x: ir.Ir, f: u32) -
 /// The include guard of library `name`'s header: `EIDER_<NAME>_H`, the name upper-cased
 /// with every byte that isn't a letter or digit as `_` (`geo-utils` -> `EIDER_GEO_UTILS_H`),
 /// so the headers of two libraries can be included in one C file.
-fn header_guard(name: List[u8]) -> List[u8] {
+private fn header_guard(name: List[u8]) -> List[u8] {
     let mut g = sys.lit("EIDER_")
     for b in name {
         if b >= 97 && b <= 122 {
@@ -809,7 +809,7 @@ fn header_guard(name: List[u8]) -> List[u8] {
 /// `#define R_Point geo_R_Point` (or `#undef R_Point`) for each record of the header, under
 /// `#ifdef EIDER_<NAME>_PREFIXED`: a C file that includes the headers of two libraries which both
 /// export a record named `Point` defines that macro first, and names the type `geo_R_Point`.
-fn h_prefix(inout out: List[u8], name: List[u8], names: List[List[u8]], define: bool) {
+private fn h_prefix(inout out: List[u8], name: List[u8], names: List[List[u8]], define: bool) {
     if names.len() == 0 { return }
     let guard = header_guard(name)
     bytes.append(inout out, sys.lit("#ifdef "))
@@ -837,7 +837,7 @@ fn h_prefix(inout out: List[u8], name: List[u8], names: List[List[u8]], define: 
 
 /// The C name of the length that goes with parameter `name` of fd: `<name>_len`, with more `_`
 /// while another parameter has that name.
-fn len_name(p: P, fd: ir.Fn, name: List[u8]) -> List[u8] {
+private fn len_name(p: P, fd: ir.Fn, name: List[u8]) -> List[u8] {
     let mut o = name.copy()
     bytes.append(inout o, sys.lit("_len"))
     let mut i: u32 = 0
@@ -854,7 +854,7 @@ fn len_name(p: P, fd: ir.Fn, name: List[u8]) -> List[u8] {
 
 /// The header's part for Strings, List[u8] and handles: their C types, the functions that give them
 /// back, and the rules, or nothing when no export has one.
-fn h_values(p: P) -> List[u8] {
+private fn h_values(p: P) -> List[u8] {
     let mut o: List[u8] = List.new()
     let mut texts = false
     let mut byts = false
@@ -903,7 +903,7 @@ fn h_values(p: P) -> List[u8] {
     o
 }
 
-fn has_u32(xs: List[u32], v: u32) -> bool {
+private fn has_u32(xs: List[u32], v: u32) -> bool {
     for x in xs {
         if x == v { return true }
     }
@@ -914,7 +914,7 @@ fn has_u32(xs: List[u32], v: u32) -> bool {
 /// `eider_<name>` prototype per `export fn` (`emit-header`, `build --lib`), guarded by
 /// header_guard(name). A record `Point` is `R_Point`, or `<name>_R_Point` for a C file that
 /// defines `EIDER_<NAME>_PREFIXED` before the include (h_prefix).
-pub fn header(p: P, name: List[u8]) -> List[u8] {
+fn header(p: P, name: List[u8]) -> List[u8] {
     let guard = header_guard(name)
     let mut head = sys.lit("/* generated by eider: C interface */\n#ifndef ")
     bytes.append(inout head, guard)
@@ -986,7 +986,7 @@ pub fn header(p: P, name: List[u8]) -> List[u8] {
 // under the Task's own lock (`mu`, only when T owns heap data).
 
 /// `fn(T) -> T`, Mutex[T].update's closure type (the checker interns it).
-pub fn update_fn(p: P, el: u32) -> u32 {
+fn update_fn(p: P, el: u32) -> u32 {
     let mut ps: List[u32] = List.new()
     ps.push(el)
     let l = types.find_list(p.t, ps)

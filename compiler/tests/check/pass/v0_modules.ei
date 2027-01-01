@@ -1,10 +1,10 @@
 // mode: build
-// Imports, `pub`, qualified names (types, variants, patterns, constants), aliases, and a
+// Imports, `private`, qualified names (types, variants, patterns, constants), aliases, and a
 // module calling back into the entry file's namespace.
 import eiderc.tests.check.lib.shapes
 import eiderc.tests.check.lib.chain as ch
 
-pub fn root_helper() -> i32 { 41 }
+fn root_helper() -> i32 { 41 }
 
 fn label(c: shapes.Color) -> str {
     match c {

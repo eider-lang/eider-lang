@@ -9,59 +9,59 @@ import std.ioerror
 import std.fd
 
 /// Signal numbers (the same on every system; the core translates).
-pub const HUP: i32 = 1
-pub const INT: i32 = 2
-pub const QUIT: i32 = 3
-pub const KILL: i32 = 9
-pub const USR1: i32 = 10
-pub const USR2: i32 = 12
-pub const PIPE: i32 = 13
-pub const ALRM: i32 = 14
-pub const TERM: i32 = 15
-pub const CHLD: i32 = 17
+const HUP: i32 = 1
+const INT: i32 = 2
+const QUIT: i32 = 3
+const KILL: i32 = 9
+const USR1: i32 = 10
+const USR2: i32 = 12
+const PIPE: i32 = 13
+const ALRM: i32 = 14
+const TERM: i32 = 15
+const CHLD: i32 = 17
 /// The program goes on after a stop.
-pub const CONT: i32 = 18
+const CONT: i32 = 18
 /// Ctrl-Z: stop until continued.
-pub const TSTP: i32 = 20
-pub const WINCH: i32 = 28
+const TSTP: i32 = 20
+const WINCH: i32 = 28
 
-fn set(sig: i32, how: i32) -> Result[bool, ioerror.Error] uses io {
+private fn set(sig: i32, how: i32) -> Result[bool, ioerror.Error] uses io {
     let n = os.signal_set(sig, how)
     if n < 0 { return Err(fd.error("signal", n)) }
     Ok(true)
 }
 
 /// Deliver `sig` to the signal pipe instead of its default action.
-pub fn watch(sig: i32) -> Result[bool, ioerror.Error] uses io { set(sig, 2) }
+fn watch(sig: i32) -> Result[bool, ioerror.Error] uses io { set(sig, 2) }
 
 /// Ignore `sig`.
-pub fn ignore(sig: i32) -> Result[bool, ioerror.Error] uses io { set(sig, 1) }
+fn ignore(sig: i32) -> Result[bool, ioerror.Error] uses io { set(sig, 1) }
 
 /// Back to the default action.
-pub fn reset(sig: i32) -> Result[bool, ioerror.Error] uses io { set(sig, 0) }
+fn reset(sig: i32) -> Result[bool, ioerror.Error] uses io { set(sig, 0) }
 
 /// Block `sig` in this thread (it stays pending until unblocked).
-pub fn block(sig: i32) -> Result[bool, ioerror.Error] uses io {
+fn block(sig: i32) -> Result[bool, ioerror.Error] uses io {
     let n = os.signal_mask(sig, true)
     if n < 0 { return Err(fd.error("signal mask", n)) }
     Ok(true)
 }
 
-pub fn unblock(sig: i32) -> Result[bool, ioerror.Error] uses io {
+fn unblock(sig: i32) -> Result[bool, ioerror.Error] uses io {
     let n = os.signal_mask(sig, false)
     if n < 0 { return Err(fd.error("signal mask", n)) }
     Ok(true)
 }
 
 /// The signal pipe's read end (non-blocking; the same every time; never close it).
-pub fn events_fd() -> Result[i32, ioerror.Error] uses io {
+fn events_fd() -> Result[i32, ioerror.Error] uses io {
     let n = os.signal_fd()
     if n < 0 { return Err(fd.error("signal pipe", n)) }
     Ok(n as i32)
 }
 
 /// The signals delivered since the last call, in order (empty if none).
-pub fn pending() -> Result[List[i32], ioerror.Error] uses io {
+fn pending() -> Result[List[i32], ioerror.Error] uses io {
     let f = events_fd()?
     let mut out: List[i32] = List.new()
     while true {
@@ -74,7 +74,7 @@ pub fn pending() -> Result[List[i32], ioerror.Error] uses io {
 
 /// Send `sig` to process `pid` (0: only check that it exists). io, fs and net: a signal can
 /// make another program do anything (as core/os.ei's kill).
-pub fn send(pid: i32, sig: i32) -> Result[bool, ioerror.Error] uses io, fs, net {
+fn send(pid: i32, sig: i32) -> Result[bool, ioerror.Error] uses io, fs, net {
     let n = os.kill(pid, sig)
     if n < 0 { return Err(fd.error("kill", n)) }
     Ok(true)

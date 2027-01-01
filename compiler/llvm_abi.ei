@@ -34,55 +34,55 @@
 import eiderc.types
 import eiderc.lower
 
-const C_NONE: u32 = 0
-pub const C_SSE: u32 = 1
-const C_INTEGER: u32 = 2
-const C_MEMORY: u32 = 3
+private const C_NONE: u32 = 0
+const C_SSE: u32 = 1
+private const C_INTEGER: u32 = 2
+private const C_MEMORY: u32 = 3
 /// Refinements of a piece's class, for the type its register holds: C_SSEV is two floats in
 /// one XMM register (`<2 x float>`; an SSE piece of 32 bits is a `float`, of 64 a `double`),
 /// C_HFA (AArch64) an array of one to four floats or doubles, passed in FP registers
 /// (b0 = 32 or 64 bits an element, n = the count).
-pub const C_SSEV: u32 = 5
-pub const C_HFA: u32 = 6
+const C_SSEV: u32 = 5
+const C_HFA: u32 = 6
 /// AArch64 markers: in c0 of A_COERCE, the two pieces travel as `[2 x i64]`; in c0 of
 /// A_BYVAL, a pointer to the caller's copy (no `byval`); in c1 of A_DIRECT, no extension.
-pub const C_PAIR: u32 = 9
-pub const C_PTR: u32 = 8
-pub const NOEXT: u32 = 7
+const C_PAIR: u32 = 9
+const C_PTR: u32 = 8
+const NOEXT: u32 = 7
 
 /// A parameter type that is a pointer to the type below this bit (an `inout` parameter,
 /// glue's `T *x`); every other parameter type is an Eider type id (str: a C pointer).
-const PTR_TO: u32 = 2147483648
+private const PTR_TO: u32 = 2147483648
 
 /// How one value crosses: A_DIRECT a scalar in its own register (bool is `i1 zeroext`),
 /// A_COERCE an aggregate in `n` eightbytes (bits of each in b0/b1; class in c0/c1), A_BYVAL
 /// a MEMORY argument on the stack, A_SRET a MEMORY result through a hidden pointer, A_VOID
 /// nothing (a () result).
-pub const A_VOID: u32 = 0
-pub const A_DIRECT: u32 = 1
-pub const A_COERCE: u32 = 2
-pub const A_BYVAL: u32 = 3
-pub const A_SRET: u32 = 4
+const A_VOID: u32 = 0
+const A_DIRECT: u32 = 1
+const A_COERCE: u32 = 2
+const A_BYVAL: u32 = 3
+const A_SRET: u32 = 4
 
-pub type Arg = { kind: u32, ty: u32, n: u32, b0: u32, b1: u32, c0: u32, c1: u32 }
-pub type Sig = { ret: Arg, args: List[Arg] }
+type Arg = { kind: u32, ty: u32, n: u32, b0: u32, b1: u32, c0: u32, c1: u32 }
+type Sig = { ret: Arg, args: List[Arg] }
 
 /// One scalar leaf of a flattened aggregate.
-type Leaf = { off: u64, size: u64, cls: u32 }
+private type Leaf = { off: u64, size: u64, cls: u32 }
 
 /// Layout memo: size and alignment per type id (0: not computed yet), and how a value of
 /// the type crosses as an argument and as a result (arg_of; `known` bit 1: as an argument,
 /// bit 2: as a result).
 /// The targets: x86-64 (System V), AArch64 (AAPCS64), wasm32, x86-64 Windows (the Microsoft convention).
-pub const X86_64: u32 = 0
-const AARCH64: u32 = 1
-pub const WASM32: u32 = 2
-const X86_64_WIN: u32 = 3
+const X86_64: u32 = 0
+private const AARCH64: u32 = 1
+const WASM32: u32 = 2
+private const X86_64_WIN: u32 = 3
 
 /// `ptr`: the size of a pointer (8, or 4 on wasm32), `wasm`: wasm32's C ABI, `a64`: AAPCS64, `win`: x86-64 Windows.
-pub type Lay = { size: List[u64], align: List[u64], arg: List[Arg], res: List[Arg], known: List[u8], ptr: u64, wasm: bool, a64: bool, win: bool }
+type Lay = { size: List[u64], align: List[u64], arg: List[Arg], res: List[Arg], known: List[u8], ptr: u64, wasm: bool, a64: bool, win: bool }
 
-pub fn new_lay(p: lower.P, arch: u32) -> Lay {
+fn new_lay(p: lower.P, arch: u32) -> Lay {
     let pt: u64 = if arch == WASM32 { 4 } else { 8 }
     let mut l = Lay(List.new(), List.new(), List.new(), List.new(), List.new(), pt, arch == WASM32, arch == AARCH64, arch == X86_64_WIN)
     let none = Arg(A_VOID, 0, 0, 0, 0, 0, 0)
@@ -96,10 +96,10 @@ pub fn new_lay(p: lower.P, arch: u32) -> Lay {
     l
 }
 
-fn up(x: u64, a: u64) -> u64 { (x + a - 1) / a * a }
+private fn up(x: u64, a: u64) -> u64 { (x + a - 1) / a * a }
 
 /// Whether values of ty are C scalars (integers, bool, str, () and pointers).
-pub fn scalar(p: lower.P, ty: u32) -> bool {
+fn scalar(p: lower.P, ty: u32) -> bool {
     if ty >= PTR_TO { return true }
     let k = types.kind(p.t, ty)
     k == types.T_INT || k == types.T_FLOAT || k == types.T_BOOL || k == types.T_STR || k == types.T_UNIT || k == types.T_NEVER
@@ -108,7 +108,7 @@ pub fn scalar(p: lower.P, ty: u32) -> bool {
 /// Whether type ty crosses a WebAssembly export as memory, copied by the loader (String,
 /// List[u8]; check.wasm_memory_ty): such an export is built as `eider.raw.<name>`, taking and
 /// returning the value itself, and wasm.ei's C wrapper exports `eider_<name>` over it.
-pub fn wasm_memory(p: lower.P, ty: u32) -> bool {
+fn wasm_memory(p: lower.P, ty: u32) -> bool {
     if ty >= PTR_TO { return false }
     let k = types.kind(p.t, ty)
     k == types.T_STRING || k == types.T_LIST
@@ -116,7 +116,7 @@ pub fn wasm_memory(p: lower.P, ty: u32) -> bool {
 
 /// The fields of a struct-like type by value: record fields, tuple elements, a variant's
 /// fields (variant v of enum ty; NONE for the type itself).
-pub fn parts(p: lower.P, ty: u32, v: u32) -> List[u32] {
+fn parts(p: lower.P, ty: u32, v: u32) -> List[u32] {
     let mut out: List[u32] = List.new()
     let k = types.kind(p.t, ty)
     if k == types.T_TUPLE { return types.elems(p.t, ty) }
@@ -131,7 +131,7 @@ pub fn parts(p: lower.P, ty: u32, v: u32) -> List[u32] {
 }
 
 /// Size and alignment of a C struct of these members, in order.
-pub fn struct_of(inout l: Lay, p: lower.P, ms: List[u32]) -> List[u64] {
+fn struct_of(inout l: Lay, p: lower.P, ms: List[u32]) -> List[u64] {
     let mut off: u64 = 0
     let mut al: u64 = 1
     for m in ms {
@@ -147,7 +147,7 @@ pub fn struct_of(inout l: Lay, p: lower.P, ms: List[u32]) -> List[u64] {
 }
 
 /// The byte offset of member i of a struct of members ms.
-pub fn offset_of(inout l: Lay, p: lower.P, ms: List[u32], i: u32) -> u64 {
+fn offset_of(inout l: Lay, p: lower.P, ms: List[u32], i: u32) -> u64 {
     let mut off: u64 = 0
     for j in 0..ms.len() {
         let a = align(inout l, p, ms[j])
@@ -159,7 +159,7 @@ pub fn offset_of(inout l: Lay, p: lower.P, ms: List[u32], i: u32) -> u64 {
 }
 
 /// The union of an enum with payloads: (size, align) of `union { struct {...} v<i>; ... }`.
-pub fn union_of(inout l: Lay, p: lower.P, ty: u32) -> List[u64] {
+fn union_of(inout l: Lay, p: lower.P, ty: u32) -> List[u64] {
     let d = types.def_of(p.t, ty)
     let mut sz: u64 = 0
     let mut al: u64 = 1
@@ -175,7 +175,7 @@ pub fn union_of(inout l: Lay, p: lower.P, ty: u32) -> List[u64] {
     r
 }
 
-fn compute(inout l: Lay, p: lower.P, ty: u32) {
+private fn compute(inout l: Lay, p: lower.P, ty: u32) {
     let t = types.get(p.t, ty)
     let k = t.kind
     let mut s: u64 = l.ptr.copy()
@@ -233,13 +233,13 @@ fn compute(inout l: Lay, p: lower.P, ty: u32) {
     l.align[ty as usize] = a
 }
 
-pub fn size(inout l: Lay, p: lower.P, ty: u32) -> u64 {
+fn size(inout l: Lay, p: lower.P, ty: u32) -> u64 {
     if ty >= PTR_TO { return l.ptr }
     if l.size[ty as usize] == 0 { compute(inout l, p, ty) }
     l.size[ty as usize]
 }
 
-pub fn align(inout l: Lay, p: lower.P, ty: u32) -> u64 {
+fn align(inout l: Lay, p: lower.P, ty: u32) -> u64 {
     if ty >= PTR_TO { return l.ptr }
     if l.align[ty as usize] == 0 { compute(inout l, p, ty) }
     l.align[ty as usize]
@@ -249,7 +249,7 @@ pub fn align(inout l: Lay, p: lower.P, ty: u32) -> u64 {
 
 /// The scalar leaves of a value of type ty at byte offset `off` (every leaf is INTEGER:
 /// Eider has no floating point). Union members (an enum's variants) overlap.
-fn leaves(inout l: Lay, p: lower.P, ty: u32, off: u64, inout out: List[Leaf]) {
+private fn leaves(inout l: Lay, p: lower.P, ty: u32, off: u64, inout out: List[Leaf]) {
     if scalar(p, ty) {
         let cls = if ty < PTR_TO && types.kind(p.t, ty) == types.T_FLOAT { C_SSE } else { C_INTEGER }
         out.push(Leaf(off, size(inout l, p, ty), cls))
@@ -309,7 +309,7 @@ fn leaves(inout l: Lay, p: lower.P, ty: u32, off: u64, inout out: List[Leaf]) {
 }
 
 /// The psABI merge of two classes of one eightbyte.
-fn merge(a: u32, b: u32) -> u32 {
+private fn merge(a: u32, b: u32) -> u32 {
     if a == b { return a }
     if a == C_NONE { return b }
     if b == C_NONE { return a }
@@ -320,7 +320,7 @@ fn merge(a: u32, b: u32) -> u32 {
 
 /// The classes of the eightbytes of an aggregate of `size` bytes with these leaves (one
 /// C_MEMORY entry when it is passed in memory).
-fn classify(sz: u64, ls: List[Leaf]) -> List[u32] {
+private fn classify(sz: u64, ls: List[Leaf]) -> List[u32] {
     let mut out: List[u32] = List.new()
     if sz > 16 {
         out.push(C_MEMORY)
@@ -351,14 +351,14 @@ fn classify(sz: u64, ls: List[Leaf]) -> List[u32] {
     out
 }
 
-fn bits_of(sz: u64, i: u64) -> u32 {
+private fn bits_of(sz: u64, i: u64) -> u32 {
     let rest = sz - i * 8
     if rest >= 8 { return 64 }
     (rest * 8) as u32
 }
 
 /// How a value of type ty crosses on its own, ignoring register pressure (memoized per type).
-pub fn arg_of(inout l: Lay, p: lower.P, ty: u32, is_ret: bool) -> Arg {
+fn arg_of(inout l: Lay, p: lower.P, ty: u32, is_ret: bool) -> Arg {
     if ty >= PTR_TO { return classify_arg(inout l, p, ty, is_ret) }
     let bit: u8 = if is_ret { 2 } else { 1 }
     if (l.known[ty as usize] & bit) != 0 {
@@ -371,7 +371,7 @@ pub fn arg_of(inout l: Lay, p: lower.P, ty: u32, is_ret: bool) -> Arg {
     a
 }
 
-fn classify_arg(inout l: Lay, p: lower.P, ty: u32, is_ret: bool) -> Arg {
+private fn classify_arg(inout l: Lay, p: lower.P, ty: u32, is_ret: bool) -> Arg {
     if ty < PTR_TO && (ty == types.UNIT || ty == types.NEVER) && is_ret { return Arg(A_VOID, ty, 0, 0, 0, 0, 0) }
     if scalar(p, ty) {
         let cls = if ty < PTR_TO && types.kind(p.t, ty) == types.T_FLOAT { C_SSE } else { C_INTEGER }
@@ -430,7 +430,7 @@ fn classify_arg(inout l: Lay, p: lower.P, ty: u32, is_ret: bool) -> Arg {
 
 /// The class and width of SSE eightbyte i: a double (C_SSE, 64), two floats (C_SSEV, 64), or one
 /// float with nothing after it in the eightbyte (C_SSE, 32), as clang types it.
-fn sse_piece(ls: List[Leaf], i: u64) -> List[u32] {
+private fn sse_piece(ls: List[Leaf], i: u64) -> List[u32] {
     let lo = i * 8
     let mut second = false
     let mut wide = false
@@ -456,7 +456,7 @@ fn sse_piece(ls: List[Leaf], i: u64) -> List[u32] {
 
 /// AAPCS64: the number of members (1 to 4) of a homogeneous floating-point aggregate whose
 /// scalar leaves `ls` are all floats, or all doubles, with no padding; 0 when it isn't one.
-fn hfa_count(ls: List[Leaf], sz: u64) -> u32 {
+private fn hfa_count(ls: List[Leaf], sz: u64) -> u32 {
     if ls.len() == 0 || ls.len() > 4 { return 0 }
     let w = ls[0].size
     for x in ls {
@@ -469,7 +469,7 @@ fn hfa_count(ls: List[Leaf], sz: u64) -> u32 {
 /// The convention of a C function taking `params` and returning `ret`, with the integer
 /// registers counted (6, one taken by an sret pointer): an aggregate whose eightbytes don't
 /// fit in what is left goes byval.
-pub fn sig(inout l: Lay, p: lower.P, params: List[u32], ret: u32) -> Sig {
+fn sig(inout l: Lay, p: lower.P, params: List[u32], ret: u32) -> Sig {
     let r = arg_of(inout l, p, ret, true)
     if l.wasm || l.a64 || l.win {
         let mut wargs: List[Arg] = List.new()

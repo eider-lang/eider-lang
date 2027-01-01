@@ -106,7 +106,7 @@ got=$(target/eiderc --version)
 [ "$got" = "eiderc $V" ] || die "target/eiderc prints \`$got\`, not \`eiderc $V\`: rebuild it (rm target/eiderc)"
 got=$(scripts/eider-pkg --version)
 [ "$got" = "eider-pkg $V" ] || die "eider-pkg prints \`$got\`, not \`eider-pkg $V\`"
-key_id=$(sed -n 's/^pub const KEY_ID: str = "\(.*\)"$/\1/p' packages/eider/release_key.ei)
+key_id=$(sed -n 's/^\(pub \)*const KEY_ID: str = "\(.*\)"$/\2/p' packages/eider/release_key.ei)
 if [ -n "$binaries" ] && [ "$key_id" = 0000000000000000 ]; then
   die "packages/eider/release_key.ei has no release key yet: sh scripts/release-key.sh, then commit it"
 fi

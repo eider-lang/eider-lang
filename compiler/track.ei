@@ -23,31 +23,31 @@ import std.bytes
 import std.fs
 import eiderc.sha256
 
-pub const READ: u8 = 82
-const EXISTS: u8 = 69
-const IS_DIR: u8 = 68
-const KIND: u8 = 75
-const CANONICAL: u8 = 67
-const LIST: u8 = 76
+const READ: u8 = 82
+private const EXISTS: u8 = 69
+private const IS_DIR: u8 = 68
+private const KIND: u8 = 75
+private const CANONICAL: u8 = 67
+private const LIST: u8 = 76
 
 /// The questions asked so far (`kinds`, `paths`, `vals`, parallel), each once (`seen`: kind byte
 /// and path -> index). `bad`: something that can't be recorded faithfully happened (a path with a
 /// newline or a tab, one question with two answers during one build): no manifest is written.
-pub type Rec = { on: bool, bad: bool, kinds: List[u8], paths: List[List[u8]], vals: List[List[u8]], seen: Map[List[u8], u32] }
+type Rec = { on: bool, bad: bool, kinds: List[u8], paths: List[List[u8]], vals: List[List[u8]], seen: Map[List[u8], u32] }
 
-pub fn off() -> Rec { Rec(false, false, List.new(), List.new(), List.new(), Map.new()) }
+fn off() -> Rec { Rec(false, false, List.new(), List.new(), List.new(), Map.new()) }
 
-pub fn new() -> Rec { Rec(true, false, List.new(), List.new(), List.new(), Map.new()) }
+fn new() -> Rec { Rec(true, false, List.new(), List.new(), List.new(), Map.new()) }
 
 /// `<length>:<SHA-256>` of `data`.
-fn sig(data: List[u8]) -> List[u8] {
+private fn sig(data: List[u8]) -> List[u8] {
     let mut v = bytes.from_u64(data.len() as u64)
     v.push(58)
     bytes.append(inout v, bytes.hex(sha256.digest(sha256.new(), data)))
     v
 }
 
-fn names_sig(names: List[List[u8]]) -> List[u8] {
+private fn names_sig(names: List[List[u8]]) -> List[u8] {
     let mut h = sha256.start(sha256.new())
     let mut zero: List[u8] = List.new()
     zero.push(0)
@@ -61,9 +61,9 @@ fn names_sig(names: List[List[u8]]) -> List[u8] {
     v
 }
 
-fn flag(b: bool) -> List[u8] { if b { sys.lit("1") } else { sys.lit("0") } }
+private fn flag(b: bool) -> List[u8] { if b { sys.lit("1") } else { sys.lit("0") } }
 
-fn kind_val(k: fs.Kind) -> List[u8] {
+private fn kind_val(k: fs.Kind) -> List[u8] {
     match k {
         fs.Missing => sys.lit("0")
         fs.File => sys.lit("1")
@@ -73,7 +73,7 @@ fn kind_val(k: fs.Kind) -> List[u8] {
     }
 }
 
-fn canon_val(r: Result[List[u8], ioerror.Error]) -> List[u8] {
+private fn canon_val(r: Result[List[u8], ioerror.Error]) -> List[u8] {
     match r {
         Ok(c) => {
             let mut v = sys.lit("=")
@@ -85,7 +85,7 @@ fn canon_val(r: Result[List[u8], ioerror.Error]) -> List[u8] {
 }
 
 /// Whether `t` can be a field of a manifest line: no newline, no tab.
-pub fn plain(t: List[u8]) -> bool {
+fn plain(t: List[u8]) -> bool {
     for b in t {
         if b == 10 || b == 9 || b == 13 || b == 0 { return false }
     }
@@ -93,7 +93,7 @@ pub fn plain(t: List[u8]) -> bool {
 }
 
 /// Note that question `kind` about `path` was answered `val`.
-pub fn note(inout r: Rec, kind: u8, path: List[u8], val: List[u8]) {
+fn note(inout r: Rec, kind: u8, path: List[u8], val: List[u8]) {
     if !r.on { return }
     if !plain(path) || !plain(val) {
         r.bad = true
@@ -116,7 +116,7 @@ pub fn note(inout r: Rec, kind: u8, path: List[u8], val: List[u8]) {
     r.vals.push(val)
 }
 
-pub fn read(inout r: Rec, path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
+fn read(inout r: Rec, path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
     let got = fs.read(path)
     if r.on {
         match got {
@@ -127,31 +127,31 @@ pub fn read(inout r: Rec, path: List[u8]) -> Result[List[u8], ioerror.Error] use
     got
 }
 
-pub fn exists(inout r: Rec, path: List[u8]) -> bool uses fs {
+fn exists(inout r: Rec, path: List[u8]) -> bool uses fs {
     let b = fs.exists(path)
     if r.on { note(inout r, EXISTS, path, flag(b)) }
     b
 }
 
-pub fn is_dir(inout r: Rec, path: List[u8]) -> bool uses fs {
+fn is_dir(inout r: Rec, path: List[u8]) -> bool uses fs {
     let b = fs.is_dir(path)
     if r.on { note(inout r, IS_DIR, path, flag(b)) }
     b
 }
 
-pub fn kind(inout r: Rec, path: List[u8]) -> fs.Kind uses fs {
+fn kind(inout r: Rec, path: List[u8]) -> fs.Kind uses fs {
     let k = fs.kind(path)
     if r.on { note(inout r, KIND, path, kind_val(k)) }
     k
 }
 
-pub fn canonical(inout r: Rec, path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
+fn canonical(inout r: Rec, path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
     let c = fs.canonical(path)
     if r.on { note(inout r, CANONICAL, path, canon_val(c)) }
     c
 }
 
-pub fn list(inout r: Rec, path: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
+fn list(inout r: Rec, path: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
     let l = fs.list(path)
     if r.on {
         match l {
@@ -163,7 +163,7 @@ pub fn list(inout r: Rec, path: List[u8]) -> Result[List[List[u8]], ioerror.Erro
 }
 
 /// The questions of `r` from number `n` on.
-pub fn after(r: Rec, n: usize) -> Rec {
+fn after(r: Rec, n: usize) -> Rec {
     let mut out = new()
     out.on = r.on
     out.bad = r.bad
@@ -176,7 +176,7 @@ pub fn after(r: Rec, n: usize) -> Rec {
 }
 
 /// Whether question `kind` about `path` is answered `val` now. An unknown kind is not.
-pub fn holds(kind: u8, path: List[u8], val: List[u8]) -> bool uses fs {
+fn holds(kind: u8, path: List[u8], val: List[u8]) -> bool uses fs {
     if kind == EXISTS { return bytes.eq(flag(fs.exists(path)), val) }
     if kind == IS_DIR { return bytes.eq(flag(fs.is_dir(path)), val) }
     if kind == KIND { return bytes.eq(kind_val(fs.kind(path)), val) }

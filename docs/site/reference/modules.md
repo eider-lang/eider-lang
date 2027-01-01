@@ -1,7 +1,7 @@
 # Modules and packages
 
 Read this page to split a program over several files, to use a library, or to find out why an import doesn't resolve.
-Every `.ei` file is a *module*. A module uses another with `import`, and sees only the items the other declares `pub`.
+Every `.ei` file is a *module*. A module uses another with `import`, and sees every item of it that is not marked `private` or `internal`.
 A *package* is a directory with an `eider.toml`: a program or library with a name, a version and dependencies.
 
 ```eider
@@ -125,33 +125,70 @@ Write the dotted form (`import std.fs`); only an import that has none, such as
 
 ## Visibility
 
-Items are private to their module unless declared `pub`: functions, types (records, enums,
-aliases), constants and traits. Using a private item from another module is E0801 ("mark
-it `pub` in its own file"). What `pub` makes visible:
+Everything is public unless it says otherwise. Two words narrow that:
 
-- `pub type` makes the type, its fields and, for an enum, its variants usable;
-- `pub fn`, `pub const`, `pub trait`, `pub extern "c" fn`, `pub unsafe fn`;
-- methods in an `impl` follow the visibility of their type (an `impl` takes no `pub`);
-- `export fn` is always public.
+| Write | Who can use it |
+|---|---|
+| `fn load()` | everyone |
+| `internal fn load()` | the modules of the same package |
+| `private fn load()` | this file |
 
-A type in a public signature, field or alias must be visible too: when another module uses `pub fn load() -> Row` and
-`Row` is private, that is E0801 at the declaration. Mark the type `pub`.
+The words go before a function, type, trait, constant or `attr`. Before a field, or a method or constant in an `impl`, `private`
+means the type itself: only its own `impl` blocks, in the file that declares it, can use the member.
 
-### `pub(pkg)`: visible inside the package
+```eider
+type Account = { owner: String, private cents: i64 }
 
-`pub(pkg)` is the one level between private and `pub`: the item is visible to every module of its own
-package and to no other package. It goes where `pub` goes (`pub(pkg) fn`, `pub(pkg) type`,
-`pub(pkg) const`, `pub(pkg) trait`, `pub(pkg) unsafe fn`, an `attr` declaration). Use it for what the
-modules of a library share but its users must not depend on.
+impl Account {
+    fn open(owner: String) -> Account { Account(owner, 0) }
+    fn deposit(inout self, cents: i64) {
+        assert(cents > 0)
+        self.cents += cents
+    }
+    fn balance(self) -> i64 { self.cents }
+}
+
+fn main() uses io {
+    let mut a = Account.open("Ada")
+    a.deposit(250)
+    print("{a.owner} has {a.balance()}")
+}
+```
+
+```output
+Ada has 250
+```
+
+No other code can write `a.cents = -1`, so a balance is always the sum of its deposits. That is what `private` is for: a rule
+that only the type has to keep.
+
+```eider,compile_fail=E0801
+type Account = { owner: String, private cents: i64 }
+
+fn main() uses io {
+    let a = Account("Ada", 0)
+    print(a.cents)
+}
+```
+
+- **A record with a field you can't use can't be made with `Account(...)`** either: call a function of the type. The same goes
+  for naming the field in a pattern; `..` is always fine.
+- **The value as a whole works as before**: `==`, `copy`, `print`, derived traits and [reflection](reflection.md) (so also
+  `json.encode`) include private fields.
+- **An enum's variants and a trait's methods** are as visible as the enum or trait, and take no word of their own. Neither does an
+  `impl`, a `test` or an `export fn`.
+- **Tests** can use everything in the program.
+- **What you show must be usable**: when another module uses `fn load() -> Row` and `Row` is private, that is E0801 at the
+  declaration. Make `Row` as visible as `load`.
+- `private` and `internal` are words only in these places; a variable or function can have the name.
+
+Files that belong to no package (no `eider.toml`) count as one package when they are in the same directory. Generated
+documentation (`eider doc`) lists public items only.
 
 ```eider,ignore
 // geo/util.ei
-pub(pkg) fn scaled(n: i64) -> i64 { n * 10 }   // geo.ei may call it; a package that depends on geo may not
+internal fn scaled(n: i64) -> i64 { n * 10 }   // geo.ei may call it; a package that depends on geo may not
 ```
-
-From another package the item is E0801, and the help says it is `pub(pkg)`. Files that belong to no
-package (no `eider.toml`) count as one package when they are in the same directory. Generated
-documentation (`eider doc`) lists `pub` items only. Anything else in the parentheses is E0001.
 
 ```eider,compile_fail=E0801
 import std.strings
@@ -162,6 +199,17 @@ fn main() uses io {
 ```
 
 (`strings.empty` is a private helper of std/strings.)
+
+### `pub` in older code
+
+Before 0.14 it was the other way round: everything was private unless it said `pub`. `pub` is now an error that says what to
+write:
+
+| Before 0.14 | Now |
+|---|---|
+| `pub fn load()` | `fn load()` |
+| `pub(pkg) fn load()` | `internal fn load()` |
+| `fn load()` | `private fn load()` |
 
 ## The `module` line
 

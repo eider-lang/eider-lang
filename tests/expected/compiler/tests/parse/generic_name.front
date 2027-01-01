@@ -1,1 +1,1 @@
-{"error":"E0001","span":{"file":"./compiler/tests/parse/generic_name.ei","line":1,"col":6},"message":"expected a name"}
+{"error":"E0001","span":{"file":"./compiler/tests/parse/generic_name.ei","line":1,"col":14},"message":"expected a name"}

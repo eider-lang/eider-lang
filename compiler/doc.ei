@@ -15,7 +15,7 @@
 // (the text after `///` and one space, verbatim, joined with newlines); a field, variant or
 // method that starts its own line has one too. A module's doc is every `//!` line of the
 // file that starts in column 1 (runs separated by other lines are joined with a blank
-// line); they normally open the file. Items without `pub` are left out unless `--private`
+// line); they normally open the file. `private` and `internal` items are left out unless `--private`
 // (impls follow their type's visibility; everything in the prelude is public).
 //
 // Anchors are stable: a top-level item is its name; a field, variant or method is
@@ -39,16 +39,16 @@ import eiderc.lock
 import eiderc.front
 
 /// A link from bytes start..end of a signature to an item (`pkg/path#anchor`).
-type Link = { start: u32, end: u32, to: List[u8] }
+private type Link = { start: u32, end: u32, to: List[u8] }
 
 /// A type parameter and its bounds, as source text.
-type Generic = { name: List[u8], bounds: List[List[u8]] }
+private type Generic = { name: List[u8], bounds: List[List[u8]] }
 
 /// An item or a member of one (field, variant, method). `kids` index `Api.items`. `kind`:
 /// fn, record, enum, alias, trait, impl, const, field, variant, method. `extra` holds
 /// kind-specific string fields as (key, value) pairs: impl `trait`, `for`, `for_link`;
 /// const `type`; fn and method `flags` (space-separated extern, unsafe, export).
-type Item = {
+private type Item = {
     kind: List[u8], name: List[u8], anchor: List[u8], sig: List[u8], links: List[Link],
     doc: List[u8], line: u32, public: bool, generics: List[Generic], caps: List[List[u8]],
     kids: List[u32], keys: List[List[u8]], vals: List[List[u8]],
@@ -57,18 +57,18 @@ type Item = {
 /// A documented module: its package, its path in the package (no extension), its file
 /// (relative to the package directory; in no package, as loaded), its doc (from line
 /// `doc_line`, 0 without one) and its items.
-type Module = { package: List[u8], path: List[u8], file: List[u8], doc: List[u8], doc_line: u32, items: List[u32] }
+private type Module = { package: List[u8], path: List[u8], file: List[u8], doc: List[u8], doc_line: u32, items: List[u32] }
 
-type Package = { name: List[u8], dir: List[u8], version: List[u8], description: List[u8] }
+private type Package = { name: List[u8], dir: List[u8], version: List[u8], description: List[u8] }
 
 /// `toolchain`: the toolchain's version, the first line of `<toolchain root>/VERSION` (empty without one).
-pub type Api = { toolchain: List[u8], packages: List[Package], modules: List[Module], items: List[Item], warnings: List[diag.Diag] }
+type Api = { toolchain: List[u8], packages: List[Package], modules: List[Module], items: List[Item], warnings: List[diag.Diag] }
 
-const NONE: u32 = 4294967295
+private const NONE: u32 = 4294967295
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
-fn canon(path: List[u8]) -> List[u8] uses fs {
+private fn canon(path: List[u8]) -> List[u8] uses fs {
     match fs.canonical(path) {
         Ok(x) => x
         Err(_) => path
@@ -78,7 +78,7 @@ fn canon(path: List[u8]) -> List[u8] uses fs {
 // ---- loading
 
 /// The API of `target` (a directory or a .ei file); Err is a message for `eiderc doc:`.
-pub fn api(target: List[u8], private: bool) -> Result[Api, List[u8]] uses io, fs {
+fn api(target: List[u8], private: bool) -> Result[Api, List[u8]] uses io, fs {
     let dir_mode = fs.is_dir(target)
     let mut entry = target.copy()
     let mut src: List[u8] = List.new()
@@ -178,7 +178,7 @@ pub fn api(target: List[u8], private: bool) -> Result[Api, List[u8]] uses io, fs
             }
         }
     }
-    let mut b = B(p, private, List.new(), List.new(), List.new(), List.new())
+    let mut b = B(p, private, programs(p), List.new(), List.new(), List.new(), List.new())
     for m in 0..b.p.mods.len() { b.tables.push(type_table(b, m as u32)) }
     for m in 0..b.p.mods.len() { b.idents.push(ident_of(b, m as u32)) }
     // in order of package, then module path
@@ -207,14 +207,14 @@ pub fn api(target: List[u8], private: bool) -> Result[Api, List[u8]] uses io, fs
 }
 
 /// The toolchain's version: the first line of `<toolchain root>/VERSION`, or empty.
-fn toolchain_version() -> List[u8] uses io, fs {
+private fn toolchain_version() -> List[u8] uses io, fs {
     match fs.read(fs.join(resolve.toolchain_root(), s("VERSION"))) {
         Ok(t) => bytes.trim(bytes.split(t, 10)[0])
         Err(_) => List.new()
     }
 }
 
-fn hidden(f: List[u8]) -> bool {
+private fn hidden(f: List[u8]) -> bool {
     if f.len() > 0 && f[0] == 46 { return true }
     match bytes.find(f, s("/."), 0) {
         Some(_) => true
@@ -222,7 +222,7 @@ fn hidden(f: List[u8]) -> bool {
     }
 }
 
-fn package_info(id: Ident) -> Package uses fs {
+private fn package_info(id: Ident) -> Package uses fs {
     let mut version: List[u8] = List.new()
     let mut description: List[u8] = List.new()
     if id.dir.len() > 0 {
@@ -243,7 +243,7 @@ fn package_info(id: Ident) -> Package uses fs {
 }
 
 /// Indexes of `keys` in ascending byte order (insertion sort: a few hundred modules).
-fn sorted(keys: List[List[u8]]) -> List[u32] {
+private fn sorted(keys: List[List[u8]]) -> List[u32] {
     let mut idx: List[u32] = List.new()
     for i in 0..keys.len() {
         idx.push(i as u32)
@@ -262,11 +262,13 @@ fn sorted(keys: List[List[u8]]) -> List[u32] {
 
 /// Where a module lives for links: package name and directory ("" in no package), path in
 /// the package without the extension, the file relative to the package directory.
-type Ident = { package: List[u8], dir: List[u8], path: List[u8], file: List[u8] }
+private type Ident = { package: List[u8], dir: List[u8], path: List[u8], file: List[u8] }
 
-type B = {
+private type B = {
     p: resolve.Program,
     private: bool,
+    /// By module: whether it is a program's main file.
+    programs: List[bool],
     items: List[Item],
     /// per module: type and trait symbols -> anchor (public ones, or every one in the prelude)
     tables: List[Map[u32, List[u8]]],
@@ -275,7 +277,7 @@ type B = {
     taken: List[List[u8]],
 }
 
-fn ident_of(b: B, m: u32) -> Ident uses io, fs {
+private fn ident_of(b: B, m: u32) -> Ident uses io, fs {
     let md = b.p.mods[m as usize]
     if m == b.p.prelude {
         let dir = canon(fs.join(resolve.toolchain_root(), s("core")))
@@ -298,25 +300,52 @@ fn ident_of(b: B, m: u32) -> Ident uses io, fs {
     Ident(List.new(), List.new(), strip_ext(base), md.path)
 }
 
-fn strip_ext(f: List[u8]) -> List[u8] {
+private fn strip_ext(f: List[u8]) -> List[u8] {
     if bytes.ends_with(f, s(".ei")) { return bytes.slice(f, 0, f.len() - 3) }
     f
 }
 
-fn node(b: B, m: u32, id: u32) -> ast.Node { b.p.mods[m as usize].ast.nodes[id as usize] }
-fn at(b: B, m: u32, start: u32, i: u32) -> u32 { b.p.mods[m as usize].ast.extra[(start + i) as usize] }
-fn nm(b: B, sym: u32) -> List[u8] { intern.name(b.p.names, sym) }
+private fn node(b: B, m: u32, id: u32) -> ast.Node { b.p.mods[m as usize].ast.nodes[id as usize] }
+private fn at(b: B, m: u32, start: u32, i: u32) -> u32 { b.p.mods[m as usize].ast.extra[(start + i) as usize] }
+private fn nm(b: B, sym: u32) -> List[u8] { intern.name(b.p.names, sym) }
 
-fn items_of(b: B, m: u32) -> List[u32] {
+private fn items_of(b: B, m: u32) -> List[u32] {
     let a = b.p.mods[m as usize].ast
     let mut out: List[u32] = List.new()
     for k in 0..a.items_len { out.push(ast.at(a, a.items_start, k)) }
     out
 }
 
-/// Whether item n (top level) is public: `pub`, or anything in the prelude.
-fn is_pub(b: B, m: u32, n: ast.Node) -> bool {
+/// The word before an item in a signature: nothing when it is public (#393).
+private fn vis_word(v: u32) -> str {
+    if v == 1 { return "" }
+    if v == ast.PKG_ONLY { "internal " } else { "private " }
+}
+
+/// A function's visibility, as an item's `b`.
+private fn fn_vis(n: ast.Node) -> u32 {
+    if ast.has(n.b, ast.FN_PKG) { return ast.PKG_ONLY }
+    if ast.has(n.b, ast.FN_PUBLIC) { 1 } else { 0 }
+}
+
+/// By module: whether it has a `main`. Nothing imports such a file, so its items are not documented.
+private fn programs(p: resolve.Program) -> List[bool] {
+    let mut out: List[bool] = List.new()
+    for m in p.mods {
+        let mut main = false
+        for k in 0..m.ast.items_len {
+            let n = m.ast.nodes[ast.at(m.ast, m.ast.items_start, k) as usize]
+            if n.kind == ast.IFn && bytes.eq(intern.name(p.names, n.a), sys.lit("main")) { main = true }
+        }
+        out.push(main)
+    }
+    out
+}
+
+/// Whether item n (top level) is public: no word before it, or anything in the prelude.
+private fn is_pub(b: B, m: u32, n: ast.Node) -> bool {
     if m == b.p.prelude { return true }
+    if b.programs[m as usize] { return false }
     match n.kind {
         ast.IFn => ast.has(n.b, ast.FN_PUBLIC)
         ast.IType => n.b == 1
@@ -327,7 +356,7 @@ fn is_pub(b: B, m: u32, n: ast.Node) -> bool {
 }
 
 /// The top-level anchors of module m: node id -> anchor (public items claim names first).
-fn top_anchors(b: B, m: u32) -> Map[u32, List[u8]] {
+private fn top_anchors(b: B, m: u32) -> Map[u32, List[u8]] {
     let mut out: Map[u32, List[u8]] = Map.new()
     let mut taken: List[List[u8]] = List.new()
     for pass in 0..2 {
@@ -343,7 +372,7 @@ fn top_anchors(b: B, m: u32) -> Map[u32, List[u8]] {
 }
 
 /// `want`, or `want-2`, `want-3`, ... when taken; marks it taken.
-fn claim(inout taken: List[List[u8]], want: List[u8]) -> List[u8] {
+private fn claim(inout taken: List[List[u8]], want: List[u8]) -> List[u8] {
     let mut a = want.copy()
     let mut k: u64 = 2
     while has_text(taken, a) {
@@ -356,14 +385,14 @@ fn claim(inout taken: List[List[u8]], want: List[u8]) -> List[u8] {
     a
 }
 
-fn has_text(xs: List[List[u8]], x: List[u8]) -> bool {
+private fn has_text(xs: List[List[u8]], x: List[u8]) -> bool {
     for y in xs {
         if bytes.eq(y, x) { return true }
     }
     false
 }
 
-fn type_table(b: B, m: u32) -> Map[u32, List[u8]] {
+private fn type_table(b: B, m: u32) -> Map[u32, List[u8]] {
     let anchors = top_anchors(b, m)
     let mut out: Map[u32, List[u8]] = Map.new()
     for id in items_of(b, m) {
@@ -380,7 +409,7 @@ fn type_table(b: B, m: u32) -> Map[u32, List[u8]] {
 
 /// The link target of type or trait name `sym` (qualifier `qual`, sym+1 or 0) written at
 /// (line, col) of module m, or empty.
-fn target(b: B, m: u32, sym: u32, qual: u32, line: u32, col: u32) -> List[u8] {
+private fn target(b: B, m: u32, sym: u32, qual: u32, line: u32, col: u32) -> List[u8] {
     let mut tm = m.copy()
     if qual > 0 {
         tm = alias_module(b, m, qual - 1, line, col)
@@ -399,7 +428,7 @@ fn target(b: B, m: u32, sym: u32, qual: u32, line: u32, col: u32) -> List[u8] {
     List.new()
 }
 
-fn link_to(b: B, m: u32, anchor: List[u8]) -> List[u8] {
+private fn link_to(b: B, m: u32, anchor: List[u8]) -> List[u8] {
     let id = b.idents[m as usize]
     let mut out: List[u8] = List.new()
     if id.package.len() > 0 {
@@ -413,7 +442,7 @@ fn link_to(b: B, m: u32, anchor: List[u8]) -> List[u8] {
 }
 
 /// The module that alias `sym` names at (line, col) of module m (as ide.ei), or NONE.
-fn alias_module(b: B, m: u32, sym: u32, line: u32, col: u32) -> u32 {
+private fn alias_module(b: B, m: u32, sym: u32, line: u32, col: u32) -> u32 {
     let mut pre: u32 = 0
     for a in b.p.mods[m as usize].aliases {
         if a.sym == sym && (a.line < line || (a.line == line && a.col < col)) { pre = a.pre }
@@ -428,15 +457,15 @@ fn alias_module(b: B, m: u32, sym: u32, line: u32, col: u32) -> u32 {
 // ---- rendering signatures
 
 /// A signature being written, with its links.
-type Sig = { out: List[u8], links: List[Link] }
+private type Sig = { out: List[u8], links: List[Link] }
 
-fn sig() -> Sig { Sig(List.new(), List.new()) }
+private fn sig() -> Sig { Sig(List.new(), List.new()) }
 
-fn put(inout g: Sig, x: str) { bytes.append(inout g.out, sys.lit(x)) }
-fn putb(inout g: Sig, x: List[u8]) { bytes.append(inout g.out, x) }
+private fn put(inout g: Sig, x: str) { bytes.append(inout g.out, sys.lit(x)) }
+private fn putb(inout g: Sig, x: List[u8]) { bytes.append(inout g.out, x) }
 
 /// Type node t of module m as source text.
-fn ty(b: B, m: u32, t: u32, inout g: Sig) {
+private fn ty(b: B, m: u32, t: u32, inout g: Sig) {
     let n = node(b, m, t)
     match n.kind {
         ast.TName => name_ref(b, m, n, inout g)
@@ -499,14 +528,14 @@ fn ty(b: B, m: u32, t: u32, inout g: Sig) {
     }
 }
 
-fn bit_set(bits: u32, i: u32) -> bool {
+private fn bit_set(bits: u32, i: u32) -> bool {
     let mut x = bits.copy()
     for k in 0..i { x = x / 2 }
     x % 2 == 1
 }
 
 /// A (possibly qualified) type or trait name, linked when it resolves to an item.
-fn name_ref(b: B, m: u32, n: ast.Node, inout g: Sig) {
+private fn name_ref(b: B, m: u32, n: ast.Node, inout g: Sig) {
     let start = g.out.len() as u32
     if n.b > 0 {
         putb(inout g, nm(b, n.b - 1))
@@ -518,7 +547,7 @@ fn name_ref(b: B, m: u32, n: ast.Node, inout g: Sig) {
 }
 
 /// `[T: A + B, U]` of the GParam list start/len of module m; and the same as Generics.
-fn generics(b: B, m: u32, start: u32, len: u32, inout g: Sig) -> List[Generic] {
+private fn generics(b: B, m: u32, start: u32, len: u32, inout g: Sig) -> List[Generic] {
     let mut out: List[Generic] = List.new()
     if len == 0 { return out }
     put(inout g, "[")
@@ -540,10 +569,10 @@ fn generics(b: B, m: u32, start: u32, len: u32, inout g: Sig) -> List[Generic] {
     out
 }
 
-/// A function's signature (without `pub` when `bare`), its generics and capabilities.
-type FnSig = { g: Sig, gens: List[Generic], caps: List[List[u8]], flags: List[u8] }
+/// A function's signature (a method when `bare`), its generics and capabilities.
+private type FnSig = { g: Sig, gens: List[Generic], caps: List[List[u8]], flags: List[u8] }
 
-fn fn_sig(b: B, m: u32, id: u32, bare: bool) -> FnSig {
+private fn fn_sig(b: B, m: u32, id: u32, bare: bool) -> FnSig {
     let n = node(b, m, id)
     let mut g = sig()
     let mut flags: List[u8] = List.new()
@@ -551,7 +580,7 @@ fn fn_sig(b: B, m: u32, id: u32, bare: bool) -> FnSig {
         put(inout g, "export ")
         bytes.append(inout flags, s("export"))
     } else {
-        if !bare && ast.has(n.b, ast.FN_PUBLIC) { put(inout g, "pub ") }
+        put(inout g, vis_word(fn_vis(n)))
         if ast.has(n.b, ast.FN_EXTERN) {
             put(inout g, "extern \"c\" ")
             bytes.append(inout flags, s("extern unsafe"))
@@ -612,7 +641,7 @@ fn fn_sig(b: B, m: u32, id: u32, bare: bool) -> FnSig {
 // ---- doc comments
 
 /// Where node `id` starts, its attributes included.
-fn start_of(b: B, m: u32, id: u32) -> (u32, u32) {
+private fn start_of(b: B, m: u32, id: u32) -> (u32, u32) {
     let a = b.p.mods[m as usize].ast
     let mut line = a.nodes[id as usize].line
     let mut col = a.nodes[id as usize].col
@@ -628,12 +657,12 @@ fn start_of(b: B, m: u32, id: u32) -> (u32, u32) {
 }
 
 /// The doc of node `id`: the `///` block above it and its attributes, after a paragraph that says so if it is deprecated.
-fn doc_of(b: B, m: u32, id: u32, lines: List[List[u8]]) -> List[u8] {
+private fn doc_of(b: B, m: u32, id: u32, lines: List[List[u8]]) -> List[u8] {
     let (line, _) = start_of(b, m, id)
     marked(b, m, id, doc_above(lines, line))
 }
 
-fn marked(b: B, m: u32, id: u32, text: List[u8]) -> List[u8] {
+private fn marked(b: B, m: u32, id: u32, text: List[u8]) -> List[u8] {
     match unused.mark_on(b.p, m, id) {
         Some(k) => {
             let mut out = unused.says(k)
@@ -646,10 +675,10 @@ fn marked(b: B, m: u32, id: u32, text: List[u8]) -> List[u8] {
 }
 
 /// The source lines of module m (without their newlines).
-fn lines_of(b: B, m: u32) -> List[List[u8]] { bytes.split(b.p.mods[m as usize].src, 10) }
+private fn lines_of(b: B, m: u32) -> List[List[u8]] { bytes.split(b.p.mods[m as usize].src, 10) }
 
 /// The `///` block directly above line `line` (1-based).
-fn doc_above(lines: List[List[u8]], line: u32) -> List[u8] {
+private fn doc_above(lines: List[List[u8]], line: u32) -> List[u8] {
     let mut got: List[List[u8]] = List.new()
     let mut i = line as usize
     // line is 1-based: lines[line - 1] is the item's; start at the one above it
@@ -671,7 +700,7 @@ fn doc_above(lines: List[List[u8]], line: u32) -> List[u8] {
 }
 
 /// The text after a 3-byte comment marker and one space.
-fn after_marker(t: List[u8]) -> List[u8] {
+private fn after_marker(t: List[u8]) -> List[u8] {
     let mut from: usize = 3
     if t.len() > 3 && t[3] == 32 { from = 4 }
     let mut x = bytes.slice(t, from, t.len())
@@ -679,14 +708,14 @@ fn after_marker(t: List[u8]) -> List[u8] {
     x
 }
 
-fn trim_start(l: List[u8]) -> List[u8] {
+private fn trim_start(l: List[u8]) -> List[u8] {
     let mut i: usize = 0
     while i < l.len() && (l[i] == 32 || l[i] == 9) { i += 1 }
     bytes.slice(l, i, l.len())
 }
 
 /// The line of the first `//!` line (0: none), where the module doc starts.
-fn first_doc_line(lines: List[List[u8]]) -> u32 {
+private fn first_doc_line(lines: List[List[u8]]) -> u32 {
     for i in 0..lines.len() {
         if bytes.starts_with(lines[i], s("//!")) { return (i + 1) as u32 }
     }
@@ -694,7 +723,7 @@ fn first_doc_line(lines: List[List[u8]]) -> u32 {
 }
 
 /// The module doc: every `//!` line starting in column 1, runs joined with a blank line.
-fn module_doc(lines: List[List[u8]]) -> List[u8] {
+private fn module_doc(lines: List[List[u8]]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut prev = false
     for l in lines {
@@ -713,7 +742,7 @@ fn module_doc(lines: List[List[u8]]) -> List[u8] {
 
 /// Whether the member at (line, col) starts its line (only blanks and `|` before it), so a
 /// `///` block above it is its own.
-fn starts_line(lines: List[List[u8]], line: u32, col: u32) -> bool {
+private fn starts_line(lines: List[List[u8]], line: u32, col: u32) -> bool {
     if line == 0 || line as usize > lines.len() { return false }
     let l = lines[(line - 1) as usize]
     let mut i: usize = 0
@@ -727,7 +756,7 @@ fn starts_line(lines: List[List[u8]], line: u32, col: u32) -> bool {
 
 /// The doc of member n (a field or variant, which must start its line so that a one-line
 /// record's fields don't take the record's doc; or a method) of the item on `parent_line`.
-fn member_doc(b: B, m: u32, lines: List[List[u8]], parent_line: u32, id: u32) -> List[u8] {
+private fn member_doc(b: B, m: u32, lines: List[List[u8]], parent_line: u32, id: u32) -> List[u8] {
     let n = node(b, m, id)
     let field = n.kind == ast.Field || n.kind == ast.Variant
     let (line, col) = start_of(b, m, id)
@@ -737,16 +766,16 @@ fn member_doc(b: B, m: u32, lines: List[List[u8]], parent_line: u32, id: u32) ->
 
 // ---- items
 
-fn item(kind: str, name: List[u8], anchor: List[u8], g: Sig, doc: List[u8], line: u32, public: bool) -> Item {
+private fn item(kind: str, name: List[u8], anchor: List[u8], g: Sig, doc: List[u8], line: u32, public: bool) -> Item {
     Item(s(kind), name, anchor, g.out, g.links, doc, line, public, List.new(), List.new(), List.new(), List.new(), List.new())
 }
 
-fn add(inout b: B, it: Item) -> u32 {
+private fn add(inout b: B, it: Item) -> u32 {
     b.items.push(it)
     (b.items.len() - 1) as u32
 }
 
-fn module_api(inout b: B, m: u32) -> Module {
+private fn module_api(inout b: B, m: u32) -> Module {
     let id = b.idents[m as usize].copy()
     let lines = lines_of(b, m)
     let anchors = top_anchors(b, m)
@@ -795,7 +824,7 @@ fn module_api(inout b: B, m: u32) -> Module {
             ast.ITrait => {
                 if !shown { continue }
                 let mut g = sig()
-                if m != b.p.prelude && public { put(inout g, "pub ") }
+                if m != b.p.prelude { put(inout g, vis_word(n.b)) }
                 put(inout g, "trait ")
                 putb(inout g, nm(b, n.a))
                 let mut it = item("trait", nm(b, n.a), anchor.copy(), g, doc_of(b, m, iid, lines), n.line, public)
@@ -827,11 +856,11 @@ fn module_api(inout b: B, m: u32) -> Module {
 }
 
 /// Constant `id`, of the module or of a type.
-fn const_item(inout b: B, m: u32, id: u32, anchor: List[u8], doc: List[u8], public: bool) -> u32 {
+private fn const_item(inout b: B, m: u32, id: u32, anchor: List[u8], doc: List[u8], public: bool) -> u32 {
     let n = node(b, m, id)
     let name = nm(b, if n.g > 0 { n.g - 1 } else { n.a })
     let mut g = sig()
-    if m != b.p.prelude && public { put(inout g, "pub ") }
+    if m != b.p.prelude { put(inout g, vis_word(n.b)) }
     put(inout g, "const ")
     putb(inout g, name)
     put(inout g, ": ")
@@ -846,7 +875,7 @@ fn const_item(inout b: B, m: u32, id: u32, anchor: List[u8], doc: List[u8], publ
     add(inout b, it)
 }
 
-fn method(inout b: B, m: u32, fid: u32, anchor: List[u8], doc: List[u8], public: bool) -> u32 {
+private fn method(inout b: B, m: u32, fid: u32, anchor: List[u8], doc: List[u8], public: bool) -> u32 {
     let fnode = node(b, m, fid)
     let f = fn_sig(b, m, fid, true)
     let mut it = item("method", nm(b, fnode.a), anchor, f.g, doc, fnode.line, public)
@@ -859,10 +888,10 @@ fn method(inout b: B, m: u32, fid: u32, anchor: List[u8], doc: List[u8], public:
     add(inout b, it)
 }
 
-fn type_item(inout b: B, m: u32, id: u32, anchor: List[u8], lines: List[List[u8]], public: bool) -> u32 {
+private fn type_item(inout b: B, m: u32, id: u32, anchor: List[u8], lines: List[List[u8]], public: bool) -> u32 {
     let n = node(b, m, id)
     let mut g = sig()
-    if m != b.p.prelude && public { put(inout g, "pub ") }
+    if m != b.p.prelude { put(inout g, vis_word(n.b)) }
     // an attribute's declaration (docs/compiler.md, "C8.40") reads as what it is
     if n.h == 1 { put(inout g, "attr ") } else { put(inout g, "type ") }
     putb(inout g, nm(b, n.a))
@@ -906,11 +935,14 @@ fn type_item(inout b: B, m: u32, id: u32, anchor: List[u8], lines: List[List[u8]
             let vname = nm(b, mn.a)
             it.kids.push(add(inout b, item("variant", vname, a, mg, doc, mn.line, public)))
         } else {
+            // (an attribute's keys have no visibility)
+            if mn.e != 1 && !b.private { continue }
+            put(inout mg, vis_word(mn.e))
             putb(inout mg, nm(b, mn.a))
             put(inout mg, ": ")
             ty(b, m, mn.b, inout mg)
             let fname = nm(b, mn.a)
-            it.kids.push(add(inout b, item("field", fname, a, mg, doc, mn.line, public)))
+            it.kids.push(add(inout b, item("field", fname, a, mg, doc, mn.line, public && mn.e == 1)))
         }
     }
     add(inout b, it)
@@ -918,7 +950,7 @@ fn type_item(inout b: B, m: u32, id: u32, anchor: List[u8], lines: List[List[u8]
 
 /// An impl, or NONE when it is hidden (its type, or its trait, is a private item of this
 /// module and `--private` is off).
-fn impl_item(inout b: B, m: u32, id: u32, lines: List[List[u8]], types: Map[u32, List[u8]], pubs: Map[u32, bool]) -> u32 {
+private fn impl_item(inout b: B, m: u32, id: u32, lines: List[List[u8]], types: Map[u32, List[u8]], pubs: Map[u32, bool]) -> u32 {
     let n = node(b, m, id)
     let tnode = node(b, m, n.b)
     let mut head: u32 = NONE
@@ -995,18 +1027,20 @@ fn impl_item(inout b: B, m: u32, id: u32, lines: List[List[u8]], types: Map[u32,
     for i in 0..n.f {
         let fid = at(b, m, n.e, i)
         let fnode = node(b, m, fid)
+        let v = fn_vis(fnode)
+        if v != 1 && !b.private { continue }
         let mut a = base.copy()
         a.push(46)
         bytes.append(inout a, nm(b, fnode.a))
         let a2 = claim(inout b.taken, a)
-        let k = method(inout b, m, fid, a2, member_doc(b, m, lines, n.line, fid), public)
+        let k = method(inout b, m, fid, a2, member_doc(b, m, lines, n.line, fid), public && v == 1)
         it.kids.push(k)
     }
     add(inout b, it)
 }
 
 /// Letters, digits and `_` kept, every other run as one `-`, none at the ends.
-fn slug(t: List[u8]) -> List[u8] {
+private fn slug(t: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut dash = false
     for c in t {
@@ -1025,7 +1059,7 @@ fn slug(t: List[u8]) -> List[u8] {
 /// source), cut at 100 bytes.
 /// A default argument as written: the tokens from the expression's start to the `,` or `)` that ends it
 /// ("C8.81").
-fn default_text(b: B, m: u32, n: ast.Node) -> List[u8] {
+private fn default_text(b: B, m: u32, n: ast.Node) -> List[u8] {
     let md = b.p.mods[m as usize]
     let toks = md.toks
     let mut i: usize = 0
@@ -1047,7 +1081,7 @@ fn default_text(b: B, m: u32, n: ast.Node) -> List[u8] {
     out
 }
 
-fn const_value(b: B, m: u32, n: ast.Node) -> List[u8] {
+private fn const_value(b: B, m: u32, n: ast.Node) -> List[u8] {
     let md = b.p.mods[m as usize]
     let toks = md.toks
     // the name token, then `:` type `=`
@@ -1095,25 +1129,25 @@ fn const_value(b: B, m: u32, n: ast.Node) -> List[u8] {
 
 // ---- output
 
-fn jkey(inout out: List[u8], k: str) {
+private fn jkey(inout out: List[u8], k: str) {
     out.push(34)
     bytes.append(inout out, sys.lit(k))
     bytes.append(inout out, s("\":"))
 }
 
-fn jfield(inout out: List[u8], k: str, v: List[u8]) {
+private fn jfield(inout out: List[u8], k: str, v: List[u8]) {
     out.push(44)
     jkey(inout out, k)
     diag.jstr(inout out, v)
 }
 
-fn jnum(inout out: List[u8], k: str, v: u32) {
+private fn jnum(inout out: List[u8], k: str, v: u32) {
     out.push(44)
     jkey(inout out, k)
     bytes.append(inout out, bytes.from_u64(v as u64))
 }
 
-fn jlist(inout out: List[u8], xs: List[List[u8]]) {
+private fn jlist(inout out: List[u8], xs: List[List[u8]]) {
     out.push(91)
     for i in 0..xs.len() {
         if i > 0 { out.push(44) }
@@ -1122,7 +1156,7 @@ fn jlist(inout out: List[u8], xs: List[List[u8]]) {
     out.push(93)
 }
 
-fn item_json(a: Api, i: u32, inout out: List[u8]) {
+private fn item_json(a: Api, i: u32, inout out: List[u8]) {
     let it = a.items[i as usize]
     bytes.append(inout out, s("\x7b\"kind\":"))
     diag.jstr(inout out, it.kind)
@@ -1190,7 +1224,7 @@ fn item_json(a: Api, i: u32, inout out: List[u8]) {
 
 /// The API as one JSON document: `{"format":1,"toolchain":"0.1.0","packages":[...],"modules":[...]}`, one
 /// package, module header or item per line.
-pub fn json(a: Api) -> List[u8] {
+fn json(a: Api) -> List[u8] {
     let mut out = s("\x7b\"format\":1,\"toolchain\":")
     diag.jstr(inout out, a.toolchain)
     bytes.append(inout out, s(",\n\"packages\":["))
@@ -1227,7 +1261,7 @@ pub fn json(a: Api) -> List[u8] {
 }
 
 /// The first sentence of a doc (its first line's text up to `. `), for the text form.
-fn summary(doc: List[u8]) -> List[u8] {
+private fn summary(doc: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut i: usize = 0
     while i < doc.len() {
@@ -1244,7 +1278,7 @@ fn summary(doc: List[u8]) -> List[u8] {
     out
 }
 
-fn item_text(a: Api, i: u32, indent: u32, inout out: List[u8]) {
+private fn item_text(a: Api, i: u32, indent: u32, inout out: List[u8]) {
     let it = a.items[i as usize]
     for k in 0..indent { out.push(32) }
     bytes.append(inout out, it.sig)
@@ -1259,7 +1293,7 @@ fn item_text(a: Api, i: u32, indent: u32, inout out: List[u8]) {
 
 /// The API as text: per module its name, the first paragraph of its doc, then each item's
 /// signature with the first sentence of its doc, members indented.
-pub fn text(a: Api) -> List[u8] {
+fn text(a: Api) -> List[u8] {
     let mut out: List[u8] = List.new()
     for md in a.modules {
         if out.len() > 0 { out.push(10) }

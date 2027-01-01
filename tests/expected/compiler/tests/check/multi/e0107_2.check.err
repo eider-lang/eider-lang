@@ -34,16 +34,16 @@ error[E0107]: method `a` is defined twice in this impl
 33 |     fn a(self) -> u32 { 2 } }
    |        ^
 error[E0107]: `u32.MAX` is already defined
-  --> compiler/tests/check/multi/e0107_2.ei:37:15
+  --> compiler/tests/check/multi/e0107_2.ei:37:11
    |
-37 |     pub const MAX: u32 = 9
-   |               ^
+37 |     const MAX: u32 = 9
+   |           ^
   help: every u32 has a built-in constant of this name
 error[E0107]: `D.ZERO` is already defined
-  --> compiler/tests/check/multi/e0107_2.ei:46:15
+  --> compiler/tests/check/multi/e0107_2.ei:46:11
    |
-46 |     pub const ZERO: D = 0
-   |               ^
+46 |     const ZERO: D = 0
+   |           ^
   help: the type has a method or function of this name
 error[E0107]: `P2.N` is already defined
   --> compiler/tests/check/multi/e0107_2.ei:55:11

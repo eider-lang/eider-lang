@@ -16,16 +16,16 @@ import eiderc.unused
 
 /// Definition `node` of module `m` (its place in Program.mods): the hash of all of it.
 /// `ty`: the hash of its type (what is written before its body); `own`: the line of its `fn`; `name`: a test's name.
-type Def = { m: u32, line: u32, own: u32, ty: List[u8], hash: List[u8], name: List[u8] }
+private type Def = { m: u32, line: u32, own: u32, ty: List[u8], hash: List[u8], name: List[u8] }
 
 /// `mods`: the node of each module, by its place in Program.mods; `start`: where its definitions begin in `defs`; `sees`: the
 /// modules it can see (`seen_from`); `computes`: whether it has a `comptime`
 /// constant, whose value can come from the body of any function it can see.
-pub type Tree = { defs: List[Def], mods: List[List[u8]], start: List[u32], sees: List[List[bool]], computes: List[bool] }
+type Tree = { defs: List[Def], mods: List[List[u8]], start: List[u32], sees: List[List[bool]], computes: List[bool] }
 
 /// Puts tokens `from`..`to` of module `x`: a byte for whether it begins a line, its length, its text. (The tokens of line
 /// breaks say nothing more, and a comment can add one.)
-fn put(inout out: List[u8], x: resolve.Module, from: usize, to: usize) {
+private fn put(inout out: List[u8], x: resolve.Module, from: usize, to: usize) {
     for i in from..to {
         let t = x.toks[i]
         if t.kind == lex.Newline { continue }
@@ -36,14 +36,14 @@ fn put(inout out: List[u8], x: resolve.Module, from: usize, to: usize) {
     }
 }
 
-pub fn of(p: resolve.Program) -> Tree {
+fn of(p: resolve.Program) -> Tree {
     make(p, true)
 }
 
 /// The tree without its definitions: the nodes of the modules, and what each sees.
-pub fn nodes(p: resolve.Program) -> Tree { make(p, false) }
+fn nodes(p: resolve.Program) -> Tree { make(p, false) }
 
-fn make(p: resolve.Program, defs: bool) -> Tree {
+private fn make(p: resolve.Program, defs: bool) -> Tree {
     let mut out = Tree(List.new(), List.new(), List.new(), seen_from(p), List.new())
     for m in 0..p.mods.len() {
         let x = p.mods[m]
@@ -98,7 +98,7 @@ fn make(p: resolve.Program, defs: bool) -> Tree {
 }
 
 /// The tree as text: for each module `module <hash> <path>`, then `<hash> <type> <line>` for each definition in it.
-pub fn text(p: resolve.Program, t: Tree) -> List[u8] {
+fn text(p: resolve.Program, t: Tree) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut at: usize = 0
     for m in 0..t.mods.len() {
@@ -123,11 +123,11 @@ pub fn text(p: resolve.Program, t: Tree) -> List[u8] {
 /// What one test depends on: `defs` (places in Tree.defs) and `mods` (places in Tree.mods), both in order. `all`: on
 /// everything, because it runs something that is no definition of a file. `lines`: also on where the code stands, because
 /// it can catch a trap, which names a line.
-pub type Needs = { defs: List[u32], mods: List[u32], all: bool, lines: bool }
+type Needs = { defs: List[u32], mods: List[u32], all: bool, lines: bool }
 
 /// For each module the others with an impl for a type or a trait of it. The package that defines a type can implement for it
 /// in any of its modules, so such an impl holds wherever the type is seen, also where nothing imports the module it is in.
-fn extended(p: resolve.Program, by_pre: Map[u32, u32]) -> List[List[u32]] {
+private fn extended(p: resolve.Program, by_pre: Map[u32, u32]) -> List[List[u32]] {
     let mut out: List[List[u32]] = List.new()
     for _ in 0..p.mods.len() { out.push(List.new()) }
     for m in 0..p.mods.len() {
@@ -151,7 +151,7 @@ fn extended(p: resolve.Program, by_pre: Map[u32, u32]) -> List[List[u32]] {
     out
 }
 
-fn by_prefix(p: resolve.Program) -> Map[u32, u32] {
+private fn by_prefix(p: resolve.Program) -> Map[u32, u32] {
     let mut out: Map[u32, u32] = Map.new()
     for m in 0..p.mods.len() { out.insert(p.mods[m].pre, m as u32) }
     out
@@ -159,7 +159,7 @@ fn by_prefix(p: resolve.Program) -> Map[u32, u32] {
 
 /// For each module those it can see: itself, the prelude, what it imports, directly or not, and what implements something for
 /// a type or a trait of those.
-pub fn seen_from(p: resolve.Program) -> List[List[bool]] {
+fn seen_from(p: resolve.Program) -> List[List[bool]] {
     let by_pre = by_prefix(p)
     let more = extended(p, by_pre)
     let mut out: List[List[bool]] = List.new()
@@ -184,7 +184,7 @@ pub fn seen_from(p: resolve.Program) -> List[List[bool]] {
     out
 }
 
-fn computes(x: resolve.Module) -> bool {
+private fn computes(x: resolve.Module) -> bool {
     for k in 0..x.ast.items_len {
         let n = x.ast.nodes[ast.at(x.ast, x.ast.items_start, k) as usize]
         if n.kind == ast.IConst && n.e == 1 { return true }
@@ -193,7 +193,7 @@ fn computes(x: resolve.Module) -> bool {
 }
 
 /// What a test that runs the definitions `from` depends on.
-pub fn needs(t: Tree, from: List[u32], all: bool, lines: bool) -> Needs {
+fn needs(t: Tree, from: List[u32], all: bool, lines: bool) -> Needs {
     let mut on: List[bool] = List.new()
     for _ in 0..t.mods.len() { on.push(false) }
     for d in from {
@@ -217,7 +217,7 @@ pub fn needs(t: Tree, from: List[u32], all: bool, lines: bool) -> Needs {
 }
 
 /// The key of a test that needs `n`, from the tree as it is now; `base`: what else decides its result.
-pub fn key(t: Tree, n: Needs, base: List[u8]) -> List[u8] {
+fn key(t: Tree, n: Needs, base: List[u8]) -> List[u8] {
     let mut parts = List[sys.lit("eiderc tree 1"), base]
     if n.all {
         for h in t.mods { parts.push(h) }

@@ -51,21 +51,21 @@ symbols
   44 local n compiler/tests/ide/kinds.ei:64:13-64:14 full 64:5-64:18 in 43 :: i32
   45 local none compiler/tests/ide/kinds.ei:65:9-65:13 full 65:5-65:42 in 43 :: List[shapes.Shape]
   46 module shapes compiler/tests/ide/lib/shapes.ei:1:1-1:1 full 1:1-31:1 :: compiler/tests/ide/lib/shapes.ei
-  47 type Point compiler/tests/ide/lib/shapes.ei:3:10-3:15 full 3:1-3:36 :: pub type Point
-  48 field x compiler/tests/ide/lib/shapes.ei:3:20-3:21 full 3:20-3:26 in 47 :: x: i32
-  49 field y compiler/tests/ide/lib/shapes.ei:3:28-3:29 full 3:28-3:34 in 47 :: y: i32
-  50 type Shape compiler/tests/ide/lib/shapes.ei:5:10-5:15 full 5:1-8:12 :: pub type Shape
+  47 type Point compiler/tests/ide/lib/shapes.ei:3:6-3:11 full 3:1-3:32 :: type Point
+  48 field x compiler/tests/ide/lib/shapes.ei:3:16-3:17 full 3:16-3:22 in 47 :: x: i32
+  49 field y compiler/tests/ide/lib/shapes.ei:3:24-3:25 full 3:24-3:30 in 47 :: y: i32
+  50 type Shape compiler/tests/ide/lib/shapes.ei:5:6-5:11 full 5:1-8:12 :: type Shape
   51 variant Circle compiler/tests/ide/lib/shapes.ei:6:7-6:13 full 6:7-6:21 in 50 :: Circle(r: i32)
   52 field r compiler/tests/ide/lib/shapes.ei:6:14-6:15 full 6:14-6:20 in 51 :: r: i32
   53 variant Rect compiler/tests/ide/lib/shapes.ei:7:7-7:11 full 7:7-7:25 in 50 :: Rect(Point, Point)
   54 variant Empty compiler/tests/ide/lib/shapes.ei:8:7-8:12 full 8:7-8:12 in 50 :: Empty
-  55 const ORIGIN compiler/tests/ide/lib/shapes.ei:10:11-10:17 full 10:1-10:26 :: pub const ORIGIN: i32 = 0
-  56 trait Area compiler/tests/ide/lib/shapes.ei:12:11-12:15 full 12:1-14:2 :: pub trait Area
+  55 const ORIGIN compiler/tests/ide/lib/shapes.ei:10:7-10:13 full 10:1-10:22 :: const ORIGIN: i32 = 0
+  56 trait Area compiler/tests/ide/lib/shapes.ei:12:7-12:11 full 12:1-14:2 :: trait Area
   57 method area compiler/tests/ide/lib/shapes.ei:13:8-13:12 full 13:5-13:25 in 56 :: fn area(self) -> i32
   58 param self compiler/tests/ide/lib/shapes.ei:13:13-13:17 full 13:13-13:17 in 57 :: self
-  59 fn make compiler/tests/ide/lib/shapes.ei:30:8-30:12 full 30:1-30:53 :: pub fn make(x: i32, y: i32) -> Point
-  60 param x compiler/tests/ide/lib/shapes.ei:30:13-30:14 full 30:13-30:19 in 59 :: x: i32
-  61 param y compiler/tests/ide/lib/shapes.ei:30:21-30:22 full 30:21-30:27 in 59 :: y: i32
+  59 fn make compiler/tests/ide/lib/shapes.ei:30:4-30:8 full 30:1-30:49 :: fn make(x: i32, y: i32) -> Point
+  60 param x compiler/tests/ide/lib/shapes.ei:30:9-30:10 full 30:9-30:15 in 59 :: x: i32
+  61 param y compiler/tests/ide/lib/shapes.ei:30:17-30:18 full 30:17-30:23 in 59 :: y: i32
   62 method area compiler/tests/ide/lib/shapes.ei:17:8-17:12 full 17:5-23:6 in 50 :: fn area(self) -> i32
   63 param self compiler/tests/ide/lib/shapes.ei:17:13-17:17 full 17:13-17:17 in 62 :: self
   64 local r compiler/tests/ide/lib/shapes.ei:19:20-19:21 full 19:20-19:21 in 62 :: i32
@@ -203,10 +203,10 @@ refs
   compiler/tests/ide/lib/shapes.ei:27:32-27:33 -> 48 field x
   compiler/tests/ide/lib/shapes.ei:27:36-27:40 -> 68 param self
   compiler/tests/ide/lib/shapes.ei:27:41-27:42 -> 49 field y
-  compiler/tests/ide/lib/shapes.ei:30:32-30:37 -> 47 type Point
-  compiler/tests/ide/lib/shapes.ei:30:40-30:45 -> 47 type Point
-  compiler/tests/ide/lib/shapes.ei:30:46-30:47 -> 60 param x
-  compiler/tests/ide/lib/shapes.ei:30:49-30:50 -> 61 param y
+  compiler/tests/ide/lib/shapes.ei:30:28-30:33 -> 47 type Point
+  compiler/tests/ide/lib/shapes.ei:30:36-30:41 -> 47 type Point
+  compiler/tests/ide/lib/shapes.ei:30:42-30:43 -> 60 param x
+  compiler/tests/ide/lib/shapes.ei:30:45-30:46 -> 61 param y
 types
   compiler/tests/ide/kinds.ei:8:13-8:14 : Pair[bool]
   compiler/tests/ide/kinds.ei:8:13-8:14 : Pair[i32]
@@ -339,8 +339,8 @@ types
   compiler/tests/ide/lib/shapes.ei:27:32-27:33 : i32
   compiler/tests/ide/lib/shapes.ei:27:36-27:40 : shapes.Point
   compiler/tests/ide/lib/shapes.ei:27:41-27:42 : i32
-  compiler/tests/ide/lib/shapes.ei:30:13-30:14 : i32
-  compiler/tests/ide/lib/shapes.ei:30:21-30:22 : i32
-  compiler/tests/ide/lib/shapes.ei:30:40-30:45 : shapes.Point
-  compiler/tests/ide/lib/shapes.ei:30:46-30:47 : i32
-  compiler/tests/ide/lib/shapes.ei:30:49-30:50 : i32
+  compiler/tests/ide/lib/shapes.ei:30:9-30:10 : i32
+  compiler/tests/ide/lib/shapes.ei:30:17-30:18 : i32
+  compiler/tests/ide/lib/shapes.ei:30:36-30:41 : shapes.Point
+  compiler/tests/ide/lib/shapes.ei:30:42-30:43 : i32
+  compiler/tests/ide/lib/shapes.ei:30:45-30:46 : i32

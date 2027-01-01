@@ -33,42 +33,42 @@ import std.bytes
 import eiderc.intern
 import eiderc.resolve
 
-pub const T_INT: u32 = 0
-pub const T_BOOL: u32 = 1
-pub const T_STR: u32 = 2
-pub const T_UNIT: u32 = 3
-pub const T_NEVER: u32 = 4
-pub const T_ENUM: u32 = 5
-pub const T_RECORD: u32 = 6
-pub const T_ARRAY: u32 = 7
-pub const T_TUPLE: u32 = 8
-pub const T_STRING: u32 = 9
-pub const T_LIST: u32 = 10
-pub const T_MAP: u32 = 11
-pub const T_BOX: u32 = 12
-pub const T_FN: u32 = 13
-pub const T_TASK: u32 = 14
-pub const T_MUTEX: u32 = 15
-pub const T_CHAN: u32 = 16
-pub const T_POISON: u32 = 17
+const T_INT: u32 = 0
+const T_BOOL: u32 = 1
+const T_STR: u32 = 2
+const T_UNIT: u32 = 3
+const T_NEVER: u32 = 4
+const T_ENUM: u32 = 5
+const T_RECORD: u32 = 6
+const T_ARRAY: u32 = 7
+const T_TUPLE: u32 = 8
+const T_STRING: u32 = 9
+const T_LIST: u32 = 10
+const T_MAP: u32 = 11
+const T_BOX: u32 = 12
+const T_FN: u32 = 13
+const T_TASK: u32 = 14
+const T_MUTEX: u32 = 15
+const T_CHAN: u32 = 16
+const T_POISON: u32 = 17
 /// A type parameter of a generic declaration, as its body is checked against the bounds
 /// (check.ei, "Bounds of generic code"): a = its symbol, b = the declaration + 1. Only the
 /// checker's throw-away pass makes them, so lowering never sees one.
-pub const T_PARAM: u32 = 18
-pub const T_INOUT: u32 = 19
-pub const T_REF: u32 = 20
+const T_PARAM: u32 = 18
+const T_INOUT: u32 = 19
+const T_REF: u32 = 20
 /// A set of capabilities as a value of a capability parameter (`uses E`): a = the mask (bit i
 /// is capability i of `CAP_NAMES`). Only a substitution holds one (docs/compiler.md, "C8.46").
-pub const T_CAPS: u32 = 21
+const T_CAPS: u32 = 21
 /// `dyn Trait`: a = the trait's key prefix, b = its symbol (resolve.key); a record of the same
 /// five words as a fn value (environment, vtable, and the environment's drop, clone and own),
 /// docs/compiler.md, "C8.47"
-pub const T_DYN: u32 = 22
+const T_DYN: u32 = 22
 /// `f32` (a = 0) and `f64` (a = 1): IEEE 754 binary32 and binary64 (docs/decisions.md C660).
-pub const T_FLOAT: u32 = 23
+const T_FLOAT: u32 = 23
 
 /// The name of capability i, in the order of a mask's bits (the checker's `well_known` list).
-pub fn cap_name(i: u32) -> str {
+fn cap_name(i: u32) -> str {
     if i == 0 { return "io" }
     if i == 1 { return "clock" }
     if i == 2 { return "fs" }
@@ -82,67 +82,68 @@ pub fn cap_name(i: u32) -> str {
 }
 
 /// How many capabilities there are (the bits of a capability mask).
-pub const NCAPS: u32 = 10
+const NCAPS: u32 = 10
 
 /// Whether bit i of mask is set.
-pub fn has_bit(mask: u32, i: u32) -> bool {
+fn has_bit(mask: u32, i: u32) -> bool {
     let mut b: u32 = 1
     for _ in 0..i { b *= 2 }
     (mask / b) % 2 == 1
 }
 
 /// Int kinds, in a fixed order.
-pub const IK_I32: u32 = 0
-pub const IK_I64: u32 = 1
-pub const IK_U8: u32 = 2
-pub const IK_U32: u32 = 3
-pub const IK_U64: u32 = 4
-pub const IK_USIZE: u32 = 5
-pub const IK_I16: u32 = 6
-pub const IK_U16: u32 = 7
+const IK_I32: u32 = 0
+const IK_I64: u32 = 1
+const IK_U8: u32 = 2
+const IK_U32: u32 = 3
+const IK_U64: u32 = 4
+const IK_USIZE: u32 = 5
+const IK_I16: u32 = 6
+const IK_U16: u32 = 7
 
 /// Fixed type ids (the integers' are their kinds).
-pub const I32: u32 = 0
-pub const I64: u32 = 1
-pub const U8: u32 = 2
-pub const U32: u32 = 3
-pub const U64: u32 = 4
-pub const USIZE: u32 = 5
-pub const I16: u32 = 6
-pub const U16: u32 = 7
-pub const BOOL: u32 = 8
-pub const STR: u32 = 9
-pub const UNIT: u32 = 10
-pub const NEVER: u32 = 11
-pub const STRING: u32 = 12
-pub const F32: u32 = 13
-pub const F64: u32 = 14
+const I32: u32 = 0
+const I64: u32 = 1
+const U8: u32 = 2
+const U32: u32 = 3
+const U64: u32 = 4
+const USIZE: u32 = 5
+const I16: u32 = 6
+const U16: u32 = 7
+const BOOL: u32 = 8
+const STR: u32 = 9
+const UNIT: u32 = 10
+const NEVER: u32 = 11
+const STRING: u32 = 12
+const F32: u32 = 13
+const F64: u32 = 14
 
 /// "no type" / "no definition"
-pub const NOTY: u32 = 4294967295
+const NOTY: u32 = 4294967295
 
-pub type Ty = { kind: u32, a: u32, b: u32, c: u32 }
+type Ty = { kind: u32, a: u32, b: u32, c: u32 }
 
 /// A record field or a variant field. `name` is a symbol (unnamed variant fields are named
 /// by their position); `tnode` is its type in the declaring module's AST.
-pub type Field = { name: u32, ty: u32, tnode: u32, line: u32, col: u32 }
+/// `vis`: who can use it (ast.Field's e: 1 everyone, ast.PKG_ONLY or 0).
+type Field = { name: u32, ty: u32, tnode: u32, line: u32, col: u32, vis: u32 }
 
 /// `key` is the variant's global name key (see resolve.key); `arity` its declared field
 /// count (known before the fields are resolved).
-pub type Variant = { key: u64, arity: u32, fstart: u32, flen: u32 }
+type Variant = { key: u64, arity: u32, fstart: u32, flen: u32 }
 
 /// An enum or record. `md` is the declaring module. For records `start/len` index
 /// `fields`; for enums they index `variants`. `generic` is the template's number of type
 /// parameters (0 for instances and non-generic types); `tmpl` is the template definition of
 /// an instance (itself for a non-generic type) and `args` its type argument list.
-pub type Def = {
+type Def = {
     key: u64, md: u32, public: bool, node: u32, is_enum: bool, generic: u32,
     ty: u32, start: u32, len: u32, payload: bool, filled: bool, tmpl: u32, args: u32,
 }
 
-type Span = { start: u32, len: u32 }
+private type Span = { start: u32, len: u32 }
 
-pub type Types = {
+type Types = {
     tys: List[Ty],
     arrays: Map[u64, u32],
     defs: List[Def],
@@ -167,16 +168,16 @@ pub type Types = {
 
 /// While `on`: the types that are asked for, each once (`mark`: the round it was noted in), for check.ei's "Kept checks".
 /// The checker adds steps of its own.
-type Log = { on: bool, steps: List[u64], mark: List[u32], round: u32 }
+private type Log = { on: bool, steps: List[u64], mark: List[u32], round: u32 }
 
 /// The type of kind k with parts a and b, as `box_of` and the others make them.
-pub fn of_kind(inout t: Types, k: u32, a: u32, b: u32) -> u32 { comp(inout t, k, a, b) }
+fn of_kind(inout t: Types, k: u32, a: u32, b: u32) -> u32 { comp(inout t, k, a, b) }
 
 /// How many types `new` makes, the same in every program.
-pub const FIXED: u32 = 527
+const FIXED: u32 = 527
 
 /// Notes that type `id` was asked for.
-pub fn note(inout t: Types, id: u32) {
+fn note(inout t: Types, id: u32) {
     if !t.log.on || id < FIXED { return }
     while t.log.mark.len() <= id as usize { t.log.mark.push(0) }
     if t.log.mark[id as usize] == t.log.round { return }
@@ -185,11 +186,11 @@ pub fn note(inout t: Types, id: u32) {
 }
 
 /// An inclusive integer range: each bound a sign and a magnitude.
-pub type Rng = { on: bool, lneg: bool, lo: u64, hneg: bool, hi: u64 }
+type Rng = { on: bool, lneg: bool, lo: u64, hneg: bool, hi: u64 }
 
-fn no_rng() -> Rng { Rng(false, false, 0, false, 0) }
+private fn no_rng() -> Rng { Rng(false, false, 0, false, 0) }
 
-pub fn new() -> Types {
+fn new() -> Types {
     let mut t = Types(List.new(), Map.new(), List.new(), List.new(), List.new(), Map.new(), Map.new(), List.new(), List.new(), List.new(), List.new(), Log(false, List.new(), List.new(), 0))
     for i in 0..8 { t.tys.push(Ty(T_INT, i as u32, 0, 0)) }
     t.tys.push(Ty(T_BOOL, 0, 0, 0))
@@ -205,10 +206,10 @@ pub fn new() -> Types {
     t
 }
 
-pub const EMPTY: u32 = 0
+const EMPTY: u32 = 0
 
 /// The id of the type list `xs`.
-pub fn list(inout t: Types, xs: List[u32]) -> u32 {
+fn list(inout t: Types, xs: List[u32]) -> u32 {
     let n = xs.len() as u32
     for i in 0..t.lists.len() {
         let sp = t.lists[i]
@@ -228,16 +229,16 @@ pub fn list(inout t: Types, xs: List[u32]) -> u32 {
     (t.lists.len() - 1) as u32
 }
 
-pub fn list_len(t: Types, l: u32) -> u32 { t.lists[l as usize].len }
-pub fn list_at(t: Types, l: u32, i: u32) -> u32 { t.cells[(t.lists[l as usize].start + i) as usize] }
-pub fn list_items(t: Types, l: u32) -> List[u32] {
+fn list_len(t: Types, l: u32) -> u32 { t.lists[l as usize].len }
+fn list_at(t: Types, l: u32, i: u32) -> u32 { t.cells[(t.lists[l as usize].start + i) as usize] }
+fn list_items(t: Types, l: u32) -> List[u32] {
     let mut out: List[u32] = List.new()
     let sp = t.lists[l as usize]
     for i in 0..sp.len { out.push(t.cells[(sp.start + i) as usize]) }
     out
 }
 
-fn comp(inout t: Types, k: u32, a: u32, b: u32) -> u32 {
+private fn comp(inout t: Types, k: u32, a: u32, b: u32) -> u32 {
     let key = (k as u64) * 72057594037927936 + (a as u64) * 268435456 + b as u64
     match t.comps.get(key) {
         Some(id) => {
@@ -255,7 +256,7 @@ fn comp(inout t: Types, k: u32, a: u32, b: u32) -> u32 {
 
 /// The distinct type named `key` over the integer or float type `base` ("C8.102"): the same kind and width, and
 /// a type of its own.
-pub fn distinct_of(inout t: Types, base: u32, key: u64) -> u32 {
+fn distinct_of(inout t: Types, base: u32, key: u64) -> u32 {
     let mut tag: u32 = 0
     for i in 0..t.dist.len() {
         if t.dist[i] == key { tag = i as u32 + 1 }
@@ -282,44 +283,44 @@ pub fn distinct_of(inout t: Types, base: u32, key: u64) -> u32 {
 }
 
 /// The plain type a distinct type is over (itself for any other type).
-pub fn base_of(t: Types, id: u32) -> u32 {
+fn base_of(t: Types, id: u32) -> u32 {
     let x = t.tys[id as usize]
     if x.b == 0 || (x.kind != T_INT && x.kind != T_FLOAT) { return id }
     if x.kind == T_INT { return x.a }
     F32 + x.a
 }
 
-pub fn is_distinct(t: Types, id: u32) -> bool { base_of(t, id) != id }
+fn is_distinct(t: Types, id: u32) -> bool { base_of(t, id) != id }
 
 /// The range of a distinct integer type (`on` false for any other type, and for a distinct type without one).
-pub fn range_of(t: Types, id: u32) -> Rng {
+fn range_of(t: Types, id: u32) -> Rng {
     let x = t.tys[id as usize]
     if x.b == 0 || x.kind != T_INT { return no_rng() }
     t.rng[(x.b - 1) as usize]
 }
 
-pub fn is_ranged(t: Types, id: u32) -> bool { range_of(t, id).on }
+fn is_ranged(t: Types, id: u32) -> bool { range_of(t, id).on }
 
 /// Gives the distinct type `id` its range.
-pub fn set_range(inout t: Types, id: u32, r: Rng) {
+fn set_range(inout t: Types, id: u32, r: Rng) {
     let x = t.tys[id as usize]
     if x.b > 0 && x.kind == T_INT { t.rng[(x.b - 1) as usize] = r }
 }
 
-pub fn tuple(inout t: Types, elems: List[u32]) -> u32 {
+fn tuple(inout t: Types, elems: List[u32]) -> u32 {
     let l = list(inout t, elems)
     comp(inout t, T_TUPLE, l, elems.len() as u32)
 }
-pub fn list_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_LIST, elem, 0) }
-pub fn map_of(inout t: Types, k: u32, v: u32) -> u32 { comp(inout t, T_MAP, k, v) }
-pub fn box_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_BOX, elem, 0) }
-pub fn fn_of(inout t: Types, params: List[u32], ret: u32) -> u32 {
+fn list_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_LIST, elem, 0) }
+fn map_of(inout t: Types, k: u32, v: u32) -> u32 { comp(inout t, T_MAP, k, v) }
+fn box_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_BOX, elem, 0) }
+fn fn_of(inout t: Types, params: List[u32], ret: u32) -> u32 {
     let l = list(inout t, params)
     comp(inout t, T_FN, l, ret)
 }
 /// A fn type that carries the capability set `caps` (a nonzero mask: `fn() uses io`). Mask 0
 /// is the plain `fn_of` (no capabilities tracked).
-pub fn fn_caps_of(inout t: Types, params: List[u32], ret: u32, caps: u32) -> u32 {
+fn fn_caps_of(inout t: Types, params: List[u32], ret: u32, caps: u32) -> u32 {
     if caps == 0 { return fn_of(inout t, params, ret) }
     let l = list(inout t, params)
     let key = ((l as u64) * 134217728 + ret as u64) * 1024 + caps as u64
@@ -337,25 +338,25 @@ pub fn fn_caps_of(inout t: Types, params: List[u32], ret: u32, caps: u32) -> u32
     id
 }
 /// The capability mask of fn type `id` (0 for a plain one and for any other type).
-pub fn fn_caps(t: Types, id: u32) -> u32 {
+fn fn_caps(t: Types, id: u32) -> u32 {
     if id == NOTY || id as usize >= t.tys.len() { return 0 }
     let ty = t.tys[id as usize]
     if ty.kind == T_FN { ty.c } else { 0 }
 }
 /// The type of capability set `mask` (a substitution's value for `uses E`): all 512 are made
 /// by `new`, right after the primitive types.
-const CAPS0: u32 = 15
-pub fn caps_of(mask: u32) -> u32 { CAPS0 + mask }
-pub fn dyn_of(inout t: Types, pre: u32, sym: u32) -> u32 { comp(inout t, T_DYN, pre, sym) }
+private const CAPS0: u32 = 15
+fn caps_of(mask: u32) -> u32 { CAPS0 + mask }
+fn dyn_of(inout t: Types, pre: u32, sym: u32) -> u32 { comp(inout t, T_DYN, pre, sym) }
 /// `Task[elem]`; also interns `fn() -> elem`, the closure a Task runs (its layout holds one).
-pub fn task_of(inout t: Types, elem: u32) -> u32 {
+fn task_of(inout t: Types, elem: u32) -> u32 {
     let _run = fn_of(inout t, List.new(), elem)
     comp(inout t, T_TASK, elem, 0)
 }
-pub fn mutex_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_MUTEX, elem, 0) }
-pub fn chan_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_CHAN, elem, 0) }
-pub fn inout_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_INOUT, elem, 0) }
-pub fn ref_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_REF, elem, 0) }
+fn mutex_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_MUTEX, elem, 0) }
+fn chan_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_CHAN, elem, 0) }
+fn inout_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_INOUT, elem, 0) }
+fn ref_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_REF, elem, 0) }
 
 /// The error type ("poison"): the type of an expression, binding, field or signature part
 /// whose checking failed after a diagnostic was recorded. It is compatible with every type,
@@ -363,14 +364,14 @@ pub fn ref_of(inout t: Types, elem: u32) -> u32 { comp(inout t, T_REF, elem, 0) 
 /// first (check.ei, "Recovery"); it is shown as `{error}`, and a diagnostic whose text
 /// mentions it is such a consequence and is never reported. It is interned on first use,
 /// so a program without errors never has it (lowering never sees it).
-pub fn poison(inout t: Types) -> u32 { comp(inout t, T_POISON, 0, 0) }
+fn poison(inout t: Types) -> u32 { comp(inout t, T_POISON, 0, 0) }
 
 /// Type parameter `sym` of declaration `owner` (T_PARAM).
-pub fn param(inout t: Types, sym: u32, owner: u32) -> u32 { comp(inout t, T_PARAM, sym, owner + 1) }
+fn param(inout t: Types, sym: u32, owner: u32) -> u32 { comp(inout t, T_PARAM, sym, owner + 1) }
 
 /// Whether type `id` is the error type or is built from it (`List[{error}]`, `(i32, {error})`,
 /// `Option[{error}]`, ...). NOTY is not.
-pub fn has_poison(t: Types, id: u32) -> bool {
+fn has_poison(t: Types, id: u32) -> bool {
     if id == NOTY || id as usize >= t.tys.len() { return false }
     let ty = t.tys[id as usize]
     let k = ty.kind
@@ -394,11 +395,11 @@ pub fn has_poison(t: Types, id: u32) -> bool {
 }
 
 /// Whether `k` is one of the shared handle kinds (Task, Mutex, Chan).
-pub fn is_handle(k: u32) -> bool { k == T_TASK || k == T_MUTEX || k == T_CHAN }
+fn is_handle(k: u32) -> bool { k == T_TASK || k == T_MUTEX || k == T_CHAN }
 
 /// The id of an interned composite type (not an array) if it exists, else NOTY. Read-only,
 /// for passes that can't intern (lowering).
-pub fn find_comp(t: Types, k: u32, a: u32, b: u32) -> u32 {
+fn find_comp(t: Types, k: u32, a: u32, b: u32) -> u32 {
     let key = (k as u64) * 72057594037927936 + (a as u64) * 268435456 + b as u64
     match t.comps.get(key) {
         Some(id) => id
@@ -407,7 +408,7 @@ pub fn find_comp(t: Types, k: u32, a: u32, b: u32) -> u32 {
 }
 
 /// The id of the interned type list `xs` if it exists, else NOTY (read-only `list`).
-pub fn find_list(t: Types, xs: List[u32]) -> u32 {
+fn find_list(t: Types, xs: List[u32]) -> u32 {
     let n = xs.len() as u32
     for i in 0..t.lists.len() {
         let sp = t.lists[i]
@@ -425,10 +426,10 @@ pub fn find_list(t: Types, xs: List[u32]) -> u32 {
 }
 
 /// The element types of a tuple, or the parameter types of a fn type.
-pub fn elems(t: Types, ty: u32) -> List[u32] { list_items(t, t.tys[ty as usize].a) }
+fn elems(t: Types, ty: u32) -> List[u32] { list_items(t, t.tys[ty as usize].a) }
 
 /// The instance of template `tmpl` with argument list `args`, if it exists.
-pub fn find_inst(t: Types, tmpl: u32, args: u32) -> u32 {
+fn find_inst(t: Types, tmpl: u32, args: u32) -> u32 {
     for i in 0..t.defs.len() {
         let d = t.defs[i]
         if d.tmpl == tmpl && d.args == args && d.generic == 0 { return i as u32 }
@@ -436,13 +437,13 @@ pub fn find_inst(t: Types, tmpl: u32, args: u32) -> u32 {
     NOTY
 }
 
-pub fn kind(t: Types, id: u32) -> u32 { t.tys[id as usize].kind }
-pub fn get(t: Types, id: u32) -> Ty { t.tys[id as usize] }
+fn kind(t: Types, id: u32) -> u32 { t.tys[id as usize].kind }
+fn get(t: Types, id: u32) -> Ty { t.tys[id as usize] }
 
-pub fn is_int(t: Types, id: u32) -> bool { t.tys[id as usize].kind == T_INT }
-pub fn is_float(t: Types, id: u32) -> bool { t.tys[id as usize].kind == T_FLOAT }
+fn is_int(t: Types, id: u32) -> bool { t.tys[id as usize].kind == T_INT }
+fn is_float(t: Types, id: u32) -> bool { t.tys[id as usize].kind == T_FLOAT }
 
-pub fn array(inout t: Types, elem: u32, len: u32) -> u32 {
+fn array(inout t: Types, elem: u32, len: u32) -> u32 {
     let k = (elem as u64) * 4294967296 + len as u64
     match t.arrays.get(k) {
         Some(id) => {
@@ -459,7 +460,7 @@ pub fn array(inout t: Types, elem: u32, len: u32) -> u32 {
 }
 
 /// A new (empty) definition and its type.
-pub fn add_def(inout t: Types, d: Def) -> u32 {
+fn add_def(inout t: Types, d: Def) -> u32 {
     let di = t.defs.len() as u32
     let id = t.tys.len() as u32
     let k = if d.is_enum { T_ENUM } else { T_RECORD }
@@ -471,15 +472,15 @@ pub fn add_def(inout t: Types, d: Def) -> u32 {
     di
 }
 
-pub fn def_of(t: Types, ty: u32) -> Def { t.defs[t.tys[ty as usize].a as usize] }
+fn def_of(t: Types, ty: u32) -> Def { t.defs[t.tys[ty as usize].a as usize] }
 
 /// Field `i` of a record definition, or of a variant (`start` = Variant.fstart).
-pub fn field(t: Types, start: u32, i: u32) -> Field { t.fields[(start + i) as usize] }
+fn field(t: Types, start: u32, i: u32) -> Field { t.fields[(start + i) as usize] }
 
-pub fn variant(t: Types, d: Def, i: u32) -> Variant { t.variants[(d.start + i) as usize] }
+fn variant(t: Types, d: Def, i: u32) -> Variant { t.variants[(d.start + i) as usize] }
 
 /// Index of the variant named `key` in enum `d`, if any.
-pub fn find_variant(t: Types, d: Def, key: u64) -> Option[u32] {
+fn find_variant(t: Types, d: Def, key: u64) -> Option[u32] {
     for i in 0..d.len {
         if t.variants[(d.start + i) as usize].key == key { return Some(i) }
     }
@@ -487,7 +488,7 @@ pub fn find_variant(t: Types, d: Def, key: u64) -> Option[u32] {
 }
 
 /// Index of the record field named `sym`, if any.
-pub fn find_field(t: Types, d: Def, sym: u32) -> Option[u32] {
+fn find_field(t: Types, d: Def, sym: u32) -> Option[u32] {
     for i in 0..d.len {
         if t.fields[(d.start + i) as usize].name == sym { return Some(i) }
     }
@@ -496,9 +497,9 @@ pub fn find_field(t: Types, d: Def, sym: u32) -> Option[u32] {
 
 // ---- integers
 
-pub fn ik(t: Types, id: u32) -> u32 { t.tys[id as usize].a }
+fn ik(t: Types, id: u32) -> u32 { t.tys[id as usize].a }
 
-pub fn int_name(k: u32) -> str {
+fn int_name(k: u32) -> str {
     match k {
         0 => "i32"
         1 => "i64"
@@ -511,9 +512,9 @@ pub fn int_name(k: u32) -> str {
     }
 }
 
-pub fn signed(k: u32) -> bool { k == IK_I32 || k == IK_I64 || k == IK_I16 }
+fn signed(k: u32) -> bool { k == IK_I32 || k == IK_I64 || k == IK_I16 }
 
-pub fn bits(k: u32) -> u32 {
+fn bits(k: u32) -> u32 {
     match k {
         0 => 32
         3 => 32
@@ -526,30 +527,30 @@ pub fn bits(k: u32) -> u32 {
 
 // ---- display (type names as diagnostics print them; module names stay mangled, `diag` demangles)
 
-pub fn show(t: Types, names: intern.Interner, id: u32) -> List[u8] {
+fn show(t: Types, names: intern.Interner, id: u32) -> List[u8] {
     let mut out: List[u8] = List.new()
     show_into(inout out, t, names, id)
     out
 }
 
-pub fn show_caps(t: Types, names: intern.Interner, id: u32) -> List[u8] {
+fn show_caps(t: Types, names: intern.Interner, id: u32) -> List[u8] {
     let mut out: List[u8] = List.new()
     show_caps_into(inout out, t, names, id)
     out
 }
 
-pub fn show_into(inout out: List[u8], t: Types, names: intern.Interner, id: u32) {
+fn show_into(inout out: List[u8], t: Types, names: intern.Interner, id: u32) {
     show_e(inout out, t, names, id, false)
 }
 
 /// `show_into` with the capabilities of fn types (`fn() uses io`), for the checker's messages
 /// and instance names; lowering uses the plain form, so fn types that differ only in
 /// capabilities are one C type.
-pub fn show_caps_into(inout out: List[u8], t: Types, names: intern.Interner, id: u32) {
+fn show_caps_into(inout out: List[u8], t: Types, names: intern.Interner, id: u32) {
     show_e(inout out, t, names, id, true)
 }
 
-fn caps_text(inout out: List[u8], mask: u32) {
+private fn caps_text(inout out: List[u8], mask: u32) {
     let mut first = true
     for i in 0..NCAPS {
         if has_bit(mask, i as u32) {
@@ -560,7 +561,7 @@ fn caps_text(inout out: List[u8], mask: u32) {
     }
 }
 
-fn show_e(inout out: List[u8], t: Types, names: intern.Interner, id: u32, caps: bool) {
+private fn show_e(inout out: List[u8], t: Types, names: intern.Interner, id: u32, caps: bool) {
     let ty = t.tys[id as usize]
     match ty.kind {
         0 => {
@@ -663,7 +664,7 @@ fn show_e(inout out: List[u8], t: Types, names: intern.Interner, id: u32, caps: 
     }
 }
 
-fn show_list(inout out: List[u8], t: Types, names: intern.Interner, l: u32, caps: bool) {
+private fn show_list(inout out: List[u8], t: Types, names: intern.Interner, l: u32, caps: bool) {
     for i in 0..list_len(t, l) {
         if i > 0 { bytes.append(inout out, sys.lit(", ")) }
         show_e(inout out, t, names, list_at(t, l, i), caps)

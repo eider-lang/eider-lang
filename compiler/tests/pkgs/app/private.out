@@ -4,6 +4,6 @@ error[E0801]: function `util.secret` is private to module `geo.util`
   |
 5 | fn main() { let x = util.secret() }
   |                     ^
-  help: mark it `pub` in its own file to use it from other modules
+  help: it says `private`: remove the word in its own file to use it everywhere, or write `internal` for this package only
 error: 1 error
 --- exit 1

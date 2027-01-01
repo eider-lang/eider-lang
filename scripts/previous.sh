@@ -60,6 +60,16 @@ pin)
 tree)
   o=${2:?a directory}; mkdir -p "$o"
   tar -cf - --exclude=compiler/tests core std compiler | (cd "$o" && tar -xf -)
-  for p in core std compiler; do sed '/^eider = /d' $p/eider.toml > "$o/$p/eider.toml"; done ;;
+  for p in core std compiler; do sed '/^eider = /d' $p/eider.toml > "$o/$p/eider.toml"; done
+  # 0.13 and before say `pub` where 0.14 says nothing (#393). Goes away when the previous release is 0.14.
+  find "$o" -name '*.ei' | while IFS= read -r f; do
+    sed -E -e '/^(@\[[^]]*\] )*((private|internal) )?type /s/([{,] *)(private|internal) ([a-z_]+: )/\1\3/g' \
+      -e '/^((@\[[^]]*\] )*)(fn|type|const|trait|unsafe fn|extern|gen fn|attr) /{s//\1pub \3 /;b' -e '}' \
+      -e 's/^((@\[[^]]*\] )*)private (fn|type|const|trait|unsafe|extern|gen|attr) /\1\3 /' \
+      -e 's/^((@\[[^]]*\] )*)internal (fn|type|const|trait|unsafe|extern|gen|attr) /\1pub(pkg) \3 /' \
+      -e 's/^(    (@\[[^]]*\] )*)const /\1pub const /' -e 's/^(    (@\[[^]]*\] )*)private const /\1const /' \
+      -e 's/^(    (@\[[^]]*\] )*)(private|internal) ((unsafe )?fn |[a-z_]+: )/\1\4/' \
+      "$f" > "$f.old" && mv "$f.old" "$f"
+  done ;;
 *) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

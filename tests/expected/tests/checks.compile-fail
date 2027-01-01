@@ -4,7 +4,7 @@ compile-fail tests (tests/checks/fail)
   ok   e0001_import_wildcard.ei     E0001 at 3:12
   ok   e0001_let_else_mut.ei        E0001 at 3:25
   ok   e0001_missing_brace.ei       E0001 at 5:1
-  ok   e0001_pub_level.ei           E0001 at 2:5
+  ok   e0001_pub_level.ei           E0001 at 2:1 (fix compiles)
   ok   e0002_bitwise_needs_parens.ei E0002 at 3:11 (fix compiles)
   ok   e0101_all_missing.ei         E0101 at 6:5
   ok   e0101_enum_missing.ei        E0101 at 4:3
@@ -122,7 +122,7 @@ compile-fail tests (tests/checks/fail)
   ok   e0401_default_type.ei        E0401 at 2:15
   ok   e0401_distinct_mix.ei        E0401 at 8:19
   ok   e0401_fn_caps_mismatch.ei    E0401 at 3:5
-  ok   e0401_generated_body.ei      E0401 at 2:21
+  ok   e0401_generated_body.ei      E0401 at 2:17
   ok   e0401_generated_not_text.ei  E0401 at 3:21
   ok   e0401_list_literal_mixed.ei  E0401 at 3:25
   ok   e0401_map_equality.ei        E0401 at 5:18
@@ -194,7 +194,7 @@ compile-fail tests (tests/checks/fail)
   ok   e0806_wasm_str.ei            E0806 at 3:17
   ok   e0806_wasm_threads.ei        E0806 at 4:13
   ok   e0807_comptime_failed_import.ei E0807 at 13:7
-  ok   e0807_comptime_failed_module.ei E0807 at 11:11
+  ok   e0807_comptime_failed_module.ei E0807 at 11:7
   ok   e0807_comptime_failed_record.ei E0807 at 18:7
   ok   e0807_comptime_failed_shapes.ei E0807 at 27:7
   ok   e0807_comptime_float_format.ei E0807 at 4:7
@@ -238,7 +238,7 @@ compile-fail tests (tests/checks/fail)
   ok   e0811_toolchain_series.ei    E0811 at 3:1
   ok   e0812_ambiguous_package.ei   E0812 at 2:1
   ok   e0813_alias_clash.ei         E0813 at 4:1
-  ok   e0814_extern_outside_ffi_table.ei E0814 at 3:15
+  ok   e0814_extern_outside_ffi_table.ei E0814 at 3:23
   ok   e0820_unknown_attribute.ei   E0820 at 4:3 (fix compiles)
   ok   e0821_allow_unknown_lint.ei  E0821 at 3:9
   ok   e0821_key_unknown.ei         E0821 at 2:20

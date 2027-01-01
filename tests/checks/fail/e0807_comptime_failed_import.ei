@@ -5,7 +5,7 @@ import m = comptime gen(T)
 type Table = { n: i32 }
 fn make(n: i32) -> Table { Table(10 / n) }
 fn gen(t: Table) -> String {
-    let mut out = String.from("pub fn f() -> i64 {{ ")
+    let mut out = String.from("fn f() -> i64 {{ ")
     out.append("{t.n}")
     out.push_str(" }}")
     out

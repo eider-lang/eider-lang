@@ -1,1 +1,1 @@
-type fn = { x: i32 }
+private type fn = { x: i32 }

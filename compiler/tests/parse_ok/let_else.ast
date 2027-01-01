@@ -1,15 +1,15 @@
-(IFn 1:4 name=f end=1:59
-  param (Param 1:6 name=o
-    type (TGeneric 1:9 name=Option
-      arg (TName 1:16 name=i32)))
-  param (Param 1:22 name=r
-    type (TGeneric 1:25 name=Result
-      arg (TTuple 1:32
-        elem (TName 1:33 name=i32)
-        elem (TName 1:38 name=i32))
-      arg (TName 1:44 name=String)))
-  ret (TName 1:56 name=i32)
-  body (Block 1:60 end=8:1
+(IFn 1:12 name=f private end=1:67
+  param (Param 1:14 name=o
+    type (TGeneric 1:17 name=Option
+      arg (TName 1:24 name=i32)))
+  param (Param 1:30 name=r
+    type (TGeneric 1:33 name=Result
+      arg (TTuple 1:40
+        elem (TName 1:41 name=i32)
+        elem (TName 1:46 name=i32))
+      arg (TName 1:52 name=String)))
+  ret (TName 1:64 name=i32)
+  body (Block 1:68 end=8:1
     stmt (SExpr 2:5
       expr (EMatch 2:5 end=8:1
         scrutinee (EIdent 2:19 name=o)
@@ -64,11 +64,11 @@
             block (Block 2:26 end=2:37
               stmt (SReturn 2:28
                 value (EInt 2:35 value=0)))))))))
-(IFn 9:4 name=g end=9:21
-  param (Param 9:6 name=o
-    type (TGeneric 9:9 name=Option
-      arg (TName 9:16 name=i32)))
-  body (Block 9:22 end=11:1
+(IFn 9:12 name=g private end=9:29
+  param (Param 9:14 name=o
+    type (TGeneric 9:17 name=Option
+      arg (TName 9:24 name=i32)))
+  body (Block 9:30 end=11:1
     stmt (SExpr 10:5
       expr (EMatch 10:5 end=11:1
         scrutinee (EIdent 10:19 name=o)

@@ -33,10 +33,10 @@ import pkg.store
 
 /// A capability the package uses, at its first use: the file (relative to the package's
 /// directory) and line, and `kind`: `uses`, `extern` or `unsafe`.
-pub type Use = { cap: List[u8], file: List[u8], line: u32, kind: List[u8] }
+type Use = { cap: List[u8], file: List[u8], line: u32, kind: List[u8] }
 
 /// The compiler to ask: $EIDERC, else the toolchain's `target/eiderc`.
-pub fn compiler(toolchain: List[u8]) -> List[u8] uses io {
+fn compiler(toolchain: List[u8]) -> List[u8] uses io {
     match env.get(sys.lit("EIDERC")) {
         Some(c) => { if c.len() > 0 { return c } }
         None => {}
@@ -46,7 +46,7 @@ pub fn compiler(toolchain: List[u8]) -> List[u8] uses io {
 
 /// The string or number after `"key":` in a JSON line of `eiderc caps` (strings unescaped;
 /// "" when the key is missing).
-fn field(line: List[u8], key: str) -> List[u8] {
+private fn field(line: List[u8], key: str) -> List[u8] {
     let mut pat = sys.lit("\"")
     bytes.append(inout pat, sys.lit(key))
     bytes.append(inout pat, sys.lit("\":"))
@@ -78,7 +78,7 @@ fn field(line: List[u8], key: str) -> List[u8] {
 }
 
 /// Directories that hold no importable modules of the package.
-fn skipped_dir(n: List[u8]) -> bool {
+private fn skipped_dir(n: List[u8]) -> bool {
     if n.len() > 0 && n[0] == 46 { return true }
     let skip = ["target", "deps", "tests", "test", "examples", "bench", "benches", "scripts", "docs"]
     for i in 0..9 {
@@ -87,7 +87,7 @@ fn skipped_dir(n: List[u8]) -> bool {
     false
 }
 
-fn walk(dir: List[u8], rel: List[u8], inout out: List[List[u8]]) uses fs {
+private fn walk(dir: List[u8], rel: List[u8], inout out: List[List[u8]]) uses fs {
     let names = match fs.list(dir) {
         Ok(l) => fs.sort(l)
         Err(_) => { return }
@@ -107,7 +107,7 @@ fn walk(dir: List[u8], rel: List[u8], inout out: List[List[u8]]) uses fs {
 /// The package's modules, relative to `dir`: `entry` first (when it exists), then, when
 /// `every`, every other `.ei` file a depender could import, but not the `main` program (which
 /// counts only for a package that is nothing but a program).
-pub fn modules(dir: List[u8], entry: List[u8], main: List[u8], every: bool) -> List[List[u8]] uses fs {
+fn modules(dir: List[u8], entry: List[u8], main: List[u8], every: bool) -> List[List[u8]] uses fs {
     let mut all: List[List[u8]] = List.new()
     if every { walk(dir, List.new(), inout all) }
     let mut out: List[List[u8]] = List.new()
@@ -120,7 +120,7 @@ pub fn modules(dir: List[u8], entry: List[u8], main: List[u8], every: bool) -> L
     out
 }
 
-fn quote(p: List[u8]) -> List[u8] {
+private fn quote(p: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     out.push(34)
     for c in p {
@@ -132,13 +132,13 @@ fn quote(p: List[u8]) -> List[u8] {
 }
 
 /// Where a locked package's files are: what the probe's eider.lock says.
-pub type Where = { name: List[u8], dir: List[u8] }
+type Where = { name: List[u8], dir: List[u8] }
 
 /// The import of module `m` (a path inside the package, `a/b.ei`) of package `name`, as a
 /// depender writes it: `import name` for the entry module, `import name.a.b` for another, or
 /// the quoted `import "name/a/b"` when a segment is not an identifier (`my-mod.ei`). None for a
 /// file no import by name can load (a `.` in its path besides the extension).
-fn import_of(name: List[u8], m: List[u8], entry: List[u8]) -> Option[List[u8]] {
+private fn import_of(name: List[u8], m: List[u8], entry: List[u8]) -> Option[List[u8]] {
     let mut out = sys.lit("import ")
     if bytes.eq(m, entry) {
         bytes.append(inout out, name)
@@ -168,11 +168,11 @@ fn import_of(name: List[u8], m: List[u8], entry: List[u8]) -> Option[List[u8]] {
 /// How much source one probe program imports: a package with more is split over several
 /// (`parts`), so the compiler never holds a whole big package in memory (about 20 bytes a byte
 /// of source), and `jobs()` of them run at a time.
-const PART: i64 = 4000000
+private const PART: i64 = 4000000
 
 /// How many probes run at once: the processors /proc/cpuinfo lists, 2 when it can't be read,
 /// at most 8 (each may take some 200 MB).
-fn jobs() -> usize uses fs {
+private fn jobs() -> usize uses fs {
     let mut n: usize = 0
     match fs.read(sys.lit("/proc/cpuinfo")) {
         Ok(t) => {
@@ -187,7 +187,7 @@ fn jobs() -> usize uses fs {
 }
 
 /// `mods` in order, cut into runs of about PART bytes of source.
-fn parts(dir: List[u8], mods: List[List[u8]]) -> List[List[List[u8]]] uses fs {
+private fn parts(dir: List[u8], mods: List[List[u8]]) -> List[List[List[u8]]] uses fs {
     let mut out: List[List[List[u8]]] = List.new()
     let mut cur: List[List[u8]] = List.new()
     let mut size: i64 = 0
@@ -210,10 +210,10 @@ fn parts(dir: List[u8], mods: List[List[u8]]) -> List[List[List[u8]]] uses fs {
 }
 
 /// A started probe: its directory, and the compiler's process.
-type Probe = { dir: List[u8], pid: i32 }
+private type Probe = { dir: List[u8], pid: i32 }
 
 /// Start `eiderc caps` on a probe package at `probe` whose program imports `mods`.
-fn start(eiderc: List[u8], probe: List[u8], mods: List[List[u8]], entry: List[u8], name: List[u8], dir: List[u8], graph: List[Where]) -> Result[Probe, error.Failure] uses io, fs, net {
+private fn start(eiderc: List[u8], probe: List[u8], mods: List[List[u8]], entry: List[u8], name: List[u8], dir: List[u8], graph: List[Where]) -> Result[Probe, error.Failure] uses io, fs, net {
     let mut src: List[u8] = List.new()
     let mut n: u64 = 0
     for m in mods {
@@ -262,7 +262,7 @@ fn start(eiderc: List[u8], probe: List[u8], mods: List[List[u8]], entry: List[u8
 
 /// Wait for a probe and add what it says of package `name` to `out`: a capability's first use
 /// is the first one found, so the parts are finished in order.
-fn finish(eiderc: List[u8], pr: Probe, name: List[u8], inout out: List[Use]) -> Result[bool, error.Failure] uses io, fs, net {
+private fn finish(eiderc: List[u8], pr: Probe, name: List[u8], inout out: List[Use]) -> Result[bool, error.Failure] uses io, fs, net {
     let x = child.wait(pr.pid)?
     if x.code != 0 || x.signal != 0 {
         let mut m = String.from("cannot list the capabilities of package `")
@@ -308,7 +308,7 @@ fn finish(eiderc: List[u8], pr: Probe, name: List[u8], inout out: List[Use]) -> 
 /// The uses are the same, in the same order, as from one program that imports every module:
 /// a module a later part loads again adds nothing, and one it loads first comes in the order
 /// it would have had.
-pub fn of_package(eiderc: List[u8], dir: List[u8], mods: List[List[u8]], entry: List[u8], name: List[u8], tmp: List[u8], graph: List[Where]) -> Result[List[Use], error.Failure] uses io, fs, net {
+fn of_package(eiderc: List[u8], dir: List[u8], mods: List[List[u8]], entry: List[u8], name: List[u8], tmp: List[u8], graph: List[Where]) -> Result[List[Use], error.Failure] uses io, fs, net {
     let mut out: List[Use] = List.new()
     if mods.len() == 0 { return Ok(out) }
     let ps = parts(dir, mods)
@@ -358,11 +358,11 @@ pub fn of_package(eiderc: List[u8], dir: List[u8], mods: List[List[u8]], entry: 
 // again when it builds (E0204). So a file changed in the store can grant nothing.
 
 /// One package of the graph as `key` names it: its content hash.
-pub type Id = { name: List[u8], hash: List[u8] }
+type Id = { name: List[u8], hash: List[u8] }
 
 /// The content hash of the compiler's own file; "" (then nothing is kept) when that is not
 /// known: a name looked up on PATH, a script that runs something else, an unreadable file.
-pub fn compiler_id(eiderc: List[u8]) -> List[u8] uses fs {
+fn compiler_id(eiderc: List[u8]) -> List[u8] uses fs {
     if bytes.find_byte(eiderc, 47, 0).is_none() { return List.new() }
     // (Windows: a program may be named without its .exe)
     let exe = bytes.concat(eiderc, sys.lit(".exe"))
@@ -373,7 +373,7 @@ pub fn compiler_id(eiderc: List[u8]) -> List[u8] uses fs {
 }
 
 /// The name an answer is kept under.
-pub fn key(compiler: List[u8], name: List[u8], entry: List[u8], mods: List[List[u8]], ids: List[Id]) -> List[u8] {
+fn key(compiler: List[u8], name: List[u8], entry: List[u8], mods: List[List[u8]], ids: List[Id]) -> List[u8] {
     let mut h = sha256.start(sha256.new())
     let mut text = sys.lit("eider-pkg caps 1\n")
     // every field with its length: no two inputs give one text
@@ -390,16 +390,16 @@ pub fn key(compiler: List[u8], name: List[u8], entry: List[u8], mods: List[List[
     bytes.hex(sha256.finish(h))
 }
 
-fn part(inout out: List[u8], x: List[u8]) {
+private fn part(inout out: List[u8], x: List[u8]) {
     bytes.append(inout out, bytes.from_u64(x.len() as u64))
     out.push(58)
     bytes.append(inout out, x)
 }
 
-fn kept_file(home: List[u8], k: List[u8]) -> List[u8] { fs.join(fs.join(home, sys.lit("caps")), k) }
+private fn kept_file(home: List[u8], k: List[u8]) -> List[u8] { fs.join(fs.join(home, sys.lit("caps")), k) }
 
 /// The answer kept under `k`, None when there is none or the file is damaged.
-pub fn kept(home: List[u8], k: List[u8]) -> Option[List[Use]] uses fs {
+fn kept(home: List[u8], k: List[u8]) -> Option[List[Use]] uses fs {
     let data = match fs.read(kept_file(home, k)) {
         Ok(d) => d
         Err(_) => { return None }
@@ -422,7 +422,7 @@ pub fn kept(home: List[u8], k: List[u8]) -> Option[List[Use]] uses fs {
 }
 
 /// Keep `uses` under `k`. An answer that can't be written is only asked for again.
-pub fn keep(home: List[u8], k: List[u8], uses_: List[Use]) uses io, fs {
+fn keep(home: List[u8], k: List[u8], uses_: List[Use]) uses io, fs {
     let mut out: List[u8] = List.new()
     for u in uses_ {
         // (a file name the format can't hold: not kept)
@@ -448,7 +448,7 @@ pub fn keep(home: List[u8], k: List[u8], uses_: List[Use]) uses io, fs {
 
 /// Whether `dir` holds, at any level, a directory the content hash leaves out (`.git`, `deps`,
 /// `.vendor`; store.skipped): its files could be imported and are not in the hash.
-pub fn has_unhashed(dir: List[u8]) -> bool uses fs {
+fn has_unhashed(dir: List[u8]) -> bool uses fs {
     let names = match fs.list(dir) {
         Ok(l) => l
         Err(_) => { return true }

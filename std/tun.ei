@@ -22,7 +22,7 @@ import std.strings
 
 /// The two kinds of interface: a tap carries Ethernet frames (what a bridge or a virtual
 /// machine's network card wants), a tun IP packets.
-pub type Kind = | Tap | Tun
+type Kind = | Tap | Tun
 
 /// How to open an interface (`options()`, then set fields).
 ///   no_pi        no 4-byte packet information header before each packet (flags and the protocol
@@ -34,19 +34,19 @@ pub type Kind = | Tap | Tun
 ///                uses for offloads)
 ///   nonblocking  reads and writes fail with WouldBlock instead of waiting, so std/stream and
 ///                std/poll can wait for the descriptor
-pub type Options = { no_pi: bool, persistent: bool, multi_queue: bool, vnet_hdr: bool, nonblocking: bool }
+type Options = { no_pi: bool, persistent: bool, multi_queue: bool, vnet_hdr: bool, nonblocking: bool }
 
 /// No packet information header; everything else off.
-pub fn options() -> Options { Options(true, false, false, false, false) }
+fn options() -> Options { Options(true, false, false, false, false) }
 
 /// An open interface: its descriptor (ours to close, with std/fd's `close` or as a stream) and
 /// its name as the kernel made it.
-pub type Device = { fd: i32, name: String }
+type Device = { fd: i32, name: String }
 
 /// The longest interface name, in bytes.
-pub const NAME_MAX: usize = 15
+const NAME_MAX: usize = 15
 
-fn flags_of(kind: Kind, o: Options) -> i32 {
+private fn flags_of(kind: Kind, o: Options) -> i32 {
     let mut f: i32 = match kind {
         Tap => 1
         Tun => 0
@@ -59,7 +59,7 @@ fn flags_of(kind: Kind, o: Options) -> i32 {
     f
 }
 
-fn open_at[T: strings.Text](name: T, kind: Kind, o: Options, ns: i32) -> Result[Device, ioerror.Error] uses sysadmin {
+private fn open_at[T: strings.Text](name: T, kind: Kind, o: Options, ns: i32) -> Result[Device, ioerror.Error] uses sysadmin {
     let n = name.text()
     let b = n.bytes()
     if b.len() > NAME_MAX { return Err(ioerror.new(ioerror.InvalidInput, "tun.open: an interface name has at most 15 bytes")) }
@@ -82,19 +82,19 @@ fn open_at[T: strings.Text](name: T, kind: Kind, o: Options, ns: i32) -> Result[
 /// `Device.name` says what it became. Errors: NotFound when the system has no /dev/net/tun,
 /// PermissionDenied without the privilege (the module's header), InvalidInput for a name that
 /// belongs to an interface of another kind.
-pub fn open[T: strings.Text](name: T, kind: Kind, o: Options) -> Result[Device, ioerror.Error] uses sysadmin {
+fn open[T: strings.Text](name: T, kind: Kind, o: Options) -> Result[Device, ioerror.Error] uses sysadmin {
     open_at(name, kind, o, -1)
 }
 
 /// `open` inside the network namespace `ns` (a descriptor from `namespace.open`): the interface
 /// is created there. Safe from any task (std/namespace, "Threads and tasks").
-pub fn open_in[T: strings.Text](ns: i32, name: T, kind: Kind, o: Options) -> Result[Device, ioerror.Error] uses sysadmin {
+fn open_in[T: strings.Text](ns: i32, name: T, kind: Kind, o: Options) -> Result[Device, ioerror.Error] uses sysadmin {
     if ns < 0 { return Err(ioerror.new(ioerror.InvalidInput, "tun.open_in: not a namespace descriptor")) }
     open_at(name, kind, o, ns)
 }
 
 /// Whether the interface of descriptor `fd` (from `open`) stays when its last descriptor is closed.
-pub fn set_persistent(fd: i32, on: bool) -> Result[(), ioerror.Error] uses sysadmin {
+fn set_persistent(fd: i32, on: bool) -> Result[(), ioerror.Error] uses sysadmin {
     let r = osadmin.tun_persist(fd, on)
     if r < 0 { return Err(ioerror.from_status("tun.set_persistent", r)) }
     Ok(())

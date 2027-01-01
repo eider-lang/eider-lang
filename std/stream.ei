@@ -36,12 +36,12 @@ import std.time
 import std.net
 import std.task
 
-fn bad_max() -> ioerror.Error { ioerror.new(ioerror.InvalidInput, "read: max must be at least 1") }
+private fn bad_max() -> ioerror.Error { ioerror.new(ioerror.InvalidInput, "read: max must be at least 1") }
 
 // ---- the traits
 
 /// A source of bytes.
-pub trait Reader {
+trait Reader {
     /// Between 1 and `max` bytes, or none at end of stream; waits until some are available.
     fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io
     /// `read`, or `TimedOut` once `dl` passes with nothing read (nothing is consumed then).
@@ -55,7 +55,7 @@ pub trait Reader {
 }
 
 /// A sink for bytes.
-pub trait Writer {
+trait Writer {
     /// Writes some of `data` (at least 1 byte of a non-empty `data`); the count written.
     fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io
     /// `write`, or `TimedOut` once `dl` passes with nothing written.
@@ -75,7 +75,7 @@ pub trait Writer {
 // ---- operations on any stream
 
 /// Everything up to end of stream.
-pub fn read_all[R: Reader](inout r: R) -> Result[List[u8], ioerror.Error] uses io {
+fn read_all[R: Reader](inout r: R) -> Result[List[u8], ioerror.Error] uses io {
     let mut out: List[u8] = List.new()
     while true {
         let chunk = r.read(65536)?
@@ -87,7 +87,7 @@ pub fn read_all[R: Reader](inout r: R) -> Result[List[u8], ioerror.Error] uses i
 
 /// `read_all` with a deadline. Not cancel-safe: on `TimedOut` what was read is lost (wrap
 /// the stream in a BufReader and use `read_to_end_by` to keep it).
-pub fn read_all_by[R: Reader](inout r: R, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
+fn read_all_by[R: Reader](inout r: R, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
     let mut out: List[u8] = List.new()
     while true {
         let chunk = r.read_by(65536, dl)?
@@ -98,12 +98,12 @@ pub fn read_all_by[R: Reader](inout r: R, dl: time.Deadline) -> Result[List[u8],
 }
 
 /// All of the stream as text: `InvalidData` if it isn't UTF-8 (or holds a NUL byte).
-pub fn read_text[R: Reader](inout r: R) -> Result[String, ioerror.Error] uses io {
+fn read_text[R: Reader](inout r: R) -> Result[String, ioerror.Error] uses io {
     let all = read_all(inout r)?
     text_of(all)
 }
 
-fn text_of(b: List[u8]) -> Result[String, ioerror.Error] {
+private fn text_of(b: List[u8]) -> Result[String, ioerror.Error] {
     match String.from_bytes(b) {
         Ok(s) => Ok(s)
         Err(at) => {
@@ -115,7 +115,7 @@ fn text_of(b: List[u8]) -> Result[String, ioerror.Error] {
 }
 
 /// Exactly `n` bytes: `UnexpectedEof` if the stream ends first.
-pub fn read_exact[R: Reader](inout r: R, n: usize) -> Result[List[u8], ioerror.Error] uses io {
+fn read_exact[R: Reader](inout r: R, n: usize) -> Result[List[u8], ioerror.Error] uses io {
     let mut out: List[u8] = List.new()
     while out.len() < n {
         let chunk = r.read(n - out.len())?
@@ -127,7 +127,7 @@ pub fn read_exact[R: Reader](inout r: R, n: usize) -> Result[List[u8], ioerror.E
 
 /// `read_exact` with a deadline. Not cancel-safe on an unbuffered stream (see `read_all_by`);
 /// `BufReader.read_exact_by` is.
-pub fn read_exact_by[R: Reader](inout r: R, n: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
+fn read_exact_by[R: Reader](inout r: R, n: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
     let mut out: List[u8] = List.new()
     while out.len() < n {
         let chunk = r.read_by(n - out.len(), dl)?
@@ -137,7 +137,7 @@ pub fn read_exact_by[R: Reader](inout r: R, n: usize, dl: time.Deadline) -> Resu
     Ok(out)
 }
 
-fn eof(want: usize, got: usize) -> ioerror.Error {
+private fn eof(want: usize, got: usize) -> ioerror.Error {
     let mut m = String.from("unexpected end of stream after ")
     m.append(got.to_string())
     m.push_str(" of ")
@@ -147,7 +147,7 @@ fn eof(want: usize, got: usize) -> ioerror.Error {
 }
 
 /// All of `data`: `WriteZero` if the stream stops taking bytes.
-pub fn write_all[W: Writer](inout w: W, data: List[u8]) -> Result[(), ioerror.Error] uses io {
+fn write_all[W: Writer](inout w: W, data: List[u8]) -> Result[(), ioerror.Error] uses io {
     let mut at: usize = 0
     while at < data.len() {
         let rest = if at == 0 { data } else { tail(data, at) }
@@ -160,7 +160,7 @@ pub fn write_all[W: Writer](inout w: W, data: List[u8]) -> Result[(), ioerror.Er
 
 /// `write_all` with a deadline. On `TimedOut` the message says how many bytes were written
 /// ("write: timed out after 4096 of 10000 bytes"); the rest was not.
-pub fn write_all_by[W: Writer](inout w: W, data: List[u8], dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock {
+fn write_all_by[W: Writer](inout w: W, data: List[u8], dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock {
     let mut at: usize = 0
     while at < data.len() {
         let rest = if at == 0 { data } else { tail(data, at) }
@@ -186,13 +186,13 @@ pub fn write_all_by[W: Writer](inout w: W, data: List[u8], dl: time.Deadline) ->
 }
 
 /// The text's bytes, all of them.
-pub fn write_str[W: Writer, T: strings.Text](inout w: W, s: T) -> Result[(), ioerror.Error] uses io { write_all(inout w, s.text().bytes()) }
+fn write_str[W: Writer, T: strings.Text](inout w: W, s: T) -> Result[(), ioerror.Error] uses io { write_all(inout w, s.text().bytes()) }
 
 /// A String's bytes, all of them.
-pub fn write_string[W: Writer](inout w: W, s: String) -> Result[(), ioerror.Error] uses io { write_all(inout w, s.bytes()) }
+fn write_string[W: Writer](inout w: W, s: String) -> Result[(), ioerror.Error] uses io { write_all(inout w, s.bytes()) }
 
 /// Everything from `r` into `w`, up to end of stream (not flushed): the byte count.
-pub fn copy[R: Reader, W: Writer](inout r: R, inout w: W) -> Result[u64, ioerror.Error] uses io {
+fn copy[R: Reader, W: Writer](inout r: R, inout w: W) -> Result[u64, ioerror.Error] uses io {
     let mut total: u64 = 0
     while true {
         let chunk = r.read(65536)?
@@ -204,7 +204,7 @@ pub fn copy[R: Reader, W: Writer](inout r: R, inout w: W) -> Result[u64, ioerror
 }
 
 /// `copy` with one deadline for the whole transfer.
-pub fn copy_by[R: Reader, W: Writer](inout r: R, inout w: W, dl: time.Deadline) -> Result[u64, ioerror.Error] uses io, clock {
+fn copy_by[R: Reader, W: Writer](inout r: R, inout w: W, dl: time.Deadline) -> Result[u64, ioerror.Error] uses io, clock {
     let mut total: u64 = 0
     while true {
         let chunk = r.read_by(65536, dl)?
@@ -216,13 +216,13 @@ pub fn copy_by[R: Reader, W: Writer](inout r: R, inout w: W, dl: time.Deadline) 
 }
 
 /// data[at..] (one copy of the bytes)
-fn tail(data: List[u8], at: usize) -> List[u8] {
+private fn tail(data: List[u8], at: usize) -> List[u8] {
     if at >= data.len() { return List.new() }
     data.slice(at, data.len())
 }
 
 /// data[a..b] (one copy of the bytes; empty if b <= a)
-fn part(data: List[u8], a: usize, b: usize) -> List[u8] {
+private fn part(data: List[u8], a: usize, b: usize) -> List[u8] {
     if b <= a { return List.new() }
     data.slice(a, b)
 }
@@ -237,17 +237,17 @@ fn part(data: List[u8], a: usize, b: usize) -> List[u8] {
 /// non-blocking, as `connect_by` and `accept_by` do, when that matters). Writes to stdout and
 /// stderr flush `print`'s buffer first, so the two stay in order. A copy of an Fd is the same
 /// descriptor; close it once.
-pub type Fd = { @[deprecated("the field will be private: use `raw()`", since = "0.13.1")] fd: i32 }
+type Fd = { internal fd: i32 }
 
 /// Descriptor `n` as a stream.
-pub fn fd(n: i32) -> Fd { Fd(n) }
-pub fn stdin() -> Fd { Fd(0) }
-pub fn stdout() -> Fd { Fd(1) }
-pub fn stderr() -> Fd { Fd(2) }
+fn fd(n: i32) -> Fd { Fd(n) }
+fn stdin() -> Fd { Fd(0) }
+fn stdout() -> Fd { Fd(1) }
+fn stderr() -> Fd { Fd(2) }
 
 /// Open `path` with std/fd's flags (`fd.READ`, `fd.WRITE | fd.CREATE | fd.TRUNCATE`, ...) and
 /// permission bits `mode` for a created file.
-pub fn open(path: List[u8], flags: i32, mode: i32) -> Result[Fd, ioerror.Error] uses fs {
+fn open(path: List[u8], flags: i32, mode: i32) -> Result[Fd, ioerror.Error] uses fs {
     let mut p: List[List[u8]] = List.new()
     p.push(path)
     sys.send_all(p)
@@ -263,29 +263,28 @@ pub fn open(path: List[u8], flags: i32, mode: i32) -> Result[Fd, ioerror.Error] 
 }
 
 /// Open an existing file for reading.
-pub fn open_read(path: List[u8]) -> Result[Fd, ioerror.Error] uses fs { open(path, 0, 0) }
+fn open_read(path: List[u8]) -> Result[Fd, ioerror.Error] uses fs { open(path, 0, 0) }
 
 /// Create a file for writing, or empty an existing one (mode 0644 before the umask).
-pub fn create(path: List[u8]) -> Result[Fd, ioerror.Error] uses fs { open(path, 1 | 4 | 16, 420) }
+fn create(path: List[u8]) -> Result[Fd, ioerror.Error] uses fs { open(path, 1 | 4 | 16, 420) }
 
 /// Open a file for appending, creating it if needed (mode 0644 before the umask).
-pub fn open_append(path: List[u8]) -> Result[Fd, ioerror.Error] uses fs { open(path, 1 | 4 | 32, 420) }
+fn open_append(path: List[u8]) -> Result[Fd, ioerror.Error] uses fs { open(path, 1 | 4 | 32, 420) }
 
 /// Both ends of a pipe: bytes written to `w` are read from `r`.
-pub type Pipe = { r: Fd, w: Fd }
+type Pipe = { r: Fd, w: Fd }
 
-pub fn pipe() -> Result[Pipe, ioerror.Error] uses io {
+fn pipe() -> Result[Pipe, ioerror.Error] uses io {
     let n = os.pipe()
     if n < 0 { return Err(ioerror.from_status("pipe", n)) }
     let raw = sys.take()
     Ok(Pipe(Fd(os.le_fd(raw, 0)), Fd(os.le_fd(raw, 4))))
 }
 
-const READY_READ: i32 = 1
-const READY_WRITE: i32 = 2
-const NO_DEADLINE: i64 = 9223372036854775807
+private const READY_READ: i32 = 1
+private const READY_WRITE: i32 = 2
+private const NO_DEADLINE: i64 = 9223372036854775807
 
-@[allow(deprecated)]
 impl Fd {
     /// The descriptor number (for std/fd, std/net, std/poll).
     fn raw(self) -> i32 { self.fd }
@@ -323,7 +322,6 @@ impl Fd {
     }
 }
 
-@[allow(deprecated)]
 impl Fd {
     /// `wait` that also ends when `tok` is cancelled or expires (decision C841): Err of kind
     /// `Interrupted` ("<what>: cancelled") for a cancelled token, `TimedOut` for an expired
@@ -371,7 +369,6 @@ impl Fd {
     fn write_tok(inout self, data: List[u8], tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock { self.write_cancellable(data, tok) }
 }
 
-@[allow(deprecated)]
 impl Reader for Fd {
     fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io {
         if max == 0 { return Err(bad_max()) }
@@ -398,7 +395,6 @@ impl Reader for Fd {
     }
 }
 
-@[allow(deprecated)]
 impl Writer for Fd {
     fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
         if data.len() == 0 { return Ok(0) }
@@ -434,7 +430,7 @@ impl Writer for Fd {
 }
 
 // stdout and stderr: through the core's write, which flushes `print` output first.
-fn std_write(f: i32, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
+private fn std_write(f: i32, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
     sys.send(data)
     let n = sys.write_fd(f)
     if n < 0 { return Err(ioerror.from_status("write", n)) }
@@ -446,7 +442,7 @@ fn std_write(f: i32, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
 /// A connected TCP (or Unix stream) socket to `a`, connected before `dl` (TimedOut, and the
 /// socket closed, otherwise). The socket is non-blocking, which Fd hides, so every deadline
 /// on it is exact. Close it with `close`; std/net's functions take `.raw()`.
-pub fn connect_by(a: net.Addr, dl: time.Deadline) -> Result[Fd, ioerror.Error] uses net, io, clock {
+fn connect_by(a: net.Addr, dl: time.Deadline) -> Result[Fd, ioerror.Error] uses net, io, clock {
     let n = os.sock_open(a.family, 1, true)
     if n < 0 { return Err(ioerror.from_status("socket", n)) }
     let s = Fd(n as i32)
@@ -482,12 +478,12 @@ pub fn connect_by(a: net.Addr, dl: time.Deadline) -> Result[Fd, ioerror.Error] u
 }
 
 /// A connection accepted on `listener` (a std/net listening socket), with its peer.
-pub type Conn = { fd: Fd, peer: net.Addr }
+type Conn = { fd: Fd, peer: net.Addr }
 
 /// The next connection on `listener`, waiting until `dl` (TimedOut). The connection is
 /// non-blocking, as from `connect_by`. Works with a blocking or non-blocking listener; a
 /// connection reset before it was accepted is skipped.
-pub fn accept_by(listener: i32, dl: time.Deadline) -> Result[Conn, ioerror.Error] uses net, io, clock {
+fn accept_by(listener: i32, dl: time.Deadline) -> Result[Conn, ioerror.Error] uses net, io, clock {
     let l = Fd(listener)
     while true {
         l.wait(READY_READ, dl, "accept")?
@@ -504,7 +500,7 @@ pub fn accept_by(listener: i32, dl: time.Deadline) -> Result[Conn, ioerror.Error
 }
 
 /// No more writing on socket `s`: the peer reads end of stream (reading goes on).
-pub fn shutdown_write(s: Fd) -> Result[(), ioerror.Error] uses net {
+fn shutdown_write(s: Fd) -> Result[(), ioerror.Error] uses net {
     let n = os.sock_shutdown(s.raw(), 1)
     if n < 0 { return Err(ioerror.from_status("shutdown", n)) }
     Ok(())
@@ -514,12 +510,12 @@ pub fn shutdown_write(s: Fd) -> Result[(), ioerror.Error] uses net {
 
 /// A Reader over bytes in memory. It never waits, so deadlines don't matter to it; it also
 /// reads lines itself (`read_line`), so it needs no BufReader.
-pub type Bytes = { data: List[u8], pos: usize }
+type Bytes = { data: List[u8], pos: usize }
 
-pub fn reader(data: List[u8]) -> Bytes { Bytes(data, 0) }
+fn reader(data: List[u8]) -> Bytes { Bytes(data, 0) }
 
 /// A Reader over the bytes of a text.
-pub fn reader_str[T: strings.Text](s: T) -> Bytes { Bytes(s.text().bytes(), 0) }
+fn reader_str[T: strings.Text](s: T) -> Bytes { Bytes(s.text().bytes(), 0) }
 
 impl Bytes {
     /// Bytes not read yet.
@@ -554,9 +550,9 @@ impl Reader for Bytes {
 }
 
 /// A Writer that keeps everything written to it in memory.
-pub type Buffer = { data: List[u8] }
+type Buffer = { data: List[u8] }
 
-pub fn buffer() -> Buffer { Buffer(List.new()) }
+fn buffer() -> Buffer { Buffer(List.new()) }
 
 impl Buffer {
     /// What was written.
@@ -578,9 +574,9 @@ impl Writer for Buffer {
 }
 
 /// A Writer that throws everything away, counting the bytes.
-pub type Discard = { count: u64 }
+type Discard = { count: u64 }
 
-pub fn discard() -> Discard { Discard(0) }
+fn discard() -> Discard { Discard(0) }
 
 impl Writer for Discard {
     fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
@@ -592,7 +588,7 @@ impl Writer for Discard {
     fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock { Ok(()) }
 }
 
-fn strip_eol(l: List[u8]) -> List[u8] {
+private fn strip_eol(l: List[u8]) -> List[u8] {
     let mut n = l.len()
     if n > 0 && l[n - 1] == 10 { n -= 1 }
     if n > 0 && l[n - 1] == 13 { n -= 1 }
@@ -603,21 +599,21 @@ fn strip_eol(l: List[u8]) -> List[u8] {
 // ---- buffered reading
 
 /// The default buffer size of BufReader and BufWriter.
-pub const BUFFER_SIZE: usize = 16384
+const BUFFER_SIZE: usize = 16384
 
 /// No limit, for `read_line` / `read_until` (only for input you trust).
-pub const UNLIMITED: usize = 18446744073709551615
+const UNLIMITED: usize = 18446744073709551615
 
 /// A Reader with a buffer: fewer, larger reads underneath, and `read_line`, `read_until`,
 /// `peek` and `read_exact_by` on top. Every `_by` operation is cancel-safe: on TimedOut the
 /// bytes received so far stay buffered, and the next call starts from them. `max` limits
 /// how much a line may hold before it is an `InvalidData` error (servers: always set one).
-pub type BufReader[R] = { inner: R, buf: List[u8], pos: usize, cap: usize, eof: bool }
+type BufReader[R] = { inner: R, buf: List[u8], pos: usize, cap: usize, eof: bool }
 
-pub fn buffered[R: Reader](r: R) -> BufReader[R] { BufReader(r, List.new(), 0, BUFFER_SIZE, false) }
+fn buffered[R: Reader](r: R) -> BufReader[R] { BufReader(r, List.new(), 0, BUFFER_SIZE, false) }
 
 /// A BufReader that reads `cap` bytes at a time (at least 1).
-pub fn buffered_with[R: Reader](r: R, cap: usize) -> BufReader[R] {
+fn buffered_with[R: Reader](r: R, cap: usize) -> BufReader[R] {
     let c: usize = if cap == 0 { 1 } else { cap }
     BufReader(r, List.new(), 0, c, false)
 }
@@ -852,12 +848,12 @@ impl[R: Reader] Reader for BufReader[R] {
 /// a time. Call `flush` when done: nothing flushes a BufWriter when it goes away, because a
 /// drop can't do I/O (decision C26). A failed or timed-out flush keeps what it could not
 /// write, so it can be retried.
-pub type BufWriter[W] = { inner: W, buf: List[u8], cap: usize }
+type BufWriter[W] = { inner: W, buf: List[u8], cap: usize }
 
-pub fn buffered_writer[W: Writer](w: W) -> BufWriter[W] { BufWriter(w, List.new(), BUFFER_SIZE) }
+fn buffered_writer[W: Writer](w: W) -> BufWriter[W] { BufWriter(w, List.new(), BUFFER_SIZE) }
 
 /// A BufWriter that writes `cap` bytes at a time (at least 1).
-pub fn buffered_writer_with[W: Writer](w: W, cap: usize) -> BufWriter[W] {
+fn buffered_writer_with[W: Writer](w: W, cap: usize) -> BufWriter[W] {
     let c: usize = if cap == 0 { 1 } else { cap }
     BufWriter(w, List.new(), c)
 }

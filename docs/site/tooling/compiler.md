@@ -215,7 +215,7 @@ A setting names a lint, a group or `all`, and the more exact one wins. For one r
 `eider lint --deny correctness`. For one function, write `@[allow(unused_uses)]` before it.
 
 A name that starts with `_` is meant to be unused, so `_guard` and `_reserved` are not reported. Neither are parameters, loop
-variables and anything `pub`.
+variables and anything that another file could use: a function that is not `private`, in a file without a `main`.
 
 `deprecated` is also shown by `eider check`, `build`, `run` and `test`, because a library that you update tells you there what will go away.
 The program is still built. `deprecated = "deny"` in `eider.toml` makes these uses errors, and `"allow"` hides them. To mark something in

@@ -52,19 +52,19 @@ import eiderc.toolchain
 import eiderc.track
 
 /// "no module": the prelude, or an error that belongs to no file.
-pub const NOMOD: u32 = 4294967295
+const NOMOD: u32 = 4294967295
 
 /// An import of a module: `alias` refers to the module with prefix `pre` from (line, col) on.
-pub type Alias = { sym: u32, pre: u32, line: u32, col: u32 }
+type Alias = { sym: u32, pre: u32, line: u32, col: u32 }
 
 /// "no package": a file with no eider.toml above it.
-pub const NOPKG: u32 = 4294967295
+const NOPKG: u32 = 4294967295
 
 /// One source file. `path` is the name diagnostics use for it (the importer's directory joined
 /// with the import path, or a package's directory joined with the module's path in it);
 /// `pre` is 0 for the entry file, else the module name's symbol + 1; `pkg` indexes
 /// `Program.pkgs` (NOPKG: in no package).
-pub type Module = {
+type Module = {
     path: List[u8],
     pre: u32,
     pkg: u32,
@@ -84,12 +84,12 @@ pub type Module = {
 /// eider.toml has an `[ffi]` table: the C symbols (`ffi_syms`) its externs may bind and the C libraries
 /// (`ffi_libs`) it links (E0814, `ffi_diags`). `sandbox`: its eider.toml says `sandbox = true` under [package].
 /// `unknown`: the keys of its eider.toml, whose text is `toml`, that nothing reads.
-pub type Pkg = { dir: List[u8], name: List[u8], entry: List[u8], deps: List[List[u8]], err: List[u8], grants: List[List[List[u8]]], eider: List[u8], vchecked: bool, lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool, unknown: List[lock.Unknown], toml: List[u8] }
+type Pkg = { dir: List[u8], name: List[u8], entry: List[u8], deps: List[List[u8]], err: List[u8], grants: List[List[List[u8]]], eider: List[u8], vchecked: bool, lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool, unknown: List[lock.Unknown], toml: List[u8] }
 
 /// eider.lock in `dir` (`missing`: there is none; `err`: it doesn't parse).
-type Lock = { dir: List[u8], missing: bool, err: List[u8], pkgs: List[lock.Locked] }
+private type Lock = { dir: List[u8], missing: bool, err: List[u8], pkgs: List[lock.Locked] }
 
-pub type Program = {
+type Program = {
     mods: List[Module],
     /// module indices in item order (imports before importers; the entry file, 0, last)
     order: List[u32],
@@ -129,7 +129,7 @@ pub type Program = {
 }
 
 /// p, built for `arch` and `os` (the values of `sys.ARCH` and `sys.OS` in it); an empty one stays as it is.
-pub fn with_target(p: Program, arch: List[u8], os: List[u8]) -> Program {
+fn with_target(p: Program, arch: List[u8], os: List[u8]) -> Program {
     let mut q = p.copy()
     if arch.len() > 0 { q.arch = arch }
     if os.len() > 0 { q.os = os }
@@ -138,14 +138,14 @@ pub fn with_target(p: Program, arch: List[u8], os: List[u8]) -> Program {
 
 /// Note the syntax errors `ds` of module m (its lex and parse diagnostics). A `null` (E0402) is none: the
 /// parser goes on behind it and skips nothing.
-pub fn note_syntax(inout p: Program, m: u32, ds: List[diag.Diag]) {
+fn note_syntax(inout p: Program, m: u32, ds: List[diag.Diag]) {
     for d in ds {
         if !bytes.eq(sys.lit(d.code), sys.lit("E0402")) { p.syntax.push((m as u64) * 4294967296 + d.line as u64) }
     }
 }
 
 /// Whether module m has a syntax error on a line in [from, to].
-pub fn syntax_in(p: Program, m: u32, from: u32, to: u32) -> bool {
+fn syntax_in(p: Program, m: u32, from: u32, to: u32) -> bool {
     for k in p.syntax {
         if (k / 4294967296) as u32 == m {
             let l = (k % 4294967296) as u32
@@ -157,12 +157,12 @@ pub fn syntax_in(p: Program, m: u32, from: u32, to: u32) -> bool {
 
 // ---- keys
 
-pub fn key(pre: u32, sym: u32) -> u64 { (pre as u64) * 4294967296 + sym as u64 }
-pub fn key_sym(k: u64) -> u32 { (k % 4294967296) as u32 }
-pub fn key_pre(k: u64) -> u32 { (k / 4294967296) as u32 }
+fn key(pre: u32, sym: u32) -> u64 { (pre as u64) * 4294967296 + sym as u64 }
+fn key_sym(k: u64) -> u32 { (k % 4294967296) as u32 }
+fn key_pre(k: u64) -> u32 { (k / 4294967296) as u32 }
 
 /// The spelling of a key: `stem__Name` for module items (diag demangles it).
-pub fn key_text(names: intern.Interner, k: u64) -> List[u8] {
+fn key_text(names: intern.Interner, k: u64) -> List[u8] {
     let pre = key_pre(k)
     let mut out: List[u8] = List.new()
     if pre > 0 {
@@ -173,10 +173,10 @@ pub fn key_text(names: intern.Interner, k: u64) -> List[u8] {
     out
 }
 
-pub fn node(p: Program, m: u32, id: u32) -> ast.Node { p.mods[m as usize].ast.nodes[id as usize] }
-fn at(p: Program, m: u32, start: u32, i: u32) -> u32 { p.mods[m as usize].ast.extra[(start + i) as usize] }
+fn node(p: Program, m: u32, id: u32) -> ast.Node { p.mods[m as usize].ast.nodes[id as usize] }
+private fn at(p: Program, m: u32, start: u32, i: u32) -> u32 { p.mods[m as usize].ast.extra[(start + i) as usize] }
 
-fn owns(p: Program, m: u32, sym: u32) -> bool {
+private fn owns(p: Program, m: u32, sym: u32) -> bool {
     match p.mods[m as usize].own.get(sym) {
         Some(_) => true
         None => false
@@ -185,7 +185,7 @@ fn owns(p: Program, m: u32, sym: u32) -> bool {
 
 /// The prefix that alias `sym` stands for at (line, col) in module m (the last import of
 /// that alias before the position, as if the parser mapped them while it reads).
-pub fn alias_pre(p: Program, m: u32, sym: u32, line: u32, col: u32) -> u32 {
+fn alias_pre(p: Program, m: u32, sym: u32, line: u32, col: u32) -> u32 {
     let mut pre: u32 = 0
     for a in p.mods[m as usize].aliases {
         if a.sym == sym && (a.line < line || (a.line == line && a.col < col)) { pre = a.pre }
@@ -195,11 +195,11 @@ pub fn alias_pre(p: Program, m: u32, sym: u32, line: u32, col: u32) -> u32 {
 
 /// The key of an item declared in module m (types, variants, consts and fns other than
 /// `extern` fns and `main` are prefixed).
-pub fn item_key(p: Program, m: u32, sym: u32) -> u64 { key(p.mods[m as usize].pre, sym) }
+fn item_key(p: Program, m: u32, sym: u32) -> u64 { key(p.mods[m as usize].pre, sym) }
 
 /// A name used in an expression (EIdent, ECall): prefixed if it is one of the module's own
 /// items and not a local of the enclosing function (`locals`).
-pub fn expr_key(p: Program, m: u32, sym: u32, qual: u32, line: u32, col: u32, locals: Map[u32, bool]) -> u64 {
+fn expr_key(p: Program, m: u32, sym: u32, qual: u32, line: u32, col: u32, locals: Map[u32, bool]) -> u64 {
     if qual > 0 { return key(alias_pre(p, m, qual - 1, line, col), sym) }
     let pre = p.mods[m as usize].pre
     if pre == 0 { return key(0, sym) }
@@ -214,7 +214,7 @@ pub fn expr_key(p: Program, m: u32, sym: u32, qual: u32, line: u32, col: u32, lo
 }
 
 /// A name in a type or a pattern: prefixed if it is one of the module's own items.
-pub fn name_key(p: Program, m: u32, sym: u32, qual: u32, line: u32, col: u32) -> u64 {
+fn name_key(p: Program, m: u32, sym: u32, qual: u32, line: u32, col: u32) -> u64 {
     if qual > 0 { return key(alias_pre(p, m, qual - 1, line, col), sym) }
     let pre = p.mods[m as usize].pre
     if pre > 0 && owns(p, m, sym) { return key(pre, sym) }
@@ -225,7 +225,7 @@ pub fn name_key(p: Program, m: u32, sym: u32, qual: u32, line: u32, col: u32) ->
 
 /// A lexer failure as a diagnostic.
 /// Where to find what other languages have in a module `name` of their standard library (#307), or "".
-fn std_help(name: List[u8]) -> str {
+private fn std_help(name: List[u8]) -> str {
     if bytes.eq(name, sys.lit("json")) { return "JSON is the package eider-json: `import json`" }
     if bytes.eq(name, sys.lit("http")) { return "HTTP is the package eider-http: `import http`" }
     if bytes.eq(name, sys.lit("os")) || bytes.eq(name, sys.lit("sys")) { return "arguments and variables are in `std.env`, files in `std.fs`, programs in `std.proc`" }
@@ -238,7 +238,7 @@ fn std_help(name: List[u8]) -> str {
     ""
 }
 
-pub fn lex_diag(r: lex.Lex) -> Option[diag.Diag] {
+fn lex_diag(r: lex.Lex) -> Option[diag.Diag] {
     match r {
         lex.Done(_) => None
         lex.Failed(e) => Some(diag.new("E0001", e.line, e.col, sys.lit(e.msg)))
@@ -253,14 +253,14 @@ pub fn lex_diag(r: lex.Lex) -> Option[diag.Diag] {
     }
 }
 
-fn in_file(d: diag.Diag, path: List[u8]) -> diag.Diag {
+private fn in_file(d: diag.Diag, path: List[u8]) -> diag.Diag {
     let mut d2 = d.copy()
     if d2.file.len() == 0 { d2.file = path }
     d2
 }
 
 /// The parent directory of a path: everything before the last `/` ("" for none).
-fn dir_of(path: List[u8]) -> List[u8] {
+private fn dir_of(path: List[u8]) -> List[u8] {
     match bytes.rfind_byte(path, 47) {
         Some(0) => bytes.slice(path, 0, 1)
         Some(i) => bytes.slice(path, 0, i)
@@ -269,7 +269,7 @@ fn dir_of(path: List[u8]) -> List[u8] {
 }
 
 /// `dir` joined with `rel`: an absolute `rel` replaces `dir`.
-fn join(dir: List[u8], rel: List[u8]) -> List[u8] {
+private fn join(dir: List[u8], rel: List[u8]) -> List[u8] {
     if dir.len() == 0 || fs.is_absolute(rel) { return rel }
     let mut out = dir.copy()
     if out[out.len() - 1] != 47 { out.push(47) }
@@ -278,7 +278,7 @@ fn join(dir: List[u8], rel: List[u8]) -> List[u8] {
 }
 
 /// Whether the last path component has an extension (a `.` after its first byte).
-fn has_ext(path: List[u8]) -> bool {
+private fn has_ext(path: List[u8]) -> bool {
     let start: usize = match bytes.rfind_byte(path, 47) {
         Some(i) => i + 1
         None => 0
@@ -292,7 +292,7 @@ fn has_ext(path: List[u8]) -> bool {
 }
 
 /// The module prefix of an import path: its file stem with non-identifier bytes as `_`.
-fn stem(path: List[u8]) -> List[u8] {
+private fn stem(path: List[u8]) -> List[u8] {
     let base = match bytes.rfind_byte(path, 47) {
         Some(i) => bytes.slice(path, i + 1, path.len())
         None => path
@@ -311,7 +311,7 @@ fn stem(path: List[u8]) -> List[u8] {
 
 /// The canonical path (symlinks resolved, so every path to one file agrees: module identity,
 /// the deps/ farm of old), or the path itself when it can't be resolved.
-fn canonical(path: List[u8]) -> List[u8] uses fs {
+private fn canonical(path: List[u8]) -> List[u8] uses fs {
     match fs.canonical(path) {
         Ok(a) => a
         Err(_) => path
@@ -319,7 +319,7 @@ fn canonical(path: List[u8]) -> List[u8] uses fs {
 }
 
 /// `canonical(path)`, recorded in `p.rec`.
-fn canon_in(inout p: Program, path: List[u8]) -> List[u8] uses fs {
+private fn canon_in(inout p: Program, path: List[u8]) -> List[u8] uses fs {
     match track.canonical(inout p.rec, path) {
         Ok(a) => a
         Err(_) => path
@@ -327,7 +327,7 @@ fn canon_in(inout p: Program, path: List[u8]) -> List[u8] uses fs {
 }
 
 /// `canonical(path)`, asked of the file system once per path and program.
-fn canon_of(inout p: Program, path: List[u8]) -> List[u8] uses fs {
+private fn canon_of(inout p: Program, path: List[u8]) -> List[u8] uses fs {
     match p.canons.get(path) {
         Some(c) => { return c }
         None => {}
@@ -337,7 +337,7 @@ fn canon_of(inout p: Program, path: List[u8]) -> List[u8] uses fs {
     c
 }
 
-fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
+private fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
     for y in xs {
         if bytes.eq(y, x) { return true }
     }
@@ -345,7 +345,7 @@ fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
 }
 
 /// The OS error text for a file that can't be read (the common cases, as tests/expected records).
-pub fn read_error(path: List[u8]) -> List[u8] uses fs {
+fn read_error(path: List[u8]) -> List[u8] uses fs {
     match fs.kind(path) {
         fs.Missing => sys.lit("No such file or directory (os error 2)")
         fs.Dir => sys.lit("Is a directory (os error 21)")
@@ -356,12 +356,12 @@ pub fn read_error(path: List[u8]) -> List[u8] uses fs {
 /// Where loading reads source files: the file system, except for overlay files (an
 /// editor's unsaved buffers, ide.ei), each of which replaces the file with the same
 /// canonical path. `disk()` has no overlay, and then reading is exactly fs.read.
-pub type Files = { canon: List[List[u8]], texts: List[List[u8]] }
+type Files = { canon: List[List[u8]], texts: List[List[u8]] }
 
-pub fn disk() -> Files { Files(List.new(), List.new()) }
+fn disk() -> Files { Files(List.new(), List.new()) }
 
 /// Files with `texts[i]` in place of the file at `paths[i]`.
-pub fn overlay(paths: List[List[u8]], texts: List[List[u8]]) -> Files uses fs {
+fn overlay(paths: List[List[u8]], texts: List[List[u8]]) -> Files uses fs {
     let mut f = disk()
     for i in 0..paths.len() {
         if i < texts.len() {
@@ -373,7 +373,7 @@ pub fn overlay(paths: List[List[u8]], texts: List[List[u8]]) -> Files uses fs {
 }
 
 /// The contents of `path` (whose canonical path is `canon`), or None if it can't be read.
-fn read_file(fp: Files, path: List[u8], canon: List[u8]) -> Option[List[u8]] uses fs {
+private fn read_file(fp: Files, path: List[u8], canon: List[u8]) -> Option[List[u8]] uses fs {
     for i in 0..fp.canon.len() {
         if bytes.eq(fp.canon[i], canon) { return Some(fp.texts[i]) }
     }
@@ -384,7 +384,7 @@ fn read_file(fp: Files, path: List[u8], canon: List[u8]) -> Option[List[u8]] use
 }
 
 /// `read_file`, recorded in `p.rec` (an overlay's text is not a file's: nothing records with one).
-fn read_in(inout p: Program, fp: Files, path: List[u8], canon: List[u8]) -> Option[List[u8]] uses fs {
+private fn read_in(inout p: Program, fp: Files, path: List[u8], canon: List[u8]) -> Option[List[u8]] uses fs {
     for i in 0..fp.canon.len() {
         if bytes.eq(fp.canon[i], canon) {
             p.rec.bad = true
@@ -398,12 +398,12 @@ fn read_in(inout p: Program, fp: Files, path: List[u8], canon: List[u8]) -> Opti
 }
 
 /// read_file for a path whose canonical form isn't known yet.
-pub fn read_source(fp: Files, path: List[u8]) -> Option[List[u8]] uses fs {
+fn read_source(fp: Files, path: List[u8]) -> Option[List[u8]] uses fs {
     if fp.canon.len() == 0 { return read_file(fp, path, path) }
     read_file(fp, path, canonical(path))
 }
 
-fn add_module(inout p: Program, path: List[u8], pre: u32, pkg: u32, src: List[u8], q: parse.P) -> u32 {
+private fn add_module(inout p: Program, path: List[u8], pre: u32, pkg: u32, src: List[u8], q: parse.P) -> u32 {
     let mut own: Map[u32, bool] = Map.new()
     let m = Module(path, pre, pkg, src, q.ast, q.toks, q.strs, List.new(), own)
     p.mods.push(m)
@@ -411,7 +411,7 @@ fn add_module(inout p: Program, path: List[u8], pre: u32, pkg: u32, src: List[u8
 }
 
 /// Lex and parse `src` as module `path`; errors name the file.
-fn parse_file(inout p: Program, path: List[u8], src: List[u8]) -> Result[parse.P, diag.Diag] {
+private fn parse_file(inout p: Program, path: List[u8], src: List[u8]) -> Result[parse.P, diag.Diag] {
     let r = lex.lex(src, inout p.names)
     match lex_diag(r) {
         Some(d) => { return Err(in_file(d, path)) }
@@ -435,7 +435,7 @@ fn parse_file(inout p: Program, path: List[u8], src: List[u8]) -> Result[parse.P
 /// `name` in m from the import on. It has no imports of its own: it sees m's (every alias m has, from its first
 /// line), which is what lets a generator write `postgres.Conn` for a module that imports postgres. Err: the text
 /// doesn't lex or parse, or holds an import; the diagnostic is at the import and quotes the line.
-pub fn add_generated(inout p: Program, m: u32, id: u32, text: List[u8]) -> Result[u32, diag.Diag] {
+fn add_generated(inout p: Program, m: u32, id: u32, text: List[u8]) -> Result[u32, diag.Diag] {
     let n = p.mods[m as usize].ast.nodes[id as usize].copy()
     let name = intern.name(p.names, n.a)
     let mut path = p.mods[m as usize].path.copy()
@@ -490,7 +490,7 @@ pub fn add_generated(inout p: Program, m: u32, id: u32, text: List[u8]) -> Resul
 }
 
 /// Whether module m was generated (`add_generated`): its path is its declaring module's, `#`, its name.
-pub fn is_generated(p: Program, m: u32) -> bool {
+fn is_generated(p: Program, m: u32) -> bool {
     let pre = p.mods[m as usize].pre
     if pre == 0 { return false }
     match bytes.find(intern.name(p.names, pre - 1), sys.lit("__0g"), 0) {
@@ -500,7 +500,7 @@ pub fn is_generated(p: Program, m: u32) -> bool {
 }
 
 /// Line `line` (1-based) of `text`, without its newline ("" past the end).
-pub fn line_of(text: List[u8], line: u32) -> List[u8] {
+fn line_of(text: List[u8], line: u32) -> List[u8] {
     let mut at: usize = 0
     let mut ln: u32 = 1
     while ln < line && at < text.len() {
@@ -512,7 +512,7 @@ pub fn line_of(text: List[u8], line: u32) -> List[u8] {
     bytes.slice(text, at, e)
 }
 
-fn generated_diag(n: ast.Node, name: List[u8], text: List[u8], line: u32, why: List[u8]) -> diag.Diag {
+private fn generated_diag(n: ast.Node, name: List[u8], text: List[u8], line: u32, why: List[u8]) -> diag.Diag {
     let mut msg = sys.lit("the module generated for `")
     bytes.append(inout msg, name)
     bytes.append(inout msg, sys.lit("` is not valid Eider: "))
@@ -529,7 +529,7 @@ fn generated_diag(n: ast.Node, name: List[u8], text: List[u8], line: u32, why: L
 /// Lex and parse `src` as module `path` recovering from errors (front.ei): the tree, with
 /// error nodes where parts failed; every lex and parse error goes into `diags`, naming the
 /// file.
-fn parse_module(inout p: Program, path: List[u8], src: List[u8], inout diags: List[diag.Diag]) -> parse.P {
+private fn parse_module(inout p: Program, path: List[u8], src: List[u8], inout diags: List[diag.Diag]) -> parse.P {
     let lx = lex.lex_all(src, inout p.names)
     let r = parse.parse_all(lx.lexed, p.names)
     let ds = front.merge(lx.diags, r.diags)
@@ -545,14 +545,14 @@ fn parse_module(inout p: Program, path: List[u8], src: List[u8], inout diags: Li
 /// can't be loaded (unreadable, unparsable, clashing) is reported and left out, its prefix
 /// in `p.broken`, and loading goes on; `fatal`: the prelude is missing, and the program
 /// can't be checked.
-type Loaded = { p: Program, diags: List[diag.Diag], fatal: bool }
+private type Loaded = { p: Program, diags: List[diag.Diag], fatal: bool }
 
 /// `load`, reading sources through `fp`.
-pub fn load_from(file: List[u8], src: List[u8], q: parse.P, fp: Files) -> Loaded uses io, fs { load_tracked(file, src, q, fp, track.off()) }
+fn load_from(file: List[u8], src: List[u8], q: parse.P, fp: Files) -> Loaded uses io, fs { load_tracked(file, src, q, fp, track.off()) }
 
 /// `load_from` with the recorder `rec` (track.ei): `Loaded.p.rec` is `rec` and what loading asked
 /// the file system.
-pub fn load_tracked(file: List[u8], src: List[u8], q: parse.P, fp: Files, rec: track.Rec) -> Loaded uses io, fs {
+fn load_tracked(file: List[u8], src: List[u8], q: parse.P, fp: Files, rec: track.Rec) -> Loaded uses io, fs {
     let mut p = Program(List.new(), List.new(), q.names, List.new(), List.new(), List.new(), NOMOD, List.new(), List.new(),
         List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), rec)
     let canon = canon_in(inout p, file)
@@ -583,7 +583,7 @@ pub fn load_tracked(file: List[u8], src: List[u8], q: parse.P, fp: Files, rec: t
 /// any other file by the path it was loaded from
 /// (relative to the entry file's directory, as diagnostics name it). So the generated C
 /// holds no path that depends on where the toolchain or the store is.
-fn shown_path(p: Program, m: u32) -> List[u8] uses io, fs {
+private fn shown_path(p: Program, m: u32) -> List[u8] uses io, fs {
     let path = p.mods[m as usize].path
     let pk = p.mods[m as usize].pkg
     if pk != NOPKG {
@@ -604,13 +604,13 @@ fn shown_path(p: Program, m: u32) -> List[u8] uses io, fs {
 }
 
 /// The toolchain root (see the top of this file): the driver's (toolchain.find), else `.`.
-pub fn toolchain_root() -> List[u8] uses io, fs {
+fn toolchain_root() -> List[u8] uses io, fs {
     let r = toolchain.find()
     if r.len() == 0 { return sys.lit(".") }
     r
 }
 
-fn load_prelude(inout p: Program, fp: Files) -> Result[bool, diag.Diag] uses io, fs {
+private fn load_prelude(inout p: Program, fp: Files) -> Result[bool, diag.Diag] uses io, fs {
     let path = join(toolchain_root(), sys.lit("core/prelude.ei"))
     let pcanon = if fp.canon.len() == 0 { path.copy() } else { canon_in(inout p, path) }
     let text = match read_in(inout p, fp, path, pcanon) {
@@ -636,7 +636,7 @@ fn load_prelude(inout p: Program, fp: Files) -> Result[bool, diag.Diag] uses io,
 }
 
 /// Load module m's imports (and theirs, depth first), recording what fails in `diags`.
-fn load_imports(inout p: Program, m: u32, fp: Files, inout diags: List[diag.Diag]) uses io, fs {
+private fn load_imports(inout p: Program, m: u32, fp: Files, inout diags: List[diag.Diag]) uses io, fs {
     let a = p.mods[m as usize].ast.copy()
     let dir = dir_of(p.mods[m as usize].path)
     let file = p.mods[m as usize].path.copy()
@@ -784,10 +784,10 @@ fn load_imports(inout p: Program, m: u32, fp: Files, inout diags: List[diag.Diag
 
 /// The aliases bound so far in one module: the alias, what it names (a canonical path, or
 /// `namespace <package>`) and the line of its import.
-type Binds = { syms: List[u32], keys: List[List[u8]], lines: List[u32], cols: List[u32] }
+private type Binds = { syms: List[u32], keys: List[List[u8]], lines: List[u32], cols: List[u32] }
 
 /// E0813 if `alias` already names something other than `key` in this module; else bind it.
-fn bind_alias(inout p: Program, inout b: Binds, alias: u32, key: List[u8], n: ast.Node, written: List[u8], file: List[u8], inout diags: List[diag.Diag]) {
+private fn bind_alias(inout p: Program, inout b: Binds, alias: u32, key: List[u8], n: ast.Node, written: List[u8], file: List[u8], inout diags: List[diag.Diag]) {
     for i in 0..b.syms.len() {
         if b.syms[i] == alias {
             // the quoted form keeps its meaning: the later import wins
@@ -810,7 +810,7 @@ fn bind_alias(inout p: Program, inout b: Binds, alias: u32, key: List[u8], n: as
 }
 
 /// A module path as written: `std/bytes` -> `std.bytes`.
-fn dots(path: List[u8]) -> List[u8] {
+private fn dots(path: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     for c in path {
         if c == 47 { out.push(46) } else { out.push(c) }
@@ -819,7 +819,7 @@ fn dots(path: List[u8]) -> List[u8] {
 }
 
 /// The file the dotted import `spec` (`a/b/c`) of module m names, or why it can't be found.
-fn locate_dotted(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[u8], diag.Diag] uses io, fs {
+private fn locate_dotted(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[u8], diag.Diag] uses io, fs {
     let parts = bytes.split(spec, 47)
     let head = parts[0]
     if bytes.eq(head, sys.lit("std")) || bytes.eq(head, sys.lit("core")) { return locate(inout p, m, spec, n) }
@@ -880,7 +880,7 @@ fn locate_dotted(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Resul
 
 /// The path of `to` from directory `from` (both absolute and normalized): `../../lock.ei`. On Windows
 /// `to` itself when it is on another drive.
-fn relative(from: List[u8], to: List[u8]) -> List[u8] {
+private fn relative(from: List[u8], to: List[u8]) -> List[u8] {
     let a = bytes.split(from, 47)
     let b = bytes.split(to, 47)
     if !bytes.eq(a[0], b[0]) { return to }
@@ -917,10 +917,10 @@ fn relative(from: List[u8], to: List[u8]) -> List[u8] {
 /// What `eider = "..."` asks for: one series (`exact`: `lo`), or every toolchain from `lo`
 /// on, up to but not including `hi` when `capped`. A floor may name a patch (`patched`:
 /// `lo_patch`, else 0): the toolchain's full version is then compared with it.
-type Need = { exact: bool, capped: bool, lo_major: u64, lo_minor: u64, hi_major: u64, hi_minor: u64, patched: bool, lo_patch: u64 }
+private type Need = { exact: bool, capped: bool, lo_major: u64, lo_minor: u64, hi_major: u64, hi_minor: u64, patched: bool, lo_patch: u64 }
 
 /// MAJOR.MINOR: two runs of digits joined by one `.`.
-fn series_of(v: List[u8]) -> Option[(u64, u64)] {
+private fn series_of(v: List[u8]) -> Option[(u64, u64)] {
     let parts = bytes.split(v, 46)
     if parts.len() != 2 { return None }
     if parts[0].len() > 9 || parts[1].len() > 9 { return None }
@@ -933,10 +933,10 @@ fn series_of(v: List[u8]) -> Option[(u64, u64)] {
     }
 }
 
-fn series_lt(a: u64, b: u64, c: u64, d: u64) -> bool { a < c || (a == c && b < d) }
+private fn series_lt(a: u64, b: u64, c: u64, d: u64) -> bool { a < c || (a == c && b < d) }
 
 /// A floor, `X.Y` or `X.Y.Z`, as a Need with no ceiling.
-fn floor_of(v: List[u8]) -> Option[Need] {
+private fn floor_of(v: List[u8]) -> Option[Need] {
     let parts = bytes.split(v, 46)
     if parts.len() != 3 {
         return match series_of(v) {
@@ -960,7 +960,7 @@ fn floor_of(v: List[u8]) -> Option[Need] {
 /// The value of `eider = "..."`: `X.Y`, `>=X.Y` or `>=X.Y, <A.B` (A.B above X.Y), where the
 /// floor may name a patch (`>=X.Y.Z`, `>=X.Y.Z, <A.B`). Spaces around the parts are allowed.
 /// None for anything else.
-fn parse_need(v0: List[u8]) -> Option[Need] {
+private fn parse_need(v0: List[u8]) -> Option[Need] {
     let v = bytes.trim(v0)
     if !(v.len() >= 2 && v[0] == 62 && v[1] == 61) {
         return match series_of(v) {
@@ -990,19 +990,19 @@ fn parse_need(v0: List[u8]) -> Option[Need] {
 
 /// Whether toolchain `major`.`minor`.`patch` is below the floor of `n`. The patch counts
 /// only in the floor's own series (`lo_patch` is 0 when the floor names none).
-fn below_floor(n: Need, major: u64, minor: u64, patch: u64) -> bool {
+private fn below_floor(n: Need, major: u64, minor: u64, patch: u64) -> bool {
     if series_lt(major, minor, n.lo_major, n.lo_minor) { return true }
     major == n.lo_major && minor == n.lo_minor && patch < n.lo_patch
 }
 
 /// Whether toolchain `major`.`minor`.`patch` is what `n` asks for.
-fn need_met(n: Need, major: u64, minor: u64, patch: u64) -> bool {
+private fn need_met(n: Need, major: u64, minor: u64, patch: u64) -> bool {
     if n.exact { return n.lo_major == major && n.lo_minor == minor }
     if below_floor(n, major, minor, patch) { return false }
     !n.capped || series_lt(major, minor, n.hi_major, n.hi_minor)
 }
 
-fn series_text(major: u64, minor: u64) -> List[u8] {
+private fn series_text(major: u64, minor: u64) -> List[u8] {
     let mut out = bytes.from_u64(major)
     out.push(46)
     bytes.append(inout out, bytes.from_u64(minor))
@@ -1010,7 +1010,7 @@ fn series_text(major: u64, minor: u64) -> List[u8] {
 }
 
 /// The floor of `n` as written: `0.9`, or `0.9.3` when it names a patch.
-fn floor_text(n: Need) -> List[u8] {
+private fn floor_text(n: Need) -> List[u8] {
     let mut out = series_text(n.lo_major, n.lo_minor)
     if n.patched {
         out.push(46)
@@ -1021,7 +1021,7 @@ fn floor_text(n: Need) -> List[u8] {
 
 /// `n` in words: `0.9`, `0.9 or newer`, `from 0.9 up to, not including, 0.12` (`0.9.3 or
 /// newer`, `from 0.9.3 up to, not including, 0.12` for a floor that names a patch).
-fn need_text(n: Need) -> List[u8] {
+private fn need_text(n: Need) -> List[u8] {
     let lo = floor_text(n)
     if n.exact { return lo }
     if !n.capped { return bytes.concat(lo, sys.lit(" or newer")) }
@@ -1034,7 +1034,7 @@ fn need_text(n: Need) -> List[u8] {
 
 /// Check package pk's `eider` (once) and report E0811 at (line, col) of `file` when this
 /// toolchain isn't what it asks for.
-fn check_series(inout p: Program, pk: u32, line: u32, col: u32, file: List[u8], inout diags: List[diag.Diag]) uses io, fs {
+private fn check_series(inout p: Program, pk: u32, line: u32, col: u32, file: List[u8], inout diags: List[diag.Diag]) uses io, fs {
     if pk == NOPKG { return }
     if p.pkgs[pk as usize].vchecked { return }
     p.pkgs[pk as usize].vchecked = true
@@ -1110,7 +1110,7 @@ fn check_series(inout p: Program, pk: u32, line: u32, col: u32, file: List[u8], 
 /// (`eider = ">=X.Y"`) when this toolchain is a newer MAJOR.MINOR than the floor: the
 /// package was accepted, so a change between the two may be why it fails. `entry` is the
 /// file of a diagnostic that names none. E0811 itself gets no note.
-pub fn floor_notes(ds: List[diag.Diag], entry: List[u8]) -> List[diag.Diag] uses fs {
+fn floor_notes(ds: List[diag.Diag], entry: List[u8]) -> List[diag.Diag] uses fs {
     let mut out: List[diag.Diag] = List.new()
     let mut done: List[List[u8]] = List.new()
     for d0 in ds {
@@ -1136,7 +1136,7 @@ pub fn floor_notes(ds: List[diag.Diag], entry: List[u8]) -> List[diag.Diag] uses
 }
 
 /// The eider.toml of the nearest directory above the file `canon` that has one ("" for none).
-fn manifest_above(canon: List[u8]) -> List[u8] uses fs {
+private fn manifest_above(canon: List[u8]) -> List[u8] uses fs {
     let mut dir = dir_of(canon)
     while dir.len() > 0 {
         let mf = join(dir, sys.lit("eider.toml"))
@@ -1147,7 +1147,7 @@ fn manifest_above(canon: List[u8]) -> List[u8] uses fs {
     List.new()
 }
 
-fn floor_note(mf: List[u8]) -> List[u8] uses fs {
+private fn floor_note(mf: List[u8]) -> List[u8] uses fs {
     let none: List[u8] = List.new()
     let x = match fs.read(mf) {
         Ok(t) => match lock.manifest(t) {
@@ -1175,7 +1175,7 @@ fn floor_note(mf: List[u8]) -> List[u8] uses fs {
 }
 
 /// E0808: two different files `a` and `b` (canonical) have one module identity.
-fn clash_diag(p: Program, n: ast.Node, pk: u32, st: List[u8], a: List[u8], b: List[u8]) -> diag.Diag {
+private fn clash_diag(p: Program, n: ast.Node, pk: u32, st: List[u8], a: List[u8], b: List[u8]) -> diag.Diag {
     let mut msg: List[u8] = List.new()
     let in_pkg = pk != NOPKG && p.pkgs[pk as usize].name.len() > 0
     if !in_pkg {
@@ -1204,7 +1204,7 @@ fn clash_diag(p: Program, n: ast.Node, pk: u32, st: List[u8], a: List[u8], b: Li
 // ---- packages (docs/compiler.md, "C8.3: packages and modules")
 
 /// A package import: no `.` anywhere and no leading `/` (`json`, `json/util`, `std/fs`).
-fn is_package_import(spec: List[u8]) -> bool {
+private fn is_package_import(spec: List[u8]) -> bool {
     if spec.len() == 0 || spec[0] == 47 { return false }
     for c in spec {
         if c == 46 { return false }
@@ -1213,9 +1213,9 @@ fn is_package_import(spec: List[u8]) -> bool {
 }
 
 /// "not yet probed" (package_of's cache).
-const UNSEEN: u32 = 4294967294
+private const UNSEEN: u32 = 4294967294
 
-fn dir_lookup(p: Program, dir: List[u8]) -> u32 {
+private fn dir_lookup(p: Program, dir: List[u8]) -> u32 {
     for i in 0..p.pdirs.len() {
         if bytes.eq(p.pdirs[i], dir) { return p.pdir_pkg[i] }
     }
@@ -1223,7 +1223,7 @@ fn dir_lookup(p: Program, dir: List[u8]) -> u32 {
 }
 
 /// Read the eider.toml `mf` of the package in `dir`.
-fn add_pkg(inout p: Program, dir: List[u8], mf: List[u8]) -> u32 uses fs {
+private fn add_pkg(inout p: Program, dir: List[u8], mf: List[u8]) -> u32 uses fs {
     let none: List[u8] = List.new()
     let mut pk = Pkg(dir, none, none, List.new(), none, List.new(), none, false, List.new(), List.new(), false, List.new(), List.new(), false, List.new(), none)
     match track.read(inout p.rec, mf) {
@@ -1253,7 +1253,7 @@ fn add_pkg(inout p: Program, dir: List[u8], mf: List[u8]) -> u32 uses fs {
     (p.pkgs.len() - 1) as u32
 }
 
-fn cannot(file: List[u8], why: List[u8]) -> List[u8] {
+private fn cannot(file: List[u8], why: List[u8]) -> List[u8] {
     let mut m = sys.lit("cannot use `")
     bytes.append(inout m, file)
     bytes.append(inout m, sys.lit("`: "))
@@ -1263,7 +1263,7 @@ fn cannot(file: List[u8], why: List[u8]) -> List[u8] {
 
 /// The package of the file at canonical path `canon`: the nearest directory above it with
 /// an eider.toml, or NOPKG.
-fn package_of(inout p: Program, canon: List[u8]) -> u32 uses fs {
+private fn package_of(inout p: Program, canon: List[u8]) -> u32 uses fs {
     let mut dir = dir_of(canon)
     let mut walked: List[List[u8]] = List.new()
     let mut found = NOPKG
@@ -1290,7 +1290,7 @@ fn package_of(inout p: Program, canon: List[u8]) -> u32 uses fs {
 }
 
 /// The package whose eider.toml is in `dir` (NOPKG if there is none).
-fn package_in(inout p: Program, dir: List[u8]) -> u32 uses fs {
+private fn package_in(inout p: Program, dir: List[u8]) -> u32 uses fs {
     let canon = canon_in(inout p, dir)
     let c = dir_lookup(p, canon)
     if c != UNSEEN {
@@ -1306,7 +1306,7 @@ fn package_in(inout p: Program, dir: List[u8]) -> u32 uses fs {
 
 /// `b` with each byte that isn't a letter or digit escaped (`_` `_u`, `/` `_s`, `-` `_d`,
 /// `.` `_p`, others `_x` and two hex digits), so the result has no `__` and decodes back.
-fn escape(inout out: List[u8], b: List[u8]) {
+private fn escape(inout out: List[u8], b: List[u8]) {
     for c in b {
         if bytes.is_alpha(c) || bytes.is_digit(c) {
             out.push(c)
@@ -1328,7 +1328,7 @@ fn escape(inout out: List[u8], b: List[u8]) {
 }
 
 /// `path` without the extension of its last component.
-fn strip_ext(path: List[u8]) -> List[u8] {
+private fn strip_ext(path: List[u8]) -> List[u8] {
     let start: usize = match bytes.rfind_byte(path, 47) {
         Some(i) => i + 1
         None => 0
@@ -1344,7 +1344,7 @@ fn strip_ext(path: List[u8]) -> List[u8] {
 /// The module name of the file at canonical path `canon` in package `pk`, imported with
 /// stem `st`: the stem outside packages; `<stem>__0<package>` for a file at the package's
 /// top whose name is an identifier, else `<stem>__0<package>_s<path>` (escaped; see the top).
-fn module_name(p: Program, canon: List[u8], pk: u32, st: List[u8]) -> List[u8] {
+private fn module_name(p: Program, canon: List[u8], pk: u32, st: List[u8]) -> List[u8] {
     if pk == NOPKG { return st }
     let pkg = p.pkgs[pk as usize]
     if pkg.name.len() == 0 || canon.len() <= pkg.dir.len() + 1 { return st }
@@ -1363,7 +1363,7 @@ fn module_name(p: Program, canon: List[u8], pk: u32, st: List[u8]) -> List[u8] {
 
 /// A module name (or key text) as messages and programs show it: each `__0...` part (the
 /// package and path of a package module) dropped, so `util__0json__Point` is `util__Point`.
-pub fn shown(s: List[u8]) -> List[u8] {
+fn shown(s: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut i: usize = 0
     while i < s.len() {
@@ -1379,9 +1379,9 @@ pub fn shown(s: List[u8]) -> List[u8] {
 }
 
 /// key_text as programs and C interfaces show it (`shown`).
-pub fn key_shown(names: intern.Interner, k: u64) -> List[u8] { shown(key_text(names, k)) }
+fn key_shown(names: intern.Interner, k: u64) -> List[u8] { shown(key_text(names, k)) }
 
-fn eider_home() -> List[u8] uses io, fs {
+private fn eider_home() -> List[u8] uses io, fs {
     match env.get(sys.lit("EIDER_HOME")) {
         Some(h) => {
             if h.len() > 0 {
@@ -1404,7 +1404,7 @@ fn eider_home() -> List[u8] uses io, fs {
 }
 
 /// The lock file in `dir`, read once.
-fn lock_at(inout p: Program, dir: List[u8]) -> u32 uses fs {
+private fn lock_at(inout p: Program, dir: List[u8]) -> u32 uses fs {
     for i in 0..p.locks.len() {
         if bytes.eq(p.locks[i].dir, dir) { return i as u32 }
     }
@@ -1427,13 +1427,13 @@ fn lock_at(inout p: Program, dir: List[u8]) -> u32 uses fs {
     (p.locks.len() - 1) as u32
 }
 
-fn pkg_diag(code: str, n: ast.Node, msg: List[u8], help: List[u8]) -> diag.Diag {
+private fn pkg_diag(code: str, n: ast.Node, msg: List[u8], help: List[u8]) -> diag.Diag {
     let mut d = diag.new(code, n.line, n.col, msg)
     d.help = help
     d
 }
 
-fn quoted(a: str, x: List[u8], b: str) -> List[u8] {
+private fn quoted(a: str, x: List[u8], b: str) -> List[u8] {
     let mut m = sys.lit(a)
     bytes.append(inout m, x)
     bytes.append(inout m, sys.lit(b))
@@ -1442,7 +1442,7 @@ fn quoted(a: str, x: List[u8], b: str) -> List[u8] {
 
 /// The file that package import `spec` in module m names, or why it can't be found:
 /// E0809 for a package the module may not import, E0810 for one that can't be located.
-fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[u8], diag.Diag] uses io, fs {
+private fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[u8], diag.Diag] uses io, fs {
     let parts = bytes.split(spec, 47)
     let mut ok = lock.valid_name(parts[0])
     for x in parts {
@@ -1561,7 +1561,7 @@ fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[
 }
 
 /// Whether module m has a public type or constant named `sym`, or a variant of a public type.
-pub fn offers(p: Program, m: u32, sym: u32) -> bool {
+fn offers(p: Program, m: u32, sym: u32) -> bool {
     if !owns(p, m, sym) { return false }
     let a = p.mods[m as usize].ast
     for k in 0..a.items_len {
@@ -1579,7 +1579,7 @@ pub fn offers(p: Program, m: u32, sym: u32) -> bool {
 
 /// The module's own top-level names: types, variants, consts, traits and fns
 /// other than `extern` fns and `main`.
-fn compute_own(inout p: Program, m: u32) {
+private fn compute_own(inout p: Program, m: u32) {
     let a = p.mods[m as usize].ast
     let mut own: Map[u32, bool] = Map.new()
     for k in 0..a.items_len {
@@ -1603,7 +1603,7 @@ fn compute_own(inout p: Program, m: u32) {
     p.mods[m as usize].own = own
 }
 
-fn is_main(p: Program, sym: u32) -> bool {
+private fn is_main(p: Program, sym: u32) -> bool {
     bytes.eq(intern.name(p.names, sym), sys.lit("main"))
 }
 
@@ -1611,19 +1611,19 @@ fn is_main(p: Program, sym: u32) -> bool {
 
 /// The names fn node `f` of module m binds: its parameters and every binder in its body
 /// (pattern names that are module items excluded).
-pub fn fn_locals(p: Program, m: u32, f: ast.Node) -> Map[u32, bool] {
+fn fn_locals(p: Program, m: u32, f: ast.Node) -> Map[u32, bool] {
     let mut out: Map[u32, bool] = Map.new()
     for i in 0..f.f { out.insert(node(p, m, at(p, m, f.e, i)).a, true) }
     if f.h > 0 { collect_block(p, m, f.h - 1, inout out) }
     out
 }
 
-fn collect_block(p: Program, m: u32, b: u32, inout out: Map[u32, bool]) {
+private fn collect_block(p: Program, m: u32, b: u32, inout out: Map[u32, bool]) {
     let n = node(p, m, b)
     for i in 0..n.d { collect_stmt(p, m, at(p, m, n.c, i), inout out) }
 }
 
-fn collect_stmt(p: Program, m: u32, s: u32, inout out: Map[u32, bool]) {
+private fn collect_stmt(p: Program, m: u32, s: u32, inout out: Map[u32, bool]) {
     let n = node(p, m, s)
     match n.kind {
         ast.SLet => {
@@ -1664,11 +1664,11 @@ fn collect_stmt(p: Program, m: u32, s: u32, inout out: Map[u32, bool]) {
     }
 }
 
-fn collect_list(p: Program, m: u32, start: u32, len: u32, inout out: Map[u32, bool]) {
+private fn collect_list(p: Program, m: u32, start: u32, len: u32, inout out: Map[u32, bool]) {
     for i in 0..len { collect_expr(p, m, at(p, m, start, i), inout out) }
 }
 
-fn collect_args(p: Program, m: u32, start: u32, len: u32, inout out: Map[u32, bool]) {
+private fn collect_args(p: Program, m: u32, start: u32, len: u32, inout out: Map[u32, bool]) {
     for i in 0..len {
         let a = node(p, m, at(p, m, start, i))
         // (a `comptime for` argument is a statement)
@@ -1676,7 +1676,7 @@ fn collect_args(p: Program, m: u32, start: u32, len: u32, inout out: Map[u32, bo
     }
 }
 
-fn collect_expr(p: Program, m: u32, e: u32, inout out: Map[u32, bool]) {
+private fn collect_expr(p: Program, m: u32, e: u32, inout out: Map[u32, bool]) {
     let n = node(p, m, e)
     match n.kind {
         ast.EUnary => collect_expr(p, m, n.b, inout out)
@@ -1726,7 +1726,7 @@ fn collect_expr(p: Program, m: u32, e: u32, inout out: Map[u32, bool]) {
     }
 }
 
-fn collect_pat(p: Program, m: u32, pat: u32, inout out: Map[u32, bool]) {
+private fn collect_pat(p: Program, m: u32, pat: u32, inout out: Map[u32, bool]) {
     let n = node(p, m, pat)
     match n.kind {
         ast.PName => { if n.b == 0 && !owns(p, m, n.a) { out.insert(n.a, true) } }
@@ -1752,15 +1752,15 @@ fn collect_pat(p: Program, m: u32, pat: u32, inout out: Map[u32, bool]) {
 /// `uses`), USE_EXTERN (an `extern` function, so `ffi`) or USE_UNSAFE (an `unsafe fn` or
 /// block, so `ffi`); the function is `fname` (NOSYM: none), a method of `owner` (the impl's
 /// type or the trait; NOSYM: a free function); (m, line, col) is where.
-type CapUse = { pkg: u32, cap: List[u8], kind: u32, owner: u32, fname: u32, m: u32, line: u32, col: u32 }
+private type CapUse = { pkg: u32, cap: List[u8], kind: u32, owner: u32, fname: u32, m: u32, line: u32, col: u32 }
 
-const USE_CLAUSE: u32 = 0
-const USE_EXTERN: u32 = 1
-const USE_UNSAFE: u32 = 2
-pub const NOSYM: u32 = 4294967295
+private const USE_CLAUSE: u32 = 0
+private const USE_EXTERN: u32 = 1
+private const USE_UNSAFE: u32 = 2
+const NOSYM: u32 = 4294967295
 
 /// The capabilities a `uses` clause can name, other than `ffi` (check.ei's list).
-fn real_cap(w: List[u8]) -> bool {
+private fn real_cap(w: List[u8]) -> bool {
     for c in ["io", "clock", "fs", "net", "threads", "python", "js", "wasm", "sysadmin"] {
         if bytes.eq(w, sys.lit(c)) { return true }
     }
@@ -1768,12 +1768,12 @@ fn real_cap(w: List[u8]) -> bool {
 }
 
 /// An item, or a method of an impl or trait (`owner`: its type or trait, else NOSYM).
-type Holder = { id: u32, owner: u32 }
+private type Holder = { id: u32, owner: u32 }
 
 /// Module m's items with the methods of its impls and traits before them, in node order:
 /// the parser adds a node after its children, so the nodes of holder i are those after
 /// holder i - 1's, up to its own.
-fn holders(p: Program, m: u32) -> List[Holder] {
+private fn holders(p: Program, m: u32) -> List[Holder] {
     let a = p.mods[m as usize].ast
     let mut out: List[Holder] = List.new()
     for k in 0..a.items_len {
@@ -1806,7 +1806,7 @@ fn holders(p: Program, m: u32) -> List[Holder] {
 }
 
 /// The first use of each capability in each module (`per_module`), or in each package.
-fn add_use(inout out: List[CapUse], u: CapUse, per_module: bool) {
+private fn add_use(inout out: List[CapUse], u: CapUse, per_module: bool) {
     for x in out {
         if x.pkg == u.pkg && bytes.eq(x.cap, u.cap) && (!per_module || x.m == u.m) { return }
     }
@@ -1816,10 +1816,10 @@ fn add_use(inout out: List[CapUse], u: CapUse, per_module: bool) {
 /// Every capability each package of the program uses, at its first use: in module load
 /// order, then item order; for an `extern` fn, `ffi` before its own `uses`. The prelude uses
 /// none; the files in no package are package NOPKG.
-fn package_caps(p: Program) -> List[CapUse] { caps_of(p, false) }
+private fn package_caps(p: Program) -> List[CapUse] { caps_of(p, false) }
 
 /// package_caps, or (`per_module`) every capability each module uses, at its first use there.
-fn caps_of(p: Program, per_module: bool) -> List[CapUse] {
+private fn caps_of(p: Program, per_module: bool) -> List[CapUse] {
     let mut out: List[CapUse] = List.new()
     for mi in 0..p.mods.len() {
         let m = mi as u32
@@ -1859,7 +1859,7 @@ fn caps_of(p: Program, per_module: bool) -> List[CapUse] {
 }
 
 /// How messages name the function of a use: `name`, or `Type.name` for a method.
-fn use_name(p: Program, u: CapUse) -> List[u8] {
+private fn use_name(p: Program, u: CapUse) -> List[u8] {
     let mut out: List[u8] = List.new()
     if u.owner != NOSYM {
         bytes.append(inout out, intern.name(p.names, u.owner))
@@ -1870,7 +1870,7 @@ fn use_name(p: Program, u: CapUse) -> List[u8] {
 }
 
 /// The file of a use, relative to its package's directory (a file in no package: its path).
-fn use_file(p: Program, u: CapUse) -> List[u8] uses fs {
+private fn use_file(p: Program, u: CapUse) -> List[u8] uses fs {
     let path = p.mods[u.m as usize].path
     if u.pkg == NOPKG { return path }
     let canon = canonical(path)
@@ -1880,7 +1880,7 @@ fn use_file(p: Program, u: CapUse) -> List[u8] uses fs {
     canon
 }
 
-fn module_with_pre(p: Program, pre: u32) -> u32 {
+private fn module_with_pre(p: Program, pre: u32) -> u32 {
     for i in 0..p.mods.len() {
         if p.mods[i].pre == pre { return i as u32 }
     }
@@ -1890,7 +1890,7 @@ fn module_with_pre(p: Program, pre: u32) -> u32 {
 /// Whether the program has unmanaged code outside core and std (an `extern` function, an `unsafe fn`
 /// or an `unsafe` block in a module of another package, or of no package): what the runtime sandbox
 /// can then enforce is coarser (docs/design/runtime-sandbox.md, "Unmanaged code").
-pub fn unmanaged_outside_core(p: Program) -> bool {
+fn unmanaged_outside_core(p: Program) -> bool {
     for u in package_caps(p) {
         if !bytes.eq(u.cap, sys.lit("ffi")) { continue }
         if u.pkg == NOPKG { return true }
@@ -1900,20 +1900,20 @@ pub fn unmanaged_outside_core(p: Program) -> bool {
 }
 
 /// Whether the entry file's package asks for the runtime sandbox (`sandbox = true` under [package]).
-pub fn entry_sandbox(p: Program) -> bool {
+fn entry_sandbox(p: Program) -> bool {
     if p.mods.len() == 0 { return false }
     let pk = p.mods[0].pkg
     if pk == NOPKG { return false }
     p.pkgs[pk as usize].sandbox
 }
 
-pub fn toolchain_pkg(p: Program, pk: u32) -> bool {
+fn toolchain_pkg(p: Program, pk: u32) -> bool {
     let n = p.pkgs[pk as usize].name
     bytes.eq(n, sys.lit("core")) || bytes.eq(n, sys.lit("std"))
 }
 
 /// What package `pk` grants its dependency `name` (`[deps.<name>] uses`; none if absent).
-fn grant_of(pk: Pkg, name: List[u8]) -> List[List[u8]] {
+private fn grant_of(pk: Pkg, name: List[u8]) -> List[List[u8]] {
     for i in 0..pk.deps.len() {
         if bytes.eq(pk.deps[i], name) && i < pk.grants.len() { return pk.grants[i] }
     }
@@ -1921,7 +1921,7 @@ fn grant_of(pk: Pkg, name: List[u8]) -> List[List[u8]] {
 }
 
 /// E0204 at (line, col) of package d's import: dependency use u is outside `grant`.
-fn grant_diag(p: Program, u: CapUse, d: u32, grant: List[List[u8]], line: u32, col: u32) -> diag.Diag uses fs {
+private fn grant_diag(p: Program, u: CapUse, d: u32, grant: List[List[u8]], line: u32, col: u32) -> diag.Diag uses fs {
     let name = p.pkgs[u.pkg as usize].name
     let mut msg = quoted("package `", name, "` uses capability `")
     bytes.append(inout msg, u.cap)
@@ -1952,7 +1952,7 @@ fn grant_diag(p: Program, u: CapUse, d: u32, grant: List[List[u8]], line: u32, c
 
 /// The module that declares the type or trait a TName or TGeneric node of module m names (NOMOD: a
 /// built-in, a type parameter, or not a name).
-fn decl_module(p: Program, m: u32, id: u32) -> u32 {
+private fn decl_module(p: Program, m: u32, id: u32) -> u32 {
     let a = p.mods[m as usize].ast
     let t = a.nodes[id as usize]
     if t.kind != ast.TName && t.kind != ast.TGeneric { return NOMOD }
@@ -1965,7 +1965,7 @@ fn decl_module(p: Program, m: u32, id: u32) -> u32 {
 /// import, the modules of pk those import, and the modules of pk that hold an `impl` for a type
 /// or a trait declared in a module already reached (its methods are callable on a value without
 /// importing the module they are written in). `out[m]` per module of the program.
-fn reached(p: Program, d: u32, pk: u32) -> List[bool] {
+private fn reached(p: Program, d: u32, pk: u32) -> List[bool] {
     let mut inn: List[bool] = List.new()
     for mi in 0..p.mods.len() { inn.push(false) }
     for mi in 0..p.mods.len() {
@@ -2013,7 +2013,7 @@ fn reached(p: Program, d: u32, pk: u32) -> List[bool] {
 /// the pure part of another grants it nothing, whatever else of it the program loads.
 /// Imports from files in no package, within a package, of the entry file's package and of
 /// core and std are not held to grants.
-fn grant_diags(p: Program) -> List[diag.Diag] uses fs {
+private fn grant_diags(p: Program) -> List[diag.Diag] uses fs {
     let mut out: List[diag.Diag] = List.new()
     let cu = caps_of(p, true)
     let entry = p.mods[0].pkg
@@ -2046,7 +2046,7 @@ fn grant_diags(p: Program) -> List[diag.Diag] uses fs {
 }
 
 /// `eiderc caps`: one JSON line per (package, capability) of package_caps.
-pub fn caps_json(p: Program) -> List[u8] uses fs {
+fn caps_json(p: Program) -> List[u8] uses fs {
     let mut out: List[u8] = List.new()
     for u in package_caps(p) {
         let none: List[u8] = List.new()
@@ -2074,7 +2074,7 @@ pub fn caps_json(p: Program) -> List[u8] uses fs {
     out
 }
 
-fn kind_text(k: u32) -> List[u8] {
+private fn kind_text(k: u32) -> List[u8] {
     if k == USE_EXTERN { return sys.lit("extern") }
     if k == USE_UNSAFE { return sys.lit("unsafe") }
     sys.lit("uses")
@@ -2088,10 +2088,10 @@ fn kind_text(k: u32) -> List[u8] {
 // keep building): the `undeclared_ffi` lint says to add one. core and std, the toolchain's, are not held to it.
 
 /// An `extern "c"` function of a package: its symbol, and where.
-type ExternDecl = { m: u32, node: u32, sym: List[u8], line: u32, col: u32 }
+private type ExternDecl = { m: u32, node: u32, sym: List[u8], line: u32, col: u32 }
 
 /// The top-level `extern "c"` functions of module m.
-pub fn externs_of(p: Program, m: u32) -> List[ExternDecl] {
+fn externs_of(p: Program, m: u32) -> List[ExternDecl] {
     let a = p.mods[m as usize].ast
     let mut out: List[ExternDecl] = List.new()
     for k in 0..a.items_len {
@@ -2105,7 +2105,7 @@ pub fn externs_of(p: Program, m: u32) -> List[ExternDecl] {
 }
 
 /// E0814 for every extern of a package with an `[ffi]` table that binds a symbol the table doesn't list.
-fn ffi_diags(p: Program) -> List[diag.Diag] {
+private fn ffi_diags(p: Program) -> List[diag.Diag] {
     let mut out: List[diag.Diag] = List.new()
     for mi in 0..p.mods.len() {
         let m = mi as u32
@@ -2131,7 +2131,7 @@ fn ffi_diags(p: Program) -> List[diag.Diag] {
 }
 
 /// The C libraries the loaded packages declare in `[ffi] libs`, in package order, each once: they are linked as `-l`.
-pub fn ffi_libs(p: Program) -> List[List[u8]] {
+fn ffi_libs(p: Program) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for pkg in p.pkgs {
         if pkg.err.len() > 0 { continue }

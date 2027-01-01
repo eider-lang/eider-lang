@@ -10,21 +10,21 @@ import std.env
 import std.fs
 import eiderc.sha256
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
 /// What an input is now, as text, and when it last changed (nanoseconds since the epoch; 0 when that says nothing).
-pub type Value = { text: List[u8], at: i64 }
+type Value = { text: List[u8], at: i64 }
 
 /// The inputs looked at so far: many tests name the same ones. `cwd`: where the paths start.
-pub type Now = { cwd: List[u8], seen: Map[List[u8], Value] }
+type Now = { cwd: List[u8], seen: Map[List[u8], Value] }
 
-pub fn now() -> Now uses fs { Now(fs.cwd().unwrap_or(List.new()), Map.new()) }
+fn now() -> Now uses fs { Now(fs.cwd().unwrap_or(List.new()), Map.new()) }
 
-const NEVER: i64 = 9223372036854775807
+private const NEVER: i64 = 9223372036854775807
 
-fn hash(t: List[u8]) -> List[u8] { bytes.hex(sha256.digest(sha256.new(), t)) }
+private fn hash(t: List[u8]) -> List[u8] { bytes.hex(sha256.digest(sha256.new(), t)) }
 
-fn file(path: List[u8]) -> Value uses fs {
+private fn file(path: List[u8]) -> Value uses fs {
     match (fs.stat(path), fs.read(path)) {
         (Ok(i), Ok(t)) => Value(hash(t), i.mtime_ns)
         // (what can't be read may be anything the next time)
@@ -32,7 +32,7 @@ fn file(path: List[u8]) -> Value uses fs {
     }
 }
 
-fn path_value(path: List[u8]) -> Value uses fs {
+private fn path_value(path: List[u8]) -> Value uses fs {
     match fs.kind(path) {
         fs.Missing => Value(s("none"), 0)
         fs.Dir => {
@@ -58,7 +58,7 @@ fn path_value(path: List[u8]) -> Value uses fs {
 }
 
 /// The program `name` that a command would start: its file, size and time.
-fn program(name: List[u8]) -> Value uses io, fs {
+private fn program(name: List[u8]) -> Value uses io, fs {
     let win = sys.OS == "windows"
     let ends = if win { List[s(".exe"), s("")] } else { List[s("")] }
     for d in bytes.split(env.get(s("PATH")).unwrap_or(List.new()), if win { 59 } else { 58 }) {
@@ -81,7 +81,7 @@ fn program(name: List[u8]) -> Value uses io, fs {
 }
 
 /// What the input `q` is now: its line in the log without `input `.
-fn value(inout n: Now, q: List[u8]) -> Value uses io, fs {
+private fn value(inout n: Now, q: List[u8]) -> Value uses io, fs {
     match n.seen.get(q) {
         Some(v) => { return v }
         None => {}
@@ -106,7 +106,7 @@ fn value(inout n: Now, q: List[u8]) -> Value uses io, fs {
 }
 
 /// The inputs `qs` as they are now, each with its value; and when the last of them changed.
-pub fn values(inout n: Now, qs: List[List[u8]]) -> (List[List[u8]], i64) uses io, fs {
+fn values(inout n: Now, qs: List[List[u8]]) -> (List[List[u8]], i64) uses io, fs {
     let mut out = List[n.cwd.copy()]
     let mut at: i64 = 0
     for q in qs {
@@ -119,7 +119,7 @@ pub fn values(inout n: Now, qs: List[List[u8]]) -> (List[List[u8]], i64) uses io
 }
 
 /// The inputs that the lines of a log name, each once.
-pub fn named(lines: List[List[u8]]) -> List[List[u8]] {
+fn named(lines: List[List[u8]]) -> List[List[u8]] {
     let mut seen: Map[List[u8], bool] = Map.new()
     let mut out: List[List[u8]] = List.new()
     for l in lines {

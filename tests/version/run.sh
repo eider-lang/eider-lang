@@ -107,8 +107,8 @@ check "minor bump exits 0" 0 $rc
 [ $rc = 0 ] || printf '%s\n' "$out" | head -20
 
 check "VERSION" "$NEW" "$(cat "$L/VERSION")"
-has "core/version.ei" "$L/core/version.ei" "pub const VERSION: str = \"$NEW\""
-has "core/version.ei series" "$L/core/version.ei" "pub const SERIES: str = \"$NEWS\""
+has "core/version.ei" "$L/core/version.ei" "const VERSION: str = \"$NEW\""
+has "core/version.ei series" "$L/core/version.ei" "const SERIES: str = \"$NEWS\""
 has "manifest series" "$L/std/eider.toml" "eider = \"$NEWS\""
 has "doc golden toolchain" "$L/compiler/tests/doc/geo.json" "\"toolchain\":\"$NEW\""
 lacks "doc golden has no old toolchain" "$L/compiler/tests/doc/geo.json" "\"toolchain\":\"$OLD\""

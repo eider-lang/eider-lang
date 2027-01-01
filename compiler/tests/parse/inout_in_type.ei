@@ -1,1 +1,1 @@
-fn f(x: inout i32) {}
+private fn f(x: inout i32) {}

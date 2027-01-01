@@ -21,19 +21,19 @@ import std.bytes
 ///
 /// `sandbox`: `sandbox = true` under [package], which builds the package's programs as `--sandbox` does
 /// (docs/design/runtime-sandbox.md).
-type Manifest = { name: List[u8], entry: List[u8], main: List[u8], deps: List[List[u8]], grants: List[List[List[u8]]], eider: List[u8], lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool, unknown: List[Unknown] }
+private type Manifest = { name: List[u8], entry: List[u8], main: List[u8], deps: List[List[u8]], grants: List[List[List[u8]]], eider: List[u8], lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool, unknown: List[Unknown] }
 
 /// A key of eider.toml that nothing reads, with its line; `table`: a whole table.
-pub type Unknown = { key: List[u8], line: u32, table: bool }
+type Unknown = { key: List[u8], line: u32, table: bool }
 
 /// One `[[package]]` of eider.lock: `path` is the directory of a `path+<dir>` source
 /// (relative to the lock's directory unless absolute) or of a `toolchain+<dir>` one (`tool`:
 /// relative to the toolchain's root, e.g. `packages/crypto`), `hash` the content hash of a
 /// git one.
-pub type Locked = { name: List[u8], git: bool, tool: bool, path: List[u8], hash: List[u8] }
+type Locked = { name: List[u8], git: bool, tool: bool, path: List[u8], hash: List[u8] }
 
 /// A package name: lowercase letters, digits and `_`, starting with a letter.
-pub fn valid_name(n: List[u8]) -> bool {
+fn valid_name(n: List[u8]) -> bool {
     if n.len() == 0 { return false }
     if !(n[0] >= 97 && n[0] <= 122) { return false }
     for c in n {
@@ -43,7 +43,7 @@ pub fn valid_name(n: List[u8]) -> bool {
 }
 
 /// eider.toml text; Err is a message (`line N: ...`).
-pub fn manifest(src: List[u8]) -> Result[Manifest, List[u8]] {
+fn manifest(src: List[u8]) -> Result[Manifest, List[u8]] {
     let doc = parse(src)?
     let name = text_at(doc, sys.lit("package.name"))
     if name.len() == 0 { return Err(sys.lit("no `name` in [package]")) }
@@ -67,7 +67,7 @@ pub fn manifest(src: List[u8]) -> Result[Manifest, List[u8]] {
 }
 
 /// The keys of eider.toml, by table (packages/pkg/manifest.ei, `known`, has the same: `eider fetch` refuses others).
-fn keys_of(table: List[u8]) -> List[str] {
+private fn keys_of(table: List[u8]) -> List[str] {
     let mut out: List[str] = List.new()
     for (t, k) in [("package", "name"), ("package", "version"), ("package", "entry"), ("package", "main"), ("package", "description"), ("package", "eider"), ("package", "sandbox"), ("crypto", "provider"), ("ffi", "symbols"), ("ffi", "libs"), ("build", "target"), ("policy", "deny"), ("policy", "allow"), ("deps", "path"), ("deps", "git"), ("deps", "version"), ("deps", "rev"), ("deps", "uses"), ("deps", "toolchain")] {
         if bytes.eq(table, sys.lit(t)) { out.push(k) }
@@ -76,15 +76,15 @@ fn keys_of(table: List[u8]) -> List[str] {
 }
 
 /// The names of the tables.
-pub fn tables() -> List[str] { List["package", "deps", "policy", "lints", "build", "crypto", "ffi"] }
+fn tables() -> List[str] { List["package", "deps", "policy", "lints", "build", "crypto", "ffi"] }
 
 /// What `k` may have been meant as: the names at its place.
-pub fn names_beside(k: Unknown) -> List[List[u8]] {
+fn names_beside(k: Unknown) -> List[List[u8]] {
     let names = if k.table { tables() } else { keys_of(bytes.split(k.key, 46)[0]) }
     names.map(|n: str| -> List[u8] sys.lit(n))
 }
 
-fn unknown(doc: List[Entry]) -> List[Unknown] {
+private fn unknown(doc: List[Entry]) -> List[Unknown] {
     let mut out: List[Unknown] = List.new()
     for e in doc {
         let ks = bytes.split(e.key, 46)
@@ -106,7 +106,7 @@ fn unknown(doc: List[Entry]) -> List[Unknown] {
 
 
 /// eider.lock text: its packages in file order.
-pub fn lockfile(src: List[u8]) -> Result[List[Locked], List[u8]] {
+fn lockfile(src: List[u8]) -> Result[List[Locked], List[u8]] {
     let doc = parse(src)?
     let mut out: List[Locked] = List.new()
     let mut n: u64 = 0
@@ -137,7 +137,7 @@ pub fn lockfile(src: List[u8]) -> Result[List[Locked], List[u8]] {
 
 /// The store directory name of a git package (eider-pkg's store.ei `store_dir`):
 /// `<name>-<the first 16 hex digits of its content hash>`.
-pub fn store_leaf(name: List[u8], hash: List[u8]) -> List[u8] {
+fn store_leaf(name: List[u8], hash: List[u8]) -> List[u8] {
     let mut leaf = name.copy()
     leaf.push(45)
     // "sha256-" is 7 bytes
@@ -148,13 +148,13 @@ pub fn store_leaf(name: List[u8], hash: List[u8]) -> List[u8] {
 // ---- the TOML subset (packages/toml, flattened)
 
 /// `line`: where the key is.
-pub type Entry = { key: List[u8], val: List[u8], items: List[List[u8]], line: u32 }
+type Entry = { key: List[u8], val: List[u8], items: List[List[u8]], line: u32 }
 
-type P = { src: List[u8], i: usize, line: u32 }
+private type P = { src: List[u8], i: usize, line: u32 }
 
-type Count = { name: List[u8], n: u64 }
+private type Count = { name: List[u8], n: u64 }
 
-fn fail(p: P, m: str) -> List[u8] {
+private fn fail(p: P, m: str) -> List[u8] {
     let mut out = sys.lit("line ")
     bytes.append(inout out, bytes.from_u64(p.line as u64))
     bytes.append(inout out, sys.lit(": "))
@@ -162,26 +162,26 @@ fn fail(p: P, m: str) -> List[u8] {
     out
 }
 
-fn peek(p: P) -> u8 {
+private fn peek(p: P) -> u8 {
     if p.i < p.src.len() { return p.src[p.i] }
     0
 }
 
-fn at_end(p: P) -> bool { p.i >= p.src.len() }
+private fn at_end(p: P) -> bool { p.i >= p.src.len() }
 
-fn bump(inout p: P) {
+private fn bump(inout p: P) {
     if p.i < p.src.len() {
         if p.src[p.i] == 10 { p.line += 1 }
         p.i += 1
     }
 }
 
-fn blank(inout p: P) {
+private fn blank(inout p: P) {
     while peek(p) == 32 || peek(p) == 9 { bump(inout p) }
 }
 
 /// Blanks, newlines and comments.
-fn space(inout p: P) {
+private fn space(inout p: P) {
     while !at_end(p) {
         let c = peek(p)
         if c == 32 || c == 9 || c == 10 || c == 13 {
@@ -194,7 +194,7 @@ fn space(inout p: P) {
     }
 }
 
-fn end_line(inout p: P) -> Result[bool, List[u8]] {
+private fn end_line(inout p: P) -> Result[bool, List[u8]] {
     blank(inout p)
     if peek(p) == 35 {
         while !at_end(p) && peek(p) != 10 { bump(inout p) }
@@ -206,7 +206,7 @@ fn end_line(inout p: P) -> Result[bool, List[u8]] {
     Ok(true)
 }
 
-fn string(inout p: P) -> Result[List[u8], List[u8]] {
+private fn string(inout p: P) -> Result[List[u8], List[u8]] {
     bump(inout p)
     let mut out: List[u8] = List.new()
     while true {
@@ -235,7 +235,7 @@ fn string(inout p: P) -> Result[List[u8], List[u8]] {
     Ok(out)
 }
 
-fn key_part(inout p: P) -> Result[List[u8], List[u8]] {
+private fn key_part(inout p: P) -> Result[List[u8], List[u8]] {
     if peek(p) == 34 { return string(inout p) }
     let mut out: List[u8] = List.new()
     while bytes.is_ident(peek(p)) || peek(p) == 45 {
@@ -246,7 +246,7 @@ fn key_part(inout p: P) -> Result[List[u8], List[u8]] {
     Ok(out)
 }
 
-fn key(inout p: P) -> Result[List[u8], List[u8]] {
+private fn key(inout p: P) -> Result[List[u8], List[u8]] {
     let mut k = key_part(inout p)?
     blank(inout p)
     while peek(p) == 46 {
@@ -260,7 +260,7 @@ fn key(inout p: P) -> Result[List[u8], List[u8]] {
     Ok(k)
 }
 
-fn join_key(prefix: List[u8], k: List[u8]) -> List[u8] {
+private fn join_key(prefix: List[u8], k: List[u8]) -> List[u8] {
     if prefix.len() == 0 { return k }
     let mut out = prefix.copy()
     out.push(46)
@@ -270,7 +270,7 @@ fn join_key(prefix: List[u8], k: List[u8]) -> List[u8] {
 
 /// A value for key `k`: strings and string arrays are kept, integers and booleans have the value ""
 /// (but for `package.sandbox`, kept as its text), inline tables flattened.
-fn value(inout p: P, k: List[u8], inout out: List[Entry]) -> Result[bool, List[u8]] {
+private fn value(inout p: P, k: List[u8], inout out: List[Entry]) -> Result[bool, List[u8]] {
     let none: List[List[u8]] = List.new()
     let c = peek(p)
     if c == 34 {
@@ -332,7 +332,7 @@ fn value(inout p: P, k: List[u8], inout out: List[Entry]) -> Result[bool, List[u
     Ok(true)
 }
 
-fn next_index(inout counts: List[Count], name: List[u8]) -> u64 {
+private fn next_index(inout counts: List[Count], name: List[u8]) -> u64 {
     for i in 0..counts.len() {
         if bytes.eq(counts[i].name, name) {
             let n = counts[i].n.copy()
@@ -345,7 +345,7 @@ fn next_index(inout counts: List[Count], name: List[u8]) -> u64 {
 }
 
 /// The document flattened to dotted keys.
-pub fn parse(src: List[u8]) -> Result[List[Entry], List[u8]] {
+fn parse(src: List[u8]) -> Result[List[Entry], List[u8]] {
     let mut p = P(src, 0, 1)
     let mut out: List[Entry] = List.new()
     let mut prefix: List[u8] = List.new()
@@ -385,7 +385,7 @@ pub fn parse(src: List[u8]) -> Result[List[Entry], List[u8]] {
 }
 
 /// The string at key `k` ("" when absent).
-pub fn text_at(doc: List[Entry], k: List[u8]) -> List[u8] {
+fn text_at(doc: List[Entry], k: List[u8]) -> List[u8] {
     for e in doc {
         if bytes.eq(e.key, k) { return e.val }
     }
@@ -393,7 +393,7 @@ pub fn text_at(doc: List[Entry], k: List[u8]) -> List[u8] {
 }
 
 /// The strings of the array at key `k` (none when absent).
-fn items_at(doc: List[Entry], k: List[u8]) -> List[List[u8]] {
+private fn items_at(doc: List[Entry], k: List[u8]) -> List[List[u8]] {
     for e in doc {
         if bytes.eq(e.key, k) { return e.items }
     }
@@ -401,7 +401,7 @@ fn items_at(doc: List[Entry], k: List[u8]) -> List[List[u8]] {
 }
 
 /// Distinct next segments of keys under `prefix.` (dependency names under `deps`).
-fn children(doc: List[Entry], prefix: List[u8]) -> List[List[u8]] {
+private fn children(doc: List[Entry], prefix: List[u8]) -> List[List[u8]] {
     let mut want = prefix.copy()
     want.push(46)
     let mut out: List[List[u8]] = List.new()

@@ -49,26 +49,26 @@ import std.time
 /// What a Lock's channel holds. `Poisoned` is declared first and has no payload: the runtime
 /// puts a zero-filled element (tag 0) into the channel when a trap that was contained ends a
 /// holder (core/RUNTIME.md "Lock-like channels"), and all-zero bytes are `Poisoned`.
-pub type Slot[T] = | Poisoned | Full(T)
+type Slot[T] = | Poisoned | Full(T)
 
 /// A value one thread at a time holds (see the module comment). Copies of a Lock share it.
 /// The channel holds `Full(value)` while nobody holds the lock, and `Poisoned` after a trap
 /// ended a `modify`, `with` or `update` closure that held the value (below).
-pub type Lock[T] = { ch: Chan[Slot[T]] }
+type Lock[T] = { ch: Chan[Slot[T]] }
 
-pub fn lock[T](v: T) -> Lock[T] {
+fn lock[T](v: T) -> Lock[T] {
     let c: Chan[Slot[T]] = Chan.new()
     c.send(Full(v))
     Lock(c)
 }
 
-const POISONED: str = "sync.Lock is poisoned: a trap ended a closure that held its value (Lock.reset(v) makes it usable again)"
+private const POISONED: str = "sync.Lock is poisoned: a trap ended a closure that held its value (Lock.reset(v) makes it usable again)"
 
 /// What the channel holds, with no other holder (the Option the receive made is dropped on
 /// return), and the runtime told that this thread has the value out until `release`, so a
 /// contained trap poisons the lock instead of leaving it empty. A poisoned lock is put back
 /// as it was (for the next user and `reset`) and traps.
-fn take[T](ch: Chan[Slot[T]]) -> Slot[T] {
+private fn take[T](ch: Chan[Slot[T]]) -> Slot[T] {
     let s = receive(ch)
     os.guard_enter()
     match s {
@@ -83,7 +83,7 @@ fn take[T](ch: Chan[Slot[T]]) -> Slot[T] {
 
 /// `take` that gives up at `dl`: `got` says whether the slot came. When it did not, the result
 /// is a stand-in that must not be sent back (the channel still holds the real one).
-fn take_by[T](ch: Chan[Slot[T]], dl: time.Deadline, inout got: bool) -> Slot[T] uses clock {
+private fn take_by[T](ch: Chan[Slot[T]], dl: time.Deadline, inout got: bool) -> Slot[T] uses clock {
     while true {
         // the built-in channel's timed receive counts in milliseconds (0: only what is there)
         let ms = dl.timeout_ms()
@@ -113,11 +113,11 @@ fn take_by[T](ch: Chan[Slot[T]], dl: time.Deadline, inout got: bool) -> Slot[T] 
 }
 
 /// The value is back in `o` (or the closure returned): the runtime need not poison.
-fn release() { os.guard_leave() }
+private fn release() { os.guard_leave() }
 
 /// `with`'s step: `f` on a borrow of `v`, whose new value replaces `v` (once this returns,
 /// nothing else holds it), and `f`'s result.
-fn apply[T, R](inout v: T, f: fn(T) -> (T, R)) -> R {
+private fn apply[T, R](inout v: T, f: fn(T) -> (T, R)) -> R {
     let (s2, r) = f(v)
     v = s2
     r
@@ -125,7 +125,7 @@ fn apply[T, R](inout v: T, f: fn(T) -> (T, R)) -> R {
 
 /// The slot moved out of `o`, which is left `Poisoned`: what is sent has one holder. (`let r = o`
 /// would alias `o`, the match makes the new slot.)
-fn grab[T](inout o: Slot[T]) -> Slot[T] {
+private fn grab[T](inout o: Slot[T]) -> Slot[T] {
     let r = match o {
         Full(v) => Full(v)
         Poisoned => Poisoned
@@ -233,13 +233,13 @@ impl[T] Lock[T] {
 }
 
 /// What the core answers for a parker that is closed (-EBADF, the same number on every system).
-const CLOSED: i64 = -9
+private const CLOSED: i64 = -9
 
 /// A wake-up handle of a thread or task (a handle to a core Parker). Make one with `parker()`,
 /// close it with `close` once it is in no waiter list (rule 1 above).
-pub type Parker = { h: i64 }
+type Parker = { h: i64 }
 
-pub fn parker() -> Parker uses io {
+fn parker() -> Parker uses io {
     let h = os.parker_new()
     if h < 0 { panic("sync.parker: cannot make a parker") }
     Parker(h)
@@ -286,16 +286,16 @@ impl Parker {
 }
 
 /// A stand-in for "no Parker" (an operation that doesn't register).
-pub fn no_parker() -> Parker { Parker(0) }
+fn no_parker() -> Parker { Parker(0) }
 
 /// Unparks every Parker in `ws` (call it with the lock that guards `ws` held).
-pub fn wake_all(ws: List[Parker]) uses io {
+fn wake_all(ws: List[Parker]) uses io {
     for p in ws { p.unpark() }
 }
 
 /// Unparks the first Parker of `ws` and takes it out of the list (call it with the lock that
 /// guards `ws` held). Nothing when `ws` is empty.
-pub fn wake_one(inout ws: List[Parker]) uses io {
+fn wake_one(inout ws: List[Parker]) uses io {
     if ws.len() == 0 { return }
     ws[0].unpark()
     let mut rest: List[Parker] = List.new()
@@ -304,7 +304,7 @@ pub fn wake_one(inout ws: List[Parker]) uses io {
 }
 
 /// `ws` without `p`.
-pub fn without(ws: List[Parker], p: Parker) -> List[Parker] {
+fn without(ws: List[Parker], p: Parker) -> List[Parker] {
     let mut out: List[Parker] = List.new()
     for q in ws {
         if q.h != p.h { out.push(q) }
@@ -347,14 +347,14 @@ pub fn without(ws: List[Parker], p: Parker) -> List[Parker] {
 /// a `write` or `update` closure that is contained (`Task.catch`, a pool job) poisons the
 /// RwLock, as it does a `Lock`: the value may be half changed, so every later use traps with
 /// a message until `reset(v)`.
-pub type RwLock[T] = { turn: Chan[bool], pool: Chan[Slot[T]], n: usize }
+type RwLock[T] = { turn: Chan[bool], pool: Chan[Slot[T]], n: usize }
 
 /// An RwLock holding `v` for up to 4 readers at a time.
-pub fn rwlock[T: Copy](v: T) -> RwLock[T] { rwlock_of(v, 4) }
+fn rwlock[T: Copy](v: T) -> RwLock[T] { rwlock_of(v, 4) }
 
 /// An RwLock holding `v` for up to `readers` readers at a time (at least 1): it keeps that
 /// many replicas of the value.
-pub fn rwlock_of[T: Copy](v: T, readers: usize) -> RwLock[T] {
+fn rwlock_of[T: Copy](v: T, readers: usize) -> RwLock[T] {
     if readers == 0 { panic("sync.rwlock_of: needs at least one reader") }
     let turn: Chan[bool] = Chan.new()
     turn.send(true)
@@ -363,12 +363,12 @@ pub fn rwlock_of[T: Copy](v: T, readers: usize) -> RwLock[T] {
     RwLock(turn, pool, readers)
 }
 
-const RW_POISONED: str = "sync.RwLock is poisoned: a trap ended a write closure that held its value (RwLock.reset(v) makes it usable again)"
+private const RW_POISONED: str = "sync.RwLock is poisoned: a trap ended a write closure that held its value (RwLock.reset(v) makes it usable again)"
 
 /// The next element of `ch`, with no other holder: the Option the receive made is dropped
 /// on return (bound in the caller, it would share the element, and sending the element back
 /// would copy it).
-fn receive[E](ch: Chan[E]) -> E {
+private fn receive[E](ch: Chan[E]) -> E {
     match ch.recv() {
         Some(v) => v
         None => wait_on(ch)
@@ -377,7 +377,7 @@ fn receive[E](ch: Chan[E]) -> E {
 
 // The deadline of the code that runs (std/task `within`) ended the receive. A lock is never given up: its holder is at work
 // and will send the value back.
-fn wait_on[E](ch: Chan[E]) -> E {
+private fn wait_on[E](ch: Chan[E]) -> E {
     let was = os.until_set(9223372036854775807)
     let scope = os.scope_enter(0)
     let v = ch.recv()
@@ -390,7 +390,7 @@ fn wait_on[E](ch: Chan[E]) -> E {
 /// it. A function of its own: the closure shares `v` while it exists, and it is gone when
 /// this returns, so the replica that `read` sends back has one holder and nothing of it is
 /// copied ("No copies" in the module comment).
-fn caught[T, R](v: T, f: fn(T) -> R) -> Result[R, String] {
+private fn caught[T, R](v: T, f: fn(T) -> R) -> Result[R, String] {
     Task.catch(|| -> R { f(v) })
 }
 
@@ -517,7 +517,7 @@ impl[T: Copy] RwLock[T] {
 /// The state of a Once. `Idle` is declared first: the runtime puts a zero-filled element
 /// (tag 0) into the channel when a contained trap ends the closure (as for `Slot`), and
 /// all-zero bytes are `Idle`.
-pub type OnceState = | Idle | Done
+type OnceState = | Idle | Done
 
 /// Runs one closure once, however many threads ask. Copies of a Once share it.
 ///
@@ -525,9 +525,9 @@ pub type OnceState = | Idle | Done
 /// takes `Idle` out runs its closure while the others wait for the element (a channel
 /// receive, so a waiting task is parked), and puts `Done` back. `done` is 1 from then on,
 /// so later calls are one atomic load.
-pub type Once = { done: atomic.Atomic, st: Chan[OnceState] }
+type Once = { done: atomic.Atomic, st: Chan[OnceState] }
 
-pub fn once() -> Once {
+fn once() -> Once {
     let st: Chan[OnceState] = Chan.new()
     st.send(Idle)
     Once(atomic.new(0), st)
@@ -564,22 +564,22 @@ impl Once {
 
 /// What a OnceCell's channel holds. `Unset` is first, so the zero-filled element the
 /// runtime sends after a contained trap in an initializer is `Unset`.
-pub type CellState[T] = | Unset | Set(T)
+type CellState[T] = | Unset | Set(T)
 
 /// A value that is computed once, by the first caller that asks for it, and then only
 /// read. Copies of a OnceCell share it. Every caller gets a copy of the value (a value
 /// handed to another thread is its own, as with `Mutex.get`), and callers take turns to
 /// get it (the state is in a channel holding one element, as for `Once`).
-pub type OnceCell[T] = { st: Chan[CellState[T]] }
+type OnceCell[T] = { st: Chan[CellState[T]] }
 
-pub fn once_cell[T]() -> OnceCell[T] {
+fn once_cell[T]() -> OnceCell[T] {
     let st: Chan[CellState[T]] = Chan.new()
     st.send(Unset)
     OnceCell(st)
 }
 
 // The state moved out of `s`, which is left `Unset` (as `grab` for a Slot).
-fn grab_cell[T](inout s: CellState[T]) -> CellState[T] {
+private fn grab_cell[T](inout s: CellState[T]) -> CellState[T] {
     let r = match s {
         Set(v) => Set(v)
         Unset => Unset

@@ -35,10 +35,10 @@ error[E0108]: type `A2` contains itself and would have infinite size
    |      ^
   help: use an index into a List, or Box[T], to express recursion
 error[E0108]: type `N3` contains itself and would have infinite size
-  --> compiler/tests/check/multi/e0108.ei:49:10
+  --> compiler/tests/check/multi/e0108.ei:49:6
    |
-49 | pub type N3 = { v: i64, next: Option[N3] }
-   |          ^
+49 | type N3 = { v: i64, next: Option[N3] }
+   |      ^
   help: use an index into a List, or Box[T], to express recursion
 error[E0108]: type `N4` contains itself and would have infinite size
   --> compiler/tests/check/multi/e0108.ei:58:6

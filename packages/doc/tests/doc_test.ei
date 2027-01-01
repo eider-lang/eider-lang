@@ -29,10 +29,10 @@ fn canned(dir: str) -> List[u8] {
         "{{\"format\":1,\"toolchain\":\"9.9.1\",\"packages\":[{{\"name\":\"geo\",\"dir\":\"", dir, "\",\"version\":\"0.2.0\",\"description\":\"Shapes.\"}}],",
         "\"modules\":[",
         "{{\"package\":\"geo\",\"path\":\"shapes\",\"file\":\"shapes.ei\",\"doc\":\"geo/shapes: shapes. More.\",\"doc_line\":1,\"items\":[",
-        "{{\"kind\":\"record\",\"name\":\"Point\",\"anchor\":\"Point\",\"sig\":\"pub type Point\",\"line\":5,\"public\":true,\"doc\":\"A point.\\n\\n```eider,fragment\\nprint(1)\\n```\\n```output\\n1\\n```\",",
+        "{{\"kind\":\"record\",\"name\":\"Point\",\"anchor\":\"Point\",\"sig\":\"type Point\",\"line\":5,\"public\":true,\"doc\":\"A point.\\n\\n```eider,fragment\\nprint(1)\\n```\\n```output\\n1\\n```\",",
         "\"members\":[{{\"kind\":\"field\",\"name\":\"x\",\"anchor\":\"Point.x\",\"sig\":\"x: i64\",\"line\":5,\"public\":true,\"doc\":\"\"}}]}},",
-        "{{\"kind\":\"fn\",\"name\":\"origin\",\"anchor\":\"origin\",\"sig\":\"pub fn origin() -> Point uses io\",\"line\":9,\"public\":true,\"doc\":\"The origin.\",\"uses\":[\"io\"],",
-        "\"links\":[{{\"start\":19,\"end\":24,\"to\":\"geo/shapes#Point\"}}]}}]}},",
+        "{{\"kind\":\"fn\",\"name\":\"origin\",\"anchor\":\"origin\",\"sig\":\"fn origin() -> Point uses io\",\"line\":9,\"public\":true,\"doc\":\"The origin.\",\"uses\":[\"io\"],",
+        "\"links\":[{{\"start\":15,\"end\":20,\"to\":\"geo/shapes#Point\"}}]}}]}},",
         "{{\"package\":\"geo\",\"path\":\"util/vec\",\"file\":\"util/vec.ei\",\"doc\":\"\",\"doc_line\":0,\"items\":[]}}",
         r"]}",
     ] { bytes.append(inout j, l.bytes()) }
@@ -106,16 +106,16 @@ fn paths() uses io {
 
 fn highlighting() uses io {
     say("-- highlight".bytes())
-    say(html.highlight("pub fn f(x: List[u8]) -> Option[i64] uses io {{ // <b>\n    let s = \"a\\\"<\" + 0x1f\n".bytes()))
-    let sig = "pub fn origin(p: geo.Point) -> Point".bytes()
+    say(html.highlight("private fn f(x: List[u8]) -> Option[i64] uses io {{ // <b>\n    let s = \"a\\\"<\" + 0x1f\n".bytes()))
+    let sig = "fn origin(p: geo.Point) -> Point".bytes()
     let mut a: List[usize] = List.new()
     let mut z: List[usize] = List.new()
     let mut h: List[List[u8]] = List.new()
-    a.push(17)
-    z.push(26)
+    a.push(13)
+    z.push(22)
     h.push("../geo/shapes.html#Point".bytes())
-    a.push(31)
-    z.push(36)
+    a.push(27)
+    z.push(32)
     h.push(List.new())
     // out of order or out of range: skipped
     a.push(2)
@@ -176,8 +176,8 @@ fn site_build() uses io, fs {
     put_file(sd.copy(), "a.md", "# Page A\n\nSee [B](sub/b.md#second), [B's top](sub/b.md), [the point](api:geo/shapes#Point),\n[x](api:geo/shapes#Point.x), [missing](api:geo/shapes#Missing), [unlisted](c.md),\n[no heading](sub/b.md#nope), [web](https://example.com/), ![logo](img/logo.txt), ![remote](https://example.com/x.png).\n\n## Section two\n\n<script>alert(1)</script>\n")
     put_file(sd.copy(), "sub/b.md", "# Page B\n\n## Second\n\nBack to [A](../a.md#section-two).\n")
     put_file(sd.copy(), "img/logo.txt", "logo")
-    put_file(root.copy(), "geo/shapes.ei", "//! geo/shapes: shapes. More.\n\npub type Point = {{ x: i64 }}\n")
-    put_file(root.copy(), "geo/util/vec.ei", "pub fn zero() -> i64 {{ 0 }}\n")
+    put_file(root.copy(), "geo/shapes.ei", "//! geo/shapes: shapes. More.\n\ntype Point = {{ x: i64 }}\n")
+    put_file(root.copy(), "geo/util/vec.ei", "fn zero() -> i64 {{ 0 }}\n")
     let mut api = model.empty()
     match model.add_json(inout api, canned("target/doc-test/geo")) {
         Ok(_) => {}

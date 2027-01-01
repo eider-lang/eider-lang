@@ -1,11 +1,11 @@
-(IFn 3:4 name=f end=3:41
-  param (Param 3:6 name=h
-    type (TName 3:9 name=i32))
-  ret (TGeneric 3:17 name=Result
-    arg (TName 3:24 name=i32)
-    arg (TName 3:29 name=str))
-  cap (Cap 3:39 name=io)
-  body (Block 3:42 end=10:1
+(IFn 3:12 name=f private end=3:49
+  param (Param 3:14 name=h
+    type (TName 3:17 name=i32))
+  ret (TGeneric 3:25 name=Result
+    arg (TName 3:32 name=i32)
+    arg (TName 3:37 name=str))
+  cap (Cap 3:47 name=io)
+  body (Block 3:50 end=10:1
     stmt (SDefer 4:5
       stmt (SExpr 4:11
         expr (ECall 4:11 name=print

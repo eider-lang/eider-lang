@@ -44,29 +44,29 @@ import eiderc.check
 import eiderc.lower
 import eiderc.interp
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
-fn sym(inout p: resolve.Program, w: str) -> u32 {
+private fn sym(inout p: resolve.Program, w: str) -> u32 {
     let b = sys.lit(w)
     intern.intern(inout p.names, b, 0, b.len())
 }
 
 /// The program with its comptime constants evaluated, and the diagnostics of evaluating
 /// them (one per constant that failed), in item order.
-type Evaluated = { p: resolve.Program, diags: List[diag.Diag] }
+private type Evaluated = { p: resolve.Program, diags: List[diag.Diag] }
 
 /// A comptime constant: module, IConst node, its position in item order, its key.
-type Pend = { m: u32, id: u32, ord: u32, key: u64 }
+private type Pend = { m: u32, id: u32, ord: u32, key: u64 }
 
 /// What trying a constant gave: done (its value is spliced in), a failure to report, or a
 /// failure that may come from what was left out (`later`: a check error while other
 /// constants are pending).
-type Try = { ok: bool, later: bool, d: diag.Diag }
+private type Try = { ok: bool, later: bool, d: diag.Diag }
 
 /// Evaluate every comptime constant of `p` (see the top of this file). A constant whose
 /// evaluation fails is reported and becomes a constant of the error type (its `comptime`
 /// flag 2), which check.ei accepts silently, and the rest go on.
-pub fn eval_all(p: resolve.Program) -> Evaluated uses fs {
+fn eval_all(p: resolve.Program) -> Evaluated uses fs {
     let mut prog = p.copy()
     let mut pend: List[Pend] = List.new()
     for m in p.order {
@@ -192,7 +192,7 @@ pub fn eval_all(p: resolve.Program) -> Evaluated uses fs {
 
 /// An unknown name that is one of the constants left (a cycle: each needs another's value
 /// first) says so.
-fn cycle_help(p: resolve.Program, rest: List[Pend], d: diag.Diag) -> diag.Diag {
+private fn cycle_help(p: resolve.Program, rest: List[Pend], d: diag.Diag) -> diag.Diag {
     if !bytes.eq(s(d.code), s("E0110")) || d.help.len() > 0 { return d }
     for x in rest {
         let mut m = s("unknown name `")
@@ -211,7 +211,7 @@ fn cycle_help(p: resolve.Program, rest: List[Pend], d: diag.Diag) -> diag.Diag {
 }
 
 /// Constant x failed: it becomes a constant of the error type.
-fn failed(inout prog: resolve.Program, x: Pend) {
+private fn failed(inout prog: resolve.Program, x: Pend) {
     let mut md = prog.mods[x.m as usize].copy()
     let mut cn = md.ast.nodes[x.id as usize].copy()
     if cn.f == 1 {
@@ -234,7 +234,7 @@ fn failed(inout prog: resolve.Program, x: Pend) {
 }
 
 /// Take item `id` out of module m's item list.
-fn unlist(inout p: resolve.Program, m: u32, id: u32) {
+private fn unlist(inout p: resolve.Program, m: u32, id: u32) {
     let mut md = p.mods[m as usize].copy()
     let mut keep: List[u32] = List.new()
     for k in 0..md.ast.items_len {
@@ -246,7 +246,7 @@ fn unlist(inout p: resolve.Program, m: u32, id: u32) {
     p.mods[m as usize] = md
 }
 
-fn e0807(p: resolve.Program, m: u32, n: ast.Node, msg: List[u8]) -> diag.Diag {
+private fn e0807(p: resolve.Program, m: u32, n: ast.Node, msg: List[u8]) -> diag.Diag {
     let mut d = diag.new("E0807", n.line, n.col, msg)
     d.file = p.mods[m as usize].path
     d
@@ -255,16 +255,16 @@ fn e0807(p: resolve.Program, m: u32, n: ast.Node, msg: List[u8]) -> diag.Diag {
 /// The constant types comptime evaluates (judged from the type's spelling, before resolving
 /// it): T_NONE, a signed or an unsigned integer type, bool, str, and `List[u8]` (T_BYTES: only
 /// `embed("file")` of any bytes, "C8.87").
-const T_NONE: u32 = 0
-const T_SIGNED: u32 = 1
-const T_BOOL: u32 = 2
-const T_STR: u32 = 3
-const T_UNSIGNED: u32 = 4
-const T_BYTES: u32 = 5
+private const T_NONE: u32 = 0
+private const T_SIGNED: u32 = 1
+private const T_BOOL: u32 = 2
+private const T_STR: u32 = 3
+private const T_UNSIGNED: u32 = 4
+private const T_BYTES: u32 = 5
 /// any other type: a structured value ("C8.100"), which the checker judges by the resolved type
-const T_STRUCT: u32 = 6
+private const T_STRUCT: u32 = 6
 
-fn const_kind(inout p: resolve.Program, m: u32, t: u32) -> u32 {
+private fn const_kind(inout p: resolve.Program, m: u32, t: u32) -> u32 {
     let tn = p.mods[m as usize].ast.nodes[t as usize].copy()
     if tn.kind == ast.TGeneric && tn.b == 0 && tn.a == sym(inout p, "List") && tn.d == 1 {
         let an = p.mods[m as usize].ast.nodes[ast.at(p.mods[m as usize].ast, tn.c, 0) as usize].copy()
@@ -287,12 +287,12 @@ fn const_kind(inout p: resolve.Program, m: u32, t: u32) -> u32 {
 }
 
 /// Whether expression `d` of module m is a call of `embed` or `embed_dir` itself.
-fn embeds(inout p: resolve.Program, m: u32, d: u32) -> bool {
+private fn embeds(inout p: resolve.Program, m: u32, d: u32) -> bool {
     let x = p.mods[m as usize].ast.nodes[d as usize].copy()
     x.kind == ast.ECall && x.b == 0 && (x.a == sym(inout p, "embed") || x.a == sym(inout p, "embed_dir"))
 }
 
-fn put64(inout out: List[u8], v: u64) {
+private fn put64(inout out: List[u8], v: u64) {
     let mut i: u64 = 0
     while i < 8 {
         out.push(((v >> (i * 8)) & 255) as u8)
@@ -304,7 +304,7 @@ fn put64(inout out: List[u8], v: u64) {
 /// the kind, then an integer or bool as 8 bytes, text as its length and bytes, and a record, tuple, array,
 /// Box, enum value or List as its variant, the number of parts and the parts. False for a value a constant
 /// can't keep (a Map, a function, a Ref, Mutex or Chan).
-fn pack(v: interp.Val, inout out: List[u8]) -> bool {
+private fn pack(v: interp.Val, inout out: List[u8]) -> bool {
     let k = v.k
     if k == interp.K_INT || k == interp.K_BOOL {
         out.push(k as u8)
@@ -336,7 +336,7 @@ fn pack(v: interp.Val, inout out: List[u8]) -> bool {
 /// a literal relative to the declaring file and stays inside its package (the directory of
 /// the file when it is in none); the text must be valid UTF-8. Reading a file is the
 /// compiler's, not the evaluator's: comptime itself still has no capabilities.
-fn embed_all(inout p: resolve.Program, m: u32, id: u32, binary: bool) -> Option[diag.Diag] uses fs {
+private fn embed_all(inout p: resolve.Program, m: u32, id: u32, binary: bool) -> Option[diag.Diag] uses fs {
     let emb = sym(inout p, "embed")
     let embd = sym(inout p, "embed_dir")
     let a = p.mods[m as usize].ast
@@ -387,7 +387,7 @@ fn embed_all(inout p: resolve.Program, m: u32, id: u32, binary: bool) -> Option[
 /// The files under directory `rel` (of the file of module m), recursively, as paths relative to it
 /// with `/`: a symbolic link to a file is a file, one to a directory is an error (no loops, and the
 /// confinement is checked per file by embed_read).
-fn dir_files(root: List[u8], sub: List[u8], inout out: List[List[u8]], inout rec: track.Rec) -> Result[bool, List[u8]] uses fs {
+private fn dir_files(root: List[u8], sub: List[u8], inout out: List[List[u8]], inout rec: track.Rec) -> Result[bool, List[u8]] uses fs {
     let here = if sub.len() == 0 { root } else { fs.join(root, sub) }
     let names = match track.list(inout rec, here) {
         Ok(x) => x
@@ -423,7 +423,7 @@ fn dir_files(root: List[u8], sub: List[u8], inout out: List[List[u8]], inout rec
 /// "EMB1", a u32 count, then per file, in byte order of the paths, a u32 path length, the path, a u64
 /// data length and the data (little endian). Each file is read by embed_read, so the package
 /// confinement and the readable-file rules are the same as `embed`'s.
-fn embed_dir_pack(p: resolve.Program, m: u32, rel: List[u8], inout rec: track.Rec) -> Result[List[u8], List[u8]] uses fs {
+private fn embed_dir_pack(p: resolve.Program, m: u32, rel: List[u8], inout rec: track.Rec) -> Result[List[u8], List[u8]] uses fs {
     if rel.len() == 0 { return Err(s("the path is empty")) }
     if fs.is_absolute(rel) { return Err(s("the path must be relative to the file and inside its package")) }
     let md = p.mods[m as usize]
@@ -472,7 +472,7 @@ fn embed_dir_pack(p: resolve.Program, m: u32, rel: List[u8], inout rec: track.Re
     Ok(out)
 }
 
-fn embed_read(p: resolve.Program, m: u32, rel: List[u8], binary: bool, inout rec: track.Rec) -> Result[List[u8], List[u8]] uses fs {
+private fn embed_read(p: resolve.Program, m: u32, rel: List[u8], binary: bool, inout rec: track.Rec) -> Result[List[u8], List[u8]] uses fs {
     if rel.len() == 0 { return Err(s("the path is empty")) }
     if fs.is_absolute(rel) { return Err(s("the path must be relative to the file and inside its package")) }
     let md = p.mods[m as usize]
@@ -501,7 +501,7 @@ fn embed_read(p: resolve.Program, m: u32, rel: List[u8], binary: bool, inout rec
 }
 
 /// The bytes of a String value (a record around its bytes), or of a str.
-fn text_of(v: interp.Val, inout out: List[u8]) -> bool {
+private fn text_of(v: interp.Val, inout out: List[u8]) -> bool {
     if v.k == interp.K_STR {
         bytes.append(inout out, v.b)
         return true
@@ -518,7 +518,7 @@ fn text_of(v: interp.Val, inout out: List[u8]) -> bool {
 }
 
 /// `d` naming module m's file when that is not the entry file.
-fn in_mod(p: resolve.Program, m: u32, d: diag.Diag) -> diag.Diag {
+private fn in_mod(p: resolve.Program, m: u32, d: diag.Diag) -> diag.Diag {
     let mut d2 = d.copy()
     d2.file = p.mods[m as usize].path
     d2
@@ -526,14 +526,14 @@ fn in_mod(p: resolve.Program, m: u32, d: diag.Diag) -> diag.Diag {
 
 /// The failure of a constant that reads one whose evaluation failed: it fails too, and is not reported
 /// (as check.ei's `cascade` diagnostics are not).
-fn quiet() -> diag.Diag { diag.new("cascade", 0, 0, List.new()) }
-fn is_quiet(d: diag.Diag) -> bool { bytes.eq(s(d.code), s("cascade")) }
+private fn quiet() -> diag.Diag { diag.new("cascade", 0, 0, List.new()) }
+private fn is_quiet(d: diag.Diag) -> bool { bytes.eq(s(d.code), s("cascade")) }
 
-fn done() -> Try { Try(true, false, diag.new("E0807", 0, 0, List.new())) }
-fn fail(d: diag.Diag) -> Try { Try(false, false, d) }
+private fn done() -> Try { Try(true, false, diag.new("E0807", 0, 0, List.new())) }
+private fn fail(d: diag.Diag) -> Try { Try(false, false, d) }
 
 /// Whether an evaluator has code that reads an attribute naming a constant not evaluated yet (check.ei `ct_attr`).
-fn reads_held(c: check.C) -> bool {
+private fn reads_held(c: check.C) -> bool {
     let h = s(ast.HELD_ATTR)
     for x in c.ir.strs {
         if bytes.eq(x, h) { return true }
@@ -544,7 +544,7 @@ fn reads_held(c: check.C) -> bool {
 /// Evaluate the comptime constant `id` of module m and splice its value into `p`, with the
 /// items that name a constant in `drop` left out of the evaluator (`others`: constants
 /// besides this one are pending, so a check error may be theirs).
-fn eval_one(inout p: resolve.Program, ment: Ment, sees: List[bool], m: u32, id: u32, drop: Map[u64, bool], others: bool) -> Try uses fs {
+private fn eval_one(inout p: resolve.Program, ment: Ment, sees: List[bool], m: u32, id: u32, drop: Map[u64, bool], others: bool) -> Try uses fs {
     let n = p.mods[m as usize].ast.nodes[id as usize].copy()
     let mut kind = if n.f == 1 { T_STRUCT } else { const_kind(inout p, m, n.c) }
     if kind == T_NONE { return fail(e0807(p, m, n, s("`comptime` constants can't be floats: comptime evaluates integers, bool and text, and values made of them"))) }
@@ -682,14 +682,14 @@ fn eval_one(inout p: resolve.Program, ment: Ment, sees: List[bool], m: u32, id: 
 /// a method call uses one). The nodes of an item are those after the item before it in the
 /// arena, up to it (the parser adds an item after its parts). A local named like an item
 /// counts too: leaving an item out only defers what needs it.
-type Ment = { used: List[List[List[u64]]], defs: List[List[List[u64]]] }
+private type Ment = { used: List[List[List[u64]]], defs: List[List[List[u64]]] }
 
-const M_TAG: u64 = 9223372036854775808
+private const M_TAG: u64 = 9223372036854775808
 /// A constant of a type ("C8.127"), by its name alone: this + its symbol. `X.NAME` uses it, whatever X is.
-const C_TAG: u64 = 13835058055282163712
+private const C_TAG: u64 = 13835058055282163712
 
 /// Leave pending constant x out: its key, and what `Type.NAME` names it by.
-fn drop_pend(inout drop: Map[u64, bool], p: resolve.Program, x: Pend) {
+private fn drop_pend(inout drop: Map[u64, bool], p: resolve.Program, x: Pend) {
     drop.insert(x.key, true)
     let n = resolve.node(p, x.m, x.id)
     if n.g > 0 { drop.insert(C_TAG + (n.g - 1) as u64, true) }
@@ -697,7 +697,7 @@ fn drop_pend(inout drop: Map[u64, bool], p: resolve.Program, x: Pend) {
 
 /// The first node of item `it` of a module whose items are `ids`: the one after the item before it. A type's
 /// constant is an item inside another (its impl), and says where it starts.
-fn first_node(a: ast.Ast, ids: List[u32], it: u32) -> u32 {
+private fn first_node(a: ast.Ast, ids: List[u32], it: u32) -> u32 {
     let n = a.nodes[it as usize]
     if n.kind == ast.IConst && n.g > 0 { return n.i - 1 }
     let mut lo: u32 = 0
@@ -709,14 +709,14 @@ fn first_node(a: ast.Ast, ids: List[u32], it: u32) -> u32 {
     lo
 }
 
-fn push_new(inout ks: List[u64], k: u64) {
+private fn push_new(inout ks: List[u64], k: u64) {
     if !ks.contains(k) { ks.push(k) }
 }
 
 /// A type's key as a use or a definition of the type (apart from a function or constant of the same key).
-const T_TAG: u64 = 4611686018427387904
+private const T_TAG: u64 = 4611686018427387904
 
-fn mentions(p: resolve.Program) -> Ment {
+private fn mentions(p: resolve.Program) -> Ment {
     let none: Map[u32, bool] = Map.new()
     // the imports still to be generated, by their key
     let mut gens: Map[u64, bool] = Map.new()
@@ -842,7 +842,7 @@ fn mentions(p: resolve.Program) -> Ment {
 
 /// Which items to leave out of an evaluator: those that name a key of `drop`, then those that
 /// name what they define, and so on.
-fn gone(p: resolve.Program, ment: Ment, sees: List[bool], drop: Map[u64, bool]) -> List[List[bool]] {
+private fn gone(p: resolve.Program, ment: Ment, sees: List[bool], drop: Map[u64, bool]) -> List[List[bool]] {
     let mut ks = drop.copy()
     let mut own: Map[u64, u32] = Map.new()
     let mut out: List[List[bool]] = List.new()
@@ -885,7 +885,7 @@ fn gone(p: resolve.Program, ment: Ment, sees: List[bool], drop: Map[u64, bool]) 
 /// Take out of this evaluator's tree the attributes whose values name a constant in `drop`:
 /// a type can't be left out for naming one the way a function can. They are `held`, so
 /// reflection that reads them traps if it runs, and the constant running it waits for it.
-fn hold_attrs(p: resolve.Program, m: u32, inout a: ast.Ast, drop: Map[u64, bool]) {
+private fn hold_attrs(p: resolve.Program, m: u32, inout a: ast.Ast, drop: Map[u64, bool]) {
     if a.attrs.len() == 0 || drop.len() == 0 { return }
     let none: Map[u32, bool] = Map.new()
     let mut owners: List[u32] = List.new()
@@ -916,7 +916,7 @@ fn hold_attrs(p: resolve.Program, m: u32, inout a: ast.Ast, drop: Map[u64, bool]
 /// module only the order in which two independent errors are found can differ. The nodes
 /// take the positions they have in the stub text above (`__ct` at 1:4 for E0107), the
 /// return statement the expression's.
-fn evaluator(inout p: resolve.Program, ment: Ment, sees: List[bool], m: u32, id: u32, drop: Map[u64, bool], show: bool, ret_string: bool) -> resolve.Program {
+private fn evaluator(inout p: resolve.Program, ment: Ment, sees: List[bool], m: u32, id: u32, drop: Map[u64, bool], show: bool, ret_string: bool) -> resolve.Program {
     let s_ct = sym(inout p, "__ct")
     let s_string = sym(inout p, "String")
     let s_main = sym(inout p, "main")
@@ -1017,7 +1017,7 @@ fn evaluator(inout p: resolve.Program, ment: Ment, sees: List[bool], m: u32, id:
 
 /// Check the evaluator program as tests/expected records: its errors are reported as they are, except
 /// that a missing capability can't be fixed by adding it (the evaluator has none).
-fn checked(ev: resolve.Program) -> Result[check.C, diag.Diag] {
+private fn checked(ev: resolve.Program) -> Result[check.C, diag.Diag] {
     // the first diagnostic: the rest of the program's are found again when it is checked
     match check.check(ev) {
         Ok(c) => Ok(c)
@@ -1038,7 +1038,7 @@ fn checked(ev: resolve.Program) -> Result[check.C, diag.Diag] {
 
 /// Run the checked evaluator's `__ct` (the IR function named `fname`) on the interpreter:
 /// its value, or the line the built program would have written to stderr.
-fn run_evaluator(c: check.C, fname: List[u8]) -> Result[interp.Val, List[u8]] {
+private fn run_evaluator(c: check.C, fname: List[u8]) -> Result[interp.Val, List[u8]] {
     let lp = lower.P(c.ir, c.t, c.p.names)
     let mut f: u32 = 4294967295
     for i in 0..c.ir.fns.len() {

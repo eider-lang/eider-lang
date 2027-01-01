@@ -10,10 +10,10 @@ import std.child
 /// What a finished program produced. `out`/`err` are empty for streams that weren't
 /// captured. `timed_out`: the deadline passed and the child was killed; `code` is then -1.
 /// Otherwise `code` is the exit code, or 128+signal if a signal killed it (or see `over_limit`).
-pub type Output = { code: i32, out: List[u8], err: List[u8], timed_out: bool }
+type Output = { code: i32, out: List[u8], err: List[u8], timed_out: bool }
 
 /// `Output.code` of a program that was stopped because it wrote more than `with_max_output` allows.
-const TOO_MUCH: i32 = -2
+private const TOO_MUCH: i32 = -2
 
 impl Output {
     /// Whether the program was stopped at the limit of `with_max_output`. `out` and `err` have what it wrote up to there.
@@ -23,16 +23,16 @@ impl Output {
 /// How `run_with` runs a program: which of stdout/stderr to capture (the others are
 /// inherited from this process) and a wall-clock limit in milliseconds (0: none). At the
 /// limit the child's process group gets SIGTERM, then SIGKILL 200 ms later.
-pub type Options = { capture_out: bool, capture_err: bool, timeout_ms: i64 }
+type Options = { capture_out: bool, capture_err: bool, timeout_ms: i64 }
 
 /// Capture stdout and stderr, no time limit.
-pub fn captured() -> Options { Options(true, true, 0) }
+fn captured() -> Options { Options(true, true, 0) }
 
 /// Capture stdout and stderr, and kill the child after `ms` milliseconds.
-pub fn limited(ms: i64) -> Options { Options(true, true, ms) }
+fn limited(ms: i64) -> Options { Options(true, true, ms) }
 
 /// The core's out buffer: 8-byte little-endian stdout length, stdout, stderr.
-fn split(raw: List[u8], code: i32, timed_out: bool) -> Output {
+private fn split(raw: List[u8], code: i32, timed_out: bool) -> Output {
     let mut n: u64 = 0
     let mut i: usize = 8
     while i > 0 {
@@ -44,7 +44,7 @@ fn split(raw: List[u8], code: i32, timed_out: bool) -> Output {
 }
 
 /// Run `argv` (searched on PATH) as `opts` says. Err only if it could not be started.
-pub fn run_with(argv: List[List[u8]], opts: Options) -> Result[Output, ioerror.Error] uses io, fs, net {
+fn run_with(argv: List[List[u8]], opts: Options) -> Result[Output, ioerror.Error] uses io, fs, net {
     if argv.len() == 0 { return Err(ioerror.new(ioerror.InvalidInput, "proc: empty command")) }
     sys.send_all(argv)
     let n = sys.run(opts.capture_out, opts.capture_err, opts.timeout_ms)
@@ -57,10 +57,10 @@ pub fn run_with(argv: List[List[u8]], opts: Options) -> Result[Output, ioerror.E
 /// What `run_spec` adds to `run_with`: input for the program's stdin, environment variables, a working
 /// directory, a new session, another user or name, further descriptors, and a limit on what it writes. Start from `spec()`; each `with_*` returns a changed copy. With no
 /// stdin given the program's stdin is ours, as in `run_with`.
-pub type Spec = { spawn: child.Spawn, stdin: List[u8], has_stdin: bool, max_output: i64 }
+type Spec = { spawn: child.Spawn, stdin: List[u8], has_stdin: bool, max_output: i64 }
 
 /// Nothing set: `run_spec` then does what `run_with` does.
-pub fn spec() -> Spec { Spec(child.options(), List.new(), false, 0) }
+fn spec() -> Spec { Spec(child.options(), List.new(), false, 0) }
 
 impl Spec {
     /// The program's standard input: these bytes (any, NUL included), then end of input. They are
@@ -90,7 +90,7 @@ impl Spec {
 /// ignores its input, or exits before reading it, is not an error: its exit code is the result.
 ///
 ///     let o = proc.run_spec(argv, proc.captured(), proc.spec().with_stdin(text).with_cwd(dir))?
-pub fn run_spec(argv: List[List[u8]], opts: Options, sp: Spec) -> Result[Output, ioerror.Error] uses io, fs, net {
+fn run_spec(argv: List[List[u8]], opts: Options, sp: Spec) -> Result[Output, ioerror.Error] uses io, fs, net {
     if sp.max_output < 0 { return Err(ioerror.new(ioerror.InvalidInput, "proc: the output limit is negative")) }
     if sp.spawn.terminal { return Err(ioerror.new(ioerror.InvalidInput, "proc: a program on a terminal has no output to collect: use term.start or child.start_with")) }
     let p = child.plan(argv, sp.spawn)?
@@ -119,7 +119,7 @@ pub fn run_spec(argv: List[List[u8]], opts: Options, sp: Spec) -> Result[Output,
 }
 
 /// Run with inherited stdin/stdout/stderr; returns the exit code.
-pub fn run(argv: List[List[u8]]) -> Result[i32, ioerror.Error] uses io, fs, net {
+fn run(argv: List[List[u8]]) -> Result[i32, ioerror.Error] uses io, fs, net {
     let o = run_with(argv, Options(false, false, 0))?
     // (only `task.within` can end this one)
     if o.timed_out { return Err(ioerror.timed_out(sys.to_string(argv[0]))) }
@@ -127,12 +127,12 @@ pub fn run(argv: List[List[u8]]) -> Result[i32, ioerror.Error] uses io, fs, net 
 }
 
 /// Run and capture stdout (stderr still goes to the terminal).
-pub fn output(argv: List[List[u8]]) -> Result[Output, ioerror.Error] uses io, fs, net {
+fn output(argv: List[List[u8]]) -> Result[Output, ioerror.Error] uses io, fs, net {
     run_with(argv, Options(true, false, 0))
 }
 
 /// Run, capture stdout, and fail unless the exit code is 0.
-pub fn check(argv: List[List[u8]]) -> Result[List[u8], ioerror.Error] uses io, fs, net {
+fn check(argv: List[List[u8]]) -> Result[List[u8], ioerror.Error] uses io, fs, net {
     let o = output(argv)?
     if o.timed_out { return Err(ioerror.timed_out(sys.to_string(argv[0]))) }
     if o.code != 0 {

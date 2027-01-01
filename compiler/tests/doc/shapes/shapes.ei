@@ -9,7 +9,7 @@ import shapes.util.geo
 //! A second run of `//!` lines, joined with a blank line.
 
 /// A shape. Every variant has an area.
-pub type Shape =
+type Shape =
     /// A circle of radius `r`.
     | Circle(r: i64)
     | Rect(w: i64, h: i64)
@@ -17,25 +17,25 @@ pub type Shape =
     | Empty
 
 /// A point, on one line: its fields have no docs of their own.
-pub type Point = { x: i64, y: i64 }
+type Point = { x: i64, y: i64 }
 
 /// A record over several lines.
-pub type Holder[T] = {
+type Holder[T] = {
     /// What it holds.
     inner: T,
     stamp: time.Duration,
 }
 
 /// A function type.
-pub type Measure = fn(Shape) -> i64
+type Measure = fn(Shape) -> i64
 
 /// The largest side a shape may have.
-pub const MAX_SIDE: i64 = 1000
+const MAX_SIDE: i64 = 1000
 
-const SECRET: i64 = 7
+private const SECRET: i64 = 7
 
 /// Things with an area.
-pub trait Area {
+trait Area {
     /// The area, rounded down.
     fn area(self) -> i64
     fn scaled(self, k: i64) -> Self
@@ -64,27 +64,27 @@ impl Show for Point {
 }
 
 /// The biggest of `xs` by `f`; generic, with bounds.
-pub fn biggest[T: Area + Copy, U](xs: List[T], f: fn(T) -> U) -> Option[T] {
+fn biggest[T: Area + Copy, U](xs: List[T], f: fn(T) -> U) -> Option[T] {
     if xs.len() == 0 { return None }
     Some(xs[0].copy())
 }
 
 /// Prints the shape, waiting `d` first.
-pub fn report(s: Shape, d: time.Duration) uses io, clock {
+fn report(s: Shape, d: time.Duration) uses io, clock {
     print(s.area())
 }
 
 /// A distance through another module of the package.
-pub fn dist(a: Point, b: geo.Vec) -> i64 { geo.len(b) + a.x }
+fn dist(a: Point, b: geo.Vec) -> i64 { geo.len(b) + a.x }
 
-pub unsafe fn raw() -> i64 { SECRET }
+unsafe fn raw() -> i64 { SECRET }
 
 /// Opens `path`, `retries` times at most.
-pub fn open(path: str, retries: i32 = 3, label: str = "main", scale: f64 = -1.5) -> bool { path.len() > 0 && retries > 0 }
+fn open(path: str, retries: i32 = 3, label: str = "main", scale: f64 = -1.5) -> bool { path.len() > 0 && retries > 0 }
 
-fn helper() -> i64 { 1 }
+private fn helper() -> i64 { 1 }
 
-type Hidden = { n: i64 }
+private type Hidden = { n: i64 }
 
 impl Hidden {
     fn get(self) -> i64 { self.n }

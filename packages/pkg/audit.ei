@@ -30,7 +30,7 @@ import pkg.osv
 
 /// One advisory that matches a locked package. `functions` are the ones the advisory names,
 /// `reached` those of them the program reaches.
-pub type Finding = {
+type Finding = {
     id: List[u8],
     package: List[u8],
     version: List[u8],
@@ -41,21 +41,21 @@ pub type Finding = {
     reached: List[List[u8]],
 }
 
-fn is(a: List[u8], s: str) -> bool { bytes.eq(a, sys.lit(s)) }
+private fn is(a: List[u8], s: str) -> bool { bytes.eq(a, sys.lit(s)) }
 
-fn add(inout l: List[u8], s: str) { bytes.append(inout l, sys.lit(s)) }
+private fn add(inout l: List[u8], s: str) { bytes.append(inout l, sys.lit(s)) }
 
-fn err2(a: str, b: List[u8], c: str) -> String {
+private fn err2(a: str, b: List[u8], c: str) -> String {
     let mut m = String.from(a)
     m.append(sys.to_string(b))
     m.push_str(c)
     m
 }
 
-pub fn usage() -> String { String.from("usage: eider-pkg [-C dir] audit [--db <dir>] [--json]") }
+fn usage() -> String { String.from("usage: eider-pkg [-C dir] audit [--db <dir>] [--json]") }
 
 /// The database directory and how it was named, for the error when it is not there.
-fn database(dir: List[u8], flag: List[u8]) -> Result[List[u8], error.Failure] uses io, fs {
+private fn database(dir: List[u8], flag: List[u8]) -> Result[List[u8], error.Failure] uses io, fs {
     if flag.len() > 0 {
         let d = if fs.is_absolute(flag) { fs.normalize(flag) } else { fs.normalize(fs.join(dir, flag)) }
         if !fs.is_dir(d) { return error.fail(err2("no advisory database at ", d, " (--db names a directory of OSV .json files)")) }
@@ -79,7 +79,7 @@ fn database(dir: List[u8], flag: List[u8]) -> Result[List[u8], error.Failure] us
 }
 
 /// Every advisory under `db` (files ending in `.json`, in path order), withdrawn ones left out.
-pub fn load(db: List[u8]) -> Result[List[osv.Advisory], error.Failure] uses fs {
+fn load(db: List[u8]) -> Result[List[osv.Advisory], error.Failure] uses fs {
     let mut out: List[osv.Advisory] = List.new()
     let none: List[List[u8]] = List.new()
     for rel in fs.sort(fs.walk(db, none)?) {
@@ -99,7 +99,7 @@ pub fn load(db: List[u8]) -> Result[List[osv.Advisory], error.Failure] uses fs {
 }
 
 /// A name `eiderc reach` prints, without type arguments: `lib.first[i32]` is `lib.first`.
-pub fn plain(name: List[u8]) -> List[u8] {
+fn plain(name: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut depth: u32 = 0
     for c in name {
@@ -115,7 +115,7 @@ pub fn plain(name: List[u8]) -> List[u8] {
 }
 
 /// The functions the program of the package in `dir` reaches, as the compiler reports them.
-fn reach(dir: List[u8]) -> Result[List[List[u8]], error.Failure] uses io, fs, net {
+private fn reach(dir: List[u8]) -> Result[List[List[u8]], error.Failure] uses io, fs, net {
     let m = manifest.load(dir)?
     let rel = if m.main.len() > 0 { m.main } else { m.entry }
     let file = fs.join(dir, rel)
@@ -152,7 +152,7 @@ fn reach(dir: List[u8]) -> Result[List[List[u8]], error.Failure] uses io, fs, ne
     Ok(out)
 }
 
-fn has(xs: List[List[u8]], x: List[u8]) -> bool {
+private fn has(xs: List[List[u8]], x: List[u8]) -> bool {
     for y in xs {
         if bytes.eq(x, y) { return true }
     }
@@ -161,7 +161,7 @@ fn has(xs: List[List[u8]], x: List[u8]) -> bool {
 
 /// The advisories that match the locked packages, in database order; reachability not yet
 /// decided (`reachable` is true only for the ones that name no functions).
-pub fn matches(pkgs: List[lockfile.Pkg], db: List[osv.Advisory]) -> List[Finding] {
+fn matches(pkgs: List[lockfile.Pkg], db: List[osv.Advisory]) -> List[Finding] {
     let mut out: List[Finding] = List.new()
     for a in db {
         for p in pkgs {
@@ -187,7 +187,7 @@ pub fn matches(pkgs: List[lockfile.Pkg], db: List[osv.Advisory]) -> List[Finding
     out
 }
 
-fn human(f: Finding) -> List[u8] {
+private fn human(f: Finding) -> List[u8] {
     let mut l = f.id.copy()
     l.push(32)
     bytes.append(inout l, f.package)
@@ -212,7 +212,7 @@ fn human(f: Finding) -> List[u8] {
     l
 }
 
-fn strings(xs: List[List[u8]]) -> List[u8] {
+private fn strings(xs: List[List[u8]]) -> List[u8] {
     let mut l = sys.lit("[")
     for i in 0..xs.len() {
         if i > 0 { l.push(44) }
@@ -222,7 +222,7 @@ fn strings(xs: List[List[u8]]) -> List[u8] {
     l
 }
 
-fn json(f: Finding) -> List[u8] {
+private fn json(f: Finding) -> List[u8] {
     let mut l = sys.lit("\x7b\"id\":")
     bytes.append(inout l, osv.quote(f.id))
     add(inout l, ",\"package\":")
@@ -243,7 +243,7 @@ fn json(f: Finding) -> List[u8] {
 }
 
 /// `audit [--db <dir>] [--json]` in project `dir`: the exit code (0 or 1).
-pub fn run(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Failure] uses io, fs, net {
+fn run(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Failure] uses io, fs, net {
     let mut flag: List[u8] = List.new()
     let mut as_json = false
     let mut i: usize = 0

@@ -5,13 +5,13 @@ import std.bytes
 import markdown
 
 /// Appends the bytes of `s`.
-pub fn put(inout out: List[u8], s: str) { bytes.append(inout out, s.bytes()) }
+fn put(inout out: List[u8], s: str) { bytes.append(inout out, s.bytes()) }
 
 /// Appends `s` HTML-escaped.
-pub fn text(inout out: List[u8], s: List[u8]) { bytes.append(inout out, markdown.escape(s)) }
+fn text(inout out: List[u8], s: List[u8]) { bytes.append(inout out, markdown.escape(s)) }
 
 /// How many directories deep a site path is (`api/std/stream.html` is 2).
-pub fn depth(page: List[u8]) -> usize {
+fn depth(page: List[u8]) -> usize {
     let mut n: usize = 0
     for c in page {
         if c == 47 { n += 1 }
@@ -20,14 +20,14 @@ pub fn depth(page: List[u8]) -> usize {
 }
 
 /// The prefix from `page` back to the site root (`../../` for `api/std/stream.html`).
-pub fn root_of(page: List[u8]) -> List[u8] {
+fn root_of(page: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     for i in 0..depth(page) { bytes.append(inout out, "../".bytes()) }
     out
 }
 
 /// A link from `page` to the site path `to` (both relative to the site root).
-pub fn rel(page: List[u8], to: List[u8]) -> List[u8] {
+fn rel(page: List[u8], to: List[u8]) -> List[u8] {
     // on the same page, just the fragment
     if to.len() > page.len() && to[page.len()] == 35 && bytes.starts_with(to, page.copy()) { return bytes.slice(to, page.len(), to.len()) }
     let mut out = root_of(page)
@@ -35,18 +35,18 @@ pub fn rel(page: List[u8], to: List[u8]) -> List[u8] {
     out
 }
 
-fn is_keyword(w: List[u8]) -> bool {
+private fn is_keyword(w: List[u8]) -> bool {
     for k in [
         "fn", "let", "mut", "if", "else", "while", "for", "in", "return", "match", "true",
         "false", "uses", "test", "assert", "inout", "as", "const", "import", "break", "continue",
-        "trait", "impl", "pub", "comptime", "extern", "export", "unsafe", "type", "self", "Self", "spawn",
+        "trait", "impl", "private", "internal", "comptime", "extern", "export", "unsafe", "type", "self", "Self", "spawn",
     ] {
         if bytes.eq(w, k.bytes()) { return true }
     }
     false
 }
 
-fn span(inout out: List[u8], class: str, s: List[u8]) {
+private fn span(inout out: List[u8], class: str, s: List[u8]) {
     put(inout out, "<span class=\"")
     put(inout out, class)
     put(inout out, "\">")
@@ -56,7 +56,7 @@ fn span(inout out: List[u8], class: str, s: List[u8]) {
 
 /// Eider source as HTML with `<span class="kw|ty|st|nu|co">` around keywords, capitalised
 /// names, string literals, numbers and comments. Everything is escaped.
-pub fn highlight(src: List[u8]) -> List[u8] {
+fn highlight(src: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let n = src.len()
     let mut i: usize = 0
@@ -105,19 +105,19 @@ pub fn highlight(src: List[u8]) -> List[u8] {
 }
 
 /// Whether a fence's info string is Eider code (`eider`, `eider,fragment`, ...).
-pub fn is_eider(info: List[u8]) -> bool {
+fn is_eider(info: List[u8]) -> bool {
     bytes.eq(info, "eider".bytes()) || bytes.starts_with(info, "eider,".bytes()) || bytes.starts_with(info, "eider ".bytes())
 }
 
 /// The code-block hook for markdown.Options: Eider is highlighted, the rest escaped.
-pub fn code_block(info: List[u8], src: List[u8]) -> List[u8] {
+fn code_block(info: List[u8], src: List[u8]) -> List[u8] {
     if is_eider(info) { return highlight(src) }
     markdown.escape(src)
 }
 
 /// A signature with its links: each link's bytes become `<a href="...">` (the target
 /// resolved by `href`, empty: no link), the rest highlighted.
-pub fn signature(sig: List[u8], starts: List[usize], ends: List[usize], hrefs: List[List[u8]]) -> List[u8] {
+fn signature(sig: List[u8], starts: List[usize], ends: List[usize], hrefs: List[List[u8]]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut at: usize = 0
     for k in 0..starts.len() {

@@ -74,7 +74,7 @@ Every function that asks the system for something (`fs`, `fd`, `net`, `child`, `
 `random`, `stream`, `term`, `namespace`, `netlink`, `tun`) fails with an `ioerror.Error` (decision C1010, issue #334):
 
 ```eider,ignore
-pub type Error = { kind: Kind, message: String, code: i32 }
+type Error = { kind: Kind, message: String, code: i32 }
 ```
 
 - `kind` is what code acts on: `e.kind == ioerror.NotFound`. It is one of the core's portable error kinds (core/ABI.md "Error

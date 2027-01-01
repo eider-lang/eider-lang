@@ -19,19 +19,19 @@ import doc.assets
 /// API-only site), the output directory, the site's name, and the URL that links to other
 /// files of the repository start with (`<repo_url>/<path from the current directory>`;
 /// empty: such links stay as written).
-pub type Config = { site: List[u8], out: List[u8], title: List[u8], repo_url: List[u8] }
+type Config = { site: List[u8], out: List[u8], title: List[u8], repo_url: List[u8] }
 
 /// A Markdown page: its file (absolute), its output path, its title (the first `#`
 /// heading, else the SUMMARY.md entry's) and its SUMMARY.md entry.
-type Page = { abs: List[u8], out: List[u8], title: List[u8], entry: u32, text: List[u8] }
+private type Page = { abs: List[u8], out: List[u8], title: List[u8], entry: u32, text: List[u8] }
 
 /// The build: errors are `file:line: message`.
-type Cx = {
+private type Cx = {
     cfg: Config, api: model.Api, sum: summary.Summary, pages: List[Page], errs: List[List[u8]],
     index: List[List[u8]], files: List[List[u8]], datas: List[List[u8]], site_abs: List[u8], root_abs: List[u8],
 }
 
-fn err(inout cx: Cx, file: List[u8], line: u32, msg: List[u8]) {
+private fn err(inout cx: Cx, file: List[u8], line: u32, msg: List[u8]) {
     let mut m = file.copy()
     m.push(58)
     bytes.append(inout m, bytes.from_u64(line as u64))
@@ -40,7 +40,7 @@ fn err(inout cx: Cx, file: List[u8], line: u32, msg: List[u8]) {
     cx.errs.push(m)
 }
 
-fn absolute(p: List[u8]) -> List[u8] uses fs {
+private fn absolute(p: List[u8]) -> List[u8] uses fs {
     if p.len() == 0 { return p }
     match fs.absolute(p.copy()) {
         Ok(a) => a
@@ -49,21 +49,21 @@ fn absolute(p: List[u8]) -> List[u8] uses fs {
 }
 
 /// A file as errors name it: relative to the current directory when it is below it.
-fn shown_path(cx: Cx, abs: List[u8]) -> List[u8] {
+private fn shown_path(cx: Cx, abs: List[u8]) -> List[u8] {
     match path.relative_to(abs.copy(), cx.root_abs.copy()) {
         Some(r) => r
         None => abs
     }
 }
 
-fn cat(a: str, b: List[u8]) -> List[u8] {
+private fn cat(a: str, b: List[u8]) -> List[u8] {
     let mut m = a.bytes()
     bytes.append(inout m, b)
     m
 }
 
 /// Builds the site into `cfg.out`; returns the errors (none: success).
-pub fn build(cfg: Config, api: model.Api) -> List[List[u8]] uses fs {
+fn build(cfg: Config, api: model.Api) -> List[List[u8]] uses fs {
     let mut cx = Cx(cfg.copy(), api, summary.Summary(List.new(), List.new()), List.new(), List.new(), List.new(), List.new(), List.new(), absolute(cfg.site), absolute(".".bytes()))
     if cfg.site.len() > 0 { load_site(inout cx) }
     for i in 0..cx.pages.len() { md_page(inout cx, i) }
@@ -101,14 +101,14 @@ pub fn build(cfg: Config, api: model.Api) -> List[List[u8]] uses fs {
     cx.errs
 }
 
-fn emit(inout cx: Cx, path: List[u8], data: List[u8]) {
+private fn emit(inout cx: Cx, path: List[u8], data: List[u8]) {
     cx.files.push(path)
     cx.datas.push(data)
 }
 
 // ---- the Markdown pages
 
-fn load_site(inout cx: Cx) uses fs {
+private fn load_site(inout cx: Cx) uses fs {
     let sp = fs.join(cx.cfg.site, "SUMMARY.md".bytes())
     let src = match fs.read(sp.copy()) {
         Ok(t) => t
@@ -166,7 +166,7 @@ fn load_site(inout cx: Cx) uses fs {
 /// Where a file of the site goes in the output: its path relative to the site's directory,
 /// or, for a file beside it (docs/design next to docs/site), relative to the directory
 /// above (`design/memory-model.md`).
-fn out_of(cx: Cx, abs: List[u8]) -> Option[List[u8]] {
+private fn out_of(cx: Cx, abs: List[u8]) -> Option[List[u8]] {
     match path.relative_to(abs.copy(), cx.site_abs.copy()) {
         Some(r) => { return Some(r) }
         None => {}
@@ -178,7 +178,7 @@ fn out_of(cx: Cx, abs: List[u8]) -> Option[List[u8]] {
 }
 
 /// The Markdown files SUMMARY.md in `dir` lists (relative to `dir`), or the errors.
-pub fn pages(dir: List[u8]) -> Result[List[List[u8]], List[List[u8]]] uses fs {
+fn pages(dir: List[u8]) -> Result[List[List[u8]], List[List[u8]]] uses fs {
     let sp = fs.join(dir, "SUMMARY.md".bytes())
     let mut errs: List[List[u8]] = List.new()
     let src = match fs.read(sp.copy()) {
@@ -211,13 +211,13 @@ pub fn pages(dir: List[u8]) -> Result[List[List[u8]], List[List[u8]]] uses fs {
 }
 
 /// `a/b.md` as `a/b.html`.
-fn html_of(md: List[u8]) -> List[u8] {
+private fn html_of(md: List[u8]) -> List[u8] {
     let mut o = bytes.slice(md, 0, md.len() - 3)
     bytes.append(inout o, ".html".bytes())
     o
 }
 
-fn has_scheme(h: List[u8]) -> bool {
+private fn has_scheme(h: List[u8]) -> bool {
     for i in 0..h.len() {
         let c = h[i]
         if c == 58 { return i > 0 }
@@ -226,7 +226,7 @@ fn has_scheme(h: List[u8]) -> bool {
     false
 }
 
-fn page_index(cx: Cx, abs: List[u8]) -> u32 {
+private fn page_index(cx: Cx, abs: List[u8]) -> u32 {
     for i in 0..cx.pages.len() {
         if bytes.eq(cx.pages[i].abs, abs) { return i as u32 }
     }
@@ -241,7 +241,7 @@ fn page_index(cx: Cx, abs: List[u8]) -> u32 {
 ///   `repo_url/<path>` (kept as written without a repo URL); a link to a file that doesn't
 ///   exist, or to a `.md` file of the site that SUMMARY.md doesn't list, is an error.
 /// Problems are reported against `file`, whose line 1 is the document's line `first`.
-fn hrefs(inout cx: Cx, d: markdown.Doc, page: List[u8], dir: List[u8], file: List[u8], first: u32) -> Map[List[u8], List[u8]] uses fs {
+private fn hrefs(inout cx: Cx, d: markdown.Doc, page: List[u8], dir: List[u8], file: List[u8], first: u32) -> Map[List[u8], List[u8]] uses fs {
     let mut m: Map[List[u8], List[u8]] = Map.new()
     for l in markdown.links(d) {
         let line = first + l.line - 1
@@ -335,7 +335,7 @@ fn hrefs(inout cx: Cx, d: markdown.Doc, page: List[u8], dir: List[u8], file: Lis
     m
 }
 
-fn md_options(m: Map[List[u8], List[u8]], anchors: bool) -> markdown.Options {
+private fn md_options(m: Map[List[u8], List[u8]], anchors: bool) -> markdown.Options {
     let mut o = markdown.options()
     o.hrefs = m
     o.code = html.code_block
@@ -343,7 +343,7 @@ fn md_options(m: Map[List[u8], List[u8]], anchors: bool) -> markdown.Options {
     o
 }
 
-fn md_page(inout cx: Cx, i: usize) uses fs {
+private fn md_page(inout cx: Cx, i: usize) uses fs {
     let pg = cx.pages[i].copy()
     let d = markdown.parse(pg.text)
     let shown = shown_path(cx, pg.abs.copy())
@@ -373,7 +373,7 @@ fn md_page(inout cx: Cx, i: usize) uses fs {
 // ---- layout
 
 /// The whole page at site path `page`.
-fn layout(cx: Cx, page: List[u8], title: List[u8], body: List[u8], toc: List[u8]) -> List[u8] {
+private fn layout(cx: Cx, page: List[u8], title: List[u8], body: List[u8], toc: List[u8]) -> List[u8] {
     let root = html.root_of(page)
     let mut o = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n".bytes()
     html.put(inout o, "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>")
@@ -419,7 +419,7 @@ fn layout(cx: Cx, page: List[u8], title: List[u8], body: List[u8], toc: List[u8]
     o
 }
 
-fn nav_link(inout o: List[u8], page: List[u8], to: List[u8], title: List[u8]) {
+private fn nav_link(inout o: List[u8], page: List[u8], to: List[u8], title: List[u8]) {
     html.put(inout o, "<a href=\"")
     html.text(inout o, html.rel(page.copy(), to.copy()))
     html.put(inout o, "\"")
@@ -430,7 +430,7 @@ fn nav_link(inout o: List[u8], page: List[u8], to: List[u8], title: List[u8]) {
 }
 
 /// The site path an entry links to.
-fn entry_page(cx: Cx, e: summary.Entry) -> List[u8] {
+private fn entry_page(cx: Cx, e: summary.Entry) -> List[u8] {
     if bytes.starts_with(e.href, "api:".bytes()) {
         return match model.resolve(cx.api, bytes.slice(e.href, 4, e.href.len())) {
             Ok(p) => p
@@ -443,7 +443,7 @@ fn entry_page(cx: Cx, e: summary.Entry) -> List[u8] {
 }
 
 /// The modules of package `pi` as a nested list (when `page` is one of its pages).
-fn package_nav(cx: Cx, inout o: List[u8], page: List[u8], pi: u32) {
+private fn package_nav(cx: Cx, inout o: List[u8], page: List[u8], pi: u32) {
     let pk = cx.api.packages[pi as usize].copy()
     let pp = model.package_page(pk.name.copy())
     let mut inside = bytes.eq(page, pp)
@@ -461,7 +461,7 @@ fn package_nav(cx: Cx, inout o: List[u8], page: List[u8], pi: u32) {
     html.put(inout o, "</ul>")
 }
 
-fn nav(cx: Cx, page: List[u8]) -> List[u8] {
+private fn nav(cx: Cx, page: List[u8]) -> List[u8] {
     let mut o: List[u8] = List.new()
     let es = cx.sum.entries.copy()
     let mut listed: List[u32] = List.new()
@@ -528,7 +528,7 @@ fn nav(cx: Cx, page: List[u8]) -> List[u8] {
 }
 
 /// Whether section `s` of SUMMARY.md has entries (empty ones are left out of the site).
-fn section_used(cx: Cx, s: u32) -> bool {
+private fn section_used(cx: Cx, s: u32) -> bool {
     for e in cx.sum.entries {
         if e.section == s { return true }
     }
@@ -537,7 +537,7 @@ fn section_used(cx: Cx, s: u32) -> bool {
 
 /// A module's doc without the `<package>/<module>: ` that opens many of them (the page's
 /// heading says it), the next letter capitalised.
-fn module_doc(md: model.Module) -> List[u8] {
+private fn module_doc(md: model.Module) -> List[u8] {
     let mut pre = model.key(md.copy())
     bytes.append(inout pre, ": ".bytes())
     if !bytes.starts_with(md.doc, pre.copy()) { return md.doc }
@@ -546,7 +546,7 @@ fn module_doc(md: model.Module) -> List[u8] {
     rest
 }
 
-fn shown_name(n: List[u8]) -> List[u8] {
+private fn shown_name(n: List[u8]) -> List[u8] {
     if n.len() == 0 { return "(no package)".bytes() }
     n
 }
@@ -555,7 +555,7 @@ fn shown_name(n: List[u8]) -> List[u8] {
 
 /// One entry `[name, kind, path, summary, url]` (appended with a leading comma unless `ix`
 /// is just the opening bracket).
-fn entry(inout ix: List[u8], name: List[u8], kind: List[u8], where_: List[u8], summ: List[u8], url: List[u8]) {
+private fn entry(inout ix: List[u8], name: List[u8], kind: List[u8], where_: List[u8], summ: List[u8], url: List[u8]) {
     if ix.len() > 1 { ix.push(44) }
     ix.push(91)
     json.quote_into(inout ix, name)
@@ -570,7 +570,7 @@ fn entry(inout ix: List[u8], name: List[u8], kind: List[u8], where_: List[u8], s
     ix.push(93)
 }
 
-fn search_index(cx: Cx) -> List[u8] {
+private fn search_index(cx: Cx) -> List[u8] {
     let mut out = "[".bytes()
     for part in cx.index {
         // each part is `[e1,e2,...]`
@@ -584,13 +584,13 @@ fn search_index(cx: Cx) -> List[u8] {
 
 // ---- API pages
 
-fn kind_label(k: List[u8]) -> List[u8] {
+private fn kind_label(k: List[u8]) -> List[u8] {
     if bytes.eq(k, "record".bytes()) || bytes.eq(k, "enum".bytes()) || bytes.eq(k, "alias".bytes()) { return "type".bytes() }
     k
 }
 
 /// A doc comment as HTML (its `api:` links resolved; problems reported at the source line).
-fn doc_html(inout cx: Cx, doc: List[u8], page: List[u8], file: List[u8], first: u32) -> List[u8] uses fs {
+private fn doc_html(inout cx: Cx, doc: List[u8], page: List[u8], file: List[u8], first: u32) -> List[u8] uses fs {
     if doc.len() == 0 { return List.new() }
     let d = markdown.parse(doc)
     let m = hrefs(inout cx, d, page, List.new(), file, first)
@@ -599,12 +599,12 @@ fn doc_html(inout cx: Cx, doc: List[u8], page: List[u8], file: List[u8], first: 
 
 /// The first line of the doc of an item that starts on `line` (its `///` block is directly
 /// above it).
-fn doc_start(doc: List[u8], line: u32) -> u32 {
+private fn doc_start(doc: List[u8], line: u32) -> u32 {
     let n = bytes.split(doc, 10).len() as u32
     if line > n { line - n } else { 1 as u32 }
 }
 
-fn sig_html(cx: Cx, page: List[u8], sig: List[u8], links: List[model.Link]) -> List[u8] {
+private fn sig_html(cx: Cx, page: List[u8], sig: List[u8], links: List[model.Link]) -> List[u8] {
     let mut a: List[usize] = List.new()
     let mut z: List[usize] = List.new()
     let mut h: List[List[u8]] = List.new()
@@ -618,7 +618,7 @@ fn sig_html(cx: Cx, page: List[u8], sig: List[u8], links: List[model.Link]) -> L
 
 /// A link target `pkg/path#anchor` as an href from `page`, or empty when that module isn't
 /// on the site.
-fn link_href(cx: Cx, page: List[u8], to: List[u8]) -> List[u8] {
+private fn link_href(cx: Cx, page: List[u8], to: List[u8]) -> List[u8] {
     match model.resolve(cx.api, to) {
         Ok(p) => html.rel(page, p)
         Err(_) => List.new()
@@ -626,15 +626,15 @@ fn link_href(cx: Cx, page: List[u8], to: List[u8]) -> List[u8] {
 }
 
 /// A combined signature: the item's own text and links, then each member's on its own line.
-type Decl = { text: List[u8], links: List[model.Link] }
+private type Decl = { text: List[u8], links: List[model.Link] }
 
-fn decl_add(inout d: Decl, s: List[u8], links: List[model.Link]) {
+private fn decl_add(inout d: Decl, s: List[u8], links: List[model.Link]) {
     let base = d.text.len()
     bytes.append(inout d.text, s)
     for l in links { d.links.push(model.Link(l.start + base, l.end + base, l.to)) }
 }
 
-fn declaration(cx: Cx, it: model.Item) -> Decl {
+private fn declaration(cx: Cx, it: model.Item) -> Decl {
     let mut d = Decl(List.new(), List.new())
     decl_add(inout d, it.sig.copy(), it.links.copy())
     let is_record = bytes.eq(it.kind, "record".bytes())
@@ -663,7 +663,7 @@ fn declaration(cx: Cx, it: model.Item) -> Decl {
     d
 }
 
-fn src_link(inout o: List[u8], page: List[u8], md: model.Module, line: u32) {
+private fn src_link(inout o: List[u8], page: List[u8], md: model.Module, line: u32) {
     html.put(inout o, "<a class=\"src\" href=\"")
     html.text(inout o, html.rel(page, model.source_page(md)))
     html.put(inout o, "#L")
@@ -671,7 +671,7 @@ fn src_link(inout o: List[u8], page: List[u8], md: model.Module, line: u32) {
     html.put(inout o, "\">source</a>")
 }
 
-fn caps_note(inout o: List[u8], caps: List[List[u8]]) {
+private fn caps_note(inout o: List[u8], caps: List[List[u8]]) {
     if caps.len() == 0 { return }
     html.put(inout o, "<p class=\"caps\">Capabilities: ")
     for i in 0..caps.len() {
@@ -684,7 +684,7 @@ fn caps_note(inout o: List[u8], caps: List[List[u8]]) {
 }
 
 /// A member (field, variant, method) as a block with its anchor.
-fn member_html(inout cx: Cx, inout o: List[u8], page: List[u8], md: model.Module, mi: u32, owner: List[u8], file: List[u8]) uses fs {
+private fn member_html(inout cx: Cx, inout o: List[u8], page: List[u8], md: model.Module, mi: u32, owner: List[u8], file: List[u8]) uses fs {
     let m = cx.api.items[mi as usize].copy()
     html.put(inout o, "<div class=\"member\" id=\"")
     html.text(inout o, m.anchor)
@@ -713,7 +713,7 @@ fn member_html(inout cx: Cx, inout o: List[u8], page: List[u8], md: model.Module
     cx.index.push(ix)
 }
 
-fn item_html(inout cx: Cx, inout o: List[u8], page: List[u8], md: model.Module, ii: u32, impls: List[u32], file: List[u8]) uses fs {
+private fn item_html(inout cx: Cx, inout o: List[u8], page: List[u8], md: model.Module, ii: u32, impls: List[u32], file: List[u8]) uses fs {
     let it = cx.api.items[ii as usize].copy()
     html.put(inout o, "<section class=\"item\" id=\"")
     html.text(inout o, it.anchor)
@@ -777,7 +777,7 @@ fn item_html(inout cx: Cx, inout o: List[u8], page: List[u8], md: model.Module, 
 }
 
 /// The heading of an impl's members: `Methods`, or with constants of the type `Constants and methods`.
-fn impl_label(cx: Cx, members: List[u32]) -> str {
+private fn impl_label(cx: Cx, members: List[u32]) -> str {
     let mut consts: usize = 0
     for mi in members {
         if bytes.eq(cx.api.items[mi as usize].kind, "const".bytes()) { consts += 1 }
@@ -786,7 +786,7 @@ fn impl_label(cx: Cx, members: List[u32]) -> str {
     if consts == members.len() { "Constants" } else { "Constants and methods" }
 }
 
-fn impl_html(inout cx: Cx, inout o: List[u8], page: List[u8], md: model.Module, k: u32, file: List[u8]) uses fs {
+private fn impl_html(inout cx: Cx, inout o: List[u8], page: List[u8], md: model.Module, k: u32, file: List[u8]) uses fs {
     let im = cx.api.items[k as usize].copy()
     html.put(inout o, "<details class=\"impl\" id=\"")
     html.text(inout o, im.anchor)
@@ -803,7 +803,7 @@ fn impl_html(inout cx: Cx, inout o: List[u8], page: List[u8], md: model.Module, 
     html.put(inout o, "</details>\n")
 }
 
-fn group_of(k: List[u8]) -> u32 {
+private fn group_of(k: List[u8]) -> u32 {
     if bytes.eq(k, "record".bytes()) || bytes.eq(k, "enum".bytes()) || bytes.eq(k, "alias".bytes()) { return 0 }
     if bytes.eq(k, "trait".bytes()) { return 1 }
     if bytes.eq(k, "fn".bytes()) { return 2 }
@@ -811,7 +811,7 @@ fn group_of(k: List[u8]) -> u32 {
     4
 }
 
-fn group_name(g: u32) -> str {
+private fn group_name(g: u32) -> str {
     match g {
         0 => "Types"
         1 => "Traits"
@@ -821,7 +821,7 @@ fn group_name(g: u32) -> str {
     }
 }
 
-fn module_page(inout cx: Cx, mi: usize) uses fs {
+private fn module_page(inout cx: Cx, mi: usize) uses fs {
     let md = cx.api.modules[mi].copy()
     let page = model.page_of(md.copy())
     let file = fs.join(md.dir.copy(), md.file.copy())
@@ -941,7 +941,7 @@ fn module_page(inout cx: Cx, mi: usize) uses fs {
     emit(inout cx, page, out)
 }
 
-fn package_page(inout cx: Cx, pi: usize) {
+private fn package_page(inout cx: Cx, pi: usize) {
     let pk = cx.api.packages[pi].copy()
     let page = model.package_page(pk.name.copy())
     let mut o: List[u8] = List.new()
@@ -982,7 +982,7 @@ fn package_page(inout cx: Cx, pi: usize) {
     emit(inout cx, page, out)
 }
 
-fn api_index(inout cx: Cx) {
+private fn api_index(inout cx: Cx) {
     let page = "api/index.html".bytes()
     let mut o = "<h1>API</h1>\n<dl class=\"index\">".bytes()
     for pk in cx.api.packages.copy() {
@@ -999,7 +999,7 @@ fn api_index(inout cx: Cx) {
     emit(inout cx, page, out)
 }
 
-fn home(inout cx: Cx) {
+private fn home(inout cx: Cx) {
     let page = "index.html".bytes()
     let mut o = "<h1>".bytes()
     html.text(inout o, cx.cfg.title.copy())
@@ -1043,7 +1043,7 @@ fn home(inout cx: Cx) {
 
 // ---- source pages
 
-fn source_page(inout cx: Cx, mi: usize) uses fs {
+private fn source_page(inout cx: Cx, mi: usize) uses fs {
     let md = cx.api.modules[mi].copy()
     let page = model.source_page(md.copy())
     let file = fs.join(md.dir.copy(), md.file.copy())

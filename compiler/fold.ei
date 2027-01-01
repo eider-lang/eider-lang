@@ -8,62 +8,62 @@
 import core.sys
 import std.bytes
 
-pub type Wide = { neg: bool, hi: u64, lo: u64 }
+type Wide = { neg: bool, hi: u64, lo: u64 }
 
-const B32: u64 = 4294967296
+private const B32: u64 = 4294967296
 
-pub fn zero() -> Wide { Wide(false, 0, 0) }
+fn zero() -> Wide { Wide(false, 0, 0) }
 
-pub fn of_u64(v: u64) -> Wide { Wide(false, 0, v) }
+fn of_u64(v: u64) -> Wide { Wide(false, 0, v) }
 
 /// -v for a magnitude v.
-pub fn of_neg(v: u64) -> Wide { Wide(v != 0, 0, v) }
+fn of_neg(v: u64) -> Wide { Wide(v != 0, 0, v) }
 
-pub fn is_zero(a: Wide) -> bool { a.hi == 0 && a.lo == 0 }
+fn is_zero(a: Wide) -> bool { a.hi == 0 && a.lo == 0 }
 
-fn mk(neg: bool, hi: u64, lo: u64) -> Wide { Wide(neg && (hi != 0 || lo != 0), hi, lo) }
+private fn mk(neg: bool, hi: u64, lo: u64) -> Wide { Wide(neg && (hi != 0 || lo != 0), hi, lo) }
 
-pub fn neg(a: Wide) -> Wide { mk(!a.neg, a.hi, a.lo) }
+fn neg(a: Wide) -> Wide { mk(!a.neg, a.hi, a.lo) }
 
-fn mag_cmp(ah: u64, al: u64, bh: u64, bl: u64) -> i32 {
+private fn mag_cmp(ah: u64, al: u64, bh: u64, bl: u64) -> i32 {
     if ah != bh { return if ah < bh { -1 } else { 1 } }
     if al != bl { return if al < bl { -1 } else { 1 } }
     0
 }
 
 /// -1, 0 or 1.
-fn cmp(a: Wide, b: Wide) -> i32 {
+private fn cmp(a: Wide, b: Wide) -> i32 {
     if a.neg != b.neg { return if a.neg { -1 } else { 1 } }
     let m = mag_cmp(a.hi, a.lo, b.hi, b.lo)
     if a.neg { -m } else { m }
 }
 
-pub fn lt(a: Wide, b: Wide) -> bool { cmp(a, b) < 0 }
-pub fn gt(a: Wide, b: Wide) -> bool { cmp(a, b) > 0 }
+fn lt(a: Wide, b: Wide) -> bool { cmp(a, b) < 0 }
+fn gt(a: Wide, b: Wide) -> bool { cmp(a, b) > 0 }
 
 /// |a| + |b| with the sign `neg`.
-fn mag_add(neg: bool, a: Wide, b: Wide) -> Wide {
+private fn mag_add(neg: bool, a: Wide, b: Wide) -> Wide {
     let lo = a.lo +% b.lo
     let carry: u64 = if lo < a.lo { 1 } else { 0 }
     mk(neg, a.hi +% b.hi +% carry, lo)
 }
 
 /// |a| - |b| (|a| >= |b|) with the sign `neg`.
-fn mag_sub(neg: bool, a: Wide, b: Wide) -> Wide {
+private fn mag_sub(neg: bool, a: Wide, b: Wide) -> Wide {
     let borrow: u64 = if a.lo < b.lo { 1 } else { 0 }
     mk(neg, a.hi -% b.hi -% borrow, a.lo -% b.lo)
 }
 
-pub fn add(a: Wide, b: Wide) -> Wide {
+fn add(a: Wide, b: Wide) -> Wide {
     if a.neg == b.neg { return mag_add(a.neg, a, b) }
     if mag_cmp(a.hi, a.lo, b.hi, b.lo) >= 0 { return mag_sub(a.neg, a, b) }
     mag_sub(b.neg, b, a)
 }
 
-pub fn sub(a: Wide, b: Wide) -> Wide { add(a, neg(b)) }
+fn sub(a: Wide, b: Wide) -> Wide { add(a, neg(b)) }
 
 /// a * b for magnitudes below 2^64 (the product fits in 128 bits).
-pub fn mul(a: Wide, b: Wide) -> Wide {
+fn mul(a: Wide, b: Wide) -> Wide {
     let a0 = a.lo % B32
     let a1 = a.lo / B32
     let b0 = b.lo % B32
@@ -79,14 +79,14 @@ pub fn mul(a: Wide, b: Wide) -> Wide {
 }
 
 /// Truncating division (as in 128-bit signed `/`), magnitudes below 2^64, b != 0.
-pub fn div(a: Wide, b: Wide) -> Wide { mk(a.neg != b.neg, 0, a.lo / b.lo) }
+fn div(a: Wide, b: Wide) -> Wide { mk(a.neg != b.neg, 0, a.lo / b.lo) }
 
 /// Remainder with the sign of the dividend (as in 128-bit signed `%`), magnitudes below 2^64, b != 0.
-pub fn rem(a: Wide, b: Wide) -> Wide { mk(a.neg, 0, a.lo % b.lo) }
+fn rem(a: Wide, b: Wide) -> Wide { mk(a.neg, 0, a.lo % b.lo) }
 
 /// The value wrapped into a `bits`-bit integer (two's complement when `signed`), i.e. the
 /// `min + ((v - min) mod 2^bits)`, with a non-negative modulus.
-pub fn wrap(a: Wide, bits: u32, signed: bool) -> Wide {
+fn wrap(a: Wide, bits: u32, signed: bool) -> Wide {
     let low = if a.neg { 0 -% a.lo } else { a.lo }
     if bits == 64 {
         if signed && low >= 9223372036854775808 { return of_neg(0 -% low) }
@@ -101,19 +101,19 @@ pub fn wrap(a: Wide, bits: u32, signed: bool) -> Wide {
 }
 
 /// The low 64 bits in two's complement (how a folded value of any integer type is stored).
-pub fn bits64(a: Wide) -> u64 {
+fn bits64(a: Wide) -> u64 {
     if a.neg { return 0 -% a.lo }
     a.lo
 }
 
 /// The value back from its 64-bit two's complement form.
-pub fn from_bits(v: u64, signed: bool) -> Wide {
+fn from_bits(v: u64, signed: bool) -> Wide {
     if signed && v >= 9223372036854775808 { return of_neg(0 -% v) }
     of_u64(v)
 }
 
 /// Decimal text, with a leading `-` for negative values.
-pub fn text(a: Wide) -> List[u8] {
+fn text(a: Wide) -> List[u8] {
     let mut limbs: [u64; 4] = [a.lo % B32, a.lo / B32, a.hi % B32, a.hi / B32]
     let mut digits: List[u8] = List.new()
     while true {
@@ -140,7 +140,7 @@ pub fn text(a: Wide) -> List[u8] {
     out
 }
 
-fn digit(c: u8) -> u64 {
+private fn digit(c: u8) -> u64 {
     if c >= 48 && c <= 57 { return (c - 48) as u64 }
     if c >= 97 && c <= 102 { return (c - 87) as u64 }
     (c - 55) as u64
@@ -150,7 +150,7 @@ fn digit(c: u8) -> u64 {
 /// The lexer reports anything past i128 (E0001), but checking goes on after syntax errors
 /// ("Several errors"), so such a literal still gets here: a value past 2^128 saturates to
 /// the largest Wide instead of overflowing `hi`, and nothing reported on that line is shown.
-pub fn parse(src: List[u8], start: usize, end: usize) -> Wide {
+fn parse(src: List[u8], start: usize, end: usize) -> Wide {
     let mut base: u64 = 10
     let mut i = start.copy()
     if end - start > 2 && src[start] == 48 && (src[start + 1] == 120 || src[start + 1] == 88) {
@@ -177,10 +177,10 @@ pub fn parse(src: List[u8], start: usize, end: usize) -> Wide {
 
 // ---- bitwise operators (written with arithmetic: the seed compiling this has none)
 
-const MAX64: u64 = 18446744073709551615
+private const MAX64: u64 = 18446744073709551615
 
 /// 2^n for n < 64.
-fn pow2(n: u64) -> u64 {
+private fn pow2(n: u64) -> u64 {
     let mut r: u64 = 1
     let mut i: u64 = 0
     while i < n {
@@ -191,7 +191,7 @@ fn pow2(n: u64) -> u64 {
 }
 
 /// x & y (op 0), x | y (1) or x ^ y (2) on 64 bits.
-fn bits_op(op: u32, x: u64, y: u64) -> u64 {
+private fn bits_op(op: u32, x: u64, y: u64) -> u64 {
     let mut a = x.copy()
     let mut b = y.copy()
     let mut r: u64 = 0
@@ -215,7 +215,7 @@ fn bits_op(op: u32, x: u64, y: u64) -> u64 {
 /// are): 0 `&`, 1 `|`, 2 `^`, 3 `<<`, 4 `>>` (arithmetic when `signed`; the count b is
 /// already known to be in range), 5 `~a` (b unused). The result is in the type's range: the
 /// operation on the two's-complement bits, as the runtime computes it.
-pub fn bitwise(op: u32, a: Wide, b: Wide, bits: u32, signed: bool) -> Wide {
+fn bitwise(op: u32, a: Wide, b: Wide, bits: u32, signed: bool) -> Wide {
     let x = bits64(a)
     let mut r: u64 = 0
     if op <= 2 { r = bits_op(op, x, bits64(b)) }

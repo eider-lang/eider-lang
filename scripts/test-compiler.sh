@@ -1181,7 +1181,7 @@ newabs=$(cd "$(dirname "$new")" && pwd)/$(basename "$new")
 rm -rf $pk
 mkdir -p $pk/tests $pk/target $pk/examples
 printf '[package]\nname = "pk"\nversion = "0.1.0"\neider = "0.13"\n' >$pk/eider.toml
-printf 'pub fn double(n: i32) -> i32 { n * 2 }\n\ntest "double" {\n    assert double(4) == 8\n}\n' >$pk/lib.ei
+printf 'fn double(n: i32) -> i32 { n * 2 }\n\ntest "double" {\n    assert double(4) == 8\n}\n' >$pk/lib.ei
 printf 'import pk.lib\n\ntest "uses the lib" {\n    assert lib.double(3) == 6\n}\n' >$pk/tests/more_test.ei
 printf 'test "skipped: examples/ is not run" {\n    assert 1 == 2\n}\n' >$pk/examples/e.ei
 printf 'test "skipped: target/ is not run" {\n    assert 1 == 2\n}\n' >$pk/target/t.ei
@@ -1230,7 +1230,7 @@ printf 'test "fails" {\n    assert 1 == 2\n}\n' >$pk/tests/bad_test.ei
 # its expected output beside it; what reads a file always runs, other expected output is another test, a failure is never kept
 rm -f $pk/tests/bad_test.ei
 # half.ei: a lock without a thread is no reason to run again
-printf 'pub fn half(n: i32) -> i32 { n / 2 }\n\ntest "half" {\n    let m = Mutex.new(half(4))\n    assert m.get() == 2\n}\n' >$pk/half.ei
+printf 'fn half(n: i32) -> i32 { n / 2 }\n\ntest "half" {\n    let m = Mutex.new(half(4))\n    assert m.get() == 2\n}\n' >$pk/half.ei
 printf 'import pk.half\nimport pk.lib\n\nfn shown() -> i32 { lib.double(half.half(8)) }\n\nfn main() uses io { print(shown()) }\n' >$pk/tests/whole_test.ei
 echo 8 >$pk/tests/whole_test.out
 printf 'import std.fs\n\nfn main() uses io, fs { print(fs.exists("eider.toml".bytes())) }\n' >$pk/tests/reads_test.ei
@@ -1276,7 +1276,7 @@ pk_test "other output expected" 1 "5 files, 6 tests, 1 failed, 4 unchanged"
 grep -q "line 1 is not what tests/whole_test.out has" $tmp/pk_got || { echo "FAIL usage: a program's wrong output is reported as:"; cat $tmp/pk_got; uok=0; }
 pk_test "still wrong" 1 "5 files, 6 tests, 1 failed, 4 unchanged"
 # a constant is computed without what its module can't see (an attribute, here); but it sees an impl in another module than its type, and adding one runs the tests that use the type
-printf 'pub type P = { x: i32 }\n\npub trait Size { fn size(self) -> i32 }\n\nfn of[T: Size](v: T) -> i32 { v.size() }\n\npub const FOUR: i32 = comptime of(P(2))\n\ntest "same" { assert P(1) == P(1) }\n' >$pk/sized.ei
+printf 'type P = { x: i32 }\n\ntrait Size { fn size(self) -> i32 }\n\nfn of[T: Size](v: T) -> i32 { v.size() }\n\nconst FOUR: i32 = comptime of(P(2))\n\ntest "same" { assert P(1) == P(1) }\n' >$pk/sized.ei
 printf 'import pk.sized\n\nimpl sized.Size for sized.P { fn size(self) -> i32 { self.x * 2 } }\n' >$pk/impls.ei
 printf 'import pk.impls\nimport pk.sized\n\nattr mark { on: bool = false }\n\n@[mark(on)]\nfn four() -> i32 { 4 }\n\ntest "four" { assert sized.FOUR == four() }\n' >$pk/tests/sized_test.ei
 pk_test "an impl elsewhere" 0 "2 tests, 0 failed" tests/sized_test.ei

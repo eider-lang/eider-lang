@@ -77,7 +77,7 @@ fn what(file: str, d: json.Doc, tc: u32) -> List[u8] {
 }
 
 /// Acceptable cases accepted / seen, per file.
-pub type Acc = { seen: u64, accepted: u64 }
+type Acc = { seen: u64, accepted: u64 }
 
 // one outcome: ok = the operation succeeded and gave the expected output; failed = it was refused
 fn judge(inout t: vec.Tally, inout acc: Acc, e: u32, ok: bool, failed: bool, w: List[u8]) uses io {
@@ -239,7 +239,7 @@ fn hash_named(s: List[u8]) -> Option[crypto.Hash] {
 
 // Verify with a key parsed from the group's SubjectPublicKeyInfo and again with the key built from
 // (n, e); both must give the same answer, and the answer must be the expected one.
-pub type RsaKeys = { spki: Option[crypto.RsaPublic], ne: Option[crypto.RsaPublic] }
+type RsaKeys = { spki: Option[crypto.RsaPublic], ne: Option[crypto.RsaPublic] }
 
 fn rsa_keys(d: json.Doc, g: u32) -> RsaKeys {
     let mut a: Option[crypto.RsaPublic] = None

@@ -26,7 +26,7 @@ be `"c"`. The function's name is the C symbol it calls; extern names are global,
 qualified by their module, so two declarations of one symbol in a program are E0107.
 
 ```text
-extern_fn = ["pub"] "extern" "\"c\"" "fn" name "(" params ")" ["->" type] ["uses" caps]
+extern_fn = [vis] "extern" "\"c\"" "fn" name "(" params ")" ["->" type] ["uses" caps]
 ```
 
 The parameter and result types must be *C-safe*, meaning that C has the same type (E0803 otherwise):
@@ -163,7 +163,7 @@ own `Drop` is not C-safe (E0803) and has no `Default` (E0601).
 - is otherwise an ordinary function, callable from Eider as well.
 
 ```text
-export_fn = ["pub"] "export" fn_item
+export_fn = "export" fn_item
 ```
 
 `eider emit-header <file.ei>` prints the C header; `eider build --lib <file.ei> -o name`

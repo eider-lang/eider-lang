@@ -19,14 +19,14 @@ import eiderc.resolve
 import eiderc.types
 import eiderc.unused
 
-pub const ALLOW: u32 = 0
-pub const WARN: u32 = 1
-pub const DENY: u32 = 2
+const ALLOW: u32 = 0
+const WARN: u32 = 1
+const DENY: u32 = 2
 
 /// A lint: `name`, its `group`, the level it has when nothing says otherwise.
-type Def = { name: str, group: str, level: u32, doc: str }
+private type Def = { name: str, group: str, level: u32, doc: str }
 
-pub fn defs() -> List[Def] {
+fn defs() -> List[Def] {
     let mut out: List[Def] = List.new()
     out.push(Def("unused_uses", "caps", WARN, "a capability in a function's `uses` that its body never needs"))
     out.push(Def("undeclared_ffi", "caps", WARN, "an `extern \"c\"` function in a package whose eider.toml has no `[ffi]` table"))
@@ -43,13 +43,13 @@ pub fn defs() -> List[Def] {
     out
 }
 
-pub fn groups() -> List[str] {
+fn groups() -> List[str] {
     let mut out: List[str] = List.new()
     for g in ["caps", "correctness", "perf", "unused"] { out.push(g) }
     out
 }
 
-fn is_group(w: List[u8]) -> bool {
+private fn is_group(w: List[u8]) -> bool {
     if bytes.eq(w, sys.lit("all")) { return true }
     for g in groups() {
         if bytes.eq(w, sys.lit(g)) { return true }
@@ -57,7 +57,7 @@ fn is_group(w: List[u8]) -> bool {
     false
 }
 
-fn find_def(w: List[u8]) -> Option[Def] {
+private fn find_def(w: List[u8]) -> Option[Def] {
     for d in defs() {
         if bytes.eq(w, sys.lit(d.name)) { return Some(d) }
     }
@@ -65,17 +65,17 @@ fn find_def(w: List[u8]) -> Option[Def] {
 }
 
 /// Whether `w` names a lint, a group or `all` (what `@allow` and `[lints]` may name).
-pub fn known(w: List[u8]) -> bool { is_group(w) || find_def(w).is_some() }
+fn known(w: List[u8]) -> bool { is_group(w) || find_def(w).is_some() }
 
 /// The level a word names (`allow`, `warn`, `deny`), else None.
-fn level_named(w: List[u8]) -> Option[u32] {
+private fn level_named(w: List[u8]) -> Option[u32] {
     if bytes.eq(w, sys.lit("allow")) { return Some(ALLOW) }
     if bytes.eq(w, sys.lit("warn")) { return Some(WARN) }
     if bytes.eq(w, sys.lit("deny")) { return Some(DENY) }
     None
 }
 
-pub fn level_text(l: u32) -> str {
+fn level_text(l: u32) -> str {
     if l == DENY { return "deny" }
     if l == WARN { return "warn" }
     "allow"
@@ -84,24 +84,24 @@ pub fn level_text(l: u32) -> str {
 // ---- what the checker records
 
 /// A hit of a lint: `item` is the fn (or test) node of module `m` it was found in, for `@allow`.
-type Hit = { lint: str, m: u32, item: u32, d: diag.Diag }
+private type Hit = { lint: str, m: u32, item: u32, d: diag.Diag }
 
 /// The capabilities (a mask, `types.cap_name` bits) one instance of the fn node `node` of
 /// module `m` used, closures included.
-pub type CapRec = { m: u32, node: u32, used: u32 }
+type CapRec = { m: u32, node: u32, used: u32 }
 
 /// `names`: the names the checker resolved, when it records them (`check.rec`). `refl`: the body being checked used comptime reflection; `reflective`: the IR functions of
 /// the instances whose body did (`eiderc expand`).
-pub type Collected = { used: u32, cur: u32, recs: List[CapRec], hits: List[Hit], refl: bool, reflective: List[Refl], names: List[unused.Use] }
+type Collected = { used: u32, cur: u32, recs: List[CapRec], hits: List[Hit], refl: bool, reflective: List[Refl], names: List[unused.Use] }
 
 /// An instance whose body used comptime reflection: its IR function and the declaration (module, fn node) it was specialized from.
 /// `req`: the call that asked for it, as `requested by the call at file:line:col` (empty if none).
-pub type Refl = { f: u32, m: u32, node: u32, req: List[u8] }
+type Refl = { f: u32, m: u32, node: u32, req: List[u8] }
 
-pub fn new_collected() -> Collected { Collected(0, 4294967295, List.new(), List.new(), false, List.new(), List.new()) }
+fn new_collected() -> Collected { Collected(0, 4294967295, List.new(), List.new(), false, List.new(), List.new()) }
 
 /// Record a hit (once per place: a generic body is checked once per instance).
-pub fn note(inout c: Collected, lint: str, m: u32, d: diag.Diag) {
+fn note(inout c: Collected, lint: str, m: u32, d: diag.Diag) {
     for h in c.hits {
         if h.m == m && h.d.line == d.line && h.d.col == d.col && bytes.eq(sys.lit(h.lint), sys.lit(lint)) { return }
     }
@@ -111,10 +111,10 @@ pub fn note(inout c: Collected, lint: str, m: u32, d: diag.Diag) {
 // ---- levels
 
 /// One setting: a lint, group or `all`, and its level.
-pub type Setting = { name: List[u8], level: u32 }
+type Setting = { name: List[u8], level: u32 }
 
 /// How specific a setting is: `all` 1, a group 2, a lint 3.
-fn rank(w: List[u8]) -> u32 {
+private fn rank(w: List[u8]) -> u32 {
     if bytes.eq(w, sys.lit("all")) { return 1 }
     if is_group(w) { return 2 }
     3
@@ -122,7 +122,7 @@ fn rank(w: List[u8]) -> u32 {
 
 /// The level of lint `d` under `settings` (earlier settings first; later ones of the same
 /// specificity win).
-fn level_of(d: Def, settings: List[Setting]) -> u32 {
+private fn level_of(d: Def, settings: List[Setting]) -> u32 {
     let mut level = d.level.copy()
     let mut best: u32 = 0
     for s in settings {
@@ -137,7 +137,7 @@ fn level_of(d: Def, settings: List[Setting]) -> u32 {
 }
 
 /// A package's `[lints]` as settings; the errors are messages (an unknown name or level).
-fn package_settings(pk: resolve.Pkg, inout errs: List[List[u8]]) -> List[Setting] {
+private fn package_settings(pk: resolve.Pkg, inout errs: List[List[u8]]) -> List[Setting] {
     let mut out: List[Setting] = List.new()
     for i in 0..pk.lints.len() {
         let name = pk.lints[i]
@@ -157,10 +157,10 @@ fn package_settings(pk: resolve.Pkg, inout errs: List[List[u8]]) -> List[Setting
 // ---- the report
 
 /// One lint finding to show: its lint, level, the diagnostic and the file it is in.
-pub type Finding = { lint: str, level: u32, d: diag.Diag, file: List[u8], src: List[u8] }
+type Finding = { lint: str, level: u32, d: diag.Diag, file: List[u8], src: List[u8] }
 
 /// The node of the impl or trait that holds fn node `item` in module `m`, else NOSYM.
-fn holder_of(p: resolve.Program, m: u32, item: u32) -> u32 {
+private fn holder_of(p: resolve.Program, m: u32, item: u32) -> u32 {
     let a = p.mods[m as usize].ast
     for k in 0..a.items_len {
         let id = ast.at(a, a.items_start, k)
@@ -176,7 +176,7 @@ fn holder_of(p: resolve.Program, m: u32, item: u32) -> u32 {
 }
 
 /// Whether `@allow` on node `id` names `lint` or its group (or `all`).
-fn allows(p: resolve.Program, m: u32, id: u32, d: Def) -> bool {
+private fn allows(p: resolve.Program, m: u32, id: u32, d: Def) -> bool {
     if id == resolve.NOSYM { return false }
     let a = p.mods[m as usize].ast
     for at in ast.attrs_of(a, id) {
@@ -191,20 +191,20 @@ fn allows(p: resolve.Program, m: u32, id: u32, d: Def) -> bool {
     false
 }
 
-fn silenced(p: resolve.Program, m: u32, item: u32, d: Def) -> bool {
+private fn silenced(p: resolve.Program, m: u32, item: u32, d: Def) -> bool {
     if item == resolve.NOSYM { return false }
     if allows(p, m, item, d) { return true }
     allows(p, m, holder_of(p, m, item), d)
 }
 
-fn is_trait_member(p: resolve.Program, m: u32, item: u32) -> bool {
+private fn is_trait_member(p: resolve.Program, m: u32, item: u32) -> bool {
     let h = holder_of(p, m, item)
     if h == resolve.NOSYM { return false }
     let n = p.mods[m as usize].ast.nodes[h as usize]
     n.kind == ast.ITrait || (n.kind == ast.IImpl && n.a > 0)
 }
 
-fn mask_or(a: u32, b: u32) -> u32 {
+private fn mask_or(a: u32, b: u32) -> u32 {
     let mut out: u32 = 0
     let mut bit: u32 = 1
     for i in 0..types.NCAPS {
@@ -214,13 +214,13 @@ fn mask_or(a: u32, b: u32) -> u32 {
     out
 }
 
-fn capabilities() -> List[str] {
+private fn capabilities() -> List[str] {
     let mut out: List[str] = List.new()
     for g in ["io", "clock", "fs", "net", "threads", "python", "js", "wasm", "sysadmin"] { out.push(g) }
     out
 }
 
-fn bit_of(name: List[u8]) -> Option[u32] {
+private fn bit_of(name: List[u8]) -> Option[u32] {
     for i in 0..types.NCAPS {
         let b = i as u32
         if bytes.eq(name, sys.lit(types.cap_name(b))) { return Some(b) }
@@ -232,7 +232,7 @@ fn bit_of(name: List[u8]) -> Option[u32] {
 /// into the clause), when the clause is on one line: the remaining names joined by `, `, or
 /// nothing at all (` uses` included) when none remain. Every finding of one function carries
 /// the same edit, so applying any of them fixes all.
-fn clause_fix(p: resolve.Program, m: u32, n: ast.Node, gone: List[u32]) -> Option[diag.Fix] {
+private fn clause_fix(p: resolve.Program, m: u32, n: ast.Node, gone: List[u32]) -> Option[diag.Fix] {
     let a = p.mods[m as usize].ast
     let src = p.mods[m as usize].src
     let first = a.nodes[ast.at(a, n.i, 0) as usize]
@@ -263,7 +263,7 @@ fn clause_fix(p: resolve.Program, m: u32, n: ast.Node, gone: List[u32]) -> Optio
 }
 
 /// Byte offset of the start of line `line` (1-based).
-fn line_start_of(src: List[u8], line: u32) -> usize {
+private fn line_start_of(src: List[u8], line: u32) -> usize {
     let mut off: usize = 0
     let mut ln: u32 = 1
     while ln < line && off < src.len() {
@@ -273,7 +273,7 @@ fn line_start_of(src: List[u8], line: u32) -> usize {
     off
 }
 
-fn fn_label(p: resolve.Program, m: u32, item: u32) -> List[u8] {
+private fn fn_label(p: resolve.Program, m: u32, item: u32) -> List[u8] {
     let n = p.mods[m as usize].ast.nodes[item as usize]
     let mut out: List[u8] = List.new()
     let h = holder_of(p, m, item)
@@ -292,7 +292,7 @@ fn fn_label(p: resolve.Program, m: u32, item: u32) -> List[u8] {
 
 /// The unused `uses` findings: capabilities declared in a function's `uses` clause that
 /// no instance of its body needed.
-fn unused_uses(p: resolve.Program, col: Collected) -> List[Hit] {
+private fn unused_uses(p: resolve.Program, col: Collected) -> List[Hit] {
     let mut out: List[Hit] = List.new()
     let mut seen: List[u64] = List.new()
     for r in col.recs {
@@ -338,7 +338,7 @@ fn unused_uses(p: resolve.Program, col: Collected) -> List[Hit] {
 
 /// The externs of packages that have no `[ffi]` table (the table makes them an error when they bind a symbol it doesn't
 /// list, resolve.ei `ffi_diags`; without it they build as before, and this says to add one).
-fn undeclared_ffi(p: resolve.Program) -> List[Hit] {
+private fn undeclared_ffi(p: resolve.Program) -> List[Hit] {
     let mut out: List[Hit] = List.new()
     for mi in 0..p.mods.len() {
         let m = mi as u32
@@ -359,14 +359,14 @@ fn undeclared_ffi(p: resolve.Program) -> List[Hit] {
     out
 }
 
-fn contained(xs: List[str], w: List[u8]) -> bool {
+private fn contained(xs: List[str], w: List[u8]) -> bool {
     for x in xs {
         if bytes.eq(sys.lit(x), w) { return true }
     }
     false
 }
 
-fn before(a: Hit, b: Hit) -> bool {
+private fn before(a: Hit, b: Hit) -> bool {
     if a.m != b.m { return a.m < b.m }
     if a.d.line != b.d.line { return a.d.line < b.d.line }
     a.d.col < b.d.col
@@ -379,7 +379,7 @@ fn before(a: Hit, b: Hit) -> bool {
 /// `dep`: `pkg` is a dependency of the package being linted (`lint --deps`). Its own `[lints]` still decide what is
 /// allowed, but a `deny` written there is the dependency's rule for itself and is reported as a warning; the command
 /// line is applied after it, so only the command line can deny in a dependency.
-pub fn findings(p: resolve.Program, col: Collected, pkg: u32, cli: List[Setting], dep: bool, inout errs: List[List[u8]]) -> List[Finding] {
+fn findings(p: resolve.Program, col: Collected, pkg: u32, cli: List[Setting], dep: bool, inout errs: List[List[u8]]) -> List[Finding] {
     let mut settings: List[Setting] = List.new()
     if pkg != resolve.NOPKG {
         let mut own: List[List[u8]] = List.new()
@@ -397,7 +397,7 @@ pub fn findings(p: resolve.Program, col: Collected, pkg: u32, cli: List[Setting]
 
 /// The uses of deprecated names in package `pkg`, for the commands that compile: the lint `deprecated` alone, with the
 /// level the package's eider.toml gives it.
-pub fn deprecations(p: resolve.Program, col: Collected, pkg: u32) -> List[Finding] {
+fn deprecations(p: resolve.Program, col: Collected, pkg: u32) -> List[Finding] {
     if col.names.len() == 0 { return List.new() }
     let mut errs: List[List[u8]] = List.new()
     let settings = if pkg != resolve.NOPKG { package_settings(p.pkgs[pkg as usize], inout errs) } else { List.new() }
@@ -408,7 +408,7 @@ pub fn deprecations(p: resolve.Program, col: Collected, pkg: u32) -> List[Findin
 
 /// The keys of package `pkg`'s eider.toml that nothing reads, such as a misspelled one: the lint `unknown_setting`, with the
 /// level that file gives it. `file`: the name to show for it.
-pub fn unread_settings(p: resolve.Program, pkg: u32, file: List[u8], cli: List[Setting]) -> List[Finding] {
+fn unread_settings(p: resolve.Program, pkg: u32, file: List[u8], cli: List[Setting]) -> List[Finding] {
     let mut out: List[Finding] = List.new()
     if pkg == resolve.NOPKG { return out }
     let pk = p.pkgs[pkg as usize]
@@ -429,7 +429,7 @@ pub fn unread_settings(p: resolve.Program, pkg: u32, file: List[u8], cli: List[S
 }
 
 /// `all` in order, each with its level, without what is allowed (`findings` has the parameters).
-fn graded(p: resolve.Program, all: List[Hit], pkg: u32, settings: List[Setting], cli: List[Setting], dep: bool) -> List[Finding] {
+private fn graded(p: resolve.Program, all: List[Hit], pkg: u32, settings: List[Setting], cli: List[Setting], dep: bool) -> List[Finding] {
     // module order of the program, then position
     let mut ordered: List[Hit] = List.new()
     for h in all {
@@ -458,7 +458,7 @@ fn graded(p: resolve.Program, all: List[Hit], pkg: u32, settings: List[Setting],
 }
 
 /// `warning[lint]: msg` or `error[lint]: msg` (a denied lint), as diag.render lays it out.
-pub fn render(f: Finding) -> List[u8] {
+fn render(f: Finding) -> List[u8] {
     let r = diag.render(f.d, f.file, f.src)
     let body = bytes.slice(r, 5, r.len())
     let mut out = if f.level == DENY { sys.lit("error") } else { sys.lit("warning") }
@@ -467,7 +467,7 @@ pub fn render(f: Finding) -> List[u8] {
 }
 
 /// One JSON line: the diagnostic's fields with `lint` and `level` in place of `error`.
-pub fn json(f: Finding) -> List[u8] {
+fn json(f: Finding) -> List[u8] {
     let j = diag.json(f.d, f.file)
     // {"error":"<code>",...} -> {"lint":"<code>","level":"warn",...}
     let cut = 11 + f.d.code.len()
@@ -481,7 +481,7 @@ pub fn json(f: Finding) -> List[u8] {
 }
 
 /// `eiderc lint --list`: every lint with its group, default level and description.
-pub fn list() -> List[u8] {
+fn list() -> List[u8] {
     let mut out: List[u8] = List.new()
     for d in defs() {
         bytes.append(inout out, sys.lit(d.name))

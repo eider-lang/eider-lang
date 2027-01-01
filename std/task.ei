@@ -38,9 +38,9 @@ import std.time
 import std.error
 import std.ioerror
 
-const NEVER: i64 = 9223372036854775807
+private const NEVER: i64 = 9223372036854775807
 
-type TokSt = {
+private type TokSt = {
     cancelled: bool,
     deadline_ns: i64,
     kids: List[CancellationToken],
@@ -50,17 +50,17 @@ type TokSt = {
 }
 
 /// A cancellation token; copies share it (see the module comment).
-pub type CancellationToken = { st: sync.Lock[TokSt], id: i64 }
+type CancellationToken = { st: sync.Lock[TokSt], id: i64 }
 
 /// The name of `CancellationToken` before 0.12.6.
 @[deprecated("use `task.CancellationToken`: only the name has changed", since = "0.12.6")]
-pub type Token = CancellationToken
+type Token = CancellationToken
 
 /// A token that is cancelled only by `cancel` (the root of a tree).
-pub fn root() -> CancellationToken { CancellationToken(sync.lock(TokSt(false, NEVER, List.new(), 1, List.new(), Scope(0))), 0) }
+fn root() -> CancellationToken { CancellationToken(sync.lock(TokSt(false, NEVER, List.new(), 1, List.new(), Scope(0))), 0) }
 
 /// A root token that also expires at `dl`.
-pub fn root_until(dl: time.Deadline) -> CancellationToken {
+fn root_until(dl: time.Deadline) -> CancellationToken {
     CancellationToken(sync.lock(TokSt(false, dl.mono_ns(), List.new(), 1, List.new(), Scope(0))), 0)
 }
 
@@ -250,13 +250,13 @@ impl CancellationToken {
 /// waits for and for how long, and the address of its function (`addr2line -e program`). The
 /// same listing as `SIGQUIT` gives with `EIDER_TASK_DUMP=1`. Does nothing with
 /// `EIDER_TASKS=threads`.
-pub fn dump() uses io { os.task_dump() }
+fn dump() uses io { os.task_dump() }
 
 // ---- groups
 
 /// A task group (see the module comment). Start children with `spawn` (a thread each) or
 /// `spawn_on` (a pool's workers), then `wait`.
-pub type Group[T] = {
+type Group[T] = {
     parent: CancellationToken,
     tok: CancellationToken,
     results: List[chan.Channel[Result[T, error.Failure]]],
@@ -265,21 +265,21 @@ pub type Group[T] = {
 }
 
 /// A group whose token is a child of `parent`.
-pub fn group[T](parent: CancellationToken) -> Group[T] { group_until(parent, time.never()) }
+fn group[T](parent: CancellationToken) -> Group[T] { group_until(parent, time.never()) }
 
 /// A group whose token also expires at `dl`: children see it as cancelled from then on.
-pub fn group_until[T](parent: CancellationToken, dl: time.Deadline) -> Group[T] {
+fn group_until[T](parent: CancellationToken, dl: time.Deadline) -> Group[T] {
     Group(parent, parent.child_with(dl, os.scope_new()), List.new(), List.new(), sync.lock(List.new()))
 }
 
 // What a stop of the group reaches: its tasks and the groups inside them (core/RUNTIME.md "Stopping tasks").
-type Scope = { h: i64 }
+private type Scope = { h: i64 }
 impl Drop for Scope {
     fn drop(inout self) { os.scope_free(self.h) }
 }
 
 // The code that runs is in another scope (0: in none) until this is dropped.
-type Inside = { was: i64 }
+private type Inside = { was: i64 }
 impl Drop for Inside {
     fn drop(inout self) { os.scope_leave(self.was) }
 }
@@ -291,7 +291,7 @@ impl Drop for Inside {
 /// and the built-in `Mutex` locks it held are released, with the value as `f` left it. A
 /// stack overflow, `env.exit` and the end of the process are not contained. Traps of the
 /// main thread outside `catch` end the process as before.
-pub fn catch[T](f: fn() -> T) -> Result[T, String] { Task.catch(f) }
+fn catch[T](f: fn() -> T) -> Result[T, String] { Task.catch(f) }
 
 /// Runs `f`, which has to be done within `d`, and gives its result. When the time is up, whatever `f` waits for ends: a
 /// read, a write, a connection or the wait for a program fails with `TimedOut`, a sleep ends early, and a receive gives what
@@ -303,7 +303,7 @@ pub fn catch[T](f: fn() -> T) -> Result[T, String] { Task.catch(f) }
 /// Nothing is stopped in the middle of a computation: a long loop asks `deadline().expired()` itself. What goes on after
 /// `f`, such as a `background` thread or the workers of a `pool` made in `f`, doesn't get the deadline; a job that `f` gives to a
 /// pool does.
-pub fn within[T](d: time.Duration, f: fn() -> T) -> T uses clock {
+fn within[T](d: time.Duration, f: fn() -> T) -> T uses clock {
     let _back = Until(os.until_set(time.after(d).earlier(deadline()).mono_ns()))
     f()
 }
@@ -314,24 +314,24 @@ pub fn within[T](d: time.Duration, f: fn() -> T) -> T uses clock {
 /// its waits end as in `within`.
 ///
 /// The group waits for `f` too, so keep `d` short. Afterwards the code is stopped as before.
-pub fn cleanup[T](d: time.Duration, f: fn() -> T) -> T uses clock {
+fn cleanup[T](d: time.Duration, f: fn() -> T) -> T uses clock {
     let _out = Inside(os.scope_enter(0))
     let _back = Until(os.until_set(time.after(d).mono_ns()))
     f()
 }
 
 // The deadline that applies again when the code under another one is done.
-type Until = { was: i64 }
+private type Until = { was: i64 }
 impl Drop for Until {
     fn drop(inout self) { os.until_set(self.was) }
 }
 
 /// The deadline that `within` gave the code that runs now (`time.never()` if there is none).
-pub fn deadline() -> time.Deadline { time.at_mono_ns(os.until()) }
+fn deadline() -> time.Deadline { time.at_mono_ns(os.until()) }
 
 /// `spawn` of a thread that runs `f` under `catch`: `join` gives the outcome and the process
 /// goes on if `f` traps.
-pub fn spawn_caught[T](f: fn() -> T) -> Task[Result[T, String]] uses threads {
+fn spawn_caught[T](f: fn() -> T) -> Task[Result[T, String]] uses threads {
     spawn(|| -> Result[T, String] { Task.catch(f) })
 }
 
@@ -344,7 +344,7 @@ pub fn spawn_caught[T](f: fn() -> T) -> Task[Result[T, String]] uses threads {
 /// address space, a kernel thread): nothing bounds them but the system (`cannot create a
 /// thread`), so this is for a few long-lived threads, not for one per request. With
 /// `EIDER_TASKS=threads`, and where the platform has no tasks, it is `spawn`.
-pub fn spawn_thread[T](f: fn() -> T) -> Task[T] uses threads {
+fn spawn_thread[T](f: fn() -> T) -> Task[T] uses threads {
     // the mark is taken by the spawn below, on this thread: nothing waits in between
     os.spawn_dedicated()
     spawn(f)
@@ -360,7 +360,7 @@ pub fn spawn_thread[T](f: fn() -> T) -> Task[T] uses threads {
 /// doesn't run when the program ends first. So don't use it for work that must be finished: give
 /// that a `CancellationToken` and `join` it. A trap in `f` ends the program, as on any thread.
 @[allow(unjoined_task)]
-pub fn background(f: fn()) uses threads {
+fn background(f: fn()) uses threads {
     // taken out of the channel by the thread, which so frees what `f` captured when `f` has returned
     let once: Chan[fn()] = Chan.new()
     once.send(f)
@@ -378,7 +378,7 @@ pub fn background(f: fn()) uses threads {
 /// What a child runs, in the group's scope and with its deadline: `f` with the token (unless it is cancelled already), recording an
 /// error and cancelling the siblings when it fails. A child that traps fails (its text is
 /// the error).
-fn run_child[T](f: fn(CancellationToken) -> Result[T, error.Failure], tok: CancellationToken, errs: sync.Lock[List[error.Failure]], out: chan.Channel[Result[T, error.Failure]]) uses io, clock {
+private fn run_child[T](f: fn(CancellationToken) -> Result[T, error.Failure], tok: CancellationToken, errs: sync.Lock[List[error.Failure]], out: chan.Channel[Result[T, error.Failure]]) uses io, clock {
     let _in = Inside(os.scope_enter(tok.st.modify(|inout t: TokSt| -> i64 t.scope.h)))
     let _back = Until(os.until_set(tok.deadline().earlier(deadline()).mono_ns()))
     let r: Result[T, error.Failure] = match tok.reason() {
@@ -476,7 +476,7 @@ impl[T] Group[T] {
 // ---- one function over a list
 
 // What the tasks of a `map` or a `first` share.
-type Share[B, E] = {
+private type Share[B, E] = {
     next: usize, // the first item that nobody has taken
     done: List[Option[B]], // (`map`: a place for each item; `first`: the one result)
     err: Option[E], // the first error
@@ -490,7 +490,7 @@ type Share[B, E] = {
 ///
 /// It behaves like a loop over the items: a panic in `f` is a panic of `map`, and a `within` around it, or a stop of the group that
 /// it is called in, ends what `f` waits for.
-pub fn map[A, B, E](items: List[A], f: fn(A) -> Result[B, E], at_once: usize = 64) -> Result[List[B], E] uses threads {
+fn map[A, B, E](items: List[A], f: fn(A) -> Result[B, E], at_once: usize = 64) -> Result[List[B], E] uses threads {
     if at_once == 0 { panic("task.map: at_once must be at least 1") }
     let s = share(items, f, at_once, false)
     match s.err {
@@ -513,7 +513,7 @@ pub fn map[A, B, E](items: List[A], f: fn(A) -> Result[B, E], at_once: usize = 6
 /// at least one item.
 ///
 /// For one file from several servers: `task.first(servers, |s| fetch(s))`.
-pub fn first[A, B, E](items: List[A], f: fn(A) -> Result[B, E]) -> Result[B, E] uses threads {
+fn first[A, B, E](items: List[A], f: fn(A) -> Result[B, E]) -> Result[B, E] uses threads {
     if items.len() == 0 { panic("task.first: needs at least one item") }
     let s = share(items, f, items.len(), true)
     for d in s.done {
@@ -530,7 +530,7 @@ pub fn first[A, B, E](items: List[A], f: fn(A) -> Result[B, E]) -> Result[B, E] 
 
 // Runs `f` over the items in tasks that take one after another, until all are done, or one has ended it: with `race` the first
 // result, else the first error.
-fn share[A, B, E](items: List[A], f: fn(A) -> Result[B, E], at_once: usize, race: bool) -> Share[B, E] uses threads {
+private fn share[A, B, E](items: List[A], f: fn(A) -> Result[B, E], at_once: usize, race: bool) -> Share[B, E] uses threads {
     let n = items.len()
     let mut places: List[Option[B]] = List.new()
     if !race { for i in 0..n { places.push(None) } }
@@ -600,20 +600,20 @@ fn share[A, B, E](items: List[A], f: fn(A) -> Result[B, E], at_once: usize, race
 /// for the workers, as `shutdown` does. So the last copy must not go inside one of the pool's
 /// own jobs (a job that captured the pool and outlives every other copy): that worker would
 /// wait for itself.
-pub type Pool = { jobs: chan.Channel[fn()], workers: List[Task[i32]], lost: sync.Lock[List[String]], own: Mutex[Owner] }
+type Pool = { jobs: chan.Channel[fn()], workers: List[Task[i32]], lost: sync.Lock[List[String]], own: Mutex[Owner] }
 
 /// What the copies of a Pool share so that the last one to go shuts the pool down: part of
 /// `Pool`'s representation, not something to make by hand. Its drop closes the queue; the
 /// worker handles it holds are dropped after that, and the last drop of a Task joins it, so
 /// the workers are joined only once the queue is closed, whichever field of the Pool goes first.
-pub type Owner = { jobs: chan.Channel[fn()], workers: List[Task[i32]] }
+type Owner = { jobs: chan.Channel[fn()], workers: List[Task[i32]] }
 
 impl Drop for Owner {
     fn drop(inout self) { self.jobs.close_in_drop() }
 }
 
 /// A pool of `n` workers (at least 1) and a queue of `queue` jobs (at least 1).
-pub fn pool(n: usize, queue: usize) -> Pool uses threads, io, clock {
+fn pool(n: usize, queue: usize) -> Pool uses threads, io, clock {
     if n == 0 { panic("task.pool: needs at least one worker") }
     let jobs: chan.Channel[fn()] = chan.bounded(queue)
     let lost: sync.Lock[List[String]] = sync.lock(List.new())
@@ -648,11 +648,11 @@ pub fn pool(n: usize, queue: usize) -> Pool uses threads, io, clock {
 }
 
 /// How many trap texts a pool keeps.
-const MAX_TRAPS: usize = 64
+private const MAX_TRAPS: usize = 64
 
 /// A job's result, filled in when it has run: the value, or the text of the trap that ended
 /// the job.
-pub type Future[T] = { ch: chan.Channel[Result[T, String]] }
+type Future[T] = { ch: chan.Channel[Result[T, String]] }
 
 impl[T] Future[T] {
     /// The result, waiting for it until `dl` (None: not done by then; ask again; also None if

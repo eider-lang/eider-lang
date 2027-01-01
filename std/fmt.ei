@@ -11,16 +11,16 @@
 import std.strings
 
 /// Where text goes inside a wider field.
-pub type Align = | Left | Right | Center
+type Align = | Left | Right | Center
 
 /// How to format: `wid` minimum width, `fil` the ASCII fill byte, `al` alignment, `base` the
 /// radix (2 to 36), `up` upper-case digits, `sign` a `+` on non-negative numbers, `pre` a
 /// radix prefix (0x, 0b, 0o), `zpad` zeros between the sign or prefix and the digits.
 /// Build one with `spec()` and the methods below.
-pub type Spec = { wid: usize, fil: u8, al: Align, base: u32, up: bool, sign: bool, pre: bool, zpad: bool }
+type Spec = { wid: usize, fil: u8, al: Align, base: u32, up: bool, sign: bool, pre: bool, zpad: bool }
 
 /// Decimal, no width, right-aligned, space fill.
-pub fn spec() -> Spec { Spec(0, 32, Right, 10, false, false, false, false) }
+fn spec() -> Spec { Spec(0, 32, Right, 10, false, false, false, false) }
 
 impl Spec {
     fn width(self, w: usize) -> Spec { Spec(w, self.fil, self.al, self.base, self.up, self.sign, self.pre, self.zpad) }
@@ -47,14 +47,14 @@ impl Spec {
     fn zero(self) -> Spec { Spec(self.wid, self.fil, self.al, self.base, self.up, self.sign, self.pre, true) }
 }
 
-fn digit(d: u32, up: bool) -> u8 {
+private fn digit(d: u32, up: bool) -> u8 {
     if d < 10 { return (48 + d) as u8 }
     if up { return (55 + d) as u8 }
     (87 + d) as u8
 }
 
 /// The digits of `n` in `radix` (2 to 36), no sign or prefix.
-pub fn digits(n: u64, radix: u32, up: bool) -> String {
+fn digits(n: u64, radix: u32, up: bool) -> String {
     let r: u64 = if radix >= 2 && radix <= 36 { radix as u64 } else { 10 }
     let mut rev: List[u8] = List.new()
     let mut v = n.copy()
@@ -72,38 +72,38 @@ pub fn digits(n: u64, radix: u32, up: bool) -> String {
     out
 }
 
-pub fn int(n: i64) -> String { int_with(n, spec()) }
-pub fn uint(n: u64) -> String { uint_with(n, spec()) }
+fn int(n: i64) -> String { int_with(n, spec()) }
+fn uint(n: u64) -> String { uint_with(n, spec()) }
 /// Lower-case hex digits, no prefix: 255 is "ff".
-pub fn hex(n: u64) -> String { digits(n, 16, false) }
-pub fn hex_upper(n: u64) -> String { digits(n, 16, true) }
-pub fn bin(n: u64) -> String { digits(n, 2, false) }
-pub fn oct(n: u64) -> String { digits(n, 8, false) }
+fn hex(n: u64) -> String { digits(n, 16, false) }
+fn hex_upper(n: u64) -> String { digits(n, 16, true) }
+fn bin(n: u64) -> String { digits(n, 2, false) }
+fn oct(n: u64) -> String { digits(n, 8, false) }
 
 // |n| without overflowing on i64's minimum
-fn magnitude(n: i64) -> u64 {
+private fn magnitude(n: i64) -> u64 {
     if n >= 0 { return n as u64 }
     ((0 - (n + 1)) as u64) + 1
 }
 
-pub fn int_with(n: i64, sp: Spec) -> String {
+fn int_with(n: i64, sp: Spec) -> String {
     let mut out = String.from("")
     put_int(inout out, n, sp)
     out
 }
 
-pub fn uint_with(n: u64, sp: Spec) -> String {
+fn uint_with(n: u64, sp: Spec) -> String {
     let mut out = String.from("")
     put_uint(inout out, n, sp)
     out
 }
 
 /// Appends `n` formatted by `sp`.
-pub fn put_int(inout out: String, n: i64, sp: Spec) { number(inout out, n < 0, magnitude(n), sp) }
+fn put_int(inout out: String, n: i64, sp: Spec) { number(inout out, n < 0, magnitude(n), sp) }
 
-pub fn put_uint(inout out: String, n: u64, sp: Spec) { number(inout out, false, n, sp) }
+fn put_uint(inout out: String, n: u64, sp: Spec) { number(inout out, false, n, sp) }
 
-fn number(inout out: String, neg: bool, mag: u64, sp: Spec) {
+private fn number(inout out: String, neg: bool, mag: u64, sp: Spec) {
     let mut head = String.from("")
     if neg {
         head.push_str("-")
@@ -134,10 +134,10 @@ fn number(inout out: String, neg: bool, mag: u64, sp: Spec) {
     put_pad(inout out, body, sp)
 }
 
-fn out_len(s: String) -> usize { s.len() }
+private fn out_len(s: String) -> usize { s.len() }
 
 // characters (scalar values) of a String
-fn chars(s: String) -> usize {
+private fn chars(s: String) -> usize {
     let mut n: usize = 0
     for i in 0..s.len() {
         let b = s.byte(i)
@@ -146,12 +146,12 @@ fn chars(s: String) -> usize {
     n
 }
 
-fn fill_n(inout out: String, b: u8, n: usize) {
+private fn fill_n(inout out: String, b: u8, n: usize) {
     for i in 0..n { out.push_byte(b) }
 }
 
 /// Appends `s` padded to `sp`'s width with its fill and alignment.
-pub fn put_pad(inout out: String, s: String, sp: Spec) {
+fn put_pad(inout out: String, s: String, sp: Spec) {
     let n = chars(s)
     if n >= sp.wid {
         out.append(s)
@@ -176,20 +176,20 @@ pub fn put_pad(inout out: String, s: String, sp: Spec) {
 }
 
 /// `s` padded to `sp`'s width.
-pub fn pad(s: String, sp: Spec) -> String {
+fn pad(s: String, sp: Spec) -> String {
     let mut out = String.from("")
     put_pad(inout out, s, sp)
     out
 }
 
 /// `s` right-aligned in `width` characters (filled with spaces).
-pub fn pad_left(s: String, width: usize) -> String { pad(s, spec().width(width)) }
+fn pad_left(s: String, width: usize) -> String { pad(s, spec().width(width)) }
 
 /// `s` left-aligned in `width` characters (filled with spaces).
-pub fn pad_right(s: String, width: usize) -> String { pad(s, spec().width(width).left()) }
+fn pad_right(s: String, width: usize) -> String { pad(s, spec().width(width).left()) }
 
 /// Decimal digits in groups of three: `grouped(-1234567, ",")` is "-1,234,567".
-pub fn grouped[S: strings.Text](n: i64, sep: S) -> String {
+fn grouped[S: strings.Text](n: i64, sep: S) -> String {
     let ds = digits(magnitude(n), 10, false)
     let sep = sep.text()
     let mut out = String.from("")
@@ -203,9 +203,9 @@ pub fn grouped[S: strings.Text](n: i64, sep: S) -> String {
 
 /// A String built piece by piece: `let mut b = fmt.builder()`, `b.add("n=")`, `b.add_int(5)`,
 /// then `b.text()`. (An interpolated literal, `"n={n:>4}"`, is often shorter.)
-pub type Builder = { s: String }
+type Builder = { s: String }
 
-pub fn builder() -> Builder { Builder(String.from("")) }
+fn builder() -> Builder { Builder(String.from("")) }
 
 impl Builder {
     fn add(inout self, s: str) { self.s.push_str(s) }

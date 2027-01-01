@@ -14,15 +14,15 @@
 
 /// The result of parsing: `ok` is false when the text isn't a number; `bits` holds the IEEE
 /// bits (the low 32 bits for binary32).
-pub type Parsed = { ok: bool, bits: u64 }
+type Parsed = { ok: bool, bits: u64 }
 
 // ---- big integers: little-endian limbs of 32 bits held in u64s, no leading zero limbs
 
-fn trim(inout a: List[u64]) {
+private fn trim(inout a: List[u64]) {
     while a.len() > 0 && a[a.len() - 1] == 0 { a.pop() }
 }
 
-fn mul_small(inout a: List[u64], m: u64) {
+private fn mul_small(inout a: List[u64], m: u64) {
     let mut carry: u64 = 0
     for i in 0..a.len() {
         let t = a[i] * m + carry
@@ -32,7 +32,7 @@ fn mul_small(inout a: List[u64], m: u64) {
     if carry > 0 { a.push(carry) }
 }
 
-fn add_small(inout a: List[u64], v: u64) {
+private fn add_small(inout a: List[u64], v: u64) {
     let mut carry = v.copy()
     let mut i: usize = 0
     while carry > 0 {
@@ -47,7 +47,7 @@ fn add_small(inout a: List[u64], v: u64) {
     }
 }
 
-fn bitlen64(x: u64) -> u32 {
+private fn bitlen64(x: u64) -> u32 {
     let mut n: u32 = 0
     let mut v = x.copy()
     while v > 0 {
@@ -57,12 +57,12 @@ fn bitlen64(x: u64) -> u32 {
     n
 }
 
-fn bitlen(a: List[u64]) -> u32 {
+private fn bitlen(a: List[u64]) -> u32 {
     if a.len() == 0 { return 0 }
     (a.len() as u32 - 1) * 32 + bitlen64(a[a.len() - 1])
 }
 
-fn shl(a: List[u64], n: u32) -> List[u64] {
+private fn shl(a: List[u64], n: u32) -> List[u64] {
     let mut out: List[u64] = List.new()
     if a.len() == 0 { return out }
     for i in 0..(n / 32) { out.push(0) }
@@ -83,7 +83,7 @@ fn shl(a: List[u64], n: u32) -> List[u64] {
     out
 }
 
-fn cmp(a: List[u64], b: List[u64]) -> i32 {
+private fn cmp(a: List[u64], b: List[u64]) -> i32 {
     if a.len() != b.len() { return if a.len() < b.len() { -1 } else { 1 } }
     let mut i = a.len()
     while i > 0 {
@@ -94,7 +94,7 @@ fn cmp(a: List[u64], b: List[u64]) -> i32 {
 }
 
 /// a -= b, for a >= b.
-fn sub(inout a: List[u64], b: List[u64]) {
+private fn sub(inout a: List[u64], b: List[u64]) {
     let mut borrow: u64 = 0
     for i in 0..a.len() {
         let mut y = borrow
@@ -114,7 +114,7 @@ fn sub(inout a: List[u64], b: List[u64]) {
 
 /// The IEEE bits of (-1)^neg * digits * 10^exp10, correctly rounded: `digits` are decimal
 /// digit values (0 to 9), most significant first. `single`: binary32, else binary64.
-pub fn decimal_to_bits(digits: List[u8], exp10: i64, neg: bool, single: bool) -> u64 {
+fn decimal_to_bits(digits: List[u8], exp10: i64, neg: bool, single: bool) -> u64 {
     let p: u64 = if single { 24 } else { 53 }
     let ebits: u64 = if single { 8 } else { 11 }
     let emin: i64 = if single { -149 } else { -1074 }
@@ -218,12 +218,12 @@ pub fn decimal_to_bits(digits: List[u8], exp10: i64, neg: bool, single: bool) ->
     bits + sign
 }
 
-fn lower(b: u8) -> u8 {
+private fn lower(b: u8) -> u8 {
     if b >= 65 && b <= 90 { return b + 32 }
     b
 }
 
-fn word_at(s: List[u8], i: usize, end: usize, w: str) -> bool {
+private fn word_at(s: List[u8], i: usize, end: usize, w: str) -> bool {
     let n = w.len()
     if end - i != n { return false }
     for j in 0..n {
@@ -235,7 +235,7 @@ fn word_at(s: List[u8], i: usize, end: usize, w: str) -> bool {
 /// Parse the unsigned decimal `digits[.digits][(e|E)[+|-]digits]` that fills s[i0..end]
 /// exactly. `underscores`: `_` may separate digits (the language's literals). A fraction
 /// may lack its integer digits (`.5`) and the reverse (`5.`), but not both.
-pub fn parse_decimal(s: List[u8], i0: usize, end: usize, single: bool, underscores: bool) -> Parsed {
+fn parse_decimal(s: List[u8], i0: usize, end: usize, single: bool, underscores: bool) -> Parsed {
     let bad = Parsed(false, 0)
     let mut ds: List[u8] = List.new()
     let mut i = i0.copy()
@@ -286,7 +286,7 @@ pub fn parse_decimal(s: List[u8], i0: usize, end: usize, single: bool, underscor
 /// Parse a float as `parse_f64` and `parse_f32` accept it: an optional sign, then a decimal
 /// as `parse_decimal` (no underscores), or `inf`, `infinity` or `nan` in any case. The whole
 /// text must be the number: no spaces. `-0` is negative zero.
-pub fn parse_text(s: List[u8], single: bool) -> Parsed {
+fn parse_text(s: List[u8], single: bool) -> Parsed {
     let n = s.len()
     let mut i: usize = 0
     let mut neg = false
@@ -308,20 +308,20 @@ pub fn parse_text(s: List[u8], single: bool) -> Parsed {
 
 /// The IEEE bits of the decimal text of a float literal (`1_000.5e-3`, no suffix, no sign),
 /// for the compiler.
-pub fn literal_bits(s: List[u8], start: usize, end: usize, single: bool) -> u64 {
+fn literal_bits(s: List[u8], start: usize, end: usize, single: bool) -> u64 {
     let r = parse_decimal(s, start, end, single, true)
     r.bits
 }
 
 /// Whether `bits` (binary32 or binary64) is an infinity.
-pub fn is_inf_bits(bits: u64, single: bool) -> bool {
+fn is_inf_bits(bits: u64, single: bool) -> bool {
     if single { return (bits & 2147483647) == 2139095040 }
     (bits & 9223372036854775807) == 9218868437227405312
 }
 
 /// The binary32 bits of the binary64 value `bits` (rounded to nearest even; overflow gives
 /// an infinity, a NaN stays a NaN). Used where the checker narrows a constant.
-pub fn f64_to_f32_bits(bits: u64) -> u64 {
+fn f64_to_f32_bits(bits: u64) -> u64 {
     let one: u64 = 1
     let sign: u64 = (bits >> 63) << 31
     let e = (bits >> 52) & 2047

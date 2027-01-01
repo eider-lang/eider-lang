@@ -739,10 +739,10 @@ def full_case(d, out):
 FULL_CASE = """\
 // ---- full case mapping
 
-pub const FULL_LOWER: usize = 0
-pub const FULL_TITLE: usize = 1
-pub const FULL_UPPER: usize = 2
-pub const FULL_FOLD: usize = 3
+const FULL_LOWER: usize = 0
+const FULL_TITLE: usize = 1
+const FULL_UPPER: usize = 2
+const FULL_FOLD: usize = 3
 
 /// A full case mapping of `c`: `column` is FULL_LOWER, FULL_TITLE or FULL_UPPER for the
 /// unconditional mappings of SpecialCasing.txt, FULL_FOLD for the full case folding (the F
@@ -751,7 +751,7 @@ pub const FULL_FOLD: usize = 3
 /// lower, title_special, fold). The conditional mappings of SpecialCasing.txt (Final_Sigma,
 /// and the ones for Lithuanian, Turkish and Azerbaijani) are not here: std/unicode has them as
 /// code.
-pub fn full_case(c: u32, column: usize) -> u64 {
+fn full_case(c: u32, column: usize) -> u64 {
     if c < {first} || c > {last} { return 0 }
     let mut lo: usize = 0
     let mut hi: usize = {count}
@@ -779,7 +779,7 @@ const FULL_CASE: List[u16] = comptime List[
 SOFT_DOTTED = """\
 /// The Soft_Dotted property (PropList.txt): the letters whose dot goes away under an accent
 /// above (i, j and their relatives).
-pub fn soft_dotted(c: u32) -> bool { seg(SOFT_DOTTED_CUTS, c) % 2 == 1 }
+fn soft_dotted(c: u32) -> bool { seg(SOFT_DOTTED_CUTS, c) % 2 == 1 }
 
 """
 
@@ -827,7 +827,7 @@ HEADER = """\
 //!     Files or Software without prior written authorization of the copyright holder.
 
 /// The version of the Unicode Character Database the tables were generated from.
-pub const VERSION: str = "{version}"
+const VERSION: str = "{version}"
 """
 
 
@@ -1101,7 +1101,7 @@ const GC_LL: u32 = 2
 const GC_LU_LL: u32 = 30
 
 /// How many scripts there are: `script` gives a number below this.
-pub const SCRIPT_COUNT: u32 = {script_count}
+const SCRIPT_COUNT: u32 = {script_count}
 
 // ---- names
 
@@ -1110,7 +1110,7 @@ pub const SCRIPT_COUNT: u32 = {script_count}
 /// A two-letter name is one category (`Lu`); a one-letter name is every assigned category
 /// that starts with it (`L`: Lu, Ll, Lt, Lm, Lo). 0 for a name that is none; `Cn` is none, and
 /// `C` does not hold it (RE2's names, which come from UnicodeData.txt).
-pub fn category_set(name: List[u8], from: usize, to: usize) -> u32 {
+fn category_set(name: List[u8], from: usize, to: usize) -> u32 {
     let n = to - from
     if n != 1 && n != 2 { return 0 }
     let mut set: u32 = 0
@@ -1133,7 +1133,7 @@ fn script_start(k: usize) -> usize {
 
 /// The script that `name[from..to]` names (`Greek`, `Old_Italic`: the names of Scripts.txt,
 /// exactly), a number below SCRIPT_COUNT.
-pub fn script(name: List[u8], from: usize, to: usize) -> Option[u32] {
+fn script(name: List[u8], from: usize, to: usize) -> Option[u32] {
     let mut lo: usize = 0
     let mut hi = SCRIPT_COUNT as usize
     while lo < hi {
@@ -1163,7 +1163,7 @@ fn range(lo: u32, hi: u32) -> u64 { ((lo as u64) << 32) | (hi as u64) }
 
 /// Adds to `out` the ranges of the code points whose general category is in `set` (a set of
 /// `category_set`). The surrogates are in Cs, as in UnicodeData.txt.
-pub fn category_ranges(set: u32, inout out: List[u64]) {
+fn category_ranges(set: u32, inout out: List[u64]) {
     let lu = ((set >> GC_LU) & 1) == 1
     let ll = ((set >> GC_LL) & 1) == 1
     let mut i = GC_RUNS
@@ -1197,7 +1197,7 @@ pub fn category_ranges(set: u32, inout out: List[u64]) {
 }
 
 /// Adds to `out` the ranges of the code points of the script `s` (a number of `script`).
-pub fn script_ranges(s: u32, inout out: List[u64]) {
+fn script_ranges(s: u32, inout out: List[u64]) {
     let mut i = SCRIPT_RUNS
     let mut c: u32 = 0
     while i < END {
@@ -1222,31 +1222,31 @@ const DATA: List[u8] = comptime {data}
 
 
 def consts(prefix, names, start=0):
-    return "".join("pub const %s%s: u32 = %d\n" % (prefix, n.upper(), i + start) for i, n in enumerate(names))
+    return "".join("const %s%s: u32 = %d\n" % (prefix, n.upper(), i + start) for i, n in enumerate(names))
 
 
 def render(d):
     out = build(d)
     parts = [HEADER.replace("{version}", d["version"])]
     parts.append("// ---- info()\n\n/// The general categories, in the order of info()'s index.\n"
-                 "pub const CATEGORIES: str = \"%s\"\n" % " ".join(GC))
+                 "const CATEGORIES: str = \"%s\"\n" % " ".join(GC))
     parts.append(consts("GC_", GC))
-    parts.append("pub const INFO_CATEGORY: u32 = 31\npub const INFO_ALPHABETIC: u32 = %d\n"
-                 "pub const INFO_UPPERCASE: u32 = %d\npub const INFO_LOWERCASE: u32 = %d\n"
-                 "pub const INFO_WHITE_SPACE: u32 = %d\n" % (INFO_ALPHA, INFO_UPPER, INFO_LOWER, INFO_SPACE))
+    parts.append("const INFO_CATEGORY: u32 = 31\npub const INFO_ALPHABETIC: u32 = %d\n"
+                 "const INFO_UPPERCASE: u32 = %d\npub const INFO_LOWERCASE: u32 = %d\n"
+                 "const INFO_WHITE_SPACE: u32 = %d\n" % (INFO_ALPHA, INFO_UPPER, INFO_LOWER, INFO_SPACE))
     parts.append("// ---- grapheme_class()\n\n" + consts("GB_", GCB)
-                 + "pub const GB_SYLLABLE: u32 = %d\npub const GB_CLASS: u32 = 15\n"
-                   "pub const GB_PICTOGRAPHIC: u32 = %d\npub const GB_INCB_SHIFT: u32 = %d\n"
+                 + "const GB_SYLLABLE: u32 = %d\npub const GB_CLASS: u32 = 15\n"
+                   "const GB_PICTOGRAPHIC: u32 = %d\npub const GB_INCB_SHIFT: u32 = %d\n"
                  % (GB_SYLLABLE, GB_PICT, GB_INCB_SHIFT)
                  + consts("INCB_", INCB))
     parts.append("// ---- word_class()\n\n" + consts("WB_", WB)
-                 + "pub const WB_CLASS: u32 = 31\npub const WB_PICTOGRAPHIC: u32 = %d\n" % WB_PICT)
+                 + "const WB_CLASS: u32 = 31\npub const WB_PICTOGRAPHIC: u32 = %d\n" % WB_PICT)
     parts.append("// ---- norm_props()\n\npub const CCC: u32 = 255\npub const NFD_NO: u32 = %d\n"
-                 "pub const NFKD_NO: u32 = %d\npub const NFC_NO: u32 = %d\npub const NFC_MAYBE: u32 = %d\n"
-                 "pub const NFKC_NO: u32 = %d\npub const NFKC_MAYBE: u32 = %d\n"
+                 "const NFKD_NO: u32 = %d\npub const NFC_NO: u32 = %d\npub const NFC_MAYBE: u32 = %d\n"
+                 "const NFKC_NO: u32 = %d\npub const NFKC_MAYBE: u32 = %d\n"
                  % (NFD_NO, NFKD_NO, NFC_NO, NFC_MAYBE, NFKC_NO, NFKC_MAYBE))
     parts.append("// ---- decomposition()\n\npub const DECOMP_COMPAT: u64 = 0x8000000000000000\n"
-                 "pub const DECOMP_MASK: u64 = 0x1FFFFF\n")
+                 "const DECOMP_MASK: u64 = 0x1FFFFF\n")
     parts.append(LOOKUP)
     parts.append("// ---- the tables\n")
     parts.extend(out.parts)

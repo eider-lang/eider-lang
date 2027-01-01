@@ -21,14 +21,14 @@ import core.sys
 import std.bytes
 import eiderc.ir
 
-fn mark(f: u32, inout seen: List[bool], inout work: List[u32]) {
+private fn mark(f: u32, inout seen: List[bool], inout work: List[u32]) {
     if (f as usize) < seen.len() && !seen[f as usize] {
         seen[f as usize] = true
         work.push(f)
     }
 }
 
-fn walk(p: ir.Ir, b: u32, inout seen: List[bool], inout work: List[u32]) {
+private fn walk(p: ir.Ir, b: u32, inout seen: List[bool], inout work: List[u32]) {
     let bl = p.blocks[b as usize]
     for i in 0..bl.len {
         let s = p.stmts[p.extra[(bl.start + i) as usize] as usize]
@@ -54,7 +54,7 @@ fn walk(p: ir.Ir, b: u32, inout seen: List[bool], inout work: List[u32]) {
 }
 
 /// The inverse of resolve.ei's `escape`, with `/` shown as `.`.
-fn unescape(b: List[u8]) -> List[u8] {
+private fn unescape(b: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut i: usize = 0
     while i < b.len() {
@@ -79,11 +79,11 @@ fn unescape(b: List[u8]) -> List[u8] {
     out
 }
 
-fn ident(c: u8) -> bool { bytes.is_alpha(c) || bytes.is_digit(c) || c == 95 }
+private fn ident(c: u8) -> bool { bytes.is_alpha(c) || bytes.is_digit(c) || c == 95 }
 
 /// An IR name with each `<stem>__0<package>[_s<path>]__<item>` in it written
 /// `<package>.<path>.<item>` (see the top).
-pub fn shown(name: List[u8]) -> List[u8] {
+fn shown(name: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut i: usize = 0
     while i < name.len() {
@@ -135,7 +135,7 @@ pub fn shown(name: List[u8]) -> List[u8] {
 }
 
 /// The functions reachable from the roots, one shown name per line.
-pub fn list(p: ir.Ir) -> List[u8] {
+fn list(p: ir.Ir) -> List[u8] {
     let mut seen: List[bool] = List.new()
     for f in p.fns { seen.push(false) }
     let mut work: List[u32] = List.new()

@@ -3,6 +3,8 @@ files
   compiler/tests/ide/lib/broken_mod.txt
   <prelude>
 diags
+  E0001 compiler/tests/ide/lib/broken_mod.txt:4:1 `pub` is not needed since 0.14: everything is public unless it says `private` or `internal` (help: remove `pub`, and write `private` before what had no `pub`)
+  E0001 compiler/tests/ide/lib/broken_mod.txt:6:1 `pub` is not needed since 0.14: everything is public unless it says `private` or `internal` (help: remove `pub`, and write `private` before what had no `pub`)
   E0001 compiler/tests/ide/lib/broken_mod.txt:6:16 expected a name
 symbols
   0 module partial_parse compiler/tests/ide/partial_parse.ei:1:1-1:1 full 1:1-13:1 :: compiler/tests/ide/partial_parse.ei

@@ -1,21 +1,38 @@
 // geo/util.ei: one of three util modules in app/main.ei's program
-pub type Unit = | Metre | Foot
+type Unit = | Metre | Foot
 
-pub fn mul(a: i64, b: i64) -> i64 { a * b }
+fn mul(a: i64, b: i64) -> i64 { a * b }
 
-pub fn name() -> str { "geo util" }
+fn name() -> str { "geo util" }
 
 // private: E0801 from another package names the module `geo/util` (app/private.ei)
-fn secret() -> i64 { 7 }
+private fn secret() -> i64 { 7 }
 
-// pub(pkg) (#112): geo.ei may use these (geo/pkg_ok.ei checks it); another package may not (app/pkg_only.ei)
-pub(pkg) type Scale = { by: i64 }
-pub(pkg) const BASE: i64 = 10
-pub(pkg) fn scaled(s: Scale, n: i64) -> i64 { s.by * n + BASE }
+// internal (#112): geo.ei may use these (geo/pkg_ok.ei checks it); another package may not (app/pkg_only.ei)
+internal type Scale = { by: i64 }
+internal const BASE: i64 = 10
+internal fn scaled(s: Scale, n: i64) -> i64 { s.by * n + BASE }
+
+// members with a visibility of their own (#393)
+type Box = { private hidden: i64, internal shared: i64, shown: i64 }
+
+impl Box {
+    const TOP: i64 = 90
+    private const LOW: i64 = 1
+    fn new(n: i64) -> Box { Box(n, n + Box.LOW, n + 2) }
+    fn look(self) -> i64 { self.hidden + self.secret() }
+    internal fn peek(self) -> i64 { self.shared }
+    private fn secret(self) -> i64 { Box.LOW }
+}
+
+// a trait's impl is the type's too
+impl Show for Box {
+    fn show(self, inout out: String) { out.append("Box {self.hidden}") }
+}
 
 // a lint finding in a dependency (app/lint_deps.ei: `lint --deps`)
-fn half(n: i64) -> Result[i64, i64] { if n % 2 == 0 { Ok(n / 2) } else { Err(n) } }
-pub fn careless(n: i64) -> i64 {
+private fn half(n: i64) -> Result[i64, i64] { if n % 2 == 0 { Ok(n / 2) } else { Err(n) } }
+fn careless(n: i64) -> i64 {
     half(n)
     n
 }

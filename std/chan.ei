@@ -25,23 +25,23 @@ import std.time
 /// - `Value(v)`: the oldest value.
 /// - `Empty`: nothing came before the deadline (try_recv: nothing is queued).
 /// - `Closed`: the channel is closed and every value sent before has been received.
-pub type Recv[T] = | Value(v: T) | Empty | Closed
+type Recv[T] = | Value(v: T) | Empty | Closed
 
 /// The result of a send. The value comes back whenever it was not queued.
 /// - `Sent`: queued.
 /// - `Full(v)`: still full at the deadline (try_send: full now).
 /// - `Rejected(v)`: the channel is closed.
-pub type Send[T] = | Sent | Full(v: T) | Rejected(v: T)
+type Send[T] = | Sent | Full(v: T) | Rejected(v: T)
 
-type St = { len: usize, cap: usize, closed: bool, rx: List[sync.Parker], tx: List[sync.Parker] }
+private type St = { len: usize, cap: usize, closed: bool, rx: List[sync.Parker], tx: List[sync.Parker] }
 
 /// A channel; copies share it.
-pub type Channel[T] = { data: Chan[T], st: sync.Lock[St] }
+type Channel[T] = { data: Chan[T], st: sync.Lock[St] }
 
-const UNBOUNDED: usize = 18446744073709551615
+private const UNBOUNDED: usize = 18446744073709551615
 
 /// A channel holding at most `cap` values (at least 1): a send waits while it is full.
-pub fn bounded[T](cap: usize) -> Channel[T] {
+fn bounded[T](cap: usize) -> Channel[T] {
     if cap == 0 { panic("chan.bounded: the capacity must be at least 1") }
     let d: Chan[T] = Chan.new()
     Channel(d, sync.lock(St(0, cap, false, List.new(), List.new())))
@@ -49,7 +49,7 @@ pub fn bounded[T](cap: usize) -> Channel[T] {
 
 /// A channel with no limit: a send never waits, and memory is the only bound. Prefer
 /// `bounded`, which pushes back on a producer that is faster than its consumers.
-pub fn unbounded[T]() -> Channel[T] {
+fn unbounded[T]() -> Channel[T] {
     let d: Chan[T] = Chan.new()
     Channel(d, sync.lock(St(0, UNBOUNDED, false, List.new(), List.new())))
 }
@@ -66,7 +66,7 @@ pub fn unbounded[T]() -> Channel[T] {
 // the next one while values (places) are left. A woken waiter that finds nothing (another
 // thread took it first) registers again. `close` still wakes everyone.
 
-fn reserve_send(st: sync.Lock[St], me: sync.Parker, reg: bool) -> i32 uses io {
+private fn reserve_send(st: sync.Lock[St], me: sync.Parker, reg: bool) -> i32 uses io {
     st.modify(|inout t: St| -> i32 {
         t.tx = sync.without(t.tx, me)
         if t.closed { return 2 }
@@ -81,7 +81,7 @@ fn reserve_send(st: sync.Lock[St], me: sync.Parker, reg: bool) -> i32 uses io {
     })
 }
 
-fn reserve_recv(st: sync.Lock[St], me: sync.Parker, reg: bool) -> i32 uses io {
+private fn reserve_recv(st: sync.Lock[St], me: sync.Parker, reg: bool) -> i32 uses io {
     st.modify(|inout t: St| -> i32 {
         t.rx = sync.without(t.rx, me)
         if t.len > 0 {
@@ -98,14 +98,14 @@ fn reserve_recv(st: sync.Lock[St], me: sync.Parker, reg: bool) -> i32 uses io {
 
 // Leaving hands a wake-up on: the caller may have been the receiver (sender) woken for a
 // value (a place) that it now won't take.
-fn leave_rx(st: sync.Lock[St], me: sync.Parker) uses io {
+private fn leave_rx(st: sync.Lock[St], me: sync.Parker) uses io {
     st.modify(|inout t: St| -> () {
         t.rx = sync.without(t.rx, me)
         if t.len > 0 { sync.wake_one(inout t.rx) }
     })
 }
 
-fn leave_tx(st: sync.Lock[St], me: sync.Parker) uses io {
+private fn leave_tx(st: sync.Lock[St], me: sync.Parker) uses io {
     st.modify(|inout t: St| -> () {
         t.tx = sync.without(t.tx, me)
         if t.len < t.cap && !t.closed { sync.wake_one(inout t.tx) }
@@ -245,7 +245,7 @@ impl[T] Channel[T] {
 
 // ---- select
 
-const NEVER: i64 = 9223372036854775807
+private const NEVER: i64 = 9223372036854775807
 
 /// One alternative of a `select`, producing a U when it is chosen. Made by
 /// `Channel.recv_case`, `timer_case`, `task.CancellationToken.cancel_case`, or by hand:
@@ -255,10 +255,10 @@ const NEVER: i64 = 9223372036854775807
 /// - `leave(me)`: take `me` out of that list;
 /// - `at_ns`: when the case becomes ready by itself (a timer), on the monotonic clock, or
 ///   the largest i64 for never.
-pub type Case[U] = { poll: fn(sync.Parker, bool) -> Option[U], leave: fn(sync.Parker), at_ns: i64 }
+type Case[U] = { poll: fn(sync.Parker, bool) -> Option[U], leave: fn(sync.Parker), at_ns: i64 }
 
 /// A case that is ready once `dl` has passed, producing `u`.
-pub fn timer_case[U](dl: time.Deadline, u: U) -> Case[U] uses clock {
+fn timer_case[U](dl: time.Deadline, u: U) -> Case[U] uses clock {
     Case(|me: sync.Parker, reg: bool| -> Option[U] {
         if dl.expired() { return Some(u) }
         None
@@ -269,7 +269,7 @@ pub fn timer_case[U](dl: time.Deadline, u: U) -> Case[U] uses clock {
 /// passes first. If several are ready, which one wins rotates (no case starves another).
 /// Exactly one case's event is taken: the others are left as they were (each case is
 /// cancel-safe, see above), so a select can be abandoned at its deadline.
-pub fn select[U](cases: List[Case[U]], at: time.Deadline) -> Option[U] uses io, clock {
+fn select[U](cases: List[Case[U]], at: time.Deadline) -> Option[U] uses io, clock {
     let dl = at.earlier(time.at_mono_ns(os.until()))
     let n = cases.len()
     if n == 0 {

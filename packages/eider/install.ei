@@ -35,21 +35,21 @@ import eider.sig
 import eider.source
 import eider.release_key
 
-fn text(m: List[u8]) -> String { String.from_bytes(m).unwrap_or(String.from("?")) }
+private fn text(m: List[u8]) -> String { String.from_bytes(m).unwrap_or(String.from("?")) }
 
-fn getenv(n: str) -> List[u8] uses io {
+private fn getenv(n: str) -> List[u8] uses io {
     match env.get(n.bytes()) {
         Some(v) => v
         None => List.new()
     }
 }
 
-fn run(argv: List[List[u8]]) -> Result[proc.Output, error.Failure] uses io, fs, net {
+private fn run(argv: List[List[u8]]) -> Result[proc.Output, error.Failure] uses io, fs, net {
     let o = proc.run_with(argv, proc.captured())?
     Ok(o)
 }
 
-fn argv3(a: List[u8], b: str, c: List[u8]) -> List[List[u8]] {
+private fn argv3(a: List[u8], b: str, c: List[u8]) -> List[List[u8]] {
     let mut v: List[List[u8]] = List.new()
     v.push(a)
     v.push(b.bytes())
@@ -58,7 +58,7 @@ fn argv3(a: List[u8], b: str, c: List[u8]) -> List[List[u8]] {
 }
 
 /// This machine's target, `<system>-<arch>` (EIDER_TARGET overrides it): the one this eider was built for.
-pub fn target() -> Result[List[u8], error.Failure] uses io {
+fn target() -> Result[List[u8], error.Failure] uses io {
     let t = getenv("EIDER_TARGET")
     if t.len() > 0 { return Ok(t) }
     let mine = "{sys.OS}-{sys.ARCH}"
@@ -69,14 +69,14 @@ pub fn target() -> Result[List[u8], error.Failure] uses io {
 }
 
 /// The tar to unpack with. On Windows its own: another one that is found first (Git's) takes `C:` for a host.
-fn tar() -> List[u8] uses io, fs {
+private fn tar() -> List[u8] uses io, fs {
     if sys.OS != "windows" { return "tar".bytes() }
     let root = getenv("SystemRoot")
     fs.join(if root.len() > 0 { fs.from_native(root) } else { "C:/Windows".bytes() }, "System32/tar.exe".bytes())
 }
 
 /// The release key: EIDER_RELEASE_PUBKEY (a .pub file or the key's line), else the embedded one.
-pub fn public_key() -> Result[minisign.PublicKey, error.Failure] uses io, fs {
+fn public_key() -> Result[minisign.PublicKey, error.Failure] uses io, fs {
     let o = getenv("EIDER_RELEASE_PUBKEY")
     if o.len() > 0 {
         let t = if fs.exists(o) { fs.read(o)? } else { o }
@@ -91,13 +91,13 @@ pub fn public_key() -> Result[minisign.PublicKey, error.Failure] uses io, fs {
     Ok(k)
 }
 
-fn release_name(v: vers.Version) -> List[u8] {
+private fn release_name(v: vers.Version) -> List[u8] {
     let mut s = "eider ".bytes()
     bytes.append(inout s, vers.text(v))
     s
 }
 
-pub fn archive_name(v: vers.Version, t: List[u8]) -> List[u8] {
+fn archive_name(v: vers.Version, t: List[u8]) -> List[u8] {
     let mut n = "eider-".bytes()
     bytes.append(inout n, vers.text(v))
     n.push(45)
@@ -106,11 +106,11 @@ pub fn archive_name(v: vers.Version, t: List[u8]) -> List[u8] {
 }
 
 /// What to add when a release has no file `name`: for an Intel Mac, which version is the last one.
-fn intel_mac(name: List[u8]) -> str {
+private fn intel_mac(name: List[u8]) -> str {
     if strings.contains(text(name), "macos-x86_64") { ": 0.11.5 is the last version for Intel Macs (eider toolchain install 0.11.5)" } else { "" }
 }
 
-fn need(r: source.Release, name: List[u8], src: source.Source) -> Result[source.Asset, error.Failure] {
+private fn need(r: source.Release, name: List[u8], src: source.Source) -> Result[source.Asset, error.Failure] {
     match source.asset(r, name) {
         Some(a) => Ok(a)
         None => {
@@ -127,7 +127,7 @@ fn need(r: source.Release, name: List[u8], src: source.Source) -> Result[source.
 }
 
 /// Download SHA256SUMS and its signature into `dl` and check them (step 1 at the top).
-pub fn checked_sums(src: source.Source, r: source.Release, dl: List[u8], tmp: List[u8]) -> Result[List[sums.Sum], error.Failure] uses io, fs, net {
+fn checked_sums(src: source.Source, r: source.Release, dl: List[u8], tmp: List[u8]) -> Result[List[sums.Sum], error.Failure] uses io, fs, net {
     let pk = public_key()?
     let sp = fs.join(dl, "SHA256SUMS".bytes())
     let gp = fs.join(dl, "SHA256SUMS.minisig".bytes())
@@ -171,7 +171,7 @@ pub fn checked_sums(src: source.Source, r: source.Release, dl: List[u8], tmp: Li
 }
 
 /// Download asset `name` into `dl` and check its SHA-256 against `list` (step 2).
-pub fn checked_file(src: source.Source, r: source.Release, list: List[sums.Sum], name: List[u8], dl: List[u8], tmp: List[u8]) -> Result[List[u8], error.Failure] uses io, fs, net {
+fn checked_file(src: source.Source, r: source.Release, list: List[sums.Sum], name: List[u8], dl: List[u8], tmp: List[u8]) -> Result[List[u8], error.Failure] uses io, fs, net {
     let want = match sums.lookup(list, name) {
         Some(h) => h
         None => {
@@ -201,7 +201,7 @@ pub fn checked_file(src: source.Source, r: source.Release, list: List[sums.Sum],
 
 /// Step 3: the archive's entries, as `tar -tvzf` lists them, are regular files and
 /// directories under `top/`.
-fn check_entries(archive: List[u8], top: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
+private fn check_entries(archive: List[u8], top: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     let o = run(argv3(tar(), "-tvzf", archive))?
     if o.code != 0 { return error.fail("the archive is not a gzip'd tar file") }
     let mut prefix = top.copy()
@@ -228,7 +228,7 @@ fn check_entries(archive: List[u8], top: List[u8]) -> Result[bool, error.Failure
     Ok(true)
 }
 
-fn manifest_value(t: List[u8], k: str) -> List[u8] {
+private fn manifest_value(t: List[u8], k: str) -> List[u8] {
     let mut key = k.bytes()
     bytes.append(inout key, " = \"".bytes())
     for l in bytes.lines(t) {
@@ -239,16 +239,16 @@ fn manifest_value(t: List[u8], k: str) -> List[u8] {
     List.new()
 }
 
-pub type Done = { version: vers.Version, dir: List[u8], already: bool }
+type Done = { version: vers.Version, dir: List[u8], already: bool }
 
-fn fresh_dir(d: List[u8]) -> Result[bool, error.Failure] uses fs {
+private fn fresh_dir(d: List[u8]) -> Result[bool, error.Failure] uses fs {
     if fs.exists(d) { fs.remove_all(d)? }
     Ok(fs.mkdir_all(d)?)
 }
 
 /// Install the newest release `want` accepts (step 1 to 3 above), unless it is installed
 /// already (`force`: again).
-pub fn install(h: List[u8], src: source.Source, want: vers.Want, force: bool) -> Result[Done, error.Failure] uses io, fs, net {
+fn install(h: List[u8], src: source.Source, want: vers.Want, force: bool) -> Result[Done, error.Failure] uses io, fs, net {
     let tmp = home.downloads(h)
     let rs = source.releases(src, tmp)?
     let r = match source.find(rs, want) {
@@ -287,7 +287,7 @@ pub fn install(h: List[u8], src: source.Source, want: vers.Want, force: bool) ->
     Ok(Done(r.version, dest, false))
 }
 
-fn unpack(src: source.Source, r: source.Release, t: List[u8], top: List[u8], file: List[u8], dl: List[u8], tmp: List[u8], h: List[u8], dest: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
+private fn unpack(src: source.Source, r: source.Release, t: List[u8], top: List[u8], file: List[u8], dl: List[u8], tmp: List[u8], h: List[u8], dest: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     let list = checked_sums(src, r, dl, tmp)?
     let archive = checked_file(src, r, list, file, dl, tmp)?
     check_entries(archive, top)?
@@ -327,7 +327,7 @@ fn unpack(src: source.Source, r: source.Release, t: List[u8], top: List[u8], fil
 
 /// The backend an installed toolchain's eiderc builds programs with (`backend` in its
 /// toolchain.toml: "c" or "llvm"; "" when it doesn't say).
-pub fn backend_of(dir: List[u8]) -> List[u8] uses fs {
+fn backend_of(dir: List[u8]) -> List[u8] uses fs {
     match fs.read(fs.join(dir, "toolchain.toml".bytes())) {
         Ok(t) => manifest_value(t, "backend")
         Err(_) => List.new()
@@ -337,7 +337,7 @@ pub fn backend_of(dir: List[u8]) -> List[u8] uses fs {
 /// With the LLVM backend, building a program needs clang from LLVM 17 or newer
 /// ($EIDER_LLVM_CC, default clang). None when it is there (or the toolchain is C only),
 /// else what to install.
-pub fn clang_problem(backend: List[u8]) -> Option[String] uses io, fs, net {
+fn clang_problem(backend: List[u8]) -> Option[String] uses io, fs, net {
     if bytes.eq(backend, "c".bytes()) { return None }
     let mut cc = getenv("EIDER_LLVM_CC")
     if cc.len() == 0 { cc = "clang".bytes() }
@@ -375,11 +375,11 @@ pub fn clang_problem(backend: List[u8]) -> Option[String] uses io, fs, net {
     Some(m)
 }
 
-pub type Updated ={ version: vers.Version, path: List[u8], already: bool }
+type Updated ={ version: vers.Version, path: List[u8], already: bool }
 
 /// `eider self update`: the latest release's `eider` for this target, checked like a
 /// toolchain, replaces $EIDER_HOME/bin/eider.
-pub fn self_update(h: List[u8], src: source.Source, force: bool) -> Result[Updated, error.Failure] uses io, fs, net {
+fn self_update(h: List[u8], src: source.Source, force: bool) -> Result[Updated, error.Failure] uses io, fs, net {
     let tmp = home.downloads(h)
     let rs = source.releases(src, tmp)?
     let r = match source.find(rs, vers.Latest) {
@@ -405,7 +405,7 @@ pub fn self_update(h: List[u8], src: source.Source, force: bool) -> Result[Updat
     Ok(Updated(r.version, path, false))
 }
 
-fn replace_self(src: source.Source, r: source.Release, name: List[u8], dl: List[u8], tmp: List[u8], h: List[u8], path: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
+private fn replace_self(src: source.Source, r: source.Release, name: List[u8], dl: List[u8], tmp: List[u8], h: List[u8], path: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     let list = checked_sums(src, r, dl, tmp)?
     let p = checked_file(src, r, list, name, dl, tmp)?
     fs.mkdir_all(home.bin(h))?

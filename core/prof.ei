@@ -12,13 +12,13 @@
 // The capabilities are the real ones (core/os's rule): writing a snapshot is `fs`; the
 // others change only the profiler's own state, so they need nothing beyond `ffi`.
 
-extern "c" fn ec_prof(op: i32, arg: i64) -> i64
+private extern "c" fn ec_prof(op: i32, arg: i64) -> i64
 
-pub fn state() -> i64 uses ffi { unsafe { ec_prof(0, 0) } }
-pub fn start() -> i64 uses ffi { unsafe { ec_prof(1, 0) } }
-pub fn stop() -> i64 uses ffi { unsafe { ec_prof(2, 0) } }
-pub fn reset() -> i64 uses ffi { unsafe { ec_prof(3, 0) } }
-pub fn snapshot() -> i64 uses fs, ffi { unsafe { ec_prof(4, 0) } }
-pub fn label_push() -> i64 uses ffi { unsafe { ec_prof(5, 0) } }
-pub fn label_set(id: i64) -> i64 uses ffi { unsafe { ec_prof(6, id) } }
-pub fn label_get() -> i64 uses ffi { unsafe { ec_prof(7, 0) } }
+fn state() -> i64 uses ffi { unsafe { ec_prof(0, 0) } }
+fn start() -> i64 uses ffi { unsafe { ec_prof(1, 0) } }
+fn stop() -> i64 uses ffi { unsafe { ec_prof(2, 0) } }
+fn reset() -> i64 uses ffi { unsafe { ec_prof(3, 0) } }
+fn snapshot() -> i64 uses fs, ffi { unsafe { ec_prof(4, 0) } }
+fn label_push() -> i64 uses ffi { unsafe { ec_prof(5, 0) } }
+fn label_set(id: i64) -> i64 uses ffi { unsafe { ec_prof(6, id) } }
+fn label_get() -> i64 uses ffi { unsafe { ec_prof(7, 0) } }

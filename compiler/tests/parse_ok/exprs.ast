@@ -1,16 +1,16 @@
 (IImport 2:1 path="eiderc/ast" dotted)
 (IImport 3:1 path="eiderc/intern" alias=names dotted)
-(IFn 5:4 name=exprs end=5:69
-  param (Param 5:10 name=xs
-    type (TGeneric 5:14 name=List
-      arg (TName 5:19 name=i32)))
-  param (Param 5:31 name=acc inout
-    type (TName 5:36 name=i32))
-  ret (TGeneric 5:44 name=Result
-    arg (TName 5:51 name=i32)
-    arg (TName 5:56 name=str))
-  cap (Cap 5:66 name=ffi)
-  body (Block 5:70 end=32:1
+(IFn 5:12 name=exprs private end=5:77
+  param (Param 5:18 name=xs
+    type (TGeneric 5:22 name=List
+      arg (TName 5:27 name=i32)))
+  param (Param 5:39 name=acc inout
+    type (TName 5:44 name=i32))
+  ret (TGeneric 5:52 name=Result
+    arg (TName 5:59 name=i32)
+    arg (TName 5:64 name=str))
+  cap (Cap 5:74 name=ffi)
+  body (Block 5:78 end=32:1
     stmt (SLet 6:5 name=lits
       init (ETuple 6:16
         elem (EInt 6:17 value=31)

@@ -46,7 +46,7 @@ type A2 = { b: B2, n: i32 }
 type B2 = { a: A2 }
 
 // e0108_pub_constructed
-pub type N3 = { v: i64, next: Option[N3] }
+type N3 = { v: i64, next: Option[N3] }
 fn pub_constructed() uses io {
     let n = N3(1, None)
     let m = n

@@ -1,17 +1,17 @@
 // The module whose types' constants type_consts.ei reads ("C8.127").
 
-pub type Span = distinct i64
+type Span = distinct i64
 
 /// a constant of the module with the name of one of the type's
-pub const ZERO: i64 = -1
+const ZERO: i64 = -1
 
-const BASE: i64 = 500
+private const BASE: i64 = 500
 
 impl Span {
-    pub const ZERO: Span = 0
-    pub const TICK: Self = 1
-    pub const SECOND: Span = BASE as Span * 2
-    const HIDDEN: Span = 77
+    const ZERO: Span = 0
+    const TICK: Self = 1
+    const SECOND: Span = BASE as Span * 2
+    private const HIDDEN: Span = 77
 
     fn hidden() -> Span { Self.HIDDEN }
 
@@ -24,11 +24,11 @@ impl Span {
     }
 }
 
-pub type Limits = { depth: u32, name: str }
+type Limits = { depth: u32, name: str }
 
 impl Limits {
-    pub const DEFAULT: Limits = comptime Limits(widen(4), "default")
-    pub const DEPTHS: List[u32] = comptime List[Limits.DEFAULT.depth, u32.MAX]
+    const DEFAULT: Limits = comptime Limits(widen(4), "default")
+    const DEPTHS: List[u32] = comptime List[Limits.DEFAULT.depth, u32.MAX]
 }
 
-fn widen(n: u32) -> u32 { n * 16 }
+private fn widen(n: u32) -> u32 { n * 16 }

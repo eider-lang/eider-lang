@@ -8,4 +8,4 @@ impl tagged.Tag {
     fn saved(self) -> bool uses fs { fs.exists(sys.lit(".")) }
 }
 
-pub fn loaded() -> bool { true }
+fn loaded() -> bool { true }

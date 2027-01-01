@@ -21,10 +21,10 @@ import doc.model
 
 /// One test: where its fence starts, its info string and code, and the next block's text
 /// when that block is `output`.
-pub type Case = { file: List[u8], line: u32, info: List[u8], code: List[u8], has_output: bool, output: List[u8] }
+type Case = { file: List[u8], line: u32, info: List[u8], code: List[u8], has_output: bool, output: List[u8] }
 
 /// The tests in Markdown `text` from `file`, whose line 1 is the file's line `first`.
-pub fn cases(file: List[u8], text: List[u8], first: u32) -> List[Case] {
+fn cases(file: List[u8], text: List[u8], first: u32) -> List[Case] {
     let mut out: List[Case] = List.new()
     let cs = markdown.code_blocks(markdown.parse(text))
     for i in 0..cs.len() {
@@ -43,7 +43,7 @@ pub fn cases(file: List[u8], text: List[u8], first: u32) -> List[Case] {
 
 /// The tests in the doc comments of the API (module docs from their `doc_line`, items from
 /// the line above their `///` block's first line).
-pub fn api_cases(api: model.Api) -> List[Case] {
+fn api_cases(api: model.Api) -> List[Case] {
     let mut out: List[Case] = List.new()
     for md in api.modules {
         let file = fs.join(md.dir, md.file)
@@ -56,7 +56,7 @@ pub fn api_cases(api: model.Api) -> List[Case] {
     out
 }
 
-fn item_cases(api: model.Api, i: u32, file: List[u8], inout out: List[Case]) {
+private fn item_cases(api: model.Api, i: u32, file: List[u8], inout out: List[Case]) {
     let it = api.items[i as usize]
     if it.doc.len() > 0 {
         let n = bytes.split(it.doc, 10).len() as u32
@@ -67,14 +67,14 @@ fn item_cases(api: model.Api, i: u32, file: List[u8], inout out: List[Case]) {
 }
 
 /// What a test expects, from its info string.
-type Mode = { kind: u32, fragment: bool, code: List[u8], bad: List[u8] }
+private type Mode = { kind: u32, fragment: bool, code: List[u8], bad: List[u8] }
 
-const RUN: u32 = 0
-const FAIL: u32 = 1
-const TRAP: u32 = 2
-const IGNORE: u32 = 3
+private const RUN: u32 = 0
+private const FAIL: u32 = 1
+private const TRAP: u32 = 2
+private const IGNORE: u32 = 3
 
-fn mode_of(info: List[u8]) -> Mode {
+private fn mode_of(info: List[u8]) -> Mode {
     let mut m = Mode(RUN, false, List.new(), List.new())
     let parts = bytes.split(info, 44)
     for k in 1..parts.len() {
@@ -98,7 +98,7 @@ fn mode_of(info: List[u8]) -> Mode {
 }
 
 /// A fragment as a program: its `import` lines first, the rest inside `main`.
-pub fn program(code: List[u8], fragment: bool) -> List[u8] {
+fn program(code: List[u8], fragment: bool) -> List[u8] {
     if !fragment { return code }
     let mut imports: List[u8] = List.new()
     let mut body: List[u8] = List.new()
@@ -122,9 +122,9 @@ pub fn program(code: List[u8], fragment: bool) -> List[u8] {
 }
 
 /// The totals and a report line per failure.
-pub type Outcome = { passed: u32, failed: u32, ignored: u32, report: List[List[u8]] }
+type Outcome = { passed: u32, failed: u32, ignored: u32, report: List[List[u8]] }
 
-fn fail_line(c: Case, why: List[u8], detail: List[u8]) -> List[u8] {
+private fn fail_line(c: Case, why: List[u8], detail: List[u8]) -> List[u8] {
     let mut m = c.file.copy()
     m.push(58)
     bytes.append(inout m, bytes.from_u64(c.line as u64))
@@ -146,14 +146,14 @@ fn fail_line(c: Case, why: List[u8], detail: List[u8]) -> List[u8] {
     m
 }
 
-fn both(o: proc.Output) -> List[u8] {
+private fn both(o: proc.Output) -> List[u8] {
     let mut t = o.err.copy()
     bytes.append(inout t, o.out.copy())
     t
 }
 
 /// Runs every case with compiler `eiderc`, each in its own directory under `tmp`.
-pub fn run(cases: List[Case], eiderc: List[u8], tmp: List[u8]) -> Outcome uses io, fs, net {
+fn run(cases: List[Case], eiderc: List[u8], tmp: List[u8]) -> Outcome uses io, fs, net {
     let mut res = Outcome(0, 0, 0, List.new())
     for n in 0..cases.len() {
         let c = cases[n].copy()
@@ -199,13 +199,13 @@ pub fn run(cases: List[Case], eiderc: List[u8], tmp: List[u8]) -> Outcome uses i
     res
 }
 
-fn argv1(a: List[u8]) -> List[List[u8]] {
+private fn argv1(a: List[u8]) -> List[List[u8]] {
     let mut l: List[List[u8]] = List.new()
     l.push(a)
     l
 }
 
-fn argv4(a: List[u8], b: List[u8], c: List[u8], d: List[u8]) -> List[List[u8]] {
+private fn argv4(a: List[u8], b: List[u8], c: List[u8], d: List[u8]) -> List[List[u8]] {
     let mut l = argv1(a)
     l.push(b)
     l.push(c)
@@ -213,13 +213,13 @@ fn argv4(a: List[u8], b: List[u8], c: List[u8], d: List[u8]) -> List[List[u8]] {
     l
 }
 
-fn argv5(a: List[u8], b: List[u8], c: List[u8], d: List[u8], e: List[u8]) -> List[List[u8]] {
+private fn argv5(a: List[u8], b: List[u8], c: List[u8], d: List[u8], e: List[u8]) -> List[List[u8]] {
     let mut l = argv4(a, b, c, d)
     l.push(e)
     l
 }
 
-fn start(argv: List[List[u8]]) -> Result[proc.Output, List[u8]] uses io, fs, net {
+private fn start(argv: List[List[u8]]) -> Result[proc.Output, List[u8]] uses io, fs, net {
     match proc.run_with(argv, proc.limited(30000)) {
         Ok(o) => Ok(o)
         Err(e) => Err(e.message.bytes())
@@ -227,7 +227,7 @@ fn start(argv: List[List[u8]]) -> Result[proc.Output, List[u8]] uses io, fs, net
 }
 
 /// One test: empty when it passes, else its report.
-fn one(c: Case, m: Mode, eiderc: List[u8], dir: List[u8], src: List[u8]) -> List[u8] uses io, fs, net {
+private fn one(c: Case, m: Mode, eiderc: List[u8], dir: List[u8], src: List[u8]) -> List[u8] uses io, fs, net {
     if m.kind == FAIL {
         let o = match start(argv4(eiderc, "check".bytes(), "--json".bytes(), src)) {
             Ok(x) => x

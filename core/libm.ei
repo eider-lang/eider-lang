@@ -7,74 +7,74 @@
 //! The functions are pure: they declare only `ffi`, which doesn't leave this package
 //! (docs/compiler.md "C8.5"), so std/math's functions declare no capability at all.
 
-extern "c" fn ec_m_sqrt(x: f64) -> f64
-extern "c" fn ec_m_cbrt(x: f64) -> f64
-extern "c" fn ec_m_exp(x: f64) -> f64
-extern "c" fn ec_m_exp2(x: f64) -> f64
-extern "c" fn ec_m_expm1(x: f64) -> f64
-extern "c" fn ec_m_log(x: f64) -> f64
-extern "c" fn ec_m_log2(x: f64) -> f64
-extern "c" fn ec_m_log10(x: f64) -> f64
-extern "c" fn ec_m_log1p(x: f64) -> f64
-extern "c" fn ec_m_sin(x: f64) -> f64
-extern "c" fn ec_m_cos(x: f64) -> f64
-extern "c" fn ec_m_tan(x: f64) -> f64
-extern "c" fn ec_m_asin(x: f64) -> f64
-extern "c" fn ec_m_acos(x: f64) -> f64
-extern "c" fn ec_m_atan(x: f64) -> f64
-extern "c" fn ec_m_sinh(x: f64) -> f64
-extern "c" fn ec_m_cosh(x: f64) -> f64
-extern "c" fn ec_m_tanh(x: f64) -> f64
-extern "c" fn ec_m_asinh(x: f64) -> f64
-extern "c" fn ec_m_acosh(x: f64) -> f64
-extern "c" fn ec_m_atanh(x: f64) -> f64
-extern "c" fn ec_m_floor(x: f64) -> f64
-extern "c" fn ec_m_ceil(x: f64) -> f64
-extern "c" fn ec_m_trunc(x: f64) -> f64
-extern "c" fn ec_m_round(x: f64) -> f64
-extern "c" fn ec_m_rint(x: f64) -> f64
-extern "c" fn ec_m_pow(x: f64, y: f64) -> f64
-extern "c" fn ec_m_atan2(x: f64, y: f64) -> f64
-extern "c" fn ec_m_hypot(x: f64, y: f64) -> f64
-extern "c" fn ec_m_fmod(x: f64, y: f64) -> f64
-extern "c" fn ec_m_fma(x: f64, y: f64, z: f64) -> f64
-extern "c" fn ec_f64_bits(x: f64) -> u64
-extern "c" fn ec_f64_from_bits(b: u64) -> f64
-extern "c" fn ec_f32_bits(x: f32) -> u32
-extern "c" fn ec_f32_from_bits(b: u32) -> f32
+private extern "c" fn ec_m_sqrt(x: f64) -> f64
+private extern "c" fn ec_m_cbrt(x: f64) -> f64
+private extern "c" fn ec_m_exp(x: f64) -> f64
+private extern "c" fn ec_m_exp2(x: f64) -> f64
+private extern "c" fn ec_m_expm1(x: f64) -> f64
+private extern "c" fn ec_m_log(x: f64) -> f64
+private extern "c" fn ec_m_log2(x: f64) -> f64
+private extern "c" fn ec_m_log10(x: f64) -> f64
+private extern "c" fn ec_m_log1p(x: f64) -> f64
+private extern "c" fn ec_m_sin(x: f64) -> f64
+private extern "c" fn ec_m_cos(x: f64) -> f64
+private extern "c" fn ec_m_tan(x: f64) -> f64
+private extern "c" fn ec_m_asin(x: f64) -> f64
+private extern "c" fn ec_m_acos(x: f64) -> f64
+private extern "c" fn ec_m_atan(x: f64) -> f64
+private extern "c" fn ec_m_sinh(x: f64) -> f64
+private extern "c" fn ec_m_cosh(x: f64) -> f64
+private extern "c" fn ec_m_tanh(x: f64) -> f64
+private extern "c" fn ec_m_asinh(x: f64) -> f64
+private extern "c" fn ec_m_acosh(x: f64) -> f64
+private extern "c" fn ec_m_atanh(x: f64) -> f64
+private extern "c" fn ec_m_floor(x: f64) -> f64
+private extern "c" fn ec_m_ceil(x: f64) -> f64
+private extern "c" fn ec_m_trunc(x: f64) -> f64
+private extern "c" fn ec_m_round(x: f64) -> f64
+private extern "c" fn ec_m_rint(x: f64) -> f64
+private extern "c" fn ec_m_pow(x: f64, y: f64) -> f64
+private extern "c" fn ec_m_atan2(x: f64, y: f64) -> f64
+private extern "c" fn ec_m_hypot(x: f64, y: f64) -> f64
+private extern "c" fn ec_m_fmod(x: f64, y: f64) -> f64
+private extern "c" fn ec_m_fma(x: f64, y: f64, z: f64) -> f64
+private extern "c" fn ec_f64_bits(x: f64) -> u64
+private extern "c" fn ec_f64_from_bits(b: u64) -> f64
+private extern "c" fn ec_f32_bits(x: f32) -> u32
+private extern "c" fn ec_f32_from_bits(b: u32) -> f32
 
-pub fn sqrt(x: f64) -> f64 uses ffi { unsafe { ec_m_sqrt(x) } }
-pub fn cbrt(x: f64) -> f64 uses ffi { unsafe { ec_m_cbrt(x) } }
-pub fn exp(x: f64) -> f64 uses ffi { unsafe { ec_m_exp(x) } }
-pub fn exp2(x: f64) -> f64 uses ffi { unsafe { ec_m_exp2(x) } }
-pub fn expm1(x: f64) -> f64 uses ffi { unsafe { ec_m_expm1(x) } }
-pub fn log(x: f64) -> f64 uses ffi { unsafe { ec_m_log(x) } }
-pub fn log2(x: f64) -> f64 uses ffi { unsafe { ec_m_log2(x) } }
-pub fn log10(x: f64) -> f64 uses ffi { unsafe { ec_m_log10(x) } }
-pub fn log1p(x: f64) -> f64 uses ffi { unsafe { ec_m_log1p(x) } }
-pub fn sin(x: f64) -> f64 uses ffi { unsafe { ec_m_sin(x) } }
-pub fn cos(x: f64) -> f64 uses ffi { unsafe { ec_m_cos(x) } }
-pub fn tan(x: f64) -> f64 uses ffi { unsafe { ec_m_tan(x) } }
-pub fn asin(x: f64) -> f64 uses ffi { unsafe { ec_m_asin(x) } }
-pub fn acos(x: f64) -> f64 uses ffi { unsafe { ec_m_acos(x) } }
-pub fn atan(x: f64) -> f64 uses ffi { unsafe { ec_m_atan(x) } }
-pub fn sinh(x: f64) -> f64 uses ffi { unsafe { ec_m_sinh(x) } }
-pub fn cosh(x: f64) -> f64 uses ffi { unsafe { ec_m_cosh(x) } }
-pub fn tanh(x: f64) -> f64 uses ffi { unsafe { ec_m_tanh(x) } }
-pub fn asinh(x: f64) -> f64 uses ffi { unsafe { ec_m_asinh(x) } }
-pub fn acosh(x: f64) -> f64 uses ffi { unsafe { ec_m_acosh(x) } }
-pub fn atanh(x: f64) -> f64 uses ffi { unsafe { ec_m_atanh(x) } }
-pub fn floor(x: f64) -> f64 uses ffi { unsafe { ec_m_floor(x) } }
-pub fn ceil(x: f64) -> f64 uses ffi { unsafe { ec_m_ceil(x) } }
-pub fn trunc(x: f64) -> f64 uses ffi { unsafe { ec_m_trunc(x) } }
-pub fn round(x: f64) -> f64 uses ffi { unsafe { ec_m_round(x) } }
-pub fn rint(x: f64) -> f64 uses ffi { unsafe { ec_m_rint(x) } }
-pub fn pow(x: f64, y: f64) -> f64 uses ffi { unsafe { ec_m_pow(x, y) } }
-pub fn atan2(x: f64, y: f64) -> f64 uses ffi { unsafe { ec_m_atan2(x, y) } }
-pub fn hypot(x: f64, y: f64) -> f64 uses ffi { unsafe { ec_m_hypot(x, y) } }
-pub fn fmod(x: f64, y: f64) -> f64 uses ffi { unsafe { ec_m_fmod(x, y) } }
-pub fn fma(x: f64, y: f64, z: f64) -> f64 uses ffi { unsafe { ec_m_fma(x, y, z) } }
-pub fn f64_bits(x: f64) -> u64 uses ffi { unsafe { ec_f64_bits(x) } }
-pub fn f64_from_bits(b: u64) -> f64 uses ffi { unsafe { ec_f64_from_bits(b) } }
-pub fn f32_bits(x: f32) -> u32 uses ffi { unsafe { ec_f32_bits(x) } }
-pub fn f32_from_bits(b: u32) -> f32 uses ffi { unsafe { ec_f32_from_bits(b) } }
+fn sqrt(x: f64) -> f64 uses ffi { unsafe { ec_m_sqrt(x) } }
+fn cbrt(x: f64) -> f64 uses ffi { unsafe { ec_m_cbrt(x) } }
+fn exp(x: f64) -> f64 uses ffi { unsafe { ec_m_exp(x) } }
+fn exp2(x: f64) -> f64 uses ffi { unsafe { ec_m_exp2(x) } }
+fn expm1(x: f64) -> f64 uses ffi { unsafe { ec_m_expm1(x) } }
+fn log(x: f64) -> f64 uses ffi { unsafe { ec_m_log(x) } }
+fn log2(x: f64) -> f64 uses ffi { unsafe { ec_m_log2(x) } }
+fn log10(x: f64) -> f64 uses ffi { unsafe { ec_m_log10(x) } }
+fn log1p(x: f64) -> f64 uses ffi { unsafe { ec_m_log1p(x) } }
+fn sin(x: f64) -> f64 uses ffi { unsafe { ec_m_sin(x) } }
+fn cos(x: f64) -> f64 uses ffi { unsafe { ec_m_cos(x) } }
+fn tan(x: f64) -> f64 uses ffi { unsafe { ec_m_tan(x) } }
+fn asin(x: f64) -> f64 uses ffi { unsafe { ec_m_asin(x) } }
+fn acos(x: f64) -> f64 uses ffi { unsafe { ec_m_acos(x) } }
+fn atan(x: f64) -> f64 uses ffi { unsafe { ec_m_atan(x) } }
+fn sinh(x: f64) -> f64 uses ffi { unsafe { ec_m_sinh(x) } }
+fn cosh(x: f64) -> f64 uses ffi { unsafe { ec_m_cosh(x) } }
+fn tanh(x: f64) -> f64 uses ffi { unsafe { ec_m_tanh(x) } }
+fn asinh(x: f64) -> f64 uses ffi { unsafe { ec_m_asinh(x) } }
+fn acosh(x: f64) -> f64 uses ffi { unsafe { ec_m_acosh(x) } }
+fn atanh(x: f64) -> f64 uses ffi { unsafe { ec_m_atanh(x) } }
+fn floor(x: f64) -> f64 uses ffi { unsafe { ec_m_floor(x) } }
+fn ceil(x: f64) -> f64 uses ffi { unsafe { ec_m_ceil(x) } }
+fn trunc(x: f64) -> f64 uses ffi { unsafe { ec_m_trunc(x) } }
+fn round(x: f64) -> f64 uses ffi { unsafe { ec_m_round(x) } }
+fn rint(x: f64) -> f64 uses ffi { unsafe { ec_m_rint(x) } }
+fn pow(x: f64, y: f64) -> f64 uses ffi { unsafe { ec_m_pow(x, y) } }
+fn atan2(x: f64, y: f64) -> f64 uses ffi { unsafe { ec_m_atan2(x, y) } }
+fn hypot(x: f64, y: f64) -> f64 uses ffi { unsafe { ec_m_hypot(x, y) } }
+fn fmod(x: f64, y: f64) -> f64 uses ffi { unsafe { ec_m_fmod(x, y) } }
+fn fma(x: f64, y: f64, z: f64) -> f64 uses ffi { unsafe { ec_m_fma(x, y, z) } }
+fn f64_bits(x: f64) -> u64 uses ffi { unsafe { ec_f64_bits(x) } }
+fn f64_from_bits(b: u64) -> f64 uses ffi { unsafe { ec_f64_from_bits(b) } }
+fn f32_bits(x: f32) -> u32 uses ffi { unsafe { ec_f32_bits(x) } }
+fn f32_from_bits(b: u32) -> f32 uses ffi { unsafe { ec_f32_from_bits(b) } }

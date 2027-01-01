@@ -6,7 +6,7 @@
 import std.bytes
 
 /// style.css.
-pub fn css() -> List[u8] {
+fn css() -> List[u8] {
     let mut out: List[u8] = List.new()
     for l in [
         r":root {",
@@ -134,13 +134,13 @@ pub fn css() -> List[u8] {
 }
 
 /// The script in every page's `<head>`: the stored theme, before the page is drawn.
-pub fn theme_js() -> List[u8] {
+fn theme_js() -> List[u8] {
     r"(function(){try{var t=localStorage.getItem('eider-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})();".bytes()
 }
 
 /// The script at the end of every page: the theme toggle, the menu, and the search over
 /// `window.EIDER_INDEX` (search-index.js): entries `[name, kind, path, summary, url]`.
-pub fn page_js() -> List[u8] {
+fn page_js() -> List[u8] {
     let mut out: List[u8] = List.new()
     for l in [
         r"(function(){",

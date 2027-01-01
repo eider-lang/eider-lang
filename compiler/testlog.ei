@@ -12,23 +12,23 @@ import std.fs
 import std.io
 import eiderc.driver
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
 /// The options: `seeds` is `FROM:COUNT` (empty: the tests' own); `only`: the hashes of the tests to run, separated
 /// by commas (empty: all); `data`: the file a package run reads this file's log from (`--test-data`).
-pub type Opts = { seeds: List[u8], replay: List[u8], failed: bool, slowest: u64, data: List[u8], only: List[u8] }
+type Opts = { seeds: List[u8], replay: List[u8], failed: bool, slowest: u64, data: List[u8], only: List[u8] }
 
-pub fn no_opts() -> Opts { Opts(List.new(), List.new(), false, 0, List.new(), List.new()) }
+fn no_opts() -> Opts { Opts(List.new(), List.new(), false, 0, List.new(), List.new()) }
 
 /// One test of a run. `failed` also when the program stopped in it.
-pub type Entry = { hash: List[u8], name: List[u8], failed: bool, ns: u64, code: List[u8], replayed: bool }
+type Entry = { hash: List[u8], name: List[u8], failed: bool, ns: u64, code: List[u8], replayed: bool }
 
-fn after(l: List[u8], word: str) -> Option[List[u8]] {
+private fn after(l: List[u8], word: str) -> Option[List[u8]] {
     if !bytes.starts_with(l, s(word)) { return None }
     Some(bytes.slice(l, word.len(), l.len()))
 }
 
-pub fn entries(log: List[u8]) -> List[Entry] {
+fn entries(log: List[u8]) -> List[Entry] {
     let mut out: List[Entry] = List.new()
     for l in bytes.split(log, 10) {
         match after(l, "test ") {
@@ -59,7 +59,7 @@ pub fn entries(log: List[u8]) -> List[Entry] {
 }
 
 /// Whether `code` has the form of a replay code: the test's hash, what std/testing made, its data.
-pub fn is_code(code: List[u8]) -> bool {
+fn is_code(code: List[u8]) -> bool {
     let p = bytes.split(code, 45)
     if p.len() != 3 || p[0].len() != 8 || p[1].len() != 17 || p[2].len() % 2 != 0 { return false }
     if p[1][0] != 112 && p[1][0] != 102 { return false }
@@ -73,7 +73,7 @@ pub fn is_code(code: List[u8]) -> bool {
 // ---- the failures of the last run
 
 /// The file that keeps them for test file `file`; empty without a cache.
-fn record(file: List[u8]) -> List[u8] uses io, fs {
+private fn record(file: List[u8]) -> List[u8] uses io, fs {
     let cache = driver.cache_dir()
     if cache.len() == 0 { return cache }
     let mut parts: List[List[u8]] = List.new()
@@ -83,7 +83,7 @@ fn record(file: List[u8]) -> List[u8] uses io, fs {
 }
 
 /// The hashes of the tests of `file` that failed when they last ran; None: no run is on record.
-pub fn recorded(file: List[u8]) -> Option[List[List[u8]]] uses io, fs {
+fn recorded(file: List[u8]) -> Option[List[List[u8]]] uses io, fs {
     let p = record(file)
     if p.len() == 0 { return None }
     match fs.read(p) {
@@ -97,7 +97,7 @@ pub fn recorded(file: List[u8]) -> Option[List[List[u8]]] uses io, fs {
 }
 
 /// Puts the outcome of a run on record. In a run of some of the tests (not `whole`) the others stay as they were.
-fn keep(file: List[u8], es: List[Entry], whole: bool) uses io, fs {
+private fn keep(file: List[u8], es: List[Entry], whole: bool) uses io, fs {
     let p = record(file)
     if p.len() == 0 { return }
     let mut out: List[u8] = List.new()
@@ -121,7 +121,7 @@ fn keep(file: List[u8], es: List[Entry], whole: bool) uses io, fs {
 }
 
 /// What `--failed` says when there is nothing to run again.
-pub fn nothing_failed(what: List[u8], known: bool) uses io {
+fn nothing_failed(what: List[u8], known: bool) uses io {
     if known {
         io.errln(bytes.concat(s("eiderc: nothing to run again: no test of "), bytes.concat(what, s(" failed when it last ran"))))
     } else {
@@ -131,7 +131,7 @@ pub fn nothing_failed(what: List[u8], known: bool) uses io {
 
 // ---- the report
 
-fn command(file: List[u8], release: bool) -> List[u8] {
+private fn command(file: List[u8], release: bool) -> List[u8] {
     let mut m = s("  eider test ")
     bytes.append(inout m, quoted(if bytes.starts_with(file, s("./")) { bytes.slice(file, 2, file.len()) } else { file }))
     if release { bytes.append(inout m, s(" --release")) }
@@ -139,7 +139,7 @@ fn command(file: List[u8], release: bool) -> List[u8] {
 }
 
 /// `x` as one word of a command line: as it is when it is plain, else in double quotes.
-fn quoted(x: List[u8]) -> List[u8] {
+private fn quoted(x: List[u8]) -> List[u8] {
     let mut plain = x.len() > 0
     for c in x { if !(bytes.is_ident(c) || c == 45 || c == 46 || c == 47 || c == 58) { plain = false } }
     if plain { return x.copy() }
@@ -152,10 +152,10 @@ fn quoted(x: List[u8]) -> List[u8] {
     m
 }
 
-const SHOWN: u64 = 5
+private const SHOWN: u64 = 5
 
 /// The command that repeats each failure (the first few; then the one for all of them).
-fn again(file: List[u8], es: List[Entry], release: bool) uses io {
+private fn again(file: List[u8], es: List[Entry], release: bool) uses io {
     let mut n: u64 = 0
     for e in es {
         if !e.failed { continue }
@@ -180,14 +180,14 @@ fn again(file: List[u8], es: List[Entry], release: bool) uses io {
 }
 
 /// One test of `--slowest`; `file` is empty in a run of one file.
-pub type Timed = { file: List[u8], name: List[u8], ns: u64 }
+type Timed = { file: List[u8], name: List[u8], ns: u64 }
 
-pub fn timed(file: List[u8], es: List[Entry], inout out: List[Timed]) {
+fn timed(file: List[u8], es: List[Entry], inout out: List[Timed]) {
     for e in es { out.push(Timed(file, e.name, e.ns)) }
 }
 
 /// The `n` slowest tests, the slowest first.
-pub fn slowest(ts: List[Timed], n: u64) uses io {
+fn slowest(ts: List[Timed], n: u64) uses io {
     let mut top: List[Timed] = List.new()
     for t in ts {
         let mut at = top.len()
@@ -216,7 +216,7 @@ pub fn slowest(ts: List[Timed], n: u64) uses io {
 
 /// After the run of `file`'s tests, which left `log` and ended with `code`: the record, the report, and the exit code (1 when
 /// a replay code had nothing to run). `whole`: no `--filter`.
-pub fn finish(o: Opts, file: List[u8], whole: bool, release: bool, log: List[u8], code: i32) -> i32 uses io, fs {
+fn finish(o: Opts, file: List[u8], whole: bool, release: bool, log: List[u8], code: i32) -> i32 uses io, fs {
     let es = entries(log)
     keep(file, es, whole && o.only.len() == 0)
     if o.data.len() > 0 { let _w = fs.write(o.data, log) }
@@ -238,6 +238,6 @@ pub fn finish(o: Opts, file: List[u8], whole: bool, release: bool, log: List[u8]
     1
 }
 
-pub fn no_test_for_code(what: List[u8]) uses io {
+fn no_test_for_code(what: List[u8]) uses io {
     io.errln(bytes.concat(s("eiderc: `--replay`: the code is for no test of "), bytes.concat(what, s(" (was the test renamed?)"))))
 }

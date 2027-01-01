@@ -2,4 +2,4 @@
 import std.fs
 import core.sys
 
-pub fn present() -> bool uses fs { fs.exists(sys.lit(".")) }
+fn present() -> bool uses fs { fs.exists(sys.lit(".")) }

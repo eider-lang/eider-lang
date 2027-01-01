@@ -46,12 +46,12 @@ item        = import | module_line
             | [vis] "gen" fn_item
             | [vis] "unsafe" fn_item
             | [vis] "extern" "\"c\"" fn_signature
-            | [vis] "export" fn_item
+            | "export" fn_item
             | [vis] const_item
             | [vis] trait_item
             | impl_item
             | test_item
-vis         = "pub" ["(" "pkg" ")"]
+vis         = "private" | "internal"
 
 import      = "import" mpath ["as" IDENT]
             | "import" IDENT "=" "comptime" expr          (* a generated module *)
@@ -68,7 +68,7 @@ path        = IDENT ["." IDENT]
 type_item   = "type" IDENT [generics] "=" ( record_body | variants | ["distinct"] type [range] )
 range       = "range" int_bound "..=" int_bound
 record_body = "{" [ field { fsep field } [fsep] ] "}"     fsep = "," | NL
-field       = attrs IDENT ":" type
+field       = attrs [vis] IDENT ":" type
 variants    = variant { "|" variant }
 variant     = "|" attrs IDENT [ "(" [ vfield { "," vfield } [","] ] ")" ]
 attr_item   = "attr" IDENT "{" [ attr_key { "," attr_key } [","] ] "}"
@@ -85,7 +85,7 @@ const_item  = "const" IDENT ":" type "=" ["comptime"] expr
 trait_item  = "trait" IDENT "{" { sep } { trait_member { sep } } "}"
 trait_member = attrs fn_signature [block] | "type" IDENT
 impl_item   = "impl" [generics] type ["for" type] "{" { sep } { impl_member { sep } } "}"
-impl_member = attrs fn_item | attrs [vis] const_item | "type" IDENT "=" type
+impl_member = attrs [vis] fn_item | attrs [vis] const_item | "type" IDENT "=" type
 test_item   = "test" string block
 ```
 
@@ -110,16 +110,14 @@ test_item   = "test" string block
   only after a distinct type's base, on the same line) gives it a
   [range](types.md#range-types).
 - In `impl T for U`, `T` is the trait: a name, or a name with type arguments
-  (`From[E]`); `impl` without `for` is inherent. `pub` doesn't apply to `impl` or `test`
-  (E0001).
+  (`From[E]`); `impl` without `for` is inherent. An `impl` or `test` has no
+  visibility (E0001), and neither has a method in an `impl T for U`.
 - `extern "c"` declares a function without a body (a body is E0001); the ABI string must be
   exactly `"c"`. In a trait, a method with a body is a
   [default method](traits.md), which an impl may leave out.
 - The `self` parameter has no type; it is the receiver (`Self`).
-- `export fn` is always public (`pub export fn` is accepted and means the same).
-- Methods in an `impl` or `trait` are written without `pub`: they have their type's
-  visibility. A `const` in an impl takes `pub` or `pub(pkg)` as one of the module does; it is
-  accepted only in `impl Name`, not in a trait impl, a generic impl or `impl Name[T]` (E0001).
+- `export fn` is always public. `private` and `internal` are ordinary names anywhere else, and `pub` is reserved (E0001).
+- A `const` in an impl is accepted only in `impl Name`, not in a trait impl, a generic impl or `impl Name[T]` (E0001).
 
 ## Types
 

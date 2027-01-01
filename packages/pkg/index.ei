@@ -25,17 +25,17 @@ import pkg.semver
 import pkg.store
 
 /// One published version. `yanked` is the reason it was withdrawn ("" when it was not).
-pub type Entry = { name: List[u8], source: List[u8], version: List[u8], commit: List[u8], hash: List[u8], eider: List[u8], about: List[u8], caps: List[List[u8]], yanked: List[u8] }
+type Entry = { name: List[u8], source: List[u8], version: List[u8], commit: List[u8], hash: List[u8], eider: List[u8], about: List[u8], caps: List[List[u8]], yanked: List[u8] }
 
 /// The index, and what the user should know about how it was read ("" when nothing).
-pub type Index = { entries: List[Entry], note: String }
+type Index = { entries: List[Entry], note: String }
 
-fn text(b: List[u8]) -> String { sys.to_string(b) }
+private fn text(b: List[u8]) -> String { sys.to_string(b) }
 
-fn default_url() -> List[u8] { "https://eider-lang.github.io/registry/v1/index.jsonl".bytes() }
+private fn default_url() -> List[u8] { "https://eider-lang.github.io/registry/v1/index.jsonl".bytes() }
 
 /// Where the index is; None when EIDER_INDEX is `off`.
-pub fn place() -> Option[List[u8]] uses io {
+fn place() -> Option[List[u8]] uses io {
     match env.get("EIDER_INDEX".bytes()) {
         Some(v) => {
             let t = bytes.trim(v)
@@ -47,7 +47,7 @@ pub fn place() -> Option[List[u8]] uses io {
 }
 
 /// True when EIDER_INDEX names an index.
-pub fn chosen() -> bool uses io {
+fn chosen() -> bool uses io {
     match env.get("EIDER_INDEX".bytes()) {
         Some(v) => bytes.trim(v).len() > 0
         None => false
@@ -56,7 +56,7 @@ pub fn chosen() -> bool uses io {
 
 // ---- reading
 
-fn hex(s: List[u8], n: usize) -> bool {
+private fn hex(s: List[u8], n: usize) -> bool {
     if s.len() != n { return false }
     for c in s {
         if !(bytes.is_digit(c) || (c >= 97 && c <= 102)) { return false }
@@ -65,14 +65,14 @@ fn hex(s: List[u8], n: usize) -> bool {
 }
 
 /// `s` on one line, without control characters.
-fn shown(s: List[u8]) -> List[u8] {
+private fn shown(s: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     for c in s { out.push(if c < 32 || c == 127 { 32 } else { c }) }
     out
 }
 
 /// One line; None for a line format this eider-pkg does not know (`v` other than 1).
-fn entry(line: List[u8]) -> Result[Option[Entry], error.Failure] {
+private fn entry(line: List[u8]) -> Result[Option[Entry], error.Failure] {
     let j = osv.parse_json(line)?
     match osv.member(j, "v") {
         osv.Num(n) => { if !bytes.eq(n, "1".bytes()) { return Ok(None) } }
@@ -103,7 +103,7 @@ fn entry(line: List[u8]) -> Result[Option[Entry], error.Failure] {
     Ok(Some(Entry(name, shown(source), ver, commit, hash, osv.text_of(osv.member(j, "eider")), shown(osv.text_of(osv.member(j, "description"))), used, yanked)))
 }
 
-pub fn parse(src: List[u8]) -> Result[List[Entry], error.Failure] {
+fn parse(src: List[u8]) -> Result[List[Entry], error.Failure] {
     let mut out: List[Entry] = List.new()
     for line in bytes.split(src, 10) {
         if bytes.trim(line).len() == 0 { continue }
@@ -116,7 +116,7 @@ pub fn parse(src: List[u8]) -> Result[List[Entry], error.Failure] {
 }
 
 /// GET `url` into the store's copy, unless that is still current.
-fn refresh(home: List[u8], url: List[u8], copy: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
+private fn refresh(home: List[u8], url: List[u8], copy: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     let tag = bytes.concat(copy, ".etag".bytes())
     let tmp = store.staging(home, "index".bytes())?
     fs.mkdir_all(tmp)?
@@ -141,7 +141,7 @@ fn refresh(home: List[u8], url: List[u8], copy: List[u8]) -> Result[bool, error.
     r
 }
 
-fn got(home: List[u8], ran: Result[proc.Output, ioerror.Error], body: List[u8], new_tag: List[u8], copy: List[u8], tag: List[u8]) -> Result[bool, error.Failure] uses io, fs {
+private fn got(home: List[u8], ran: Result[proc.Output, ioerror.Error], body: List[u8], new_tag: List[u8], copy: List[u8], tag: List[u8]) -> Result[bool, error.Failure] uses io, fs {
     let o = match ran {
         Ok(o) => o
         Err(_) => { return error.fail("cannot run curl") }
@@ -162,7 +162,7 @@ fn got(home: List[u8], ran: Result[proc.Output, ioerror.Error], body: List[u8], 
 
 /// The index, brought up to date first unless `offline`. When that fails the copy in the store
 /// serves, with a note.
-pub fn load(home: List[u8], offline: bool) -> Result[Index, error.Failure] uses io, fs, net {
+fn load(home: List[u8], offline: bool) -> Result[Index, error.Failure] uses io, fs, net {
     let url = match place() {
         Some(u) => u
         None => { return error.fail("the registry is turned off (EIDER_INDEX=off)") }
@@ -195,10 +195,10 @@ pub fn load(home: List[u8], offline: bool) -> Result[Index, error.Failure] uses 
 
 // ---- which version
 
-fn at_least(v: semver.Version, major: u64, minor: u64) -> bool { v.major > major || (v.major == major && v.minor >= minor) }
+private fn at_least(v: semver.Version, major: u64, minor: u64) -> bool { v.major > major || (v.major == major && v.minor >= minor) }
 
 /// Whether `eider = "<need>"` accepts the toolchain `v`. A need that does not parse accepts nothing.
-pub fn accepts(need: List[u8], v: semver.Version) -> bool {
+fn accepts(need: List[u8], v: semver.Version) -> bool {
     let s = bytes.trim(need)
     if s.len() == 0 { return true }
     if !manifest.valid_need(s) { return false }
@@ -219,9 +219,9 @@ pub fn accepts(need: List[u8], v: semver.Version) -> bool {
     above && !at_least(v, c, d)
 }
 
-fn running() -> semver.Version { semver.Version(version.MAJOR as u64, version.MINOR as u64, version.PATCH as u64) }
+private fn running() -> semver.Version { semver.Version(version.MAJOR as u64, version.MINOR as u64, version.PATCH as u64) }
 
-fn newer(a: Entry, b: Entry) -> bool {
+private fn newer(a: Entry, b: Entry) -> bool {
     match (semver.parse(a.version), semver.parse(b.version)) {
         (Some(x), Some(y)) => semver.compare(x, y) > 0
         _ => false
@@ -230,7 +230,7 @@ fn newer(a: Entry, b: Entry) -> bool {
 
 /// The newest entry of a package that was not yanked and accepts this toolchain; else the newest
 /// one not yanked, with false.
-fn newest(es: List[Entry]) -> Option[(Entry, bool)] {
+private fn newest(es: List[Entry]) -> Option[(Entry, bool)] {
     let me = running()
     let mut best: Option[(Entry, bool)] = None
     for e in es {
@@ -250,7 +250,7 @@ fn newest(es: List[Entry]) -> Option[(Entry, bool)] {
 
 /// What identifies a source: no scheme, user or `.git`, the host in lower case (all of it on
 /// GitHub, where case makes no difference).
-pub fn canonical(url: List[u8]) -> List[u8] {
+fn canonical(url: List[u8]) -> List[u8] {
     let mut s = url.copy()
     match bytes.find(s, "://".bytes(), 0) {
         Some(i) => { s = bytes.slice(s, i + 3, s.len()) }
@@ -279,14 +279,14 @@ pub fn canonical(url: List[u8]) -> List[u8] {
     out
 }
 
-fn lower(s: List[u8]) -> List[u8] {
+private fn lower(s: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     for c in s { out.push(if c >= 65 && c <= 90 { c + 32 } else { c }) }
     out
 }
 
 /// The entries by package (source), in the index's order.
-fn packages(es: List[Entry]) -> List[List[Entry]] {
+private fn packages(es: List[Entry]) -> List[List[Entry]] {
     let mut keys: List[List[u8]] = List.new()
     let mut out: List[List[Entry]] = List.new()
     for e in es {
@@ -306,7 +306,7 @@ fn packages(es: List[Entry]) -> List[List[Entry]] {
 
 /// The version `add <name>` takes: `want`, or the newest that this toolchain can build when
 /// `want` is "". Several packages of one name are an error that lists them.
-pub fn pick(es: List[Entry], name: List[u8], want: List[u8]) -> Result[Entry, error.Failure] {
+fn pick(es: List[Entry], name: List[u8], want: List[u8]) -> Result[Entry, error.Failure] {
     let mut mine: List[Entry] = List.new()
     for e in es {
         if bytes.eq(e.name, name) { mine.push(e) }
@@ -342,7 +342,7 @@ pub fn pick(es: List[Entry], name: List[u8], want: List[u8]) -> Result[Entry, er
 
 /// How well a package fits: 3 its name is a word, 2 its name has one in it, 1 every word is somewhere
 /// in its name, source or description, 0 not at all.
-fn rank(e: Entry, words: List[List[u8]]) -> u32 {
+private fn rank(e: Entry, words: List[List[u8]]) -> u32 {
     let mut hay = lower(e.name)
     hay.push(10)
     bytes.append(inout hay, canonical(e.source))
@@ -362,7 +362,7 @@ fn rank(e: Entry, words: List[List[u8]]) -> u32 {
 }
 
 /// The newest version of every package that has all `words`, best match first, then by name.
-pub fn search(es: List[Entry], words: List[List[u8]]) -> List[(Entry, bool)] {
+fn search(es: List[Entry], words: List[List[u8]]) -> List[(Entry, bool)] {
     let mut out: List[(Entry, bool)] = List.new()
     let mut ranks: List[u32] = List.new()
     for p in packages(es) {
@@ -393,7 +393,7 @@ pub fn search(es: List[Entry], words: List[List[u8]]) -> List[(Entry, bool)] {
 // ---- the published content
 
 /// Whether any of `ps` could be in the index: it comes from a server, or EIDER_INDEX names one.
-pub fn concerns(ps: List[lockfile.Pkg]) -> bool uses io {
+fn concerns(ps: List[lockfile.Pkg]) -> bool uses io {
     if place().is_none() { return false }
     if chosen() { return ps.len() > 0 }
     for p in ps {
@@ -404,7 +404,7 @@ pub fn concerns(ps: List[lockfile.Pkg]) -> bool uses io {
 
 /// Compare each of `ps` with what was published under its source and version. A difference is an error;
 /// the result is notes for the user (a withdrawn version, a version that is not in the index).
-pub fn check(es: List[Entry], ps: List[lockfile.Pkg]) -> Result[List[String], error.Failure] {
+fn check(es: List[Entry], ps: List[lockfile.Pkg]) -> Result[List[String], error.Failure] {
     let mut notes: List[String] = List.new()
     for p in ps {
         let k = canonical(p.loc)

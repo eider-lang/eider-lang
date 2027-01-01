@@ -2,7 +2,7 @@
 //! <name>`) writes (#116). Four kinds of project:
 //!
 //!   cli      a program with a `main` and a test (the default)
-//!   lib      a library: `entry = "<name>.ei"`, a `pub fn` and its test, no `main`
+//!   lib      a library: `entry = "<name>.ei"`, a function and its test, no `main`
 //!   service  an HTTP service on eider-http (a git dependency at the toolchain's MAJOR.MINOR.0,
 //!            granted what the server uses) with a router and a test through http/testing
 //!   wasm     a WebAssembly module: `export fn`s, built with `eider build --wasm <name>.ei`
@@ -14,19 +14,19 @@ import core.sys
 import core.version
 import std.bytes
 
-pub type File = { path: List[u8], text: List[u8] }
+type File = { path: List[u8], text: List[u8] }
 
 /// The template names, for the error that lists them.
-pub fn names() -> List[u8] { sys.lit("cli, lib, service, wasm") }
+fn names() -> List[u8] { sys.lit("cli, lib, service, wasm") }
 
-pub fn known(t: List[u8]) -> bool {
+fn known(t: List[u8]) -> bool {
     bytes.eq(t, sys.lit("cli")) || bytes.eq(t, sys.lit("lib")) || bytes.eq(t, sys.lit("service")) || bytes.eq(t, sys.lit("wasm"))
 }
 
-fn is(t: List[u8], s: str) -> bool { bytes.eq(t, sys.lit(s)) }
+private fn is(t: List[u8], s: str) -> bool { bytes.eq(t, sys.lit(s)) }
 
 /// The manifest of package `name` from template `t`.
-pub fn manifest(t: List[u8], name: List[u8]) -> List[u8] {
+fn manifest(t: List[u8], name: List[u8]) -> List[u8] {
     let mut m = sys.lit("[package]\nname = \"")
     bytes.append(inout m, name)
     bytes.append(inout m, sys.lit("\"\nversion = \"0.1.0\"\n"))
@@ -52,12 +52,12 @@ pub fn manifest(t: List[u8], name: List[u8]) -> List[u8] {
 }
 
 /// The source files of the template (the manifest is `manifest`).
-pub fn files(t: List[u8], name: List[u8]) -> List[File] {
+fn files(t: List[u8], name: List[u8]) -> List[File] {
     let mut out: List[File] = List.new()
     if is(t, "lib") {
         let mut p = name.copy()
         bytes.append(inout p, sys.lit(".ei"))
-        out.push(File(p, sys.lit("//! A library: `pub` items are what importers see (`import NAME`).\n\n/// The sum of two numbers.\npub fn add(a: i32, b: i32) -> i32 {{\n    a + b\n}}\n\ntest \"add\" {{\n    assert add(2, 3) == 5\n}}\n")))
+        out.push(File(p, sys.lit("//! A library: importers (`import NAME`) see what is not `private` or `internal`.\n\n/// The sum of two numbers.\nfn add(a: i32, b: i32) -> i32 {{\n    a + b\n}}\n\ntest \"add\" {{\n    assert add(2, 3) == 5\n}}\n")))
         return out
     }
     if is(t, "wasm") {

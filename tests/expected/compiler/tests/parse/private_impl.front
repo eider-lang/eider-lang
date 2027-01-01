@@ -1,0 +1,1 @@
+{"error":"E0001","span":{"file":"./compiler/tests/parse/private_impl.ei","line":2,"col":1},"message":"an `impl` has no visibility: write it before its methods and constants"}

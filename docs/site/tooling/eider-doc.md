@@ -19,14 +19,14 @@ the summary in lists and search results.
 //! Points and the distances between them.
 
 /// A place on the grid.
-pub type Point = {
+type Point = {
     /// Horizontal, growing to the right.
     x: i64,
     y: i64,
 }
 
 /// The point that is `by` further to the right.
-pub fn shifted(p: Point, by: i64) -> Point {
+fn shifted(p: Point, by: i64) -> Point {
     Point(p.x + by, p.y)
 }
 
@@ -39,20 +39,21 @@ fn main() uses io {
 Point { x: 11, y: 2 }
 ```
 
-`//!` at the top of the file describes the module. Only `pub` items appear on the site.
+`//!` at the top of the file describes the module. Items, fields and methods marked `private` or `internal` are left out.
 
 To read the documentation of a package in the terminal, without a site:
 
 ```text
 $ eider eiderc doc .
 module mylib/mylib (mylib.ei)
-    A library: `pub` items are what importers see (`import NAME`).
+    A library: what is not `private` or `internal` is what importers see (`import NAME`).
 
-pub fn add(a: i32, b: i32) -> i32
+fn add(a: i32, b: i32) -> i32
     The sum of two numbers.
 ```
 
-`--private` shows the other items too.
+`private` and `internal` items are left out, and so is a program's main file, which nothing can import. `--private` shows
+them too.
 
 ### Link to other items
 
@@ -172,7 +173,7 @@ For your own tools, `eider eiderc doc --json .` prints the API as JSON:
 "packages":[{"name":"std","dir":"/path/to/std","version":"0.13.0","description":"..."}],
 "modules":[
 {"package":"std","path":"stream","file":"stream.ei","doc":"...","doc_line":1,"items":[
-{"kind":"fn","name":"read_all","anchor":"read_all","sig":"pub fn read_all[R: Reader](inout r: R) -> Result[List[u8], Error] uses io","line":160,"public":true,"doc":"Everything up to end of stream.","generics":[{"name":"R","bounds":["Reader"]}],"uses":["io"],"links":[{"start":18,"end":24,"to":"std/stream#Reader"}]}
+{"kind":"fn","name":"read_all","anchor":"read_all","sig":"fn read_all[R: Reader](inout r: R) -> Result[List[u8], Error] uses io","line":160,"public":true,"doc":"Everything up to end of stream.","generics":[{"name":"R","bounds":["Reader"]}],"uses":["io"],"links":[{"start":18,"end":24,"to":"std/stream#Reader"}]}
 ]}]}
 ```
 

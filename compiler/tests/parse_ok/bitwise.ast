@@ -1,10 +1,10 @@
-(IFn 4:4 name=f end=4:29
-  param (Param 4:6 name=a
-    type (TName 4:9 name=u32))
-  param (Param 4:14 name=b
+(IFn 4:12 name=f private end=4:37
+  param (Param 4:14 name=a
     type (TName 4:17 name=u32))
-  ret (TName 4:25 name=bool)
-  body (Block 4:30 end=12:1
+  param (Param 4:22 name=b
+    type (TName 4:25 name=u32))
+  ret (TName 4:33 name=bool)
+  body (Block 4:38 end=12:1
     stmt (SLet 5:5 name=x
       init (EBinary 5:20 op=`&`
         lhs (EBinary 5:15 op=`>>`
@@ -49,11 +49,11 @@
             lhs (EIdent 11:21 name=a)
             rhs (EInt 11:26 value=1))
           rhs (EIdent 11:30 name=z))))))
-(IFn 14:4 name=g end=14:26
-  ret (TGeneric 14:11 name=Result
-    arg (TUnit 14:18)
-    arg (TName 14:22 name=str))
-  body (Block 14:27 end=20:1
+(IFn 14:12 name=g private end=14:34
+  ret (TGeneric 14:19 name=Result
+    arg (TUnit 14:26)
+    arg (TName 14:30 name=str))
+  body (Block 14:35 end=20:1
     stmt (SExpr 15:5
       expr (EMatch 15:5 end=18:5
         scrutinee (ECall 15:11 name=Ok

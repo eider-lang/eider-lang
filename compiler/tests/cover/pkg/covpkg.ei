@@ -1,5 +1,5 @@
 // the package's main module: `import covpkg` in sub/extra.ei and its own test are one file in the report
-pub fn half(n: i32) -> i32 {
+fn half(n: i32) -> i32 {
     n / 2
 }
 

@@ -47,98 +47,98 @@ import std.strings
 
 // ---- message types and flags
 
-pub const NLMSG_NOOP: u16 = 1
-pub const NLMSG_ERROR: u16 = 2
-pub const NLMSG_DONE: u16 = 3
-pub const NLMSG_OVERRUN: u16 = 4
+const NLMSG_NOOP: u16 = 1
+const NLMSG_ERROR: u16 = 2
+const NLMSG_DONE: u16 = 3
+const NLMSG_OVERRUN: u16 = 4
 
-pub const RTM_NEWLINK: u16 = 16
-pub const RTM_DELLINK: u16 = 17
-pub const RTM_GETLINK: u16 = 18
-pub const RTM_SETLINK: u16 = 19
-pub const RTM_NEWADDR: u16 = 20
-pub const RTM_DELADDR: u16 = 21
-pub const RTM_GETADDR: u16 = 22
-pub const RTM_NEWROUTE: u16 = 24
-pub const RTM_DELROUTE: u16 = 25
-pub const RTM_GETROUTE: u16 = 26
+const RTM_NEWLINK: u16 = 16
+const RTM_DELLINK: u16 = 17
+const RTM_GETLINK: u16 = 18
+const RTM_SETLINK: u16 = 19
+const RTM_NEWADDR: u16 = 20
+const RTM_DELADDR: u16 = 21
+const RTM_GETADDR: u16 = 22
+const RTM_NEWROUTE: u16 = 24
+const RTM_DELROUTE: u16 = 25
+const RTM_GETROUTE: u16 = 26
 
 /// Request flags. DUMP asks for every object (the answer is several messages, ended by
 /// NLMSG_DONE); ACK for an NLMSG_ERROR with code 0 on success; CREATE and EXCL as for `open(2)`.
-pub const F_REQUEST: u16 = 1
-pub const F_MULTI: u16 = 2
-pub const F_ACK: u16 = 4
-pub const F_DUMP_INTR: u16 = 16
-pub const F_DUMP: u16 = 768
-pub const F_REPLACE: u16 = 256
-pub const F_EXCL: u16 = 512
-pub const F_CREATE: u16 = 1024
+const F_REQUEST: u16 = 1
+const F_MULTI: u16 = 2
+const F_ACK: u16 = 4
+const F_DUMP_INTR: u16 = 16
+const F_DUMP: u16 = 768
+const F_REPLACE: u16 = 256
+const F_EXCL: u16 = 512
+const F_CREATE: u16 = 1024
 
 // in an NLMSG_ERROR: the request's payload was left out; attributes follow it
-const F_CAPPED: u16 = 256
-const F_ACK_TLVS: u16 = 512
-const NLMSGERR_ATTR_MSG: u16 = 1
+private const F_CAPPED: u16 = 256
+private const F_ACK_TLVS: u16 = 512
+private const NLMSGERR_ATTR_MSG: u16 = 1
 
 /// Set in an attribute's type when its payload is attributes; `attrs` reports the type without it.
-pub const NLA_F_NESTED: u16 = 32768
-const NLA_TYPE_MASK: u16 = 16383
+const NLA_F_NESTED: u16 = 32768
+private const NLA_TYPE_MASK: u16 = 16383
 
 // link attributes (IFLA_*)
-const IFLA_ADDRESS: u16 = 1
-const IFLA_IFNAME: u16 = 3
-const IFLA_MTU: u16 = 4
-const IFLA_LINK: u16 = 5
-const IFLA_MASTER: u16 = 10
-const IFLA_LINKINFO: u16 = 18
-const IFLA_NET_NS_PID: u16 = 19
-const IFLA_NET_NS_FD: u16 = 28
-const IFLA_INFO_KIND: u16 = 1
-const IFLA_INFO_DATA: u16 = 2
-const VETH_INFO_PEER: u16 = 1
+private const IFLA_ADDRESS: u16 = 1
+private const IFLA_IFNAME: u16 = 3
+private const IFLA_MTU: u16 = 4
+private const IFLA_LINK: u16 = 5
+private const IFLA_MASTER: u16 = 10
+private const IFLA_LINKINFO: u16 = 18
+private const IFLA_NET_NS_PID: u16 = 19
+private const IFLA_NET_NS_FD: u16 = 28
+private const IFLA_INFO_KIND: u16 = 1
+private const IFLA_INFO_DATA: u16 = 2
+private const VETH_INFO_PEER: u16 = 1
 
 // address attributes (IFA_*)
-const IFA_ADDRESS: u16 = 1
-const IFA_LOCAL: u16 = 2
-const IFA_LABEL: u16 = 3
+private const IFA_ADDRESS: u16 = 1
+private const IFA_LOCAL: u16 = 2
+private const IFA_LABEL: u16 = 3
 
 // route attributes (RTA_*)
-const RTA_DST: u16 = 1
-const RTA_OIF: u16 = 4
-const RTA_GATEWAY: u16 = 5
-const RTA_TABLE: u16 = 15
+private const RTA_DST: u16 = 1
+private const RTA_OIF: u16 = 4
+private const RTA_GATEWAY: u16 = 5
+private const RTA_TABLE: u16 = 15
 
-const AF_INET: u8 = 2
-const AF_INET6: u8 = 10
+private const AF_INET: u8 = 2
+private const AF_INET6: u8 = 10
 
 /// Link flags (`Link.flags`): administratively up; the driver has a carrier and can pass packets.
-pub const IFF_UP: u32 = 1
-pub const IFF_LOOPBACK: u32 = 8
-pub const IFF_RUNNING: u32 = 64
-pub const IFF_LOWER_UP: u32 = 65536
+const IFF_UP: u32 = 1
+const IFF_LOOPBACK: u32 = 8
+const IFF_RUNNING: u32 = 64
+const IFF_LOWER_UP: u32 = 65536
 
 /// The longest interface name, in bytes.
-pub const NAME_MAX: usize = 15
+const NAME_MAX: usize = 15
 
 // ---- little-endian fields
 
-fn put16(inout b: List[u8], v: u16) {
+private fn put16(inout b: List[u8], v: u16) {
     b.push((v & 255) as u8)
     b.push((v >> 8) as u8)
 }
 
-fn put32(inout b: List[u8], v: u32) {
+private fn put32(inout b: List[u8], v: u32) {
     b.push((v & 255) as u8)
     b.push(((v >> 8) & 255) as u8)
     b.push(((v >> 16) & 255) as u8)
     b.push((v >> 24) as u8)
 }
 
-fn set16(inout b: List[u8], at: usize, v: u16) {
+private fn set16(inout b: List[u8], at: usize, v: u16) {
     b[at] = (v & 255) as u8
     b[at + 1] = (v >> 8) as u8
 }
 
-fn set32(inout b: List[u8], at: usize, v: u32) {
+private fn set32(inout b: List[u8], at: usize, v: u32) {
     b[at] = (v & 255) as u8
     b[at + 1] = ((v >> 8) & 255) as u8
     b[at + 2] = ((v >> 16) & 255) as u8
@@ -146,29 +146,29 @@ fn set32(inout b: List[u8], at: usize, v: u32) {
 }
 
 /// The u16 at byte `at` of `b` (the caller has checked the length).
-pub fn get16(b: List[u8], at: usize) -> u16 { (b[at] as u16) | ((b[at + 1] as u16) << 8) }
+fn get16(b: List[u8], at: usize) -> u16 { (b[at] as u16) | ((b[at + 1] as u16) << 8) }
 
 /// The u32 at byte `at` of `b`.
-pub fn get32(b: List[u8], at: usize) -> u32 {
+fn get32(b: List[u8], at: usize) -> u32 {
     (b[at] as u32) | ((b[at + 1] as u32) << 8) | ((b[at + 2] as u32) << 16) | ((b[at + 3] as u32) << 24)
 }
 
 /// A u32 field read as the signed number it holds.
-fn signed(v: u32) -> i64 {
+private fn signed(v: u32) -> i64 {
     if v < 2147483648 { return v as i64 }
     (v as i64) - 4294967296
 }
 
 /// `n` rounded up to a multiple of 4: netlink aligns messages and attributes to 4 bytes.
-pub fn align4(n: usize) -> usize { (n + 3) / 4 * 4 }
+fn align4(n: usize) -> usize { (n + 3) / 4 * 4 }
 
-fn invalid(what: str) -> ioerror.Error {
+private fn invalid(what: str) -> ioerror.Error {
     let mut m = String.from("netlink: ")
     m.push_str(what)
     ioerror.new(ioerror.InvalidData, m)
 }
 
-fn bad_input(what: str) -> ioerror.Error {
+private fn bad_input(what: str) -> ioerror.Error {
     let mut m = String.from("netlink: ")
     m.push_str(what)
     ioerror.new(ioerror.InvalidInput, m)
@@ -179,10 +179,10 @@ fn bad_input(what: str) -> ioerror.Error {
 /// A request being built: the 16-byte header (length, type, flags, sequence number, port id),
 /// then the family's fixed part (`put_*`), then attributes (`attr*`, `begin`/`end`). `bytes`
 /// finishes it.
-pub type Message = { data: List[u8] }
+type Message = { data: List[u8] }
 
 /// A message of type `kind` with `flags` (F_REQUEST is added).
-pub fn message(kind: u16, flags: u16) -> Message {
+fn message(kind: u16, flags: u16) -> Message {
     let mut d: List[u8] = List.new()
     put32(inout d, 0)
     put16(inout d, kind)
@@ -268,11 +268,11 @@ impl Message {
 // ---- reading messages
 
 /// One message of a datagram: its header fields and what follows the header.
-pub type Msg = { kind: u16, flags: u16, seq: u32, pid: u32, body: List[u8] }
+type Msg = { kind: u16, flags: u16, seq: u32, pid: u32, body: List[u8] }
 
 /// The messages of one datagram read from a netlink socket. Err (InvalidData) when a length
 /// field does not fit the data.
-pub fn parse(d: List[u8]) -> Result[List[Msg], ioerror.Error] {
+fn parse(d: List[u8]) -> Result[List[Msg], ioerror.Error] {
     let mut out: List[Msg] = List.new()
     let mut at: usize = 0
     while at < d.len() {
@@ -286,11 +286,11 @@ pub fn parse(d: List[u8]) -> Result[List[Msg], ioerror.Error] {
 }
 
 /// One attribute: its type (without the nested and byte-order flag bits) and payload.
-pub type Attr = { kind: u16, data: List[u8] }
+type Attr = { kind: u16, data: List[u8] }
 
 /// The attributes in `b` from byte `from` on (after a family's fixed part; 0 for the payload of
 /// a nested attribute). Err (InvalidData) when a length does not fit.
-pub fn attrs(b: List[u8], from: usize) -> Result[List[Attr], ioerror.Error] {
+fn attrs(b: List[u8], from: usize) -> Result[List[Attr], ioerror.Error] {
     let mut out: List[Attr] = List.new()
     let mut at = from
     while at < b.len() {
@@ -304,7 +304,7 @@ pub fn attrs(b: List[u8], from: usize) -> Result[List[Attr], ioerror.Error] {
 }
 
 /// The payload of the first attribute of type `kind`, if there is one.
-pub fn find(list: List[Attr], kind: u16) -> Option[List[u8]] {
+fn find(list: List[Attr], kind: u16) -> Option[List[u8]] {
     for a in list {
         if a.kind == kind { return Some(a.data.copy()) }
     }
@@ -312,7 +312,7 @@ pub fn find(list: List[Attr], kind: u16) -> Option[List[u8]] {
 }
 
 /// Text up to the first NUL byte (attributes carry C strings).
-fn cstr(b: List[u8]) -> String {
+private fn cstr(b: List[u8]) -> String {
     let mut n: usize = 0
     while n < b.len() && b[n] != 0 { n += 1 }
     sys.to_string(bytes.slice(b, 0, n))
@@ -320,10 +320,10 @@ fn cstr(b: List[u8]) -> String {
 
 /// What an NLMSG_ERROR says: `code` 0 for an acknowledgement, else a negative errno, and the
 /// kernel's own explanation when it sent one (empty otherwise).
-pub type Status = { code: i64, text: String }
+type Status = { code: i64, text: String }
 
 /// Read the body of an NLMSG_ERROR message (`m.flags` says whether attributes follow).
-pub fn status_of(m: Msg) -> Result[Status, ioerror.Error] {
+fn status_of(m: Msg) -> Result[Status, ioerror.Error] {
     let b = m.body
     if b.len() < 4 { return Err(invalid("an error message is cut short")) }
     let code = signed(get32(b, 0))
@@ -348,7 +348,7 @@ pub fn status_of(m: Msg) -> Result[Status, ioerror.Error] {
 
 /// The error for a refused request: "<what>: <the system's text>[: <the kernel's explanation>]".
 /// ENODEV ("No such device") is kind NotFound; the rest as core/ABI.md "Error kinds".
-pub fn refused(what: String, s: Status) -> ioerror.Error {
+fn refused(what: String, s: Status) -> ioerror.Error {
     let mut m = what.copy()
     m.push_str(": ")
     m.append(sys.error_text(s.code))
@@ -364,10 +364,10 @@ pub fn refused(what: String, s: Status) -> ioerror.Error {
 /// at NLMSG_DONE, any other request at its acknowledgement (every request here asks for one).
 /// `msgs` are the answer's messages, without the NLMSG_DONE and the acknowledgement.
 /// `interrupted`: the kernel's tables changed during a dump, which may be inconsistent.
-pub type Reply = { seq: u32, dump: bool, msgs: List[Msg], done: bool, interrupted: bool }
+type Reply = { seq: u32, dump: bool, msgs: List[Msg], done: bool, interrupted: bool }
 
 /// An empty answer for the request with sequence number `seq`.
-pub fn reply(seq: u32, dump: bool) -> Reply { Reply(seq, dump, List.new(), false, false) }
+fn reply(seq: u32, dump: bool) -> Reply { Reply(seq, dump, List.new(), false, false) }
 
 impl Reply {
     /// Take in one datagram. Messages of other requests (another sequence number) are skipped.
@@ -403,23 +403,23 @@ impl Reply {
 /// under, 0 for none. `peer` is the index the link reports as its other half or lower link
 /// (a veth's peer when both are in one namespace), 0 for none. `mac` is the hardware address
 /// (6 bytes for Ethernet). `hw_type` is the ARPHRD_* number (1 Ethernet, 772 loopback, 65534 none).
-pub type Link = { index: i32, name: String, flags: u32, up: bool, kind: String, master: i32, peer: i32, mac: List[u8], mtu: u32, hw_type: u16 }
+type Link = { index: i32, name: String, flags: u32, up: bool, kind: String, master: i32, peer: i32, mac: List[u8], mtu: u32, hw_type: u16 }
 
 /// An address on a link: `addr` (family and bytes; the port is 0), the prefix length, the scope
 /// (0 global, 253 link, 254 host) and, for IPv4, the label (usually the link's name).
-pub type Address = { index: i32, addr: net.Addr, prefix_len: i32, scope: u8, label: String }
+type Address = { index: i32, addr: net.Addr, prefix_len: i32, scope: u8, label: String }
 
 /// A route of the main table: to `dst`/`prefix_len` (prefix 0: the default route) through
 /// `gateway` (None: directly on the link) out of link `index` (0 when the route names none).
-pub type Route = { dst: net.Addr, prefix_len: i32, gateway: Option[net.Addr], index: i32, table: u32 }
+type Route = { dst: net.Addr, prefix_len: i32, gateway: Option[net.Addr], index: i32, table: u32 }
 
-fn addr_of(family: u8, raw: List[u8]) -> Option[net.Addr] {
+private fn addr_of(family: u8, raw: List[u8]) -> Option[net.Addr] {
     if family == AF_INET && raw.len() == 4 { return Some(net.Addr(net.IPV4, 0, raw.copy(), 0, List.new())) }
     if family == AF_INET6 && raw.len() == 16 { return Some(net.ipv6(raw.copy(), 0)) }
     None
 }
 
-fn zero_addr(family: u8) -> net.Addr {
+private fn zero_addr(family: u8) -> net.Addr {
     let n: usize = if family == AF_INET { 4 } else { 16 }
     let mut ip: List[u8] = List.new()
     while ip.len() < n { ip.push(0) }
@@ -427,14 +427,14 @@ fn zero_addr(family: u8) -> net.Addr {
     net.ipv6(ip, 0)
 }
 
-fn family_of(a: net.Addr) -> Result[u8, ioerror.Error] {
+private fn family_of(a: net.Addr) -> Result[u8, ioerror.Error] {
     if a.family == net.IPV4 && a.ip.len() == 4 { return Ok(AF_INET) }
     if a.family == net.IPV6 && a.ip.len() == 16 { return Ok(AF_INET6) }
     Err(bad_input("an IPv4 or IPv6 address is needed"))
 }
 
 /// The link an RTM_NEWLINK message describes.
-pub fn link_of(m: Msg) -> Result[Link, ioerror.Error] {
+fn link_of(m: Msg) -> Result[Link, ioerror.Error] {
     let b = m.body
     if b.len() < 16 { return Err(invalid("a link message is cut short")) }
     let flags = get32(b, 8)
@@ -461,7 +461,7 @@ pub fn link_of(m: Msg) -> Result[Link, ioerror.Error] {
 }
 
 /// The address an RTM_NEWADDR message describes (None for a family other than IPv4 and IPv6).
-pub fn address_of(m: Msg) -> Result[Option[Address], ioerror.Error] {
+fn address_of(m: Msg) -> Result[Option[Address], ioerror.Error] {
     let b = m.body
     if b.len() < 8 { return Err(invalid("an address message is cut short")) }
     let family = b[0]
@@ -487,7 +487,7 @@ pub fn address_of(m: Msg) -> Result[Option[Address], ioerror.Error] {
 }
 
 /// The route an RTM_NEWROUTE message describes (None for another family).
-pub fn route_of(m: Msg) -> Result[Option[Route], ioerror.Error] {
+fn route_of(m: Msg) -> Result[Option[Route], ioerror.Error] {
     let b = m.body
     if b.len() < 12 { return Err(invalid("a route message is cut short")) }
     let family = b[0]
@@ -510,13 +510,13 @@ pub fn route_of(m: Msg) -> Result[Option[Route], ioerror.Error] {
     Ok(Some(r))
 }
 
-fn hex_digit(n: u8) -> u8 {
+private fn hex_digit(n: u8) -> u8 {
     if n < 10 { return 48 + n }
     87 + n
 }
 
 /// "52:54:00:12:34:56"
-pub fn mac_text(mac: List[u8]) -> String {
+fn mac_text(mac: List[u8]) -> String {
     let mut s = String.from("")
     let mut first = true
     for b in mac {
@@ -530,7 +530,7 @@ pub fn mac_text(mac: List[u8]) -> String {
 
 /// An address without its port: "10.0.0.1", or the eight hex groups of an IPv6 address with no
 /// zero compression ("fe80:0:0:0:0:0:0:1"), as `net.text` writes them. Empty for another family.
-pub fn ip_text(a: net.Addr) -> String {
+fn ip_text(a: net.Addr) -> String {
     let mut s = String.from("")
     if a.family == net.IPV4 && a.ip.len() == 4 {
         for i in 0..4 {
@@ -556,7 +556,7 @@ pub fn ip_text(a: net.Addr) -> String {
 
 // ---- requests: the messages
 
-fn name_bytes(name: String) -> Result[List[u8], ioerror.Error] {
+private fn name_bytes(name: String) -> Result[List[u8], ioerror.Error] {
     let b = name.bytes()
     if b.len() == 0 || b.len() > NAME_MAX { return Err(bad_input("an interface name has 1 to 15 bytes")) }
     for c in b {
@@ -565,13 +565,13 @@ fn name_bytes(name: String) -> Result[List[u8], ioerror.Error] {
     Ok(b)
 }
 
-fn index_u32(index: i32) -> Result[u32, ioerror.Error] {
+private fn index_u32(index: i32) -> Result[u32, ioerror.Error] {
     if index <= 0 { return Err(bad_input("a link index is a positive number")) }
     Ok(index as u32)
 }
 
 /// A link message's fixed part (struct ifinfomsg): family, type, index, flags and which flags change.
-fn link_header(inout m: Message, index: u32, flags: u32, change: u32) {
+private fn link_header(inout m: Message, index: u32, flags: u32, change: u32) {
     m.put_u8(0)
     m.put_u8(0)
     m.put_u16(0)
@@ -581,14 +581,14 @@ fn link_header(inout m: Message, index: u32, flags: u32, change: u32) {
 }
 
 /// RTM_GETLINK for every link.
-pub fn links_request() -> Message {
+fn links_request() -> Message {
     let mut m = message(RTM_GETLINK, F_DUMP)
     link_header(inout m, 0, 0, 0)
     m
 }
 
 /// RTM_GETLINK for the link called `name`.
-pub fn link_by_name_request(name: String) -> Result[Message, ioerror.Error] {
+fn link_by_name_request(name: String) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_GETLINK, F_ACK)
     link_header(inout m, 0, 0, 0)
     m.attr_strz(IFLA_IFNAME, name_bytes(name)?)
@@ -596,7 +596,7 @@ pub fn link_by_name_request(name: String) -> Result[Message, ioerror.Error] {
 }
 
 /// RTM_NEWLINK creating a link of `kind` ("bridge", "dummy", ...) called `name`.
-pub fn add_link_request(name: String, kind: String) -> Result[Message, ioerror.Error] {
+fn add_link_request(name: String, kind: String) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_NEWLINK, F_ACK | F_CREATE | F_EXCL)
     link_header(inout m, 0, 0, 0)
     m.attr_strz(IFLA_IFNAME, name_bytes(name)?)
@@ -608,7 +608,7 @@ pub fn add_link_request(name: String, kind: String) -> Result[Message, ioerror.E
 
 /// RTM_NEWLINK creating a veth pair `name` and `peer`; the peer is created in network namespace
 /// `peer_ns` (a descriptor) when that is >= 0, else next to `name`.
-pub fn add_veth_request(name: String, peer: String, peer_ns: i32) -> Result[Message, ioerror.Error] {
+fn add_veth_request(name: String, peer: String, peer_ns: i32) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_NEWLINK, F_ACK | F_CREATE | F_EXCL)
     link_header(inout m, 0, 0, 0)
     m.attr_strz(IFLA_IFNAME, name_bytes(name)?)
@@ -626,14 +626,14 @@ pub fn add_veth_request(name: String, peer: String, peer_ns: i32) -> Result[Mess
     Ok(m)
 }
 
-fn set_link(index: i32) -> Result[Message, ioerror.Error] {
+private fn set_link(index: i32) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_SETLINK, F_ACK)
     link_header(inout m, index_u32(index)?, 0, 0)
     Ok(m)
 }
 
 /// RTM_SETLINK setting or clearing IFF_UP on link `index`.
-pub fn set_up_request(index: i32, up: bool) -> Result[Message, ioerror.Error] {
+fn set_up_request(index: i32, up: bool) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_SETLINK, F_ACK)
     let f: u32 = if up { IFF_UP } else { 0 }
     link_header(inout m, index_u32(index)?, f, IFF_UP)
@@ -641,7 +641,7 @@ pub fn set_up_request(index: i32, up: bool) -> Result[Message, ioerror.Error] {
 }
 
 /// RTM_SETLINK putting link `index` under `master` (a bridge's index; 0: under none).
-pub fn set_master_request(index: i32, master: i32) -> Result[Message, ioerror.Error] {
+fn set_master_request(index: i32, master: i32) -> Result[Message, ioerror.Error] {
     if master < 0 { return Err(bad_input("a link index is a positive number")) }
     let mut m = set_link(index)?
     m.attr_u32(IFLA_MASTER, master as u32)
@@ -649,7 +649,7 @@ pub fn set_master_request(index: i32, master: i32) -> Result[Message, ioerror.Er
 }
 
 /// RTM_DELLINK for link `index`.
-pub fn delete_link_request(index: i32) -> Result[Message, ioerror.Error] {
+fn delete_link_request(index: i32) -> Result[Message, ioerror.Error] {
     let mut m = message(RTM_DELLINK, F_ACK)
     link_header(inout m, index_u32(index)?, 0, 0)
     Ok(m)
@@ -658,7 +658,7 @@ pub fn delete_link_request(index: i32) -> Result[Message, ioerror.Error] {
 /// RTM_NEWADDR (`add`) or RTM_DELADDR for `addr`/`prefix_len` on link `index` (struct ifaddrmsg:
 /// family, prefix length, flags, scope, index). An IPv4 address in 127.0.0.0/8 gets host scope,
 /// as `ip` gives it.
-pub fn address_request(add: bool, index: i32, addr: net.Addr, prefix_len: i32) -> Result[Message, ioerror.Error] {
+fn address_request(add: bool, index: i32, addr: net.Addr, prefix_len: i32) -> Result[Message, ioerror.Error] {
     let family = family_of(addr)?
     let max: i32 = if family == AF_INET { 32 } else { 128 }
     if prefix_len < 0 || prefix_len > max { return Err(bad_input("the prefix length does not fit the address family")) }
@@ -676,7 +676,7 @@ pub fn address_request(add: bool, index: i32, addr: net.Addr, prefix_len: i32) -
 
 /// RTM_NEWROUTE (`add`) or RTM_DELROUTE in the main table (struct rtmsg: family, destination
 /// and source prefix lengths, tos, table, protocol, scope, type, flags). See `Socket.add_route`.
-pub fn route_request(add: bool, dst: net.Addr, prefix_len: i32, gateway: Option[net.Addr], index: i32) -> Result[Message, ioerror.Error] {
+fn route_request(add: bool, dst: net.Addr, prefix_len: i32, gateway: Option[net.Addr], index: i32) -> Result[Message, ioerror.Error] {
     let family = family_of(dst)?
     let max: i32 = if family == AF_INET { 32 } else { 128 }
     if prefix_len < 0 || prefix_len > max { return Err(bad_input("the prefix length does not fit the address family")) }
@@ -710,7 +710,7 @@ pub fn route_request(add: bool, dst: net.Addr, prefix_len: i32, gateway: Option[
     Ok(m)
 }
 
-fn dump_request(kind: u16) -> Message {
+private fn dump_request(kind: u16) -> Message {
     let mut m = message(kind, F_DUMP)
     // the fixed part is a family byte (0: all) and padding; the kernel reads no more of it in a dump
     m.put_u8(0)
@@ -721,13 +721,13 @@ fn dump_request(kind: u16) -> Message {
 // ---- the socket
 
 /// A netlink socket for rtnetlink (`open`, `open_in`). Close it with `close`.
-pub type Socket = { @[deprecated("the field will be private: use `raw()`", since = "0.13.1")] fd: i32, seq: u32 }
+type Socket = { internal fd: i32, internal seq: u32 }
 
 // more than the largest datagram the kernel builds for a dump
-const RECV_MAX: i64 = 262144
+private const RECV_MAX: i64 = 262144
 
 /// A socket for the network namespace of the caller.
-pub fn open() -> Result[Socket, ioerror.Error] uses sysadmin {
+fn open() -> Result[Socket, ioerror.Error] uses sysadmin {
     let n = osadmin.netlink_open(0, -1)
     if n < 0 { return Err(ioerror.from_status("netlink.open", n)) }
     Ok(Socket(n as i32, 0))
@@ -735,28 +735,27 @@ pub fn open() -> Result[Socket, ioerror.Error] uses sysadmin {
 
 /// A socket for the network namespace `ns` (a descriptor from `namespace.open`): every call on it
 /// lists and changes that namespace. Safe from any task (std/namespace, "Threads and tasks").
-pub fn open_in(ns: i32) -> Result[Socket, ioerror.Error] uses sysadmin {
+fn open_in(ns: i32) -> Result[Socket, ioerror.Error] uses sysadmin {
     if ns < 0 { return Err(bad_input("open_in: not a namespace descriptor")) }
     let n = osadmin.netlink_open(0, ns)
     if n < 0 { return Err(ioerror.from_status("netlink.open_in", n)) }
     Ok(Socket(n as i32, 0))
 }
 
-fn words(what: str, name: String) -> String {
+private fn words(what: str, name: String) -> String {
     let mut m = String.from(what)
     m.push_str(" ")
     m.append(name)
     m
 }
 
-fn words_n(what: str, index: i32) -> String {
+private fn words_n(what: str, index: i32) -> String {
     let mut m = String.from(what)
     m.push_str(" ")
     m.append(String.from_int(index as i64))
     m
 }
 
-@[allow(deprecated)]
 impl Socket {
     /// The descriptor (to poll it, or to subscribe it to groups by other means).
     fn raw(self) -> i32 { self.fd }

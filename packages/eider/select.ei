@@ -29,20 +29,20 @@ import eider.vers
 import eider.home
 
 /// A toolchain's programs. `kind` is "install" or "checkout".
-pub type Tool = { root: List[u8], eiderc: List[u8], pkg: List[u8], doc: List[u8], version: List[u8], kind: List[u8] }
+type Tool = { root: List[u8], eiderc: List[u8], pkg: List[u8], doc: List[u8], version: List[u8], kind: List[u8] }
 
 /// The selected toolchain and why it was chosen.
-pub type Choice = { tool: Tool, why: List[u8] }
+type Choice = { tool: Tool, why: List[u8] }
 
 /// Why there is none: a version that isn't installed (`want`, asked for by `why`), or
 /// another error.
-pub type Miss = | Missing(want: vers.Want, why: List[u8]) | Failed(msg: String)
+type Miss = | Missing(want: vers.Want, why: List[u8]) | Failed(msg: String)
 
-fn errs(m: str) -> String { String.from(m) }
+private fn errs(m: str) -> String { String.from(m) }
 
-fn text(m: List[u8]) -> String { String.from_bytes(m).unwrap_or(String.from("?")) }
+private fn text(m: List[u8]) -> String { String.from_bytes(m).unwrap_or(String.from("?")) }
 
-fn first_line(t: List[u8]) -> List[u8] {
+private fn first_line(t: List[u8]) -> List[u8] {
     let mut v: List[u8] = List.new()
     for b in t {
         if b == 10 || b == 13 { break }
@@ -51,17 +51,17 @@ fn first_line(t: List[u8]) -> List[u8] {
     bytes.trim(v)
 }
 
-fn read_version(dir: List[u8]) -> List[u8] uses fs {
+private fn read_version(dir: List[u8]) -> List[u8] uses fs {
     match fs.read(fs.join(dir, "VERSION".bytes())) {
         Ok(t) => first_line(t)
         Err(_) => List.new()
     }
 }
 
-fn program(name: str) -> List[u8] { home.program(name) }
+private fn program(name: str) -> List[u8] { home.program(name) }
 
 /// The toolchain at `dir`: an install or a checkout.
-pub fn at_path(dir: List[u8]) -> Result[Tool, error.Failure] uses fs {
+fn at_path(dir: List[u8]) -> Result[Tool, error.Failure] uses fs {
     let d = fs.absolute(dir)?
     if fs.exists(fs.join(d, program("bin/eiderc"))) {
         return Ok(Tool(d, fs.join(d, program("bin/eiderc")), fs.join(d, program("bin/eider-pkg")), fs.join(d, program("bin/eider-doc")), read_version(d), "install".bytes()))
@@ -78,7 +78,7 @@ pub fn at_path(dir: List[u8]) -> Result[Tool, error.Failure] uses fs {
 }
 
 /// The installed toolchain `want` selects (the newest that matches).
-pub fn installed(h: List[u8], want: vers.Want) -> Option[Tool] uses fs {
+fn installed(h: List[u8], want: vers.Want) -> Option[Tool] uses fs {
     match vers.best(want, home.installed(h)) {
         Some(v) => match at_path(home.toolchain_dir(h, v)) {
             Ok(t) => Some(t)
@@ -89,7 +89,7 @@ pub fn installed(h: List[u8], want: vers.Want) -> Option[Tool] uses fs {
 }
 
 /// The toolchain that this program lies in, or empty when there is none.
-pub fn own() -> List[u8] uses io, fs {
+fn own() -> List[u8] uses io, fs {
     if sys.self_path() < 0 { return List.new() }
     match fs.canonical(sys.take()) {
         Ok(p) => {
@@ -101,7 +101,7 @@ pub fn own() -> List[u8] uses io, fs {
 }
 
 /// The toolchain at `own` when there is one and `want` accepts its version.
-fn own_for(own: List[u8], want: vers.Want) -> Option[Tool] uses fs {
+private fn own_for(own: List[u8], want: vers.Want) -> Option[Tool] uses fs {
     if own.len() == 0 { return None }
     let t = match at_path(own) {
         Ok(x) => x
@@ -112,7 +112,7 @@ fn own_for(own: List[u8], want: vers.Want) -> Option[Tool] uses fs {
 }
 
 /// The newest of `own` and the installed toolchains that `want` accepts.
-fn newest(h: List[u8], own: List[u8], want: vers.Want) -> Option[Tool] uses fs {
+private fn newest(h: List[u8], own: List[u8], want: vers.Want) -> Option[Tool] uses fs {
     let a = installed(h, want)
     let b = own_for(own, want)
     match b {
@@ -136,13 +136,13 @@ fn newest(h: List[u8], own: List[u8], want: vers.Want) -> Option[Tool] uses fs {
 // What `eider` reads of a project's eider.toml (#174): `eider` under [package], as a typed
 // record through eider-toml's document tree.
 @[derive(Deserialize), toml(unknown = "ignore")]
-type PackageT = { eider: Option[String] }
+private type PackageT = { eider: Option[String] }
 
 @[derive(Deserialize), toml(unknown = "ignore")]
-type ProjectT = { package: Option[PackageT] }
+private type ProjectT = { package: Option[PackageT] }
 
 /// The nearest eider.toml at or above `dir`, and its `eider` (empty when it has none).
-pub fn project(dir: List[u8]) -> Result[Option[(List[u8], List[u8])], error.Failure] uses fs {
+fn project(dir: List[u8]) -> Result[Option[(List[u8], List[u8])], error.Failure] uses fs {
     let mut d = dir.copy()
     while d.len() > 0 {
         let f = fs.join(d, "eider.toml".bytes())
@@ -188,13 +188,13 @@ pub fn project(dir: List[u8]) -> Result[Option[(List[u8], List[u8])], error.Fail
     Ok(None)
 }
 
-fn found(t: Tool, why: List[u8]) -> Result[Choice, Miss] { Ok(Choice(t, why)) }
+private fn found(t: Tool, why: List[u8]) -> Result[Choice, Miss] { Ok(Choice(t, why)) }
 
 /// The toolchain for a command (see the top of this file). `plus` is the text after `+`
 /// (empty when there was none), `env_tc` EIDER_TOOLCHAIN (empty when unset), `cwd` the
 /// working directory, `h` eider's home, `own` the toolchain this program lies in (empty when
 /// none) and `default` config.toml's `default`.
-pub fn select(plus: List[u8], env_tc: List[u8], cwd: List[u8], h: List[u8], own: List[u8], default: List[u8]) -> Result[Choice, Miss] uses fs {
+fn select(plus: List[u8], env_tc: List[u8], cwd: List[u8], h: List[u8], own: List[u8], default: List[u8]) -> Result[Choice, Miss] uses fs {
     if plus.len() > 0 {
         let mut why = "+".bytes()
         bytes.append(inout why, plus)

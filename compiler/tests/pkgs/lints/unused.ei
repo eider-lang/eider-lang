@@ -29,7 +29,7 @@ fn second() -> i32 { LIMIT }
 @[allow(unused_item)]
 fn silenced() {}
 
-pub fn open() {}
+fn open() {}
 
 fn _meant() {}
 

@@ -221,9 +221,9 @@ You want to rename a function or drop one, and other programs use it. Give them 
 
    ```eider
    @[deprecated("use `sum`", since = "1.3")]
-   pub fn add(a: i32, b: i32) -> i32 { sum(a, b) }
+   fn add(a: i32, b: i32) -> i32 { sum(a, b) }
 
-   pub fn sum(a: i32, b: i32) -> i32 { a + b }
+   fn sum(a: i32, b: i32) -> i32 { a + b }
 
    fn main() uses io { print(sum(1, 2)) }
    ```

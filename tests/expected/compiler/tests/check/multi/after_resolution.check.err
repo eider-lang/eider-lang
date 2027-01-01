@@ -8,7 +8,7 @@ error[E0801]: function `shapes.helper` is private to module `compiler/tests/chec
    |
 11 |     print(shapes.helper(1) + 1)
    |           ^
-  help: mark it `pub` in its own file to use it from other modules
+  help: it says `private`: remove the word in its own file to use it everywhere, or write `internal` for this package only
 error[E0401]: expected i32, found str
   --> compiler/tests/check/multi/after_resolution.ei:13:18
    |

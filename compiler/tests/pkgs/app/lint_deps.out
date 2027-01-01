@@ -7,9 +7,9 @@ warning[unused_uses]: `area` declares capability `io` in `uses` but its body nev
   help: remove it from `uses` (least privilege), or silence this with `@[allow(unused_uses)]` on the function
   fix: at 5:17 delete 8 insert ""
 warning[unused_result]: the `Result[i64, i64]` of this expression is dropped, and an error in it goes unnoticed
-  --> <root>/compiler/tests/pkgs/geo/util.ei:19:5
+  --> <root>/compiler/tests/pkgs/geo/util.ei:36:5
    |
-19 |     half(n)
+36 |     half(n)
    |     ^
   help: handle it (`match`, `?`), or write `let _ = ...` to drop it on purpose
 0 denied, 2 warnings

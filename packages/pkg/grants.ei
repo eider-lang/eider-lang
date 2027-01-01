@@ -12,9 +12,9 @@ import core.sys
 import std.bytes
 import pkg.manifest
 
-fn text(b: List[u8]) -> String { sys.to_string(b) }
+private fn text(b: List[u8]) -> String { sys.to_string(b) }
 
-pub fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
+fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
     for y in xs {
         if bytes.eq(x, y) { return true }
     }
@@ -22,7 +22,7 @@ pub fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
 }
 
 /// Distinct, in byte order.
-pub fn sorted(xs: List[List[u8]]) -> List[List[u8]] {
+fn sorted(xs: List[List[u8]]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for x in xs {
         if contains(out, x) { continue }
@@ -47,7 +47,7 @@ pub fn sorted(xs: List[List[u8]]) -> List[List[u8]] {
 }
 
 /// What is in `a` and not in `b`.
-pub fn minus(a: List[List[u8]], b: List[List[u8]]) -> List[List[u8]] {
+fn minus(a: List[List[u8]], b: List[List[u8]]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for x in a {
         if !contains(b, x) && !contains(out, x) { out.push(x) }
@@ -55,22 +55,22 @@ pub fn minus(a: List[List[u8]], b: List[List[u8]]) -> List[List[u8]] {
     out
 }
 
-pub fn union(a: List[List[u8]], b: List[List[u8]]) -> List[List[u8]] {
+fn union(a: List[List[u8]], b: List[List[u8]]) -> List[List[u8]] {
     let mut all = a.copy()
     for x in b { all.push(x) }
     sorted(all)
 }
 
-pub fn same(a: List[List[u8]], b: List[List[u8]]) -> bool { minus(a, b).len() == 0 && minus(b, a).len() == 0 }
+fn same(a: List[List[u8]], b: List[List[u8]]) -> bool { minus(a, b).len() == 0 && minus(b, a).len() == 0 }
 
 /// `a, b, c`, or `nothing` for none.
-pub fn list(xs: List[List[u8]]) -> String {
+fn list(xs: List[List[u8]]) -> String {
     if xs.len() == 0 { return String.from("nothing") }
     text(bytes.join(xs, sys.lit(", ")))
 }
 
 /// Comma-separated capability names from the command line (`net,io` or `net, io`).
-pub fn parse_caps(arg: List[u8]) -> Result[List[List[u8]], error.Failure] {
+fn parse_caps(arg: List[u8]) -> Result[List[List[u8]], error.Failure] {
     let mut out: List[List[u8]] = List.new()
     for c in bytes.split(arg, 44) {
         let t = bytes.trim(c)
@@ -87,7 +87,7 @@ pub fn parse_caps(arg: List[u8]) -> Result[List[List[u8]], error.Failure] {
 }
 
 /// Err naming the rule when granting `caps` to the dependency `name` breaks `[policy]`.
-pub fn check_policy(p: manifest.Policy, file: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[bool, error.Failure] {
+fn check_policy(p: manifest.Policy, file: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[bool, error.Failure] {
     for c in caps {
         if contains(p.deny, c) {
             let mut m = String.from("cannot grant `")
@@ -123,7 +123,7 @@ pub fn check_policy(p: manifest.Policy, file: List[u8], name: List[u8], caps: Li
     Ok(true)
 }
 
-fn quote(s: List[u8]) -> List[u8] {
+private fn quote(s: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     out.push(34)
     for c in s {
@@ -135,14 +135,14 @@ fn quote(s: List[u8]) -> List[u8] {
 }
 
 /// `"a", "b"`.
-pub fn quoted_list(xs: List[List[u8]]) -> List[u8] {
+fn quoted_list(xs: List[List[u8]]) -> List[u8] {
     let mut q: List[List[u8]] = List.new()
     for x in xs { q.push(quote(x)) }
     bytes.join(q, sys.lit(", "))
 }
 
 /// The line `uses = ["a", "b"]`, with `indent` before it.
-fn uses_line(indent: List[u8], caps: List[List[u8]]) -> List[u8] {
+private fn uses_line(indent: List[u8], caps: List[List[u8]]) -> List[u8] {
     let mut l = indent.copy()
     bytes.append(inout l, sys.lit("uses = ["))
     bytes.append(inout l, quoted_list(caps))
@@ -151,7 +151,7 @@ fn uses_line(indent: List[u8], caps: List[List[u8]]) -> List[u8] {
 }
 
 /// A line without its comment (outside strings) and surrounding blanks.
-fn code_of(line: List[u8]) -> List[u8] {
+private fn code_of(line: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut in_str = false
     let mut i: usize = 0
@@ -177,7 +177,7 @@ fn code_of(line: List[u8]) -> List[u8] {
     bytes.trim(out)
 }
 
-fn indent_of(line: List[u8]) -> List[u8] {
+private fn indent_of(line: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     for c in line {
         if c == 32 || c == 9 { out.push(c) } else { return out }
@@ -186,7 +186,7 @@ fn indent_of(line: List[u8]) -> List[u8] {
 }
 
 /// Is `code` the key `k` followed by `=`?
-fn is_key(code: List[u8], k: str) -> bool {
+private fn is_key(code: List[u8], k: str) -> bool {
     let key = sys.lit(k)
     if !bytes.starts_with(code, key) { return false }
     let rest = bytes.trim(bytes.slice(code, key.len(), code.len()))
@@ -195,7 +195,7 @@ fn is_key(code: List[u8], k: str) -> bool {
 
 /// Where the array starting on line `from` (after `uses =`) closes: the line index and the
 /// byte just after its `]`.
-fn array_end(lines: List[List[u8]], from: usize) -> Option[(usize, usize)] {
+private fn array_end(lines: List[List[u8]], from: usize) -> Option[(usize, usize)] {
     let mut in_str = false
     let mut seen_open = false
     let mut li = from.copy()
@@ -226,7 +226,7 @@ fn array_end(lines: List[List[u8]], from: usize) -> Option[(usize, usize)] {
 /// `uses` (which may span lines) is replaced by one line, keeping its indentation and a
 /// comment after it, or a `uses` line is added after the table's last key. Everything else
 /// is kept byte for byte. Err when there is no `[deps.<name>]` table.
-pub fn set_uses(src: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[List[u8], error.Failure] {
+fn set_uses(src: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[List[u8], error.Failure] {
     let lines = bytes.split(src, 10)
     let mut header = sys.lit("[deps.")
     bytes.append(inout header, name)

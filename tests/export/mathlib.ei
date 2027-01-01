@@ -1,4 +1,4 @@
-type Vec2 = { x: i32, y: i32 }
+private type Vec2 = { x: i32, y: i32 }
 
 export fn add(a: i32, b: i32) -> i32 { a + b }
 
@@ -12,7 +12,7 @@ export fn greeting() -> str { "hello from eider" }
 
 export fn checked_div(a: i32, b: i32) -> i32 { a / b }
 
-fn internal() -> i32 { 1 }
+private fn internal() -> i32 { 1 }
 
 // ---- text, bytes and state (#349)
 
@@ -34,7 +34,7 @@ export fn reversed(b: List[u8], b_len: u32) -> List[u8] {
 
 export fn count(b: List[u8]) -> u64 { b.len() as u64 }
 
-type Counter = { total: i64, log: List[String] }
+private type Counter = { total: i64, log: List[String] }
 
 export fn counter_new() -> Mutex[Counter] { Mutex.new(Counter(0, List.new())) }
 

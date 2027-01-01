@@ -1,4 +1,4 @@
-fn f(x: i32) -> List[i32] {
+private fn f(x: i32) -> List[i32] {
     let a = List[1, 2, x]
     let b: List[i32] = List[]
     let c = List[

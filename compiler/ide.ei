@@ -4,35 +4,35 @@
 //
 // The contract (the server depends on these names):
 //
-//   pub type Span = { file: List[u8], line: u32, col: u32, end_line: u32, end_col: u32 }
+//   type Span = { file: List[u8], line: u32, col: u32, end_line: u32, end_col: u32 }
 //       1-based; columns count Unicode scalar values (as in diagnostics); the end is
 //       exclusive. `file` is the module's path as the compiler names it (the entry path as
 //       given, a path import joined to its importer's directory, a package import its package's
 //       directory joined with the module path), like Diag.file.
-//   pub const SK_MODULE = 1, SK_TYPE 2, SK_VARIANT 3, SK_FIELD 4, SK_FN 5, SK_METHOD 6,
+//   const SK_MODULE = 1, SK_TYPE 2, SK_VARIANT 3, SK_FIELD 4, SK_FN 5, SK_METHOD 6,
 //       SK_CONST 7, SK_TRAIT 8, SK_PARAM 9, SK_LOCAL 10, SK_TEST 11, SK_LABEL 12
-//   pub type Symbol = { name: List[u8], kind: u32, span: Span, full: Span, container: u32, detail: List[u8] }
+//   type Symbol = { name: List[u8], kind: u32, span: Span, full: Span, container: u32, detail: List[u8] }
 //       span: the name at the definition; full: the whole item or declaration (outline,
 //       folding); container: index+1 of the enclosing symbol (0: top level); detail: the
 //       signature or type as source-like text.
-//   pub type Ref = { span: Span, target: u32 }          a use and the Symbol it resolves to
-//   pub type TypeAt = { span: Span, text: List[u8] }    the type of an expression or binding
-//   pub type Analysis = { diags: List[diag.Diag], symbols: List[Symbol], refs: List[Ref], types: List[TypeAt], files: List[List[u8]], lints: List[lint.Finding], expansions: List[Expansion], caps: List[CapAt] }
+//   type Ref = { span: Span, target: u32 }          a use and the Symbol it resolves to
+//   type TypeAt = { span: Span, text: List[u8] }    the type of an expression or binding
+//   type Analysis = { diags: List[diag.Diag], symbols: List[Symbol], refs: List[Ref], types: List[TypeAt], files: List[List[u8]], lints: List[lint.Finding], expansions: List[Expansion], caps: List[CapAt] }
 //       lints: what `eiderc lint` reports for the entry file's package (lint.ei; levels from
 //       its eider.toml; a Finding has the lint's name, its level, the diagnostic with its
 //       machine-applicable `fix` when there is one, and the file); editors show them as hints
 //       (warnings for level warn, errors for deny)
-//   pub type CapAt = { span: Span, text: List[u8] }
+//   type CapAt = { span: Span, text: List[u8] }
 //       caps: the capabilities each call needs from its caller, at the called name: `io, net` (what the callee's
 //       `uses` comes to at that call: capability parameters and `uses R` resolved). Calls that need none have no
 //       entry; a call in a generic body has the union over its instances
-//   pub type Expansion = { name: List[u8], file: List[u8], line: u32, col: u32, text: List[u8] }
+//   type Expansion = { name: List[u8], file: List[u8], line: u32, col: u32, text: List[u8] }
 //       expansions: one per specialization of a body that uses comptime reflection (a
 //       `@[derive]`d method for a type): the instance's name, the position of the reflective
 //       declaration it came from (go to it for the trait's body; the analysis's refs already
 //       lead there from a call), and the specialized body, as `eiderc expand` prints it. In
 //       Analysis as `expansions`
-//   pub fn analyze(entry: List[u8], overlay_paths: List[List[u8]], overlay_texts: List[List[u8]]) -> Analysis uses io, fs, net, clock
+//   fn analyze(entry: List[u8], overlay_paths: List[List[u8]], overlay_texts: List[List[u8]]) -> Analysis uses io, fs, net, clock
 //       entry: a .ei path; the overlay (unsaved editor buffers) replaces the contents of
 //       the files on disk with the same canonical path. Never exits and never prints:
 //       every failure is a diagnostic.
@@ -86,44 +86,44 @@ import eiderc.front
 import eiderc.lint
 import eiderc.expsrc
 
-pub type Span = { file: List[u8], line: u32, col: u32, end_line: u32, end_col: u32 }
+type Span = { file: List[u8], line: u32, col: u32, end_line: u32, end_col: u32 }
 
-const SK_MODULE: u32 = 1
-const SK_TYPE: u32 = 2
-const SK_VARIANT: u32 = 3
-const SK_FIELD: u32 = 4
-const SK_FN: u32 = 5
-const SK_METHOD: u32 = 6
-const SK_CONST: u32 = 7
-const SK_TRAIT: u32 = 8
-const SK_PARAM: u32 = 9
-const SK_LOCAL: u32 = 10
-const SK_TEST: u32 = 11
-const SK_LABEL: u32 = 12
+private const SK_MODULE: u32 = 1
+private const SK_TYPE: u32 = 2
+private const SK_VARIANT: u32 = 3
+private const SK_FIELD: u32 = 4
+private const SK_FN: u32 = 5
+private const SK_METHOD: u32 = 6
+private const SK_CONST: u32 = 7
+private const SK_TRAIT: u32 = 8
+private const SK_PARAM: u32 = 9
+private const SK_LOCAL: u32 = 10
+private const SK_TEST: u32 = 11
+private const SK_LABEL: u32 = 12
 
-type Symbol = { name: List[u8], kind: u32, span: Span, full: Span, container: u32, detail: List[u8] }
+private type Symbol = { name: List[u8], kind: u32, span: Span, full: Span, container: u32, detail: List[u8] }
 
-type Ref = { span: Span, target: u32 }
+private type Ref = { span: Span, target: u32 }
 
-type TypeAt = { span: Span, text: List[u8] }
+private type TypeAt = { span: Span, text: List[u8] }
 
-type CapAt = { span: Span, text: List[u8] }
+private type CapAt = { span: Span, text: List[u8] }
 
-pub type Analysis = { diags: List[diag.Diag], symbols: List[Symbol], refs: List[Ref], types: List[TypeAt], files: List[List[u8]], lints: List[lint.Finding], expansions: List[Expansion], caps: List[CapAt] }
+type Analysis = { diags: List[diag.Diag], symbols: List[Symbol], refs: List[Ref], types: List[TypeAt], files: List[List[u8]], lints: List[lint.Finding], expansions: List[Expansion], caps: List[CapAt] }
 
 /// A specialization of a body that uses comptime reflection (a `@[derive]`d method for a type, a
 /// reflective generic function for its type arguments): `name` as the typed IR names it, the
 /// position of the declaration it was specialized from (the trait's reflective body), and
 /// the specialized body as `eiderc expand` prints it.
-type Expansion = { name: List[u8], file: List[u8], line: u32, col: u32, text: List[u8] }
+private type Expansion = { name: List[u8], file: List[u8], line: u32, col: u32, text: List[u8] }
 
-const NONE: u32 = 4294967295
+private const NONE: u32 = 4294967295
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
 // ---- analyze
 
-pub fn analyze(entry: List[u8], overlay_paths: List[List[u8]], overlay_texts: List[List[u8]]) -> Analysis uses io, fs {
+fn analyze(entry: List[u8], overlay_paths: List[List[u8]], overlay_texts: List[List[u8]]) -> Analysis uses io, fs {
     let fp = resolve.overlay(overlay_paths, overlay_texts)
     let mut diags: List[diag.Diag] = List.new()
     let mut files: List[List[u8]] = List.new()
@@ -172,17 +172,17 @@ pub fn analyze(entry: List[u8], overlay_paths: List[List[u8]], overlay_texts: Li
 }
 
 /// The diagnostics as `eiderc check` prints them (each once, final_diag).
-fn finals(ds: List[diag.Diag], entry: List[u8]) -> List[diag.Diag] uses fs {
+private fn finals(ds: List[diag.Diag], entry: List[u8]) -> List[diag.Diag] uses fs {
     let mut out: List[diag.Diag] = List.new()
     for d in resolve.floor_notes(diag.dedup(ds), entry) { out.push(final_diag(d, entry)) }
     out
 }
 
-fn no_rec() -> check.Rec { check.Rec(false, List.new(), List.new(), List.new()) }
+private fn no_rec() -> check.Rec { check.Rec(false, List.new(), List.new(), List.new()) }
 
 /// The diagnostic as `eiderc check` prints it (main.ei report: names demangled), naming
 /// its file.
-fn final_diag(d: diag.Diag, entry: List[u8]) -> diag.Diag {
+private fn final_diag(d: diag.Diag, entry: List[u8]) -> diag.Diag {
     let mut d2 = d.copy()
     d2.msg = diag.demangle(d.msg)
     d2.help = diag.demangle(d.help)
@@ -191,7 +191,7 @@ fn final_diag(d: diag.Diag, entry: List[u8]) -> diag.Diag {
 }
 
 /// The entry file can't be read (`eiderc check` prints `eiderc: <error>` and exits 2).
-fn read_diag(entry: List[u8]) -> diag.Diag uses fs {
+private fn read_diag(entry: List[u8]) -> diag.Diag uses fs {
     let mut m = s("cannot read `")
     bytes.append(inout m, entry)
     bytes.append(inout m, s("`"))
@@ -205,7 +205,7 @@ fn read_diag(entry: List[u8]) -> diag.Diag uses fs {
 // ---- building the analysis
 
 /// The analysis being built from program `p`.
-type B = {
+private type B = {
     p: resolve.Program,
     syms: List[Symbol],
     /// a declaration (module, line, col of its node; akey) -> its symbol
@@ -225,10 +225,10 @@ type B = {
 }
 
 /// A label used by `break`/`continue`: token ti of module m, naming symbol `target`.
-type LabelUse = { m: u32, ti: u32, target: u32 }
+private type LabelUse = { m: u32, ti: u32, target: u32 }
 
 /// A declaration or use position: module m, line, col.
-fn akey(m: u32, line: u32, col: u32) -> u64 {
+private fn akey(m: u32, line: u32, col: u32) -> u64 {
     let mut c = col.copy()
     if c > 4194303 { c = 4194303 }
     let mut l = line.copy()
@@ -236,7 +236,7 @@ fn akey(m: u32, line: u32, col: u32) -> u64 {
     (m as u64) * 17592186044416 + (l as u64) * 4194304 + c as u64
 }
 
-fn mask_or(a: u32, b: u32) -> u32 {
+private fn mask_or(a: u32, b: u32) -> u32 {
     let mut out: u32 = 0
     let mut bit: u32 = 1
     for i in 0..types.NCAPS {
@@ -246,7 +246,7 @@ fn mask_or(a: u32, b: u32) -> u32 {
     out
 }
 
-fn cap_text(names: List[List[u8]], mask: u32) -> List[u8] {
+private fn cap_text(names: List[List[u8]], mask: u32) -> List[u8] {
     let mut out: List[u8] = List.new()
     for i in 0..names.len() {
         if !types.has_bit(mask, i as u32) { continue }
@@ -257,7 +257,7 @@ fn cap_text(names: List[List[u8]], mask: u32) -> List[u8] {
 }
 
 /// `names[i]`: the name of capability i (the bits of a recorded capability mask).
-fn build(p: resolve.Program, rec: check.Rec, t: types.Types, diags: List[diag.Diag], lints: List[lint.Finding], exps: List[Expansion], names: List[List[u8]]) -> Analysis {
+private fn build(p: resolve.Program, rec: check.Rec, t: types.Types, diags: List[diag.Diag], lints: List[lint.Finding], exps: List[Expansion], names: List[List[u8]]) -> Analysis {
     let mut b = B(p, List.new(), Map.new(), List.new(), Map.new(), Map.new(), Map.new(), List.new(), List.new())
     for r in rec.refs { b.used.insert(akey(r.m, r.line, r.col), true) }
     for x in rec.tys {
@@ -363,9 +363,9 @@ fn build(p: resolve.Program, rec: check.Rec, t: types.Types, diags: List[diag.Di
 
 /// Refs being collected, with their positions (akey) and, per position, the target already
 /// recorded there.
-type Refs = { refs: List[Ref], keys: List[u64], seen: Map[u64, u32] }
+private type Refs = { refs: List[Ref], keys: List[u64], seen: Map[u64, u32] }
 
-fn add_ref(b: B, m: u32, ti: u32, target: u32, inout refs: Refs) {
+private fn add_ref(b: B, m: u32, ti: u32, target: u32, inout refs: Refs) {
     let t = tok(b, m, ti)
     let k = akey(m, t.line, t.col)
     match refs.seen.get(k) {
@@ -378,7 +378,7 @@ fn add_ref(b: B, m: u32, ti: u32, target: u32, inout refs: Refs) {
 }
 
 /// The indexes of `keys` in ascending order of the keys (a stable merge sort).
-fn order(keys: List[u64]) -> List[u32] {
+private fn order(keys: List[u64]) -> List[u32] {
     let n = keys.len()
     let mut idx: List[u32] = List.new()
     for i in 0..n { idx.push(i as u32) }
@@ -412,12 +412,12 @@ fn order(keys: List[u64]) -> List[u32] {
 
 // ---- tokens
 
-fn tok(b: B, m: u32, i: u32) -> lex.Tok { b.p.mods[m as usize].toks[i as usize] }
-fn ntoks(b: B, m: u32) -> u32 { b.p.mods[m as usize].toks.len() as u32 }
-fn tkind(b: B, m: u32, i: u32) -> lex.Kind { b.p.mods[m as usize].toks[i as usize].kind }
+private fn tok(b: B, m: u32, i: u32) -> lex.Tok { b.p.mods[m as usize].toks[i as usize] }
+private fn ntoks(b: B, m: u32) -> u32 { b.p.mods[m as usize].toks.len() as u32 }
+private fn tkind(b: B, m: u32, i: u32) -> lex.Kind { b.p.mods[m as usize].toks[i as usize].kind }
 
 /// The token of module m that starts at (line, col), or NONE.
-fn tok_at(b: B, m: u32, line: u32, col: u32) -> u32 {
+private fn tok_at(b: B, m: u32, line: u32, col: u32) -> u32 {
     let n = ntoks(b, m)
     let mut lo: u32 = 0
     let mut hi = n.copy()
@@ -439,7 +439,7 @@ fn tok_at(b: B, m: u32, line: u32, col: u32) -> u32 {
 
 /// The name token of a use node at (line, col): after `alias .` when it is qualified, after
 /// `ns . module .` when it is qualified through a package namespace (`std.bytes.eq`).
-fn use_tok(b: B, m: u32, line: u32, col: u32, qual: bool) -> u32 {
+private fn use_tok(b: B, m: u32, line: u32, col: u32, qual: bool) -> u32 {
     let i = tok_at(b, m, line, col)
     if i == NONE || !qual { return i }
     if ns_at(b, m, i) && i + 4 < ntoks(b, m) && tkind(b, m, i + 4) == lex.Ident { return i + 4 }
@@ -449,7 +449,7 @@ fn use_tok(b: B, m: u32, line: u32, col: u32, qual: bool) -> u32 {
 
 /// Whether token i of module m is a package namespace's alias (`std` of `import std`: its
 /// Alias has no module) followed by `. module .`.
-fn ns_at(b: B, m: u32, i: u32) -> bool {
+private fn ns_at(b: B, m: u32, i: u32) -> bool {
     if i + 3 >= ntoks(b, m) || tkind(b, m, i) != lex.Ident || tkind(b, m, i + 1) != lex.Dot || tkind(b, m, i + 3) != lex.Dot { return false }
     let sym = tok(b, m, i).val as u32
     for a in b.p.mods[m as usize].aliases {
@@ -458,18 +458,18 @@ fn ns_at(b: B, m: u32, i: u32) -> bool {
     false
 }
 
-fn tok_span(b: B, m: u32, first: u32, last: u32) -> Span {
+private fn tok_span(b: B, m: u32, first: u32, last: u32) -> Span {
     let a = tok(b, m, first)
     let z = tok(b, m, last)
     Span(b.p.mods[m as usize].path, a.line, a.col, z.line, z.end_col)
 }
 
-fn is_open(k: lex.Kind) -> bool { k == lex.LParen || k == lex.LBracket || k == lex.LBrace }
-fn is_close(k: lex.Kind) -> bool { k == lex.RParen || k == lex.RBracket || k == lex.RBrace }
+private fn is_open(k: lex.Kind) -> bool { k == lex.LParen || k == lex.LBracket || k == lex.LBrace }
+private fn is_close(k: lex.Kind) -> bool { k == lex.RParen || k == lex.RBracket || k == lex.RBrace }
 
 /// Tokens after which a newline doesn't end a construct (the parser skips newlines after
 /// operators and separators).
-fn continues(k: lex.Kind) -> bool {
+private fn continues(k: lex.Kind) -> bool {
     match k {
         lex.Arrow => true
         lex.FatArrow => true
@@ -514,7 +514,7 @@ fn continues(k: lex.Kind) -> bool {
 /// The last token of the construct starting at token `from`: it ends before the first `,`,
 /// `;` (and `|` when `pipe`) or line end outside brackets, or before a bracket that closes
 /// an enclosing one.
-fn scan_end(b: B, m: u32, from: u32, pipe: bool) -> u32 {
+private fn scan_end(b: B, m: u32, from: u32, pipe: bool) -> u32 {
     let n = ntoks(b, m)
     let mut depth: u32 = 0
     let mut last = from.copy()
@@ -539,7 +539,7 @@ fn scan_end(b: B, m: u32, from: u32, pipe: bool) -> u32 {
 }
 
 /// The first token of the line-or-statement holding token i (items start a line).
-fn line_start(b: B, m: u32, i: u32) -> u32 {
+private fn line_start(b: B, m: u32, i: u32) -> u32 {
     let mut j = i.copy()
     while j > 0 {
         let k = tkind(b, m, j - 1)
@@ -550,7 +550,7 @@ fn line_start(b: B, m: u32, i: u32) -> u32 {
 }
 
 /// Tokens first..last as source text on one line (any whitespace as one space).
-fn text(b: B, m: u32, first: u32, last: u32) -> List[u8] {
+private fn text(b: B, m: u32, first: u32, last: u32) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut prev_end: u32 = 0
     let mut gap = false
@@ -575,7 +575,7 @@ fn text(b: B, m: u32, first: u32, last: u32) -> List[u8] {
 }
 
 /// The token after `from` at bracket depth 0 that has kind k (or NONE before `stop`).
-fn find_tok(b: B, m: u32, from: u32, k: lex.Kind, stop: u32) -> u32 {
+private fn find_tok(b: B, m: u32, from: u32, k: lex.Kind, stop: u32) -> u32 {
     let mut depth: u32 = 0
     let mut i = from.copy()
     while i < stop {
@@ -590,20 +590,20 @@ fn find_tok(b: B, m: u32, from: u32, k: lex.Kind, stop: u32) -> u32 {
 
 // ---- symbols
 
-fn add_sym(inout b: B, m: u32, name: List[u8], kind: u32, span: Span, full: Span, container: u32, detail: List[u8], aline: u32, acol: u32) -> u32 {
+private fn add_sym(inout b: B, m: u32, name: List[u8], kind: u32, span: Span, full: Span, container: u32, detail: List[u8], aline: u32, acol: u32) -> u32 {
     let i = b.syms.len() as u32
     b.syms.push(Symbol(name, kind, span, full, container, detail))
     b.anchors.insert(akey(m, aline, acol), i)
     i
 }
 
-fn nm(b: B, sym: u32) -> List[u8] { intern.name(b.p.names, sym) }
+private fn nm(b: B, sym: u32) -> List[u8] { intern.name(b.p.names, sym) }
 
-fn node(b: B, m: u32, id: u32) -> ast.Node { b.p.mods[m as usize].ast.nodes[id as usize] }
-fn at(b: B, m: u32, start: u32, i: u32) -> u32 { b.p.mods[m as usize].ast.extra[(start + i) as usize] }
+private fn node(b: B, m: u32, id: u32) -> ast.Node { b.p.mods[m as usize].ast.nodes[id as usize] }
+private fn at(b: B, m: u32, start: u32, i: u32) -> u32 { b.p.mods[m as usize].ast.extra[(start + i) as usize] }
 
 /// A module's name: its file name without directories and extension.
-fn module_name(path: List[u8]) -> List[u8] {
+private fn module_name(path: List[u8]) -> List[u8] {
     let base = match bytes.rfind_byte(path, 47) {
         Some(i) => bytes.slice(path, i + 1, path.len())
         None => path
@@ -616,13 +616,13 @@ fn module_name(path: List[u8]) -> List[u8] {
 }
 
 /// A symbol for the declaration whose name is token `ti`.
-fn sym_at(inout b: B, m: u32, ti: u32, name: List[u8], kind: u32, first: u32, last: u32, container: u32, detail: List[u8], n: ast.Node) -> u32 {
+private fn sym_at(inout b: B, m: u32, ti: u32, name: List[u8], kind: u32, first: u32, last: u32, container: u32, detail: List[u8], n: ast.Node) -> u32 {
     let sp = tok_span(b, m, ti, ti)
     let full = tok_span(b, m, first, last)
     add_sym(inout b, m, name, kind, sp, full, container, detail, n.line, n.col)
 }
 
-fn module_symbols(inout b: B, m: u32) {
+private fn module_symbols(inout b: B, m: u32) {
     let md = b.p.mods[m as usize].copy()
     let n = ntoks(b, m)
     let eof = tok(b, m, n - 1)
@@ -667,9 +667,9 @@ fn module_symbols(inout b: B, m: u32) {
     }
 }
 
-fn is_sep(k: lex.Kind) -> bool { k == lex.Newline || k == lex.Semi || k == lex.Eof }
+private fn is_sep(k: lex.Kind) -> bool { k == lex.Newline || k == lex.Semi || k == lex.Eof }
 
-fn item_symbols(inout b: B, m: u32, id: u32, first: u32, last: u32, inout tys: Map[u32, u32]) {
+private fn item_symbols(inout b: B, m: u32, id: u32, first: u32, last: u32, inout tys: Map[u32, u32]) {
     let n = node(b, m, id)
     let ti = tok_at(b, m, n.line, n.col)
     if ti == NONE { return }
@@ -767,7 +767,7 @@ fn item_symbols(inout b: B, m: u32, id: u32, first: u32, last: u32, inout tys: M
 }
 
 /// A constant of a type: from its first token to the end of its value.
-fn const_symbol(inout b: B, m: u32, id: u32, container: u32) {
+private fn const_symbol(inout b: B, m: u32, id: u32, container: u32) {
     let n = node(b, m, id)
     let ti = tok_at(b, m, n.line, n.col)
     if ti == NONE { return }
@@ -779,7 +779,7 @@ fn const_symbol(inout b: B, m: u32, id: u32, container: u32) {
 }
 
 /// A method of an impl or trait: from its first token to the end of its body (or signature).
-fn method_symbols(inout b: B, m: u32, id: u32, container: u32) {
+private fn method_symbols(inout b: B, m: u32, id: u32, container: u32) {
     let n = node(b, m, id)
     let ti = tok_at(b, m, n.line, n.col)
     if ti == NONE { return }
@@ -794,7 +794,7 @@ fn method_symbols(inout b: B, m: u32, id: u32, container: u32) {
 }
 
 /// The last token of fn node n's signature (its end span), whose name is token ti.
-fn sig_end(b: B, m: u32, ti: u32, n: ast.Node) -> u32 {
+private fn sig_end(b: B, m: u32, ti: u32, n: ast.Node) -> u32 {
     let mut i = ti.copy()
     let total = ntoks(b, m)
     while i < total {
@@ -806,7 +806,7 @@ fn sig_end(b: B, m: u32, ti: u32, n: ast.Node) -> u32 {
     ti
 }
 
-fn fn_symbols(inout b: B, m: u32, id: u32, ti: u32, first: u32, last: u32, kind: u32, container: u32) {
+private fn fn_symbols(inout b: B, m: u32, id: u32, ti: u32, first: u32, last: u32, kind: u32, container: u32) {
     let n = node(b, m, id)
     let name = nm(b, n.a)
     let detail = text(b, m, first, sig_end(b, m, ti, n))
@@ -841,13 +841,13 @@ fn fn_symbols(inout b: B, m: u32, id: u32, ti: u32, first: u32, last: u32, kind:
 
 // ---- locals (as resolve.ei's collect_*, with declaration positions)
 
-fn local_sym(inout b: B, m: u32, ti: u32, sym: u32, kind: u32, first: u32, last: u32, container: u32, n: ast.Node) {
+private fn local_sym(inout b: B, m: u32, ti: u32, sym: u32, kind: u32, first: u32, last: u32, container: u32, n: ast.Node) {
     if ti == NONE || ti >= ntoks(b, m) || tkind(b, m, ti) != lex.Ident { return }
     let name = nm(b, sym)
     sym_at(inout b, m, ti, name, kind, first, last, container, List.new(), n)
 }
 
-fn locals_block(inout b: B, m: u32, blk: u32, container: u32) {
+private fn locals_block(inout b: B, m: u32, blk: u32, container: u32) {
     let n = node(b, m, blk)
     for i in 0..n.d {
         let child = at(b, m, n.c, i)
@@ -855,7 +855,7 @@ fn locals_block(inout b: B, m: u32, blk: u32, container: u32) {
     }
 }
 
-fn locals_stmt(inout b: B, m: u32, st: u32, container: u32) {
+private fn locals_stmt(inout b: B, m: u32, st: u32, container: u32) {
     let n = node(b, m, st)
     match n.kind {
         ast.SLet => {
@@ -920,7 +920,7 @@ fn locals_stmt(inout b: B, m: u32, st: u32, container: u32) {
 /// The label of loop n (`outer: for ...`; parse.ei keeps it in h, i, j), if it has one: an
 /// SK_LABEL symbol, pushed on b.labels for the loop's body (the caller pops it after).
 /// Whether there was one.
-fn label_open(inout b: B, m: u32, n: ast.Node, kw: str, container: u32) -> bool {
+private fn label_open(inout b: B, m: u32, n: ast.Node, kw: str, container: u32) -> bool {
     if n.h == 0 { return false }
     let lt = tok_at(b, m, n.i, n.j)
     if lt == NONE || tkind(b, m, lt) != lex.Ident { return false }
@@ -937,7 +937,7 @@ fn label_open(inout b: B, m: u32, n: ast.Node, kw: str, container: u32) -> bool 
 
 /// `break name` / `continue name` (n.a = label sym + 1 at n.b:n.c): a ref to the nearest
 /// enclosing loop with that label.
-fn label_use(inout b: B, m: u32, n: ast.Node) {
+private fn label_use(inout b: B, m: u32, n: ast.Node) {
     if n.a == 0 { return }
     let lt = tok_at(b, m, n.b, n.c)
     if lt == NONE { return }
@@ -952,21 +952,21 @@ fn label_use(inout b: B, m: u32, n: ast.Node) {
     }
 }
 
-fn locals_list(inout b: B, m: u32, start: u32, len: u32, container: u32) {
+private fn locals_list(inout b: B, m: u32, start: u32, len: u32, container: u32) {
     for i in 0..len {
         let child = at(b, m, start, i)
         locals_expr(inout b, m, child, container)
     }
 }
 
-fn locals_args(inout b: B, m: u32, start: u32, len: u32, container: u32) {
+private fn locals_args(inout b: B, m: u32, start: u32, len: u32, container: u32) {
     for i in 0..len {
         let arg = node(b, m, at(b, m, start, i)).a
         locals_expr(inout b, m, arg, container)
     }
 }
 
-fn locals_expr(inout b: B, m: u32, e: u32, container: u32) {
+private fn locals_expr(inout b: B, m: u32, e: u32, container: u32) {
     let n = node(b, m, e)
     match n.kind {
         ast.EUnary => locals_expr(inout b, m, n.b, container)
@@ -1028,7 +1028,7 @@ fn locals_expr(inout b: B, m: u32, e: u32, container: u32) {
     }
 }
 
-fn locals_pat(inout b: B, m: u32, pat: u32, container: u32) {
+private fn locals_pat(inout b: B, m: u32, pat: u32, container: u32) {
     let n = node(b, m, pat)
     match n.kind {
         ast.PName => {
@@ -1078,7 +1078,7 @@ fn locals_pat(inout b: B, m: u32, pat: u32, container: u32) {
 
 /// The module that alias `sym` names at (line, col) of module m (resolve.ei alias_pre), or
 /// NONE.
-fn alias_module(b: B, m: u32, sym: u32, line: u32, col: u32) -> u32 {
+private fn alias_module(b: B, m: u32, sym: u32, line: u32, col: u32) -> u32 {
     let mut pre: u32 = 0
     for a in b.p.mods[m as usize].aliases {
         if a.sym == sym && (a.line < line || (a.line == line && a.col < col)) { pre = a.pre }
@@ -1087,14 +1087,14 @@ fn alias_module(b: B, m: u32, sym: u32, line: u32, col: u32) -> u32 {
     module_of_pre(b, pre)
 }
 
-fn module_of_pre(b: B, pre: u32) -> u32 {
+private fn module_of_pre(b: B, pre: u32) -> u32 {
     for i in 0..b.p.mods.len() {
         if b.p.mods[i].pre == pre { return i as u32 }
     }
     NONE
 }
 
-fn module_refs(inout b: B, m: u32, inout refs: Refs) {
+private fn module_refs(inout b: B, m: u32, inout refs: Refs) {
     let a = b.p.mods[m as usize].ast
     // each import's path and alias (one Alias per import, in order)
     let mut k: usize = 0
@@ -1147,10 +1147,10 @@ fn module_refs(inout b: B, m: u32, inout refs: Refs) {
 
 // ---- `eiderc ide`: the analysis as text
 
-fn put(inout out: List[u8], x: str) { bytes.append(inout out, sys.lit(x)) }
-fn num(inout out: List[u8], n: u32) { bytes.append(inout out, bytes.from_u64(n as u64)) }
+private fn put(inout out: List[u8], x: str) { bytes.append(inout out, sys.lit(x)) }
+private fn num(inout out: List[u8], n: u32) { bytes.append(inout out, bytes.from_u64(n as u64)) }
 
-fn kind_name(k: u32) -> str {
+private fn kind_name(k: u32) -> str {
     match k {
         1 => "module"
         2 => "type"
@@ -1167,7 +1167,7 @@ fn kind_name(k: u32) -> str {
     }
 }
 
-fn range(inout out: List[u8], sp: Span) {
+private fn range(inout out: List[u8], sp: Span) {
     num(inout out, sp.line)
     out.push(58)
     num(inout out, sp.col)
@@ -1178,7 +1178,7 @@ fn range(inout out: List[u8], sp: Span) {
 }
 
 /// `file:range`, the file written `<prelude>` for the prelude's.
-fn place(inout out: List[u8], sp: Span, prelude: List[u8]) {
+private fn place(inout out: List[u8], sp: Span, prelude: List[u8]) {
     if prelude.len() > 0 && bytes.eq(sp.file, prelude) { put(inout out, "<prelude>") } else { bytes.append(inout out, sp.file) }
     out.push(58)
     range(inout out, sp)
@@ -1187,7 +1187,7 @@ fn place(inout out: List[u8], sp: Span, prelude: List[u8]) {
 /// The analysis in a stable line format (`eiderc ide`, compiler/tests/ide goldens). The
 /// prelude's own symbols and types are summarised in one line (they are the same for every
 /// program); refs into it name their target.
-pub fn dump(a: Analysis) -> List[u8] {
+fn dump(a: Analysis) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut prelude: List[u8] = List.new()
     for x in a.symbols {

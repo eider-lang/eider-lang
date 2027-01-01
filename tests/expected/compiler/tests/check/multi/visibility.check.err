@@ -1,0 +1,62 @@
+error[E0001]: an `impl` has no visibility: write it before its methods and constants
+  --> compiler/tests/check/multi/visibility.ei:26:1
+   |
+26 | private impl Other {}
+   | ^
+error[E0001]: a test has no visibility: nothing can call it
+  --> compiler/tests/check/multi/visibility.ei:27:1
+   |
+27 | internal test "no" {}
+   | ^
+error[E0001]: an `export` function is always public
+  --> compiler/tests/check/multi/visibility.ei:28:1
+   |
+28 | private export fn out() -> i32 { 1 }
+   | ^
+error[E0001]: one visibility is enough: `private`, `internal` or none
+  --> compiler/tests/check/multi/visibility.ei:29:9
+   |
+29 | private internal fn twice() {}
+   |         ^
+error[E0001]: a trait's method is as visible as the trait: write `fn`
+  --> compiler/tests/check/multi/visibility.ei:31:24
+   |
+31 | impl Named for Other { private fn named(self) -> i32 { 1 } }
+   |                        ^
+error[E0801]: field `n` of `Fd` is private to the type
+  --> compiler/tests/check/multi/visibility.ei:23:38
+   |
+23 |     fn number(self) -> i32 { self.fd.n }
+   |                                      ^
+  help: it says `private`: only the type's own `impl` blocks, in its file, can use it
+error[E0801]: field `n` of `Fd` is private to the type
+  --> compiler/tests/check/multi/visibility.ei:13:7
+   |
+13 |     f.n = 4
+   |       ^
+  help: it says `private`: only the type's own `impl` blocks, in its file, can use it
+error[E0801]: `Fd(...)` can't be used here: its field `n` is private to the type
+  --> compiler/tests/check/multi/visibility.ei:14:13
+   |
+14 |     let g = Fd(1, "y".to_string())
+   |             ^
+  help: make the value with a function of the type
+error[E0801]: field `n` of `Fd` is private to the type
+  --> compiler/tests/check/multi/visibility.ei:15:14
+   |
+15 |     let Fd { n, .. } = g
+   |              ^
+  help: it says `private`: only the type's own `impl` blocks, in its file, can use it
+error[E0801]: method `odd` of `Fd` is private to the type
+  --> compiler/tests/check/multi/visibility.ei:17:10
+   |
+17 |     if f.odd() { Fd.LOW } else { n }
+   |          ^
+  help: it says `private`: only the type's own `impl` blocks, in its file, can use it
+error[E0801]: constant `LOW` of `Fd` is private to the type
+  --> compiler/tests/check/multi/visibility.ei:17:21
+   |
+17 |     if f.odd() { Fd.LOW } else { n }
+   |                     ^
+  help: it says `private`: only the type's own `impl` blocks, in its file, can use it
+error: 11 errors

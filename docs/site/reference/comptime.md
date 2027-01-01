@@ -37,7 +37,7 @@ Plain constants (see [Items](items.md#constants)) are limited to literals and in
 limit.
 
 ```text
-const_item = ["pub"] "const" name ":" type "=" "comptime" expr
+const_item = [vis] "const" name ":" type "=" "comptime" expr
 ```
 
 ## Types
@@ -228,7 +228,7 @@ fn page(path: List[u8]) -> Option[List[u8]] {
 
 `import name = comptime expr` imports a module whose source text is computed while the program
 is compiled. The expression is a `String`; it is evaluated like a comptime constant, the text
-is parsed as a module, and `name.item` then names its `pub` items like those of any import.
+is parsed as a module, and `name.item` then names its public items like those of any import.
 This is how a library turns a file into typed code: a record per query of a `.sql` file, a
 function per route of a schema.
 
@@ -249,7 +249,7 @@ fn settings(names: str) -> String {
         fields.push_str(": i64")
         zeros.push_str("0")
     }
-    let mut out = String.from("pub type Settings = {{ ")
+    let mut out = String.from("type Settings = {{ ")
     out.append(fields)
     out.push_str(" }}\npub fn empty() -> Settings {{ Settings(")
     out.append(zeros)
@@ -279,8 +279,8 @@ The rules:
 - **The module sees the imports of the file that declares it**, and has none of its own (an
   `import` in the text is E0807). A generator that writes `postgres.Conn` works in a file that
   imports `postgres`. It does not see the declaring file's own items.
-- **Only the declaring file names it**, from the import on. Its items are private to the pair
-  unless marked `pub`; to pass a generated type on, name it in a `pub` item of your own.
+- **Only the declaring file names it**, from the import on. To pass a generated type on,
+  name it in a public item of your own.
 - **It is a module like any other afterwards**: its types appear in signatures, its functions
   are checked and compiled once, and its own `comptime` constants are evaluated. Other
   comptime constants may call into it.
@@ -290,7 +290,7 @@ The rules:
   whole text of each generated module.
 
 ```eider,compile_fail=E0807
-import m = comptime String.from("pub fn f( -> i64 {{ 1 }}")
+import m = comptime String.from("fn f( -> i64 {{ 1 }}")
 
 fn main() uses io { print(m.f()) }
 ```

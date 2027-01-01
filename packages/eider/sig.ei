@@ -9,7 +9,7 @@ import eider.minisign
 /// Checks `sig` (a minisign signature file's text) over `msg` with `pk`: the algorithm is
 /// the legacy `Ed`, the key id is `pk`'s, the signature is valid, and the global signature
 /// over the signature and the trusted comment is valid. Ok(the trusted comment) only then.
-pub fn verify(pk: minisign.PublicKey, msg: List[u8], sig_text: List[u8]) -> Result[List[u8], error.Failure] {
+fn verify(pk: minisign.PublicKey, msg: List[u8], sig_text: List[u8]) -> Result[List[u8], error.Failure] {
     let s = minisign.parse_signature(sig_text)?
     if bytes.eq(s.alg, "ED".bytes()) { return error.fail("the signature is prehashed (`ED`, BLAKE2b-512); Eider's releases are signed with the legacy `Ed` algorithm (Ed25519 over the file)") }
     if !bytes.eq(s.keyid, pk.keyid) {
@@ -37,9 +37,9 @@ pub fn verify(pk: minisign.PublicKey, msg: List[u8], sig_text: List[u8]) -> Resu
 }
 
 /// The lowercase hex SHA-256 of `data`.
-pub fn sha256_hex(data: List[u8]) -> List[u8] { bytes.hex(crypto.sha256(data)) }
+fn sha256_hex(data: List[u8]) -> List[u8] { bytes.hex(crypto.sha256(data)) }
 
-fn checksum(sk: minisign.SecretKey) -> Result[List[u8], error.Failure] {
+private fn checksum(sk: minisign.SecretKey) -> Result[List[u8], error.Failure] {
     match crypto.digest(crypto.Blake2b256, minisign.checksum_input(sk)) {
         Ok(d) => Ok(d)
         Err(e) => {
@@ -51,7 +51,7 @@ fn checksum(sk: minisign.SecretKey) -> Result[List[u8], error.Failure] {
 }
 
 /// A new keypair: a random seed and key id.
-pub fn generate() -> Result[minisign.SecretKey, error.Failure] uses io {
+fn generate() -> Result[minisign.SecretKey, error.Failure] uses io {
     let seed = match crypto.ed25519_generate() {
         Ok(x) => x
         Err(e) => return error.fail(crypto.error_text(e))
@@ -67,16 +67,16 @@ pub fn generate() -> Result[minisign.SecretKey, error.Failure] uses io {
     Ok(minisign.SecretKey(id, seed.bytes, pk.bytes))
 }
 
-pub fn public_of(sk: minisign.SecretKey) -> minisign.PublicKey { minisign.PublicKey(sk.keyid, sk.key) }
+fn public_of(sk: minisign.SecretKey) -> minisign.PublicKey { minisign.PublicKey(sk.keyid, sk.key) }
 
 /// The secret key file's text (with its checksum).
-pub fn render_secret(sk: minisign.SecretKey) -> Result[List[u8], error.Failure] {
+fn render_secret(sk: minisign.SecretKey) -> Result[List[u8], error.Failure] {
     let c = checksum(sk)?
     Ok(minisign.render_secret(sk, c))
 }
 
 /// A secret key file, its checksum checked and its public key recomputed from the seed.
-pub fn load_secret(text: List[u8]) -> Result[minisign.SecretKey, error.Failure] {
+fn load_secret(text: List[u8]) -> Result[minisign.SecretKey, error.Failure] {
     let (sk, want) = minisign.parse_secret(text)?
     let got = checksum(sk)?
     if !bytes.eq(got, want) { return error.fail("the secret key's checksum does not match (the file is damaged)") }
@@ -93,7 +93,7 @@ pub fn load_secret(text: List[u8]) -> Result[minisign.SecretKey, error.Failure] 
 }
 
 /// A legacy (`Ed`) minisign signature of `msg`, with the two comments.
-pub fn sign(sk: minisign.SecretKey, msg: List[u8], untrusted: List[u8], trusted: List[u8]) -> Result[List[u8], error.Failure] {
+fn sign(sk: minisign.SecretKey, msg: List[u8], untrusted: List[u8], trusted: List[u8]) -> Result[List[u8], error.Failure] {
     let seed = match crypto.ed25519_seed(sk.seed) {
         Ok(x) => x
         Err(_) => return error.fail("the secret key's seed is not 32 bytes")

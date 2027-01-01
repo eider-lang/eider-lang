@@ -1,6 +1,6 @@
 //! std/bytes: text as List[u8]. Pure Eider, no capabilities.
 
-pub fn eq(a: List[u8], b: List[u8]) -> bool {
+fn eq(a: List[u8], b: List[u8]) -> bool {
     if a.len() != b.len() { return false }
     for i in 0..a.len() {
         if a[i] != b[i] { return false }
@@ -9,7 +9,7 @@ pub fn eq(a: List[u8], b: List[u8]) -> bool {
 }
 
 /// -1, 0 or 1, comparing bytewise (shorter prefix sorts first).
-pub fn compare(a: List[u8], b: List[u8]) -> i32 {
+fn compare(a: List[u8], b: List[u8]) -> i32 {
     let n = if a.len() < b.len() { a.len() } else { b.len() }
     for i in 0..n {
         if a[i] < b[i] { return -1 }
@@ -20,7 +20,7 @@ pub fn compare(a: List[u8], b: List[u8]) -> i32 {
     0
 }
 
-pub fn starts_with(s: List[u8], prefix: List[u8]) -> bool {
+fn starts_with(s: List[u8], prefix: List[u8]) -> bool {
     if prefix.len() > s.len() { return false }
     for i in 0..prefix.len() {
         if s[i] != prefix[i] { return false }
@@ -28,7 +28,7 @@ pub fn starts_with(s: List[u8], prefix: List[u8]) -> bool {
     true
 }
 
-pub fn ends_with(s: List[u8], suffix: List[u8]) -> bool {
+fn ends_with(s: List[u8], suffix: List[u8]) -> bool {
     if suffix.len() > s.len() { return false }
     let off = s.len() - suffix.len()
     for i in 0..suffix.len() {
@@ -38,7 +38,7 @@ pub fn ends_with(s: List[u8], suffix: List[u8]) -> bool {
 }
 
 /// Index of the first `needle` at or after `from`.
-pub fn find(s: List[u8], needle: List[u8], from: usize) -> Option[usize] {
+fn find(s: List[u8], needle: List[u8], from: usize) -> Option[usize] {
     if needle.len() > s.len() { return None }
     let mut i = from.copy()
     while i + needle.len() <= s.len() {
@@ -55,7 +55,7 @@ pub fn find(s: List[u8], needle: List[u8], from: usize) -> Option[usize] {
     None
 }
 
-pub fn find_byte(s: List[u8], b: u8, from: usize) -> Option[usize] {
+fn find_byte(s: List[u8], b: u8, from: usize) -> Option[usize] {
     let mut i = from.copy()
     while i < s.len() {
         if s[i] == b { return Some(i) }
@@ -65,7 +65,7 @@ pub fn find_byte(s: List[u8], b: u8, from: usize) -> Option[usize] {
 }
 
 /// Index of the last `b`.
-pub fn rfind_byte(s: List[u8], b: u8) -> Option[usize] {
+fn rfind_byte(s: List[u8], b: u8) -> Option[usize] {
     let mut i = s.len()
     while i > 0 {
         i -= 1
@@ -75,24 +75,24 @@ pub fn rfind_byte(s: List[u8], b: u8) -> Option[usize] {
 }
 
 /// s[start..end], clamped to the end of `s`.
-pub fn slice(s: List[u8], start: usize, end: usize) -> List[u8] {
+fn slice(s: List[u8], start: usize, end: usize) -> List[u8] {
     let stop = if end < s.len() { end } else { s.len() }
     if start >= stop { return List.new() }
     s.slice(start, stop)
 }
 
-pub fn append(inout dst: List[u8], src: List[u8]) {
+fn append(inout dst: List[u8], src: List[u8]) {
     dst.extend(src)
 }
 
-pub fn concat(a: List[u8], b: List[u8]) -> List[u8] {
+fn concat(a: List[u8], b: List[u8]) -> List[u8] {
     let mut out = a.copy()
     out.extend(b)
     out
 }
 
 /// Split at every `sep`; always returns at least one part.
-pub fn split(s: List[u8], sep: u8) -> List[List[u8]] {
+fn split(s: List[u8], sep: u8) -> List[List[u8]] {
     let mut parts: List[List[u8]] = List.new()
     let mut from: usize = 0
     let mut i: usize = 0
@@ -108,7 +108,7 @@ pub fn split(s: List[u8], sep: u8) -> List[List[u8]] {
 }
 
 /// Lines without their `\n` (and a trailing `\r`); a final newline doesn't add an empty line.
-pub fn lines(s: List[u8]) -> List[List[u8]] {
+fn lines(s: List[u8]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     let mut cur: List[u8] = List.new()
     for b in s {
@@ -123,12 +123,12 @@ pub fn lines(s: List[u8]) -> List[List[u8]] {
     out
 }
 
-fn strip_cr(s: List[u8]) -> List[u8] {
+private fn strip_cr(s: List[u8]) -> List[u8] {
     if s.len() > 0 && s[s.len() - 1] == 13 { return slice(s, 0, s.len() - 1) }
     s
 }
 
-pub fn join(parts: List[List[u8]], sep: List[u8]) -> List[u8] {
+fn join(parts: List[List[u8]], sep: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     for i in 0..parts.len() {
         if i > 0 { append(inout out, sep) }
@@ -137,12 +137,12 @@ pub fn join(parts: List[List[u8]], sep: List[u8]) -> List[u8] {
     out
 }
 
-pub fn is_space(b: u8) -> bool { b == 32 || b == 9 || b == 10 || b == 13 }
-pub fn is_digit(b: u8) -> bool { b >= 48 && b <= 57 }
-pub fn is_alpha(b: u8) -> bool { (b >= 65 && b <= 90) || (b >= 97 && b <= 122) }
-pub fn is_ident(b: u8) -> bool { is_alpha(b) || is_digit(b) || b == 95 }
+fn is_space(b: u8) -> bool { b == 32 || b == 9 || b == 10 || b == 13 }
+fn is_digit(b: u8) -> bool { b >= 48 && b <= 57 }
+fn is_alpha(b: u8) -> bool { (b >= 65 && b <= 90) || (b >= 97 && b <= 122) }
+fn is_ident(b: u8) -> bool { is_alpha(b) || is_digit(b) || b == 95 }
 
-pub fn trim(s: List[u8]) -> List[u8] {
+fn trim(s: List[u8]) -> List[u8] {
     let mut a: usize = 0
     let mut z = s.len()
     while a < z && is_space(s[a]) { a += 1 }
@@ -151,7 +151,7 @@ pub fn trim(s: List[u8]) -> List[u8] {
 }
 
 /// Decimal digits only; None when empty, non-digit or out of range.
-pub fn parse_u64(s: List[u8]) -> Option[u64] {
+fn parse_u64(s: List[u8]) -> Option[u64] {
     if s.len() == 0 { return None }
     let mut v: u64 = 0
     for b in s {
@@ -163,7 +163,7 @@ pub fn parse_u64(s: List[u8]) -> Option[u64] {
     Some(v)
 }
 
-pub fn from_u64(n: u64) -> List[u8] {
+fn from_u64(n: u64) -> List[u8] {
     if n == 0 {
         let mut z: List[u8] = List.new()
         z.push(48)
@@ -184,7 +184,7 @@ pub fn from_u64(n: u64) -> List[u8] {
     out
 }
 
-pub fn from_i64(n: i64) -> List[u8] {
+fn from_i64(n: i64) -> List[u8] {
     if n >= 0 { return from_u64(n as u64) }
     let mut out: List[u8] = List.new()
     out.push(45)
@@ -194,7 +194,7 @@ pub fn from_i64(n: i64) -> List[u8] {
 }
 
 /// Lowercase hex, two digits per byte.
-pub fn hex(s: List[u8]) -> List[u8] {
+fn hex(s: List[u8]) -> List[u8] {
     let mut out: List[u8] = List.new()
     for b in s {
         out.push(hex_digit(b / 16))
@@ -203,7 +203,7 @@ pub fn hex(s: List[u8]) -> List[u8] {
     out
 }
 
-fn hex_digit(n: u8) -> u8 {
+private fn hex_digit(n: u8) -> u8 {
     if n < 10 { return 48 + n }
     87 + n
 }

@@ -59,11 +59,11 @@ cat > "$T/repos/hashlib/hashlib.ei" <<'EOF'
 import std.encoding
 import crypto
 
-pub fn digest_hex(msg: str) -> String {
+fn digest_hex(msg: str) -> String {
     encoding.hex(crypto.sha256(msg.bytes()))
 }
 
-pub fn token() -> usize uses io {
+fn token() -> usize uses io {
     match crypto.random_bytes(16) {
         Ok(b) => b.len()
         Err(_) => 0

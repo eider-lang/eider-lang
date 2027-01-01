@@ -5,10 +5,10 @@ import eiderc.tests.run.lib.type_consts_lib as lib
 type Colour = | Red | Green | Rgb(u8, u8, u8)
 
 impl Colour {
-    pub const NAMES: usize = 2
+    const NAMES: usize = 2
     const LABEL: str = "colour"
-    pub const WARM: bool = true
-    pub const DEEP: Colour = comptime Rgb(200, 0, 10)
+    const WARM: bool = true
+    const DEEP: Colour = comptime Rgb(200, 0, 10)
 
     fn code(self) -> i32 {
         match self {
@@ -25,23 +25,23 @@ impl Grid {
     fn area(self) -> u32 { self.w * self.h }
 
     /// declared between methods, and used by one before it and one after
-    pub const UNIT: Grid = comptime Grid(side(), side())
+    const UNIT: Grid = comptime Grid(side(), side())
     const SIDE: u32 = 3
-    pub const AREA: u32 = comptime Grid.UNIT.area()
+    const AREA: u32 = comptime Grid.UNIT.area()
 
     fn unit() -> Grid { Self.UNIT }
 }
 
 /// a second impl of the same type
 impl Grid {
-    pub const CELLS: u32 = Grid.SIDE * Grid.SIDE + 1
+    const CELLS: u32 = Grid.SIDE * Grid.SIDE + 1
 }
 
 fn side() -> u32 { Grid.SIDE }
 
 /// a constant on a type of another module
 impl lib.Span {
-    pub const DAY: lib.Span = 86400000
+    const DAY: lib.Span = 86400000
 }
 
 /// the module's own constant, and the type's of the same name

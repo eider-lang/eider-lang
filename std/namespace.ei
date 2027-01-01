@@ -41,18 +41,18 @@ import std.ioerror
 import std.stream
 
 /// Namespace kinds; add them up for `unshare` and `start`.
-pub const USER: i32 = 1
-pub const NET: i32 = 2
-pub const MOUNT: i32 = 4
-pub const PID: i32 = 8
-pub const UTS: i32 = 16
-pub const IPC: i32 = 32
-pub const CGROUP: i32 = 64
+const USER: i32 = 1
+const NET: i32 = 2
+const MOUNT: i32 = 4
+const PID: i32 = 8
+const UTS: i32 = 16
+const IPC: i32 = 32
+const CGROUP: i32 = 64
 
 /// For `setns`: a namespace of any kind.
-pub const ANY: i32 = 0
+const ANY: i32 = 0
 
-fn kind_name(kind: i32) -> Option[str] {
+private fn kind_name(kind: i32) -> Option[str] {
     match kind {
         1 => Some("user")
         2 => Some("net")
@@ -79,7 +79,7 @@ fn kind_name(kind: i32) -> Option[str] {
 /// Errors: PermissionDenied or Unsupported when the system does not let this user create user
 /// namespaces (`kernel.unprivileged_userns_clone`, `user.max_user_namespaces`, a container's
 /// seccomp filter) or, without USER, when the process lacks the privilege.
-pub fn start(argv: List[List[u8]], o: child.Spawn, kinds: i32, as_root: bool) -> Result[child.Child, ioerror.Error] uses io, fs, net, sysadmin {
+fn start(argv: List[List[u8]], o: child.Spawn, kinds: i32, as_root: bool) -> Result[child.Child, ioerror.Error] uses io, fs, net, sysadmin {
     if kinds <= 0 || kinds > 127 { return Err(ioerror.new(ioerror.InvalidInput, "namespace.start: no such namespace kinds")) }
     if as_root && (kinds & USER) == 0 { return Err(ioerror.new(ioerror.InvalidInput, "namespace.start: as_root needs a new user namespace (USER)")) }
     let ns = if as_root { kinds | 256 } else { kinds }
@@ -91,7 +91,7 @@ pub fn start(argv: List[List[u8]], o: child.Spawn, kinds: i32, as_root: bool) ->
 /// The calling thread leaves its namespaces of `kinds` for new ones (unshare(2)). Read "Threads
 /// and tasks" above first: USER always fails here (use `start`), and the other kinds are safe
 /// only in `main` before the first `spawn`. PID applies to the children started afterwards.
-pub fn unshare(kinds: i32) -> Result[(), ioerror.Error] uses sysadmin {
+fn unshare(kinds: i32) -> Result[(), ioerror.Error] uses sysadmin {
     let n = osadmin.unshare(kinds)
     if n < 0 { return Err(ioerror.from_status("unshare", n)) }
     Ok(())
@@ -99,7 +99,7 @@ pub fn unshare(kinds: i32) -> Result[(), ioerror.Error] uses sysadmin {
 
 /// The calling thread joins the namespace that descriptor `ns` refers to (setns(2); `open` gives
 /// such a descriptor). `kind` is the one kind it must be, or ANY. The same limits as `unshare`.
-pub fn setns(ns: i32, kind: i32) -> Result[(), ioerror.Error] uses sysadmin {
+fn setns(ns: i32, kind: i32) -> Result[(), ioerror.Error] uses sysadmin {
     let n = osadmin.setns(ns, kind)
     if n < 0 { return Err(ioerror.from_status("setns", n)) }
     Ok(())
@@ -107,7 +107,7 @@ pub fn setns(ns: i32, kind: i32) -> Result[(), ioerror.Error] uses sysadmin {
 
 /// The path of the namespace of `kind` (one kind) of process `pid`: "/proc/<pid>/ns/net". `pid` 0
 /// is the calling thread ("/proc/thread-self/ns/net").
-pub fn path(pid: i32, kind: i32) -> Result[List[u8], ioerror.Error] {
+fn path(pid: i32, kind: i32) -> Result[List[u8], ioerror.Error] {
     let name = match kind_name(kind) {
         Some(n) => n
         None => { return Err(ioerror.new(ioerror.InvalidInput, "namespace: one namespace kind is needed")) }
@@ -127,7 +127,7 @@ pub fn path(pid: i32, kind: i32) -> Result[List[u8], ioerror.Error] {
 /// A descriptor for the namespace of `kind` of process `pid` (0: the calling thread), for
 /// `setns`, `socket_in`, `netlink.open_in`, `tun.open_in` and `netlink`'s `set_netns`. It keeps
 /// the namespace alive, also after the process has ended; close it with std/fd's `close`.
-pub fn open(pid: i32, kind: i32) -> Result[i32, ioerror.Error] uses fs {
+fn open(pid: i32, kind: i32) -> Result[i32, ioerror.Error] uses fs {
     let p = path(pid, kind)?
     let f = stream.open(p, 0, 0)?
     Ok(f.raw())
@@ -137,7 +137,7 @@ pub fn open(pid: i32, kind: i32) -> Result[i32, ioerror.Error] uses fs {
 /// the network namespace `ns` (a descriptor from `open`). It lives in that namespace: what it
 /// binds, connects to and sees is that namespace's network, wherever the descriptor is used. Use
 /// it with std/net and std/stream like any socket. Safe at any time, from any task.
-pub fn socket_in(ns: i32, family: i32, kind: i32) -> Result[i32, ioerror.Error] uses sysadmin, net {
+fn socket_in(ns: i32, family: i32, kind: i32) -> Result[i32, ioerror.Error] uses sysadmin, net {
     let n = osadmin.sock_open_in(ns, family, kind, false)
     if n < 0 { return Err(ioerror.from_status("socket in namespace", n)) }
     Ok(n as i32)
@@ -145,10 +145,10 @@ pub fn socket_in(ns: i32, family: i32, kind: i32) -> Result[i32, ioerror.Error] 
 
 /// One line of an id map: `count` ids starting at `inside` in the namespace are the ids starting
 /// at `outside` in the namespace of the process that writes the map.
-pub type IdMap = { inside: u32, outside: u32, count: u32 }
+type IdMap = { inside: u32, outside: u32, count: u32 }
 
 /// The text of an id map as the kernel reads it: "inside outside count" lines.
-pub fn id_map_text(m: List[IdMap]) -> List[u8] {
+fn id_map_text(m: List[IdMap]) -> List[u8] {
     let mut out: List[u8] = List.new()
     for e in m {
         bytes.append(inout out, bytes.from_u64(e.inside as u64))
@@ -161,7 +161,7 @@ pub fn id_map_text(m: List[IdMap]) -> List[u8] {
     out
 }
 
-fn write_proc(pid: i32, file: str, text: List[u8]) -> Result[(), ioerror.Error] uses fs, io {
+private fn write_proc(pid: i32, file: str, text: List[u8]) -> Result[(), ioerror.Error] uses fs, io {
     let mut p = sys.lit("/proc/")
     bytes.append(inout p, bytes.from_u64(pid as u64))
     p.push(47)
@@ -186,7 +186,7 @@ fn write_proc(pid: i32, file: str, text: List[u8]) -> Result[(), ioerror.Error] 
 /// child started by other means than `start`, which writes its own). Each map can be written
 /// once. Without privilege over the parent namespace the kernel accepts only one line that maps
 /// the writer's own id.
-pub fn write_id_maps(pid: i32, uids: List[IdMap], gids: List[IdMap], deny_setgroups: bool) -> Result[(), ioerror.Error] uses fs, io {
+fn write_id_maps(pid: i32, uids: List[IdMap], gids: List[IdMap], deny_setgroups: bool) -> Result[(), ioerror.Error] uses fs, io {
     if pid <= 0 { return Err(ioerror.new(ioerror.InvalidInput, "namespace.write_id_maps: not a process id")) }
     if deny_setgroups { write_proc(pid, "setgroups", sys.lit("deny"))? }
     write_proc(pid, "uid_map", id_map_text(uids))?

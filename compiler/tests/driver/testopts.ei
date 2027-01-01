@@ -3,7 +3,7 @@
 // changes shows in what the tests print (scripts/test-compiler.sh, "test options")
 import std.testing
 
-fn sum(xs: List[u8]) -> u64 {
+private fn sum(xs: List[u8]) -> u64 {
     let mut t: u64 = 0
     for x in xs { t += x as u64 }
     t

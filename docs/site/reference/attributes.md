@@ -36,7 +36,7 @@ write such a library. Four attributes are [built in](#the-built-in-attributes).
 The package that gives an attribute its meaning declares it, with `attr`:
 
 ```eider
-pub attr json { name: str = "", skip: bool = false, depth: i32 = 0 }
+attr json { name: str = "", skip: bool = false, depth: i32 = 0 }
 
 fn main() {}
 ```
@@ -58,7 +58,7 @@ for example a date stored in a different format. The name is checked where it is
 `attr[A](f).with.serialize(...)`; read as data, the value is the module's name as a `str`.
 
 ```eider,ignore
-pub attr serialization { name: str = "", @[names_module] with: str = "" }
+attr serialization { name: str = "", @[names_module] with: str = "" }
 ```
 
 ## A key with a set of values, or for one kind of field
@@ -68,7 +68,7 @@ pub attr serialization { name: str = "", @[names_module] with: str = "" }
 types) or `text` (`String`, `str`). Both are checked where the attribute is used:
 
 ```eider,ignore
-pub attr check {
+attr check {
     @[key(on = "number")] min: i64 = 0,
     @[key(values = "email, uuid, uri", on = "text")] format: str = "",
 }
@@ -128,13 +128,13 @@ Which attribute `name` in a group means:
 - else, when `name` is an import alias, the attribute `name` of the module it names: after
   `import json` (a package whose entry module declares `attr json`), `json(...)` is that
   attribute, which is how a package names its attribute after itself;
-- `alias.name(...)` is the attribute `name` of the module `alias` names (it must be `pub`,
+- `alias.name(...)` is the attribute `name` of the module `alias` names (it must be visible,
   else E0801).
 
 ### Syntax
 
 ```text
-attr_decl       = ["pub"] "attr" name "{" { key ":" type ["=" literal] "," } "}"
+attr_decl       = [vis] "attr" name "{" { key ":" type ["=" literal] "," } "}"
 attribute_group = "@" "[" attribute { "," attribute } [","] "]"
 attribute       = name ["." name] ["(" { ( key ["=" expr] | string ) "," } ")"]
 ```
@@ -171,9 +171,9 @@ constant, field or variant. Every use of it is a warning when a program is compi
 
 ```eider
 @[deprecated("use `sum`", since = "0.12")]
-pub fn add(a: i32, b: i32) -> i32 { sum(a, b) }
+fn add(a: i32, b: i32) -> i32 { sum(a, b) }
 
-pub fn sum(a: i32, b: i32) -> i32 { a + b }
+fn sum(a: i32, b: i32) -> i32 { a + b }
 
 fn main() uses io { print(sum(1, 2)) }
 ```

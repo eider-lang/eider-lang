@@ -1,4 +1,4 @@
-// expect: E0801 3:27
+// expect: E0801 3:23
 import eiderc.tests.check.lib.leaky
 fn main() {
     let o = leaky.Outer(leaky.make())

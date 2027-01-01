@@ -12,14 +12,14 @@ fn gen(text: str) -> String {
         let parts = strings.split(line, ":")
         let name = strings.trim(parts[0])
         let fields = strings.split(strings.trim(parts[1]), " ")
-        out.push_str("pub type Row_")
+        out.push_str("type Row_")
         out.append(name)
         out.push_str(" = {{ ")
         for f in fields {
             out.append(f)
             out.push_str(": i64, ")
         }
-        out.push_str("}}\npub fn ")
+        out.push_str("}}\nfn ")
         out.append(name)
         out.push_str("() -> Row_")
         out.append(name)
@@ -55,11 +55,11 @@ type Pair = { a: shapes.Point, n: i64 }
 const K: i64 = comptime shapes.origin().x + 5
 
 fn shape_src() -> String {
-    let mut s = String.from("pub type Point = {{ x: i64, y: i64 }}\n")
-    s.push_str("pub type Shape = | Dot | Line(len: i64)\n")
-    s.push_str("pub fn origin() -> Point {{ Point(0, 0) }}\n")
-    s.push_str("pub fn words(t: String) -> usize {{ strings.split(t, \" \").len() }}\n")
-    s.push_str("pub const SIZE: i64 = comptime origin().x + 2\n")
+    let mut s = String.from("type Point = {{ x: i64, y: i64 }}\n")
+    s.push_str("type Shape = | Dot | Line(len: i64)\n")
+    s.push_str("fn origin() -> Point {{ Point(0, 0) }}\n")
+    s.push_str("fn words(t: String) -> usize {{ strings.split(t, \" \").len() }}\n")
+    s.push_str("const SIZE: i64 = comptime origin().x + 2\n")
     s
 }
 

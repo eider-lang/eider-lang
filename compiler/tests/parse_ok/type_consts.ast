@@ -13,16 +13,16 @@
             recv (EIdent 5:34 name=Self))))))
   method (IFn 9:8 name=g end=9:11
     body (Block 9:12 end=9:13))
-  const (IConst 4:15 name=ZERO pub
-    type (TName 4:21 name=Span)
-    value (EInt 4:28 value=0))
+  const (IConst 4:11 name=ZERO
+    type (TName 4:17 name=Span)
+    value (EInt 4:24 value=0))
   const (IConst 7:11 name=A comptime
     type (TName 7:14 name=Span)
     value (EField 7:35 name=ZERO
       recv (EIdent 7:30 name=Span))
     attribute (Attr 6:7 name=allow
       arg (AttrArg 6:13 key=all)))
-  const (IConst 8:20 name=B comptime
+  const (IConst 8:20 name=B internal comptime
     type (TGeneric 8:23 name=List
       arg (TName 8:28 name=Span))
     value (EArray 8:45 list

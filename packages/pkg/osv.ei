@@ -26,14 +26,14 @@ import pkg.semver
 // ---- JSON
 
 /// A JSON value. A number keeps its text. An object keeps its members in order.
-pub type Json = | Null | Bool(b: bool) | Num(text: List[u8]) | Str(s: List[u8]) | Arr(items: List[Json]) | Obj(keys: List[List[u8]], vals: List[Json])
+type Json = | Null | Bool(b: bool) | Num(text: List[u8]) | Str(s: List[u8]) | Arr(items: List[Json]) | Obj(keys: List[List[u8]], vals: List[Json])
 
-type P = { src: List[u8], pos: usize }
+private type P = { src: List[u8], pos: usize }
 
 /// Nesting deeper than this is an error, so a hostile file cannot overflow the stack.
-const MAX_DEPTH: u32 = 64
+private const MAX_DEPTH: u32 = 64
 
-fn fail(p: P, what: str) -> String {
+private fn fail(p: P, what: str) -> String {
     let mut line: u64 = 1
     let mut i: usize = 0
     while i < p.pos && i < p.src.len() {
@@ -47,15 +47,15 @@ fn fail(p: P, what: str) -> String {
     m
 }
 
-fn space(inout p: P) {
+private fn space(inout p: P) {
     while p.pos < p.src.len() && bytes.is_space(p.src[p.pos]) { p.pos += 1 }
 }
 
-fn peek(p: P) -> u8 {
+private fn peek(p: P) -> u8 {
     if p.pos < p.src.len() { p.src[p.pos] } else { 0 }
 }
 
-fn word(inout p: P, w: str) -> bool {
+private fn word(inout p: P, w: str) -> bool {
     let b = sys.lit(w)
     if p.pos + b.len() > p.src.len() { return false }
     for i in 0..b.len() {
@@ -65,7 +65,7 @@ fn word(inout p: P, w: str) -> bool {
     true
 }
 
-fn hex4(inout p: P) -> Result[u32, error.Failure] {
+private fn hex4(inout p: P) -> Result[u32, error.Failure] {
     if p.pos + 4 > p.src.len() { return error.fail(fail(p, "a \\u escape needs four hex digits")) }
     let mut v: u32 = 0
     for i in 0..4 {
@@ -85,7 +85,7 @@ fn hex4(inout p: P) -> Result[u32, error.Failure] {
     Ok(v)
 }
 
-fn utf8(inout out: List[u8], cp: u32) {
+private fn utf8(inout out: List[u8], cp: u32) {
     if cp < 128 {
         out.push(cp as u8)
     } else if cp < 2048 {
@@ -103,7 +103,7 @@ fn utf8(inout out: List[u8], cp: u32) {
     }
 }
 
-fn string(inout p: P) -> Result[List[u8], error.Failure] {
+private fn string(inout p: P) -> Result[List[u8], error.Failure] {
     let mut out: List[u8] = List.new()
     p.pos += 1
     while true {
@@ -150,13 +150,13 @@ fn string(inout p: P) -> Result[List[u8], error.Failure] {
     Ok(out)
 }
 
-fn digits(inout p: P) -> usize {
+private fn digits(inout p: P) -> usize {
     let start = p.pos.copy()
     while p.pos < p.src.len() && bytes.is_digit(p.src[p.pos]) { p.pos += 1 }
     p.pos - start
 }
 
-fn number(inout p: P) -> Result[Json, error.Failure] {
+private fn number(inout p: P) -> Result[Json, error.Failure] {
     let start = p.pos.copy()
     if peek(p) == 45 { p.pos += 1 }
     if digits(inout p) == 0 { return error.fail(fail(p, "expected a value")) }
@@ -172,7 +172,7 @@ fn number(inout p: P) -> Result[Json, error.Failure] {
     Ok(Num(bytes.slice(p.src, start, p.pos)))
 }
 
-fn value(inout p: P, depth: u32) -> Result[Json, error.Failure] {
+private fn value(inout p: P, depth: u32) -> Result[Json, error.Failure] {
     if depth > MAX_DEPTH { return error.fail(fail(p, "nested too deeply")) }
     space(inout p)
     let c = peek(p)
@@ -240,7 +240,7 @@ fn value(inout p: P, depth: u32) -> Result[Json, error.Failure] {
 }
 
 /// One JSON document; anything but white space after it is an error.
-pub fn parse_json(src: List[u8]) -> Result[Json, error.Failure] {
+fn parse_json(src: List[u8]) -> Result[Json, error.Failure] {
     let mut p = P(src, 0)
     let v = value(inout p, 0)?
     space(inout p)
@@ -249,7 +249,7 @@ pub fn parse_json(src: List[u8]) -> Result[Json, error.Failure] {
 }
 
 /// Member `k` of an object; Null for a missing member or a value that is not an object.
-pub fn member(v: Json, k: str) -> Json {
+fn member(v: Json, k: str) -> Json {
     match v {
         Obj(keys, vals) => {
             for i in 0..keys.len() {
@@ -262,7 +262,7 @@ pub fn member(v: Json, k: str) -> Json {
 }
 
 /// The text of a string; empty for anything else.
-pub fn text_of(v: Json) -> List[u8] {
+fn text_of(v: Json) -> List[u8] {
     match v {
         Str(s) => s
         _ => List.new()
@@ -270,7 +270,7 @@ pub fn text_of(v: Json) -> List[u8] {
 }
 
 /// The items of an array; none for anything else.
-pub fn items_of(v: Json) -> List[Json] {
+fn items_of(v: Json) -> List[Json] {
     match v {
         Arr(items) => items
         _ => List.new()
@@ -278,7 +278,7 @@ pub fn items_of(v: Json) -> List[Json] {
 }
 
 /// `s` as a JSON string, quoted and escaped.
-pub fn quote(s: List[u8]) -> List[u8] {
+fn quote(s: List[u8]) -> List[u8] {
     let hex = sys.lit("0123456789abcdef")
     let mut out: List[u8] = List.new()
     out.push(34)
@@ -306,19 +306,19 @@ pub fn quote(s: List[u8]) -> List[u8] {
 
 // ---- advisories
 
-pub const INTRODUCED: u32 = 0
-pub const FIXED: u32 = 1
-pub const LAST_AFFECTED: u32 = 2
+const INTRODUCED: u32 = 0
+const FIXED: u32 = 1
+const LAST_AFFECTED: u32 = 2
 
 /// One event of a SEMVER range. `introduced: "0"` is version 0.0.0.
-pub type Event = { kind: u32, at: semver.Version }
+type Event = { kind: u32, at: semver.Version }
 
 /// One `affected` entry for an Eider package: each range is its events, sorted by version.
-pub type Affected = { name: List[u8], ranges: List[List[Event]], versions: List[List[u8]], functions: List[List[u8]] }
+type Affected = { name: List[u8], ranges: List[List[Event]], versions: List[List[u8]], functions: List[List[u8]] }
 
-pub type Advisory = { id: List[u8], summary: List[u8], withdrawn: bool, affected: List[Affected] }
+type Advisory = { id: List[u8], summary: List[u8], withdrawn: bool, affected: List[Affected] }
 
-fn bad(what: str, got: List[u8]) -> String {
+private fn bad(what: str, got: List[u8]) -> String {
     let mut m = String.from(what)
     m.push_str(" `")
     m.append(sys.to_string(got))
@@ -326,7 +326,7 @@ fn bad(what: str, got: List[u8]) -> String {
     m
 }
 
-fn event(e: Json) -> Result[Option[Event], error.Failure] {
+private fn event(e: Json) -> Result[Option[Event], error.Failure] {
     let names = ["introduced", "fixed", "last_affected"]
     for k in 0..3 {
         let v = member(e, names[k as usize])
@@ -346,7 +346,7 @@ fn event(e: Json) -> Result[Option[Event], error.Failure] {
 
 /// Sorted by version; at the same version `fixed` and `last_affected` come before
 /// `introduced`, so a range that starts where another ends is kept.
-fn sort_events(evs: List[Event]) -> List[Event] {
+private fn sort_events(evs: List[Event]) -> List[Event] {
     let mut out: List[Event] = List.new()
     for e in evs {
         out.push(e)
@@ -364,7 +364,7 @@ fn sort_events(evs: List[Event]) -> List[Event] {
     out
 }
 
-fn affected(a: Json) -> Result[Option[Affected], error.Failure] {
+private fn affected(a: Json) -> Result[Option[Affected], error.Failure] {
     let pkg = member(a, "package")
     if !bytes.eq(text_of(member(pkg, "ecosystem")), sys.lit("Eider")) { return Ok(None) }
     let name = text_of(member(pkg, "name"))
@@ -395,7 +395,7 @@ fn affected(a: Json) -> Result[Option[Affected], error.Failure] {
 }
 
 /// The advisory in the text of one OSV file.
-pub fn parse(src: List[u8]) -> Result[Advisory, error.Failure] {
+fn parse(src: List[u8]) -> Result[Advisory, error.Failure] {
     let doc = parse_json(src)?
     match doc {
         Obj(_, _) => {}
@@ -418,7 +418,7 @@ pub fn parse(src: List[u8]) -> Result[Advisory, error.Failure] {
 }
 
 /// Whether the events of one range (sorted) cover version `v`: the OSV evaluation.
-pub fn in_range(evs: List[Event], v: semver.Version) -> bool {
+fn in_range(evs: List[Event], v: semver.Version) -> bool {
     let mut hit = false
     for e in evs {
         let c = semver.compare(v, e.at)
@@ -435,7 +435,7 @@ pub fn in_range(evs: List[Event], v: semver.Version) -> bool {
 
 /// Whether `a` affects `version` of its package: listed in `versions`, or inside a range.
 /// A version that is not MAJOR.MINOR.PATCH matches through `versions` only.
-pub fn affects(a: Affected, version: List[u8]) -> bool {
+fn affects(a: Affected, version: List[u8]) -> bool {
     for v in a.versions {
         if bytes.eq(v, version) { return true }
     }
@@ -451,7 +451,7 @@ pub fn affects(a: Affected, version: List[u8]) -> bool {
 }
 
 /// The lowest `fixed` version above `version` in the ranges of `a`; empty when there is none.
-pub fn fixed_in(a: Affected, version: List[u8]) -> List[u8] {
+fn fixed_in(a: Affected, version: List[u8]) -> List[u8] {
     let v = match semver.parse(version) {
         Some(x) => x
         None => { return List.new() }

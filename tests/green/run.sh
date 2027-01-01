@@ -88,7 +88,7 @@ each "without them" none
 number() {
   echo "$1" >VERSION; mkdir -p packages/pkg packages/doc
   for d in core std compiler packages/pkg packages/doc; do printf '[package]\nversion = "%s"\neider = "%s"\n' "$1" "${1%.*}" >$d/eider.toml; done
-  printf 'pub const VERSION: str = "%s"\npub const PATCH: u64 = %s\npub const SERIES: str = "%s"\n' "$1" "${1##*.}" "${1%.*}" >core/version.ei
+  printf 'const VERSION: str = "%s"\nconst PATCH: u64 = %s\nconst SERIES: str = "%s"\n' "$1" "${1##*.}" "${1%.*}" >core/version.ei
 }
 number 0.12.9; for f in eiderc.wasm eiderc.wasm.clang previous.txt; do echo one >seed/$f; done
 for u in $all; do pass "$u"; done

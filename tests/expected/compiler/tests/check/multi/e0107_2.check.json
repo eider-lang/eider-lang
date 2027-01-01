@@ -5,8 +5,8 @@
 {"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107_2.ei","line":15,"col":1},"message":"`Area` is already implemented for `Sq`"}
 {"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107_2.ei","line":20,"col":15},"message":"method `a` is already defined for `Sq2`"}
 {"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107_2.ei","line":33,"col":8},"message":"method `a` is defined twice in this impl"}
-{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107_2.ei","line":37,"col":15},"message":"`u32.MAX` is already defined","help":"every u32 has a built-in constant of this name"}
-{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107_2.ei","line":46,"col":15},"message":"`D.ZERO` is already defined","help":"the type has a method or function of this name"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107_2.ei","line":37,"col":11},"message":"`u32.MAX` is already defined","help":"every u32 has a built-in constant of this name"}
+{"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107_2.ei","line":46,"col":11},"message":"`D.ZERO` is already defined","help":"the type has a method or function of this name"}
 {"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107_2.ei","line":55,"col":11},"message":"`P2.N` is already defined","help":"the type has a constant of this name"}
 {"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107_2.ei","line":61,"col":11},"message":"`S.A3` is already defined","help":"the enum has a variant of this name"}
 {"error":"E0107","span":{"file":"compiler/tests/check/multi/e0107_2.ei","line":7,"col":16},"message":"field `x` is named twice in this pattern"}

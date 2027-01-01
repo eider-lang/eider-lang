@@ -1,1 +1,1 @@
-{"error":"E0803","span":{"file":"compiler/tests/check/fail/../lib/ffi_bad.ei","line":3,"col":19},"message":"parameter `xs` has type List[i32], which can't cross the C boundary","help":"C-safe types: integers, f32, f64, bool and str (const char*); a parameter may also be a List[u8]"}
+{"error":"E0803","span":{"file":"compiler/tests/check/fail/../lib/ffi_bad.ei","line":3,"col":27},"message":"parameter `xs` has type List[i32], which can't cross the C boundary","help":"C-safe types: integers, f32, f64, bool and str (const char*); a parameter may also be a List[u8]"}

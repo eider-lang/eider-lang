@@ -25,7 +25,7 @@ import pkg.manifest
 /// `want` is the version or rev that was asked for; `dir` is where its files are. A `tool`
 /// package (`toolchain = true`) comes with the toolchain: `loc` is its directory below the
 /// toolchain's root (`packages/crypto`), and its version is the toolchain's.
-pub type Pkg = {
+type Pkg = {
     name: List[u8],
     version: List[u8],
     git: bool,
@@ -40,16 +40,16 @@ pub type Pkg = {
     grants: List[List[u8]],
 }
 
-pub fn file_in(dir: List[u8]) -> List[u8] { fs.join(dir, sys.lit("eider.lock")) }
+fn file_in(dir: List[u8]) -> List[u8] { fs.join(dir, sys.lit("eider.lock")) }
 
-pub fn find(pkgs: List[Pkg], name: List[u8]) -> Option[Pkg] {
+fn find(pkgs: List[Pkg], name: List[u8]) -> Option[Pkg] {
     for p in pkgs {
         if bytes.eq(p.name, name) { return Some(p) }
     }
     None
 }
 
-fn strs(items: List[List[u8]]) -> List[u8] {
+private fn strs(items: List[List[u8]]) -> List[u8] {
     let mut out: List[u8] = List.new()
     out.push(91)
     for i in 0..items.len() {
@@ -63,7 +63,7 @@ fn strs(items: List[List[u8]]) -> List[u8] {
     out
 }
 
-fn line(inout out: List[u8], k: str, v: List[u8]) {
+private fn line(inout out: List[u8], k: str, v: List[u8]) {
     bytes.append(inout out, sys.lit(k))
     bytes.append(inout out, sys.lit(" = "))
     bytes.append(inout out, v)
@@ -71,7 +71,7 @@ fn line(inout out: List[u8], k: str, v: List[u8]) {
 }
 
 /// Path from directory `from` to `to` (both absolute and normalized). On Windows `to` itself when it is on another drive.
-pub fn relative(from: List[u8], to: List[u8]) -> List[u8] {
+fn relative(from: List[u8], to: List[u8]) -> List[u8] {
     let a = bytes.split(from, 47)
     let b = bytes.split(to, 47)
     if !bytes.eq(a[0], b[0]) { return to }
@@ -92,7 +92,7 @@ pub fn relative(from: List[u8], to: List[u8]) -> List[u8] {
 }
 
 /// Lockfile text; packages sorted by name so the file is stable.
-pub fn render(pkgs: List[Pkg], root: List[u8]) -> List[u8] {
+fn render(pkgs: List[Pkg], root: List[u8]) -> List[u8] {
     let mut sorted: List[Pkg] = List.new()
     for p in pkgs {
         sorted.push(p)
@@ -132,10 +132,10 @@ pub fn render(pkgs: List[Pkg], root: List[u8]) -> List[u8] {
 /// (`toml.doc`) and std/serialization. A key this reader does not know is ignored, so a lock
 /// written by a newer eider-pkg still loads; a key of the wrong type is an error.
 @[derive(Deserialize), toml(unknown = "ignore")]
-type LockDoc = { @[serialization(default)] package: List[Locked] }
+private type LockDoc = { @[serialization(default)] package: List[Locked] }
 
 @[derive(Deserialize), toml(unknown = "ignore")]
-type Locked = {
+private type Locked = {
     name: String,
     @[serialization(default)] version: String,
     source: String,
@@ -145,7 +145,7 @@ type Locked = {
     @[serialization(default)] grants: List[String],
 }
 
-fn byte_lists(xs: List[String]) -> List[List[u8]] {
+private fn byte_lists(xs: List[String]) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for x in xs { out.push(x.bytes()) }
     out
@@ -154,7 +154,7 @@ fn byte_lists(xs: List[String]) -> List[List[u8]] {
 /// Parse eider.lock in project `root`. A missing file is an empty lock. A syntax error is
 /// reported at its line and column; an entry of the wrong shape with its path
 /// (`package[1].deps: expected an array`) at the top of the file.
-pub fn load(root: List[u8]) -> Result[List[Pkg], error.Failure] uses fs {
+fn load(root: List[u8]) -> Result[List[Pkg], error.Failure] uses fs {
     let file = file_in(root)
     let mut pkgs: List[Pkg] = List.new()
     if !fs.exists(file) { return Ok(pkgs) }

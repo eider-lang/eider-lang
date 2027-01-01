@@ -78,7 +78,7 @@ square
 ```
 
 ```text
-trait_item = ["pub"] "trait" name "{" {fn_signature | fn_item} "}"
+trait_item = [vis] "trait" name "{" {fn_signature | fn_item} "}"
 ```
 
 Rules for a trait impl, all E0602:
@@ -279,7 +279,7 @@ ada
 ```
 
 ```text
-trait_item  = ["pub"] "trait" name "{" {assoc_decl | fn_signature | fn_item} "}"
+trait_item  = [vis] "trait" name "{" {assoc_decl | fn_signature | fn_item} "}"
 assoc_decl  = "type" name
 impl_item   = "impl" [type_params] trait "for" type "{" {assoc_def | fn_item} "}"
 assoc_def   = "type" name "=" type

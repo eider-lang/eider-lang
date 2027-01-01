@@ -1,7 +1,7 @@
 // Golden AST dump: statements, if-let desugaring, match arms and every pattern form.
 import eiderc.lex
 
-fn stmts(xs: List[i32], o: Option[i32]) -> i32 {
+private fn stmts(xs: List[i32], o: Option[i32]) -> i32 {
     let a = 1; let mut b: i32 = 2
     let (c, (d, _)) = (3, (4, 5))
     let (mut e, mut f) =

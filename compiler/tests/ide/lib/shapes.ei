@@ -1,15 +1,15 @@
 // A module for compiler/tests/ide: types, variants, fields, methods, a trait, a const.
 
-pub type Point = { x: i32, y: i32 }
+type Point = { x: i32, y: i32 }
 
-pub type Shape =
+type Shape =
     | Circle(r: i32)
     | Rect(Point, Point)
     | Empty
 
-pub const ORIGIN: i32 = 0
+const ORIGIN: i32 = 0
 
-pub trait Area {
+trait Area {
     fn area(self) -> i32
 }
 
@@ -27,4 +27,4 @@ impl Point {
     fn sum(self) -> i32 { self.x + self.y }
 }
 
-pub fn make(x: i32, y: i32) -> Point { Point(x, y) }
+fn make(x: i32, y: i32) -> Point { Point(x, y) }

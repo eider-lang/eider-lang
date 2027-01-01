@@ -27,33 +27,33 @@ import std.env
 import std.ioerror
 
 /// Whether this program has a profiler (built with --profile, and EIDER_PROF isn't `off`).
-pub fn enabled() -> bool { prof.state() > 0 }
+fn enabled() -> bool { prof.state() > 0 }
 
 /// Whether it is sampling now (`start`ed, or from the beginning).
-pub fn running() -> bool {
+fn running() -> bool {
     let s = prof.state()
     s > 0 && (s / 2) % 2 == 1
 }
 
 /// Start sampling (counting goes on whatever this says: allocations and copies are counted
 /// from the start, so live heap and leaks stay exact).
-pub fn start() { prof.start() }
+fn start() { prof.start() }
 
 /// Stop sampling.
-pub fn stop() { prof.stop() }
+fn stop() { prof.stop() }
 
 /// Forget the samples, counts and timeline recorded so far (the live heap stays: it is the
 /// state of the program, not a count); the next snapshot covers only what comes after.
-pub fn reset() { prof.reset() }
+fn reset() { prof.reset() }
 
-fn failure(what: str, r: i64) -> ioerror.Error {
+private fn failure(what: str, r: i64) -> ioerror.Error {
     if !enabled() { return ioerror.new(ioerror.Unsupported, "{what}: not built with --profile") }
     ioerror.from_status(what, r)
 }
 
 /// Write the profile as it is now to `path` (empty: the profile path, EIDER_PROF or
 /// eider.prof). The file is complete or absent (written aside and renamed).
-pub fn snapshot(path: List[u8]) -> Result[(), ioerror.Error] uses fs {
+fn snapshot(path: List[u8]) -> Result[(), ioerror.Error] uses fs {
     sys.send(path)
     let r = prof.snapshot()
     if r < 0 { return Err(failure("profile: cannot write a snapshot", r)) }
@@ -62,7 +62,7 @@ pub fn snapshot(path: List[u8]) -> Result[(), ioerror.Error] uses fs {
 
 /// The profile as it is now, as the bytes of a profile file (written to a temporary file in
 /// $TMPDIR, else /tmp, read back and removed).
-pub fn capture() -> Result[List[u8], ioerror.Error] uses fs, io, clock {
+fn capture() -> Result[List[u8], ioerror.Error] uses fs, io, clock {
     let mut path = env.temp_dir()
     path.push(47)
     let mut name = String.from("eider-prof-")
@@ -79,16 +79,16 @@ pub fn capture() -> Result[List[u8], ioerror.Error] uses fs, io, clock {
 
 /// Run `f` with the label (key, value) added to this thread's labels; its result. Without a
 /// profiler this is one call and `f()`.
-pub fn with_label[T](key: str, value: str, f: fn() -> T) -> T {
+fn with_label[T](key: str, value: str, f: fn() -> T) -> T {
     if prof.state() <= 0 { f() } else { labelled(key.bytes(), value.bytes(), f) }
 }
 
 /// `with_label` for a key and value that are bytes (a route pattern, a method).
-pub fn with_label_bytes[T](key: List[u8], value: List[u8], f: fn() -> T) -> T {
+fn with_label_bytes[T](key: List[u8], value: List[u8], f: fn() -> T) -> T {
     if prof.state() <= 0 { f() } else { labelled(key, value, f) }
 }
 
-fn labelled[T](key: List[u8], value: List[u8], f: fn() -> T) -> T {
+private fn labelled[T](key: List[u8], value: List[u8], f: fn() -> T) -> T {
     let mut parts: List[List[u8]] = List.new()
     parts.push(key)
     parts.push(value)
@@ -99,7 +99,7 @@ fn labelled[T](key: List[u8], value: List[u8], f: fn() -> T) -> T {
 
 /// Puts back the labels a `with_label` found when it ends (its drop runs after the closure's
 /// result is made, on every way out, and needs no variable of type T, which may be `()`).
-type Restore = { prev: i64 }
+private type Restore = { prev: i64 }
 
 impl Drop for Restore {
     fn drop(inout self) {

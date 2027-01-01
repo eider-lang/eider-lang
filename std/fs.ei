@@ -9,42 +9,42 @@ import std.sort
 import std.time
 
 /// What is at a path, without following a final symlink.
-pub type Kind = | Missing | File | Dir | Link | Other
+type Kind = | Missing | File | Dir | Link | Other
 
-fn fail(what: str, path: List[u8], status: i64) -> ioerror.Error { ioerror.about(what, path, status) }
+private fn fail(what: str, path: List[u8], status: i64) -> ioerror.Error { ioerror.about(what, path, status) }
 
-fn one(path: List[u8]) {
+private fn one(path: List[u8]) {
     let mut p: List[List[u8]] = List.new()
     p.push(path)
     sys.send_all(p)
 }
 
 /// Whether `p` starts with a Windows drive (`C:`). Never on another system, where that is a file name.
-fn has_drive(p: List[u8]) -> bool {
+private fn has_drive(p: List[u8]) -> bool {
     if sys.OS != "windows" { return false }
     p.len() >= 2 && p[1] == 58 && ((p[0] >= 65 && p[0] <= 90) || (p[0] >= 97 && p[0] <= 122))
 }
 
 /// Whether `p` names a file from the root on: `/...`, and on Windows also `C:/...`.
-pub fn is_absolute(p: List[u8]) -> bool { (p.len() > 0 && p[0] == 47) || (has_drive(p) && p.len() > 2 && p[2] == 47) }
+fn is_absolute(p: List[u8]) -> bool { (p.len() > 0 && p[0] == 47) || (has_drive(p) && p.len() > 2 && p[2] == 47) }
 
 /// A path as the system or its user writes it, with the separator every path here has: on Windows
 /// each `\` becomes `/`; elsewhere `p` as it is (a `\` is part of a name there).
-pub fn from_native(p: List[u8]) -> List[u8] {
+fn from_native(p: List[u8]) -> List[u8] {
     if sys.OS != "windows" { return p }
     let mut out: List[u8] = List.new()
     for c in p { out.push(if c == 92 { 47 } else { c }) }
     out
 }
 
-pub fn read(path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
+fn read(path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
     one(path)
     let n = sys.read_file()
     if n < 0 { return Err(fail("cannot read", path, n)) }
     Ok(sys.take())
 }
 
-fn put(path: List[u8], data: List[u8], append: bool) -> Result[bool, ioerror.Error] uses fs {
+private fn put(path: List[u8], data: List[u8], append: bool) -> Result[bool, ioerror.Error] uses fs {
     let mut p: List[List[u8]] = List.new()
     p.push(path)
     p.push(data)
@@ -54,12 +54,12 @@ fn put(path: List[u8], data: List[u8], append: bool) -> Result[bool, ioerror.Err
     Ok(true)
 }
 
-pub fn write(path: List[u8], data: List[u8]) -> Result[bool, ioerror.Error] uses fs { put(path, data, false) }
-pub fn append(path: List[u8], data: List[u8]) -> Result[bool, ioerror.Error] uses fs { put(path, data, true) }
+fn write(path: List[u8], data: List[u8]) -> Result[bool, ioerror.Error] uses fs { put(path, data, false) }
+fn append(path: List[u8], data: List[u8]) -> Result[bool, ioerror.Error] uses fs { put(path, data, true) }
 
 /// The file at `path` as text: an error when it isn't UTF-8 (or holds a NUL byte), with the
 /// offset of the first byte that is wrong.
-pub fn read_text(path: List[u8]) -> Result[String, ioerror.Error] uses fs {
+fn read_text(path: List[u8]) -> Result[String, ioerror.Error] uses fs {
     let data = read(path)?
     match String.from_bytes(data) {
         Ok(s) => Ok(s)
@@ -75,7 +75,7 @@ pub fn read_text(path: List[u8]) -> Result[String, ioerror.Error] uses fs {
 
 /// `write` for text: `text` is a `str` or a `String` (`fs.write_text(path, "one line\n")`,
 /// `fs.write_text(path, "n = {n}\n")`). The file is replaced, as by `write`.
-pub fn write_text[T](path: List[u8], text: T) -> Result[bool, ioerror.Error] uses fs { put(path, text.bytes(), false) }
+fn write_text[T](path: List[u8], text: T) -> Result[bool, ioerror.Error] uses fs { put(path, text.bytes(), false) }
 
 // ---- what a file is: stat, ranged reads, the file system's space
 
@@ -83,18 +83,18 @@ pub fn write_text[T](path: List[u8], text: T) -> Result[bool, ioerror.Error] use
 /// modification time (nanoseconds since the epoch) and the bytes allocated on disk (below `size`
 /// for a sparse file). A final symbolic link is followed; `lstat` describes the link. A missing path
 /// is an error (`kind` is the cheap "is there anything").
-pub fn stat(path: List[u8]) -> Result[fd.Stat, ioerror.Error] uses fs { fd.stat_path(path, true) }
+fn stat(path: List[u8]) -> Result[fd.Stat, ioerror.Error] uses fs { fd.stat_path(path, true) }
 
 /// `stat` of a final symbolic link itself (its kind is `fd.SYMLINK`, its size the length of its target).
-pub fn lstat(path: List[u8]) -> Result[fd.Stat, ioerror.Error] uses fs { fd.stat_path(path, false) }
+fn lstat(path: List[u8]) -> Result[fd.Stat, ioerror.Error] uses fs { fd.stat_path(path, false) }
 
 /// Everything the system says about what is at `path`: also its owner, inode, number of names and all its times.
-pub fn info(path: List[u8]) -> Result[fd.Info, ioerror.Error] uses fs { fd.info_path(path, true) }
+fn info(path: List[u8]) -> Result[fd.Info, ioerror.Error] uses fs { fd.info_path(path, true) }
 
 /// `info` of a symlink itself.
-pub fn link_info(path: List[u8]) -> Result[fd.Info, ioerror.Error] uses fs { fd.info_path(path, false) }
+fn link_info(path: List[u8]) -> Result[fd.Info, ioerror.Error] uses fs { fd.info_path(path, false) }
 
-fn times(path: List[u8], follow: bool, accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs {
+private fn times(path: List[u8], follow: bool, accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs {
     one(path)
     let n = os.set_times(-1, follow, accessed_ns, modified_ns)
     if n < 0 { return Err(fail("cannot set the times of", path, n)) }
@@ -102,16 +102,16 @@ fn times(path: List[u8], follow: bool, accessed_ns: i64, modified_ns: i64) -> Re
 }
 
 /// Set when the file at `path` was last read and last changed (nanoseconds since the Unix epoch, as `info` gives them).
-pub fn set_times(path: List[u8], accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs {
+fn set_times(path: List[u8], accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs {
     times(path, true, accessed_ns, modified_ns)
 }
 
 /// `set_times` of a symlink itself.
-pub fn set_link_times(path: List[u8], accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs {
+fn set_link_times(path: List[u8], accessed_ns: i64, modified_ns: i64) -> Result[bool, ioerror.Error] uses fs {
     times(path, false, accessed_ns, modified_ns)
 }
 
-fn owner(path: List[u8], follow: bool, uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs {
+private fn owner(path: List[u8], follow: bool, uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs {
     one(path)
     let u: i64 = match uid { Some(x) => x as i64, None => -1 }
     let g: i64 = match gid { Some(x) => x as i64, None => -1 }
@@ -122,16 +122,16 @@ fn owner(path: List[u8], follow: bool, uid: Option[u32], gid: Option[u32]) -> Re
 
 /// Give the file at `path` to another user or group (None: as it is). Only the administrator may give a file away;
 /// its owner may choose among the groups they are in. Not on Windows.
-pub fn chown(path: List[u8], uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs { owner(path, true, uid, gid) }
+fn chown(path: List[u8], uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs { owner(path, true, uid, gid) }
 
 /// `chown` of a symlink itself.
-pub fn chown_link(path: List[u8], uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs { owner(path, false, uid, gid) }
+fn chown_link(path: List[u8], uid: Option[u32], gid: Option[u32]) -> Result[bool, ioerror.Error] uses fs { owner(path, false, uid, gid) }
 
 /// Up to `max` bytes of the file at `path` from byte `offset`: fewer at the end of the file, empty
 /// at or past it. For serving a `Range` or reading a part of a big file without loading it. It opens
 /// the file, reads (a loop over the 1 MiB a single read gives) and closes it. A negative `offset`
 /// or `max` is an error.
-pub fn read_range(path: List[u8], offset: i64, max: i64) -> Result[List[u8], ioerror.Error] uses io, fs {
+fn read_range(path: List[u8], offset: i64, max: i64) -> Result[List[u8], ioerror.Error] uses io, fs {
     if offset < 0 || max < 0 { return Err(fail("cannot read", path, -22)) }
     let f = fd.open_owned(path, fd.READ, 0)?
     let mut out: List[u8] = List.new()
@@ -149,10 +149,10 @@ pub fn read_range(path: List[u8], offset: i64, max: i64) -> Result[List[u8], ioe
 
 /// The space of the file system that holds a path (`statvfs`), in bytes and inodes. `available_bytes`
 /// is what a process without privilege can still use, `free_bytes` what the superuser can.
-pub type FsStats = { block_size: i64, total_bytes: i64, free_bytes: i64, available_bytes: i64, total_inodes: i64, free_inodes: i64, available_inodes: i64 }
+type FsStats = { block_size: i64, total_bytes: i64, free_bytes: i64, available_bytes: i64, total_inodes: i64, free_inodes: i64, available_inodes: i64 }
 
 /// The space of the file system that holds `path` (a file or directory on it).
-pub fn statvfs(path: List[u8]) -> Result[FsStats, ioerror.Error] uses fs {
+fn statvfs(path: List[u8]) -> Result[FsStats, ioerror.Error] uses fs {
     one(path)
     let n = os.statvfs()
     if n < 0 { return Err(fail("cannot statvfs", path, n)) }
@@ -161,15 +161,15 @@ pub fn statvfs(path: List[u8]) -> Result[FsStats, ioerror.Error] uses fs {
     Ok(FsStats(fr, sat_mul(os.le_u64(r, 8), fr), sat_mul(os.le_u64(r, 16), fr), sat_mul(os.le_u64(r, 24), fr), sat(os.le_u64(r, 32)), sat(os.le_u64(r, 40)), sat(os.le_u64(r, 48))))
 }
 
-const I64_MAX: i64 = 9223372036854775807
+private const I64_MAX: i64 = 9223372036854775807
 
 /// Some file systems report counts with every bit set: clamp to the largest i64 instead of trapping.
-fn sat(v: u64) -> i64 {
+private fn sat(v: u64) -> i64 {
     if v > (I64_MAX as u64) { return I64_MAX }
     v as i64
 }
 
-fn sat_mul(blocks: u64, unit: i64) -> i64 {
+private fn sat_mul(blocks: u64, unit: i64) -> i64 {
     let b = sat(blocks)
     if unit > 0 && b > I64_MAX / unit { return I64_MAX }
     b * unit
@@ -178,9 +178,9 @@ fn sat_mul(blocks: u64, unit: i64) -> i64 {
 // ---- permissions
 
 /// The largest permission value: `0o7777` (setuid, setgid, sticky and rwx for user, group, other).
-const MODE_MAX: u32 = 4095
+private const MODE_MAX: u32 = 4095
 
-fn bad_mode(what: str, path: List[u8]) -> ioerror.Error {
+private fn bad_mode(what: str, path: List[u8]) -> ioerror.Error {
     let mut m = String.from(what)
     m.push_str(" ")
     m.append(sys.to_string(path))
@@ -191,7 +191,7 @@ fn bad_mode(what: str, path: List[u8]) -> ioerror.Error {
 /// Set the permission bits of the file at `path` (`chmod(2)`, following a symbolic link) to
 /// `mode`, for instance `0o755` (written as 493). A mode above `0o7777` is an error, not masked.
 /// By path, so it also works on a file that can't be opened for reading.
-pub fn chmod(path: List[u8], mode: u32) -> Result[bool, ioerror.Error] uses fs {
+fn chmod(path: List[u8], mode: u32) -> Result[bool, ioerror.Error] uses fs {
     if mode > MODE_MAX { return Err(bad_mode("cannot chmod", path)) }
     one(path)
     let n = os.chmod(mode as i32)
@@ -199,7 +199,7 @@ pub fn chmod(path: List[u8], mode: u32) -> Result[bool, ioerror.Error] uses fs {
     Ok(true)
 }
 
-fn put_mode(path: List[u8], data: List[u8], append: bool, mode: u32) -> Result[bool, ioerror.Error] uses fs {
+private fn put_mode(path: List[u8], data: List[u8], append: bool, mode: u32) -> Result[bool, ioerror.Error] uses fs {
     if mode > MODE_MAX { return Err(bad_mode("cannot write", path)) }
     let mut p: List[List[u8]] = List.new()
     p.push(path)
@@ -214,10 +214,10 @@ fn put_mode(path: List[u8], data: List[u8], append: bool, mode: u32) -> Result[b
 /// the `open` that creates it, so it is never more permissive than asked, not even briefly:
 /// `fs.write_mode(path, script, 0o755)`, `fs.write_mode(path, key, 0o600)`. A file that exists keeps
 /// its mode (`chmod` changes it). A mode above `0o7777` is an error.
-pub fn write_mode(path: List[u8], data: List[u8], mode: u32) -> Result[bool, ioerror.Error] uses fs { put_mode(path, data, false, mode) }
+fn write_mode(path: List[u8], data: List[u8], mode: u32) -> Result[bool, ioerror.Error] uses fs { put_mode(path, data, false, mode) }
 
 /// `append`, creating the file with `mode` as `write_mode` does.
-pub fn append_mode(path: List[u8], data: List[u8], mode: u32) -> Result[bool, ioerror.Error] uses fs { put_mode(path, data, true, mode) }
+fn append_mode(path: List[u8], data: List[u8], mode: u32) -> Result[bool, ioerror.Error] uses fs { put_mode(path, data, true, mode) }
 
 // ---- advisory locks
 
@@ -226,7 +226,7 @@ pub fn append_mode(path: List[u8], data: List[u8], mode: u32) -> Result[bool, io
 /// Keep it in a variable (`let held = fs.lock(...)?`; an unnamed value is dropped at once). It
 /// does not survive the process: the kernel releases it when the process ends, even by a trap, which
 /// does not run drops. See `lock`.
-pub type Lock = { fd: i32, own: fd.Owned }
+type Lock = { internal fd: i32, internal own: fd.Owned }
 
 /// `held.copy()` is the same lock, like any other copy of it.
 impl Copy for Lock {
@@ -234,9 +234,9 @@ impl Copy for Lock {
 }
 
 /// The lock held on descriptor `n`, which is closed (and so unlocked) when the last holder goes.
-fn held(n: i32) -> Lock { Lock(n, fd.own(n)) }
+private fn held(n: i32) -> Lock { Lock(n, fd.own(n)) }
 
-fn lock_error(path: List[u8], e: ioerror.Error) -> ioerror.Error {
+private fn lock_error(path: List[u8], e: ioerror.Error) -> ioerror.Error {
     let mut m = String.from("cannot lock ")
     m.append(sys.to_string(path))
     m.push_str(": ")
@@ -246,7 +246,7 @@ fn lock_error(path: List[u8], e: ioerror.Error) -> ioerror.Error {
 
 /// The descriptor a lock is taken on: a directory as it is, else the file, created when missing
 /// (0644 before the umask) and never truncated. Close-on-exec, so a started child doesn't hold it.
-fn lock_fd(path: List[u8]) -> Result[i32, ioerror.Error] uses fs {
+private fn lock_fd(path: List[u8]) -> Result[i32, ioerror.Error] uses fs {
     let flags = if is_dir(path) { fd.READ } else { fd.READ | fd.CREATE }
     match fd.open(path, flags, 420) {
         Ok(f) => Ok(f)
@@ -264,7 +264,7 @@ fn lock_fd(path: List[u8]) -> Result[i32, ioerror.Error] uses fs {
 ///
 ///     let held = fs.lock(path, true)?     // read, change and write the state files
 ///     ...                                  // dropped (released) on every way out of the scope
-pub fn lock(path: List[u8], exclusive: bool) -> Result[Lock, ioerror.Error] uses fs {
+fn lock(path: List[u8], exclusive: bool) -> Result[Lock, ioerror.Error] uses fs {
     let f = lock_fd(path)?
     match fd.lock(f, exclusive, true) {
         Ok(_) => Ok(held(f))
@@ -276,7 +276,7 @@ pub fn lock(path: List[u8], exclusive: bool) -> Result[Lock, ioerror.Error] uses
 }
 
 /// `lock` without waiting: None when another holder has `path` in a conflicting mode.
-pub fn try_lock(path: List[u8], exclusive: bool) -> Result[Option[Lock], ioerror.Error] uses fs {
+fn try_lock(path: List[u8], exclusive: bool) -> Result[Option[Lock], ioerror.Error] uses fs {
     let f = lock_fd(path)?
     match fd.lock(f, exclusive, false) {
         Ok(got) => {
@@ -294,7 +294,7 @@ pub fn try_lock(path: List[u8], exclusive: bool) -> Result[Option[Lock], ioerror
 /// `lock`, giving up at `dl`: None when `path` was still held then. `flock` has no timeout, so this
 /// tries without waiting and sleeps between tries (1 ms, doubling to 20 ms); it checks the deadline
 /// after each try, so it may return a little after it. A deadline that has passed tries once.
-pub fn lock_until(path: List[u8], exclusive: bool, dl: time.Deadline) -> Result[Option[Lock], ioerror.Error] uses fs, clock {
+fn lock_until(path: List[u8], exclusive: bool, dl: time.Deadline) -> Result[Option[Lock], ioerror.Error] uses fs, clock {
     let f = lock_fd(path)?
     let mut pause: i64 = 1
     while true {
@@ -317,12 +317,12 @@ pub fn lock_until(path: List[u8], exclusive: bool, dl: time.Deadline) -> Result[
     Ok(None)
 }
 
-pub fn kind(path: List[u8]) -> Kind uses fs {
+fn kind(path: List[u8]) -> Kind uses fs {
     one(path)
     kind_of(sys.kind(false))
 }
 
-fn kind_of(k: i32) -> Kind {
+private fn kind_of(k: i32) -> Kind {
     match k {
         0 => Missing
         1 => File
@@ -332,7 +332,7 @@ fn kind_of(k: i32) -> Kind {
     }
 }
 
-pub fn exists(path: List[u8]) -> bool uses fs {
+fn exists(path: List[u8]) -> bool uses fs {
     match kind(path) {
         Missing => false
         _ => true
@@ -340,13 +340,13 @@ pub fn exists(path: List[u8]) -> bool uses fs {
 }
 
 /// True for a directory or a symlink to one.
-pub fn is_dir(path: List[u8]) -> bool uses fs {
+fn is_dir(path: List[u8]) -> bool uses fs {
     one(path)
     sys.kind(true) == 2
 }
 
 /// Entry names (not full paths), sorted.
-pub fn list(path: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
+fn list(path: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
     one(path)
     let n = sys.list_dir()
     if n < 0 { return Err(fail("cannot list", path, n)) }
@@ -354,10 +354,10 @@ pub fn list(path: List[u8]) -> Result[List[List[u8]], ioerror.Error] uses fs {
 }
 
 /// An entry of a directory (`entries`): its name, not its full path, and what it is. A link is a `Link`, wherever it leads.
-pub type DirEntry = { name: List[u8], file_type: fd.FileType }
+type DirEntry = { name: List[u8], file_type: fd.FileType }
 
 /// What is in a directory, in the order of the names. Faster than `list` and `lstat` of each name: the system says both at once.
-pub fn entries(path: List[u8]) -> Result[List[DirEntry], ioerror.Error] uses fs {
+fn entries(path: List[u8]) -> Result[List[DirEntry], ioerror.Error] uses fs {
     one(path)
     let n = sys.list_kinds()
     if n < 0 { return Err(fail("cannot list", path, n)) }
@@ -368,10 +368,10 @@ pub fn entries(path: List[u8]) -> Result[List[DirEntry], ioerror.Error] uses fs 
 }
 
 /// An entry of a directory as `list_kinds` gives it. `entries` also tells pipes, sockets and devices apart.
-pub type Entry = { name: List[u8], kind: Kind }
+type Entry = { name: List[u8], kind: Kind }
 
 /// As `list`, with what each entry is. Faster than `list` and `kind` of each name: the system says both at once.
-pub fn list_kinds(path: List[u8]) -> Result[List[Entry], ioerror.Error] uses fs {
+fn list_kinds(path: List[u8]) -> Result[List[Entry], ioerror.Error] uses fs {
     let mut out: List[Entry] = List.new()
     for e in entries(path)? {
         let kind = match e.file_type { fd.File => File, fd.Dir => Dir, fd.Link => Link, _ => Other }
@@ -381,12 +381,12 @@ pub fn list_kinds(path: List[u8]) -> Result[List[Entry], ioerror.Error] uses fs 
 }
 
 /// Paths in the order of their bytes.
-pub fn sort(xs: List[List[u8]]) -> List[List[u8]] {
+fn sort(xs: List[List[u8]]) -> List[List[u8]] {
     sort.sort_by(xs, |a: List[u8], b: List[u8]| -> Ordering bytes.compare(a, b).compare(0))
 }
 
 /// Create `path` and any missing parents. Fine if it already exists as a directory.
-pub fn mkdir_all(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+fn mkdir_all(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     if is_dir(path) { return Ok(true) }
     match bytes.rfind_byte(path, 47) {
         Some(i) => {
@@ -402,14 +402,14 @@ pub fn mkdir_all(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
 
 /// Remove a file, or a directory and everything in it. Fine if it doesn't exist.
 /// Symlinks are removed, never followed.
-pub fn remove_all(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+fn remove_all(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     match kind(path) {
         Missing => Ok(true)
         k => remove_tree(path, k)
     }
 }
 
-fn remove_tree(path: List[u8], kind: Kind) -> Result[bool, ioerror.Error] uses fs {
+private fn remove_tree(path: List[u8], kind: Kind) -> Result[bool, ioerror.Error] uses fs {
     if kind == Dir {
         for e in list_kinds(path)? { remove_tree(join(path, e.name), e.kind)? }
     }
@@ -418,7 +418,7 @@ fn remove_tree(path: List[u8], kind: Kind) -> Result[bool, ioerror.Error] uses f
 
 /// Remove one file, link or empty directory. A directory with something in it stays as it is: the error's kind is
 /// `DirectoryNotEmpty`; `remove_all` removes it with what it holds.
-pub fn remove(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+fn remove(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     one(path)
     let n = sys.remove()
     if n < 0 { return Err(fail("cannot remove", path, n)) }
@@ -428,7 +428,7 @@ pub fn remove(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
 /// Make a new directory that only this user can use, and return its path: `start` and 16 random characters, so
 /// `fs.temp_dir(sys.lit("/tmp/build-"))` makes one like `/tmp/build-k3v...`. No other program can guess the name or be there
 /// first. It stays until you remove it (`remove_all`).
-pub fn temp_dir(start: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
+fn temp_dir(start: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
     one(start)
     let n = os.temp(true)
     if n < 0 { return Err(fail("cannot create a temporary directory at", start, n)) }
@@ -436,11 +436,11 @@ pub fn temp_dir(start: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
 }
 
 /// A file made by `temp_file`: where it is, and the file, open for reading and writing.
-pub type TempFile = { path: List[u8], file: fd.Owned }
+type TempFile = { path: List[u8], file: fd.Owned }
 
 /// Make a new file that only this user can use, named like the directory of `temp_dir`, and open it. The descriptor
 /// closes itself; the file stays until you remove or rename it.
-pub fn temp_file(start: List[u8]) -> Result[TempFile, ioerror.Error] uses fs {
+fn temp_file(start: List[u8]) -> Result[TempFile, ioerror.Error] uses fs {
     one(start)
     let n = os.temp(false)
     if n < 0 { return Err(fail("cannot create a temporary file at", start, n)) }
@@ -450,7 +450,7 @@ pub fn temp_file(start: List[u8]) -> Result[TempFile, ioerror.Error] uses fs {
 /// Create one directory, open to those that `mode` says (0o700 is 448: only its owner) from the start, less what the
 /// umask takes away. If something is there already the error's kind is `AlreadyExists`, so of several programs that
 /// create the same directory exactly one succeeds. `mkdir_all` creates the parents too, and accepts one that is there.
-pub fn mkdir(path: List[u8], mode: u32) -> Result[bool, ioerror.Error] uses fs {
+fn mkdir(path: List[u8], mode: u32) -> Result[bool, ioerror.Error] uses fs {
     one(path)
     let n = sys.mkdir_mode(mode as i32)
     if n < 0 { return Err(fail("cannot create directory", path, n)) }
@@ -458,7 +458,7 @@ pub fn mkdir(path: List[u8], mode: u32) -> Result[bool, ioerror.Error] uses fs {
 }
 
 /// Create a symlink at `link` pointing to `target`.
-pub fn symlink(target: List[u8], link: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+fn symlink(target: List[u8], link: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     let mut p: List[List[u8]] = List.new()
     p.push(target)
     p.push(link)
@@ -471,7 +471,7 @@ pub fn symlink(target: List[u8], link: List[u8]) -> Result[bool, ioerror.Error] 
 /// Give the file at `existing` a second name, `new` (a hard link), on the same file system. The two are the same file:
 /// a change through one is there through the other, and the file goes away with its last name. A symlink gets the
 /// second name itself, not its target. If something is at `new` already the error's kind is `AlreadyExists`.
-pub fn hard_link(existing: List[u8], new: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+fn hard_link(existing: List[u8], new: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     sys.send_all(List[existing, new])
     let n = os.link()
     if n < 0 { return Err(fail("cannot create link", new, n)) }
@@ -479,27 +479,27 @@ pub fn hard_link(existing: List[u8], new: List[u8]) -> Result[bool, ioerror.Erro
 }
 
 /// What the symlink at `path` points to, as it was written: relative to the link's directory unless it is absolute.
-pub fn read_link(path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
+fn read_link(path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
     one(path)
     let n = sys.readlink()
     if n < 0 { return Err(fail("cannot read the link", path, n)) }
     Ok(from_native(sys.take()))
 }
 
-pub fn cwd() -> Result[List[u8], ioerror.Error] uses fs {
+fn cwd() -> Result[List[u8], ioerror.Error] uses fs {
     let n = sys.cwd()
     if n < 0 { return Err(ioerror.of(n, sys.error_text(n))) }
     Ok(sys.take())
 }
 
 /// Make `p` absolute (against the current directory) and fold `.` and `..` segments.
-pub fn absolute(p: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
+fn absolute(p: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
     let full = if is_absolute(p) { p } else { join(cwd()?, p) }
     Ok(normalize(full))
 }
 
 /// The canonical absolute form of an existing path, with every symlink resolved.
-pub fn canonical(p: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
+fn canonical(p: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
     one(p)
     let n = sys.realpath()
     if n < 0 { return Err(fail("cannot resolve", p, n)) }
@@ -507,7 +507,7 @@ pub fn canonical(p: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
 }
 
 /// Fold `.`, `..` and repeated slashes (purely textual; `..` above the root stays at the root).
-pub fn normalize(p: List[u8]) -> List[u8] {
+fn normalize(p: List[u8]) -> List[u8] {
     if has_drive(p) && is_absolute(p) {
         // the drive stays in front, and nothing is above its root
         let mut d = bytes.slice(p, 0, 2)
@@ -538,7 +538,7 @@ pub fn normalize(p: List[u8]) -> List[u8] {
     out
 }
 
-pub fn rename(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+fn rename(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     let mut p: List[List[u8]] = List.new()
     p.push(from)
     p.push(to)
@@ -549,12 +549,12 @@ pub fn rename(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses 
 }
 
 /// Copy one file with its permission bits (rwx). What is at `to`, a file or a link, is replaced; `from` may be a link to the file.
-pub fn copy(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs { copied(from, to, false) }
+fn copy(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs { copied(from, to, false) }
 
 /// As `copy`, but if anything is at `to` it stays, and the error's kind is `AlreadyExists`.
-pub fn copy_new(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs { copied(from, to, true) }
+fn copy_new(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs { copied(from, to, true) }
 
-fn copied(from: List[u8], to: List[u8], fresh: bool) -> Result[bool, ioerror.Error] uses fs {
+private fn copied(from: List[u8], to: List[u8], fresh: bool) -> Result[bool, ioerror.Error] uses fs {
     let mut p: List[List[u8]] = List.new()
     p.push(from)
     p.push(to)
@@ -573,7 +573,7 @@ fn copied(from: List[u8], to: List[u8], fresh: bool) -> Result[bool, ioerror.Err
 /// copy, also not while it is made. A symlink inside the tree is copied as a link that says the same; `from` itself is followed. What
 /// is at a file's place in `to` is replaced; a directory that is there keeps its own permissions and what else is in it. When `to` is
 /// inside `from`, the copy leaves itself out.
-pub fn copy_all(from: List[u8], to: List[u8], skip: List[List[u8]]) -> Result[bool, ioerror.Error] uses fs {
+fn copy_all(from: List[u8], to: List[u8], skip: List[List[u8]]) -> Result[bool, ioerror.Error] uses fs {
     if !is_dir(from) { return copy(from, to) }
     let made = make_like(from, to)?
     let top = canonical(from)?
@@ -589,7 +589,7 @@ pub fn copy_all(from: List[u8], to: List[u8], skip: List[List[u8]]) -> Result[bo
 }
 
 /// The directory `to`, when it is missing, open to nobody but its owner until `finish_dir`. Whether it was missing.
-fn make_like(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs {
+private fn make_like(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses fs {
     if is_dir(to) { return Ok(false) }
     mkdir_all(dirname(to))?
     one(to)
@@ -598,13 +598,13 @@ fn make_like(from: List[u8], to: List[u8]) -> Result[bool, ioerror.Error] uses f
     Ok(true)
 }
 
-fn finish_dir(from: List[u8], to: List[u8], made: bool) -> Result[bool, ioerror.Error] uses fs {
+private fn finish_dir(from: List[u8], to: List[u8], made: bool) -> Result[bool, ioerror.Error] uses fs {
     if made { chmod(to, (stat(from)?.mode as u32) & 511)? } // 0o777
     Ok(true)
 }
 
 /// What is in `from` to `to`, which is there; its links go to `links` as (target, link). `never` is a directory to leave out.
-fn copy_dir(from: List[u8], to: List[u8], skip: List[List[u8]], never: List[u8], inout links: List[(List[u8], List[u8])]) -> Result[bool, ioerror.Error] uses fs {
+private fn copy_dir(from: List[u8], to: List[u8], skip: List[List[u8]], never: List[u8], inout links: List[(List[u8], List[u8])]) -> Result[bool, ioerror.Error] uses fs {
     for e in list_kinds(from)? {
         if skip.contains(e.name) { continue }
         let a = join(from, e.name)
@@ -631,7 +631,7 @@ fn copy_dir(from: List[u8], to: List[u8], skip: List[List[u8]], never: List[u8],
 
 /// Every file under `root` as a path relative to it, sorted, skipping `skip` names. A link to a folder is
 /// followed, except one that leads back to a folder the walk is already in: that link is left out.
-pub fn walk(root: List[u8], skip: List[List[u8]]) -> Result[List[List[u8]], ioerror.Error] uses fs {
+fn walk(root: List[u8], skip: List[List[u8]]) -> Result[List[List[u8]], ioerror.Error] uses fs {
     let mut out: List[List[u8]] = List.new()
     let top: List[u8] = List.new()
     let mut inside: List[List[u8]] = List.new()
@@ -640,7 +640,7 @@ pub fn walk(root: List[u8], skip: List[List[u8]]) -> Result[List[List[u8]], ioer
 }
 
 /// `inside`: for each link followed to get here, the real path of the folder that has it.
-fn walk_into(root: List[u8], rel: List[u8], skip: List[List[u8]], inout inside: List[List[u8]], inout out: List[List[u8]]) -> Result[bool, ioerror.Error] uses fs {
+private fn walk_into(root: List[u8], rel: List[u8], skip: List[List[u8]], inout inside: List[List[u8]], inout out: List[List[u8]]) -> Result[bool, ioerror.Error] uses fs {
     let here = if rel.len() == 0 { root } else { join(root, rel) }
     for e in list_kinds(here)? {
         let n = e.name
@@ -669,7 +669,7 @@ fn walk_into(root: List[u8], rel: List[u8], skip: List[List[u8]], inout inside: 
 }
 
 /// `a/b`, without doubling a slash.
-pub fn join(a: List[u8], b: List[u8]) -> List[u8] {
+fn join(a: List[u8], b: List[u8]) -> List[u8] {
     if a.len() == 0 { return b }
     let mut out = a.copy()
     if out[out.len() - 1] != 47 { out.push(47) }
@@ -678,7 +678,7 @@ pub fn join(a: List[u8], b: List[u8]) -> List[u8] {
 }
 
 /// Everything before the last `/` ("." when there is none).
-pub fn dirname(p: List[u8]) -> List[u8] {
+fn dirname(p: List[u8]) -> List[u8] {
     match bytes.rfind_byte(p, 47) {
         Some(0) => {
             let mut r: List[u8] = List.new()

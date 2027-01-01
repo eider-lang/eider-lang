@@ -8,42 +8,42 @@ import std.ioerror
 import std.fd
 
 /// Interest: wake for reading, for writing; edge-triggered; one-shot (re-arm with `modify`).
-pub const READ: i32 = 1
-pub const WRITE: i32 = 2
-pub const EDGE: i32 = 4
-pub const ONESHOT: i32 = 8
+const READ: i32 = 1
+const WRITE: i32 = 2
+const EDGE: i32 = 4
+const ONESHOT: i32 = 8
 
 /// One readiness event for the registration with `token`. kqueue reports reading and writing
 /// separately (two events, same token); epoll in one.
-pub type Event = { token: i64, readable: bool, writable: bool, error: bool, hangup: bool, peer_closed: bool }
+type Event = { token: i64, readable: bool, writable: bool, error: bool, hangup: bool, peer_closed: bool }
 
 /// A waker: `wake` (from any thread) makes `r` readable; register `r`, then `drain` it.
 /// On Linux `r` and `w` are the same descriptor.
-pub type Waker = { r: i32, w: i32 }
+type Waker = { r: i32, w: i32 }
 
 /// A new poller (a descriptor: close it with fd.close).
-pub fn create() -> Result[i32, ioerror.Error] uses io {
+fn create() -> Result[i32, ioerror.Error] uses io {
     let n = os.poll_new()
     if n < 0 { return Err(fd.error("poller", n)) }
     Ok(n as i32)
 }
 
-fn ctl(p: i32, op: i32, f: i32, interest: i32, token: i64) -> Result[bool, ioerror.Error] uses io {
+private fn ctl(p: i32, op: i32, f: i32, interest: i32, token: i64) -> Result[bool, ioerror.Error] uses io {
     let n = os.poll_ctl(p, op, f, interest, token)
     if n < 0 { return Err(fd.error("poll register", n)) }
     Ok(true)
 }
 
 /// Watch `f` for `interest` (READ | WRITE | ...); its events carry `token`.
-pub fn add(p: i32, f: i32, interest: i32, token: i64) -> Result[bool, ioerror.Error] uses io { ctl(p, 0, f, interest, token) }
-pub fn modify(p: i32, f: i32, interest: i32, token: i64) -> Result[bool, ioerror.Error] uses io { ctl(p, 1, f, interest, token) }
+fn add(p: i32, f: i32, interest: i32, token: i64) -> Result[bool, ioerror.Error] uses io { ctl(p, 0, f, interest, token) }
+fn modify(p: i32, f: i32, interest: i32, token: i64) -> Result[bool, ioerror.Error] uses io { ctl(p, 1, f, interest, token) }
 /// Stop watching `f` (do it before closing `f`).
-pub fn remove(p: i32, f: i32) -> Result[bool, ioerror.Error] uses io { ctl(p, 2, f, 0, 0) }
+fn remove(p: i32, f: i32) -> Result[bool, ioerror.Error] uses io { ctl(p, 2, f, 0, 0) }
 
 /// Up to `max` events, waiting at most `timeout_ms` (< 0: forever, 0: not at all). Empty on
 /// a timeout; a signal ends the wait early (with the signal pipe's event if it is watched,
 /// possibly with none: loop).
-pub fn wait(p: i32, max: i32, timeout_ms: i64) -> Result[List[Event], ioerror.Error] uses io {
+fn wait(p: i32, max: i32, timeout_ms: i64) -> Result[List[Event], ioerror.Error] uses io {
     let mut ns: i64 = -1
     if timeout_ms > 9223372036854 {
         ns = 9223372036854775807
@@ -56,7 +56,7 @@ pub fn wait(p: i32, max: i32, timeout_ms: i64) -> Result[List[Event], ioerror.Er
 /// `wait` with the timeout in nanoseconds (< 0: forever, 0: not at all): `dl.timeout_ns()` of a
 /// deadline. The kernel waits that long to its timer's resolution (Linux: `epoll_pwait2`, from
 /// 5.11; an older kernel rounds up to the millisecond).
-pub fn wait_ns(p: i32, max: i32, timeout_ns: i64) -> Result[List[Event], ioerror.Error] uses io {
+fn wait_ns(p: i32, max: i32, timeout_ns: i64) -> Result[List[Event], ioerror.Error] uses io {
     let n = os.poll_wait_ns(p, max, timeout_ns)
     if n < 0 { return Err(fd.error("poll wait", n)) }
     let mut out: List[Event] = List.new()
@@ -78,7 +78,7 @@ pub fn wait_ns(p: i32, max: i32, timeout_ns: i64) -> Result[List[Event], ioerror
     Ok(out)
 }
 
-pub fn waker() -> Result[Waker, ioerror.Error] uses io {
+fn waker() -> Result[Waker, ioerror.Error] uses io {
     let n = os.waker_new()
     if n < 0 { return Err(fd.error("waker", n)) }
     let p = fd.take_pair()
@@ -86,19 +86,19 @@ pub fn waker() -> Result[Waker, ioerror.Error] uses io {
 }
 
 /// Make the waker readable (several wakes before a drain are one).
-pub fn wake(w: Waker) -> Result[bool, ioerror.Error] uses io {
+fn wake(w: Waker) -> Result[bool, ioerror.Error] uses io {
     let n = os.waker_wake(w.w)
     if n < 0 { return Err(fd.error("wake", n)) }
     Ok(true)
 }
 
 /// Clear a woken waker.
-pub fn drain(w: Waker) uses io {
+fn drain(w: Waker) uses io {
     while sys.read_fd(w.r, 4096) > 0 {}
 }
 
 /// Close both ends.
-pub fn close_waker(w: Waker) uses io {
+fn close_waker(w: Waker) uses io {
     os.fd_close(w.r)
     if w.w != w.r { os.fd_close(w.w) }
 }

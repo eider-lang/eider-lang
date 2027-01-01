@@ -62,21 +62,21 @@ fn b(a: i32) -> i32 {
     0
 }
 
-a f(a: i32for -> i32 {
+a f(a: i32uses -> i32 {
     let b = a * 2 + 1
     if b > 3 && true { return b }
     0
 }
 
 fn f(a: i32) -> i32 {
-    let inout = a * 2 + 1
+    let match = a * 2 + 1
     if b > 3 && true { return b }
     0
 }
 
 fn f(a: i32) -> i32 {
     let b = a * 2 * 300 + 1
-    match b > 3 && true { return b }
+    uses b > 3 && true { return b }
     0
 }
 

@@ -125,7 +125,7 @@ accepts() {
     }'
 }
 toml_value() { sed -n "s/^$2 = \"\(.*\)\"\$/\1/p" "$1" | head -1; }
-ei_const() { sed -n "s/^pub const $1: [a-z0-9]* = \"*\([^\"]*\)\"*\$/\1/p" core/version.ei; }
+ei_const() { sed -n "s/^\(pub \)*const $1: [a-z0-9]* = \"*\([^\"]*\)\"*\$/\2/p" core/version.ei; }
 
 # rewrite <file> <awk program>: the file through awk (v: version, s: series, o: old series)
 rewrite() { awk -v v="$NEWV" -v s="$NEWS" -v o="$OLDS" "$2" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
@@ -223,11 +223,11 @@ write_here() {
   echo "$NEWV" > VERSION
   ma=${NEWV%%.*}; r=${NEWV#*.}; mi=${r%%.*}; pa=${NEWV##*.}
   rewrite core/version.ei "
-    /^pub const VERSION: str = / { print \"pub const VERSION: str = \\\"\" v \"\\\"\"; next }
-    /^pub const MAJOR: u64 = / { print \"pub const MAJOR: u64 = $ma\"; next }
-    /^pub const MINOR: u64 = / { print \"pub const MINOR: u64 = $mi\"; next }
-    /^pub const PATCH: u64 = / { print \"pub const PATCH: u64 = $pa\"; next }
-    /^pub const SERIES: str = / { print \"pub const SERIES: str = \\\"\" s \"\\\"\"; next }
+    /^const VERSION: str = / { print \"const VERSION: str = \\\"\" v \"\\\"\"; next }
+    /^const MAJOR: u64 = / { print \"const MAJOR: u64 = $ma\"; next }
+    /^const MINOR: u64 = / { print \"const MINOR: u64 = $mi\"; next }
+    /^const PATCH: u64 = / { print \"const PATCH: u64 = $pa\"; next }
+    /^const SERIES: str = / { print \"const SERIES: str = \\\"\" s \"\\\"\"; next }
     { print }"
   for f in $(toolchain_manifests); do
     rewrite "$f" '!d && /^version = "/ { print "version = \"" v "\""; d = 1; next } { print }'

@@ -18,9 +18,9 @@ import core.os
 /// visible to a thread that acquires the value. `AcqRel`: both (read-modify-writes only).
 /// `SeqCst`: Acquire/Release plus one total order of all SeqCst operations. A load can't be
 /// Release or AcqRel and a store can't be Acquire or AcqRel (a runtime error, as in Rust).
-pub type Order = | Relaxed | Acquire | Release | AcqRel | SeqCst
+type Order = | Relaxed | Acquire | Release | AcqRel | SeqCst
 
-fn code(o: Order) -> i32 {
+private fn code(o: Order) -> i32 {
     match o {
         Relaxed => 0
         Acquire => 1
@@ -33,7 +33,7 @@ fn code(o: Order) -> i32 {
 /// The cell's owner: it lives in the handle object every copy of an `Atomic` shares, and frees
 /// the cell when the last copy goes. Part of `Atomic`'s representation, not something to make
 /// by hand (a forged one can only end in the runtime error of a freed handle).
-pub type Cell = { h: i64 }
+type Cell = { h: i64 }
 
 impl Drop for Cell {
     fn drop(inout self) {
@@ -44,10 +44,10 @@ impl Drop for Cell {
 /// A shared 64-bit integer (a handle; see the module comment). `h` names the cell for the
 /// operations; `own` is the shared owner (a Mutex is the language's handle with an atomic count
 /// of holders; it is never locked).
-pub type Atomic = { h: i64, own: Mutex[Cell] }
+type Atomic = { h: i64, own: Mutex[Cell] }
 
 /// A new cell holding `v`. Traps if the process has 16M cells in use already.
-pub fn new(v: i64) -> Atomic {
+fn new(v: i64) -> Atomic {
     let h = os.atomic_new(v)
     if h <= 0 { panic("atomic.new: no more atomic cells (16M in use)") }
     Atomic(h, Mutex.new(Cell(h)))

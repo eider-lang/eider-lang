@@ -1,1 +1,1 @@
-pub fn origin() -> i32 { 0 }
+fn origin() -> i32 { 0 }

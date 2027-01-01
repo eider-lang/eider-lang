@@ -1,4 +1,4 @@
-(ITrait 1:7 name=Container
+(ITrait 1:15 name=Container private
   method (IFn 4:8 name=get end=4:40
     param (Param 4:12 name=self
       type (TName 4:12 name=Self))
@@ -7,10 +7,10 @@
     ret (TAssoc 4:31 name=Item owner=Self))
   assoc (IAssoc 2:10 name=Item)
   assoc (IAssoc 3:10 name=Err))
-(IType 7:6 name=Bag
-  member (Field 7:14 name=xs
-    type (TGeneric 7:18 name=List
-      arg (TName 7:23 name=i32))))
+(IType 7:14 name=Bag private
+  member (Field 7:22 name=xs
+    type (TGeneric 7:26 name=List
+      arg (TName 7:31 name=i32))))
 (IImpl 9:1
   trait (TName 9:6 name=Container)
   target (TName 9:20 name=Bag)
@@ -30,13 +30,13 @@
     type (TName 10:17 name=i32))
   assoc (IAssoc 11:10 name=Err
     type (TUnit 11:16)))
-(IFn 15:4 name=first end=15:47
-  generic (GParam 15:10 name=C
-    bound (TName 15:13 name=Container))
-  param (Param 15:24 name=c
-    type (TName 15:27 name=C))
-  ret (TGeneric 15:33 name=Option
-    arg (TAssoc 15:40 name=Item owner=C))
-  body (Block 15:48 end=15:55
-    stmt (SExpr 15:50
-      expr (EIdent 15:50 name=None))))
+(IFn 15:12 name=first private end=15:55
+  generic (GParam 15:18 name=C
+    bound (TName 15:21 name=Container))
+  param (Param 15:32 name=c
+    type (TName 15:35 name=C))
+  ret (TGeneric 15:41 name=Option
+    arg (TAssoc 15:48 name=Item owner=C))
+  body (Block 15:56 end=15:63
+    stmt (SExpr 15:58
+      expr (EIdent 15:58 name=None))))

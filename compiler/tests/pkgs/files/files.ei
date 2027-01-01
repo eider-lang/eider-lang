@@ -4,13 +4,13 @@ import std.fs
 import std.io
 import core.sys
 
-pub type Log = { path: List[u8] }
+type Log = { path: List[u8] }
 
 impl Log {
     fn show(self) uses io { io.outln(self.path) }
 }
 
-pub fn here() -> bool
+fn here() -> bool
     uses fs {
     fs.exists(sys.lit("."))
 }

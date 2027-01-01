@@ -19,9 +19,9 @@ import eiderc.cover
 import eiderc.driver
 import eiderc.testlog
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { sys.lit(x) }
 
-fn skipped_dir(name: List[u8]) -> bool {
+private fn skipped_dir(name: List[u8]) -> bool {
     if name.len() > 0 && name[0] == 46 { return true }
     for n in ["target", "deps", "examples", "bench", "benches", "scripts", "docs", "node_modules"] {
         if bytes.eq(name, s(n)) { return true }
@@ -30,7 +30,7 @@ fn skipped_dir(name: List[u8]) -> bool {
 }
 
 /// Whether the source has a `test "name" { ... }` block (a line that starts with `test `).
-fn has_test(src: List[u8]) -> bool {
+private fn has_test(src: List[u8]) -> bool {
     for l in bytes.lines(src) {
         if bytes.starts_with(l, s("test \"")) { return true }
     }
@@ -38,14 +38,14 @@ fn has_test(src: List[u8]) -> bool {
 }
 
 /// The file that would have the expected output of the program `file`: `x.out` for `x.ei`.
-pub fn expected(file: List[u8]) -> List[u8] { bytes.concat(bytes.slice(file, 0, file.len() - 3), s(".out")) }
+fn expected(file: List[u8]) -> List[u8] { bytes.concat(bytes.slice(file, 0, file.len() - 3), s(".out")) }
 
 /// Whether `file` is a program that is a test as a whole: no `test` block, and its expected output beside it.
-pub fn is_program_test(file: List[u8]) -> bool uses fs {
+fn is_program_test(file: List[u8]) -> bool uses fs {
     bytes.ends_with(file, s(".ei")) && fs.exists(expected(file)) && !has_test(fs.read(file).unwrap_or(List.new()))
 }
 
-fn collect(dir: List[u8], inout out: List[List[u8]]) uses fs {
+private fn collect(dir: List[u8], inout out: List[List[u8]]) uses fs {
     let in_tests = bytes.eq(dir, s("tests")) || bytes.ends_with(dir, s("/tests"))
     let none: List[List[u8]] = List.new()
     let names = match fs.list(dir) {
@@ -70,7 +70,7 @@ fn collect(dir: List[u8], inout out: List[List[u8]]) uses fs {
 }
 
 /// The number before `word` in the line `l`; 0 when it isn't there.
-fn count(l: List[u8], word: str) -> u64 {
+private fn count(l: List[u8], word: str) -> u64 {
     match bytes.find(l, s(word), 0) {
         Some(e) => {
             let mut st = e
@@ -82,7 +82,7 @@ fn count(l: List[u8], word: str) -> u64 {
 }
 
 /// "N tests, M failed[, S skipped][, U unchanged][, K filtered out]" is the last line a test run prints: (N, M, S, U), or None.
-fn summary(out: List[u8]) -> Option[(u64, u64, u64, u64)] {
+private fn summary(out: List[u8]) -> Option[(u64, u64, u64, u64)] {
     let ls = bytes.lines(out)
     let mut i = ls.len()
     while i > 0 {
@@ -101,11 +101,11 @@ fn summary(out: List[u8]) -> Option[(u64, u64, u64, u64)] {
 }
 
 /// One test file's run: started (`pid` >= 0) or not, finished or not; its output is in files of `tmp`.
-type Job = { pid: i32, done: bool, code: i32, failed_start: List[u8], tmp: List[u8] }
+private type Job = { pid: i32, done: bool, code: i32, failed_start: List[u8], tmp: List[u8] }
 
 /// The lines of `out` that say a port was taken: what a test that listens on a fixed port prints
 /// when another file's test holds it (`--jobs`).
-fn port_taken(out: List[u8], err: List[u8]) -> bool {
+private fn port_taken(out: List[u8], err: List[u8]) -> bool {
     for t in [out, err] {
         if bytes.find(t, s("ddress already in use"), 0).is_some() || bytes.find(t, s("EADDRINUSE"), 0).is_some() { return true }
     }
@@ -113,7 +113,7 @@ fn port_taken(out: List[u8], err: List[u8]) -> bool {
 }
 
 /// Starts `eiderc test <f>` with its output in files of `tmp` and `TMPDIR` a directory of its own there.
-fn start_job(argv: List[List[u8]], tmp: List[u8]) -> Job uses io, fs, net {
+private fn start_job(argv: List[List[u8]], tmp: List[u8]) -> Job uses io, fs, net {
     let own = fs.join(tmp.copy(), s("tmp"))
     let _z = fs.mkdir_all(own.copy())
     let o = child.options().with_stdin(child.Null).with_stdout(child.File(fs.join(tmp.copy(), s("out")))).with_stderr(child.File(fs.join(tmp.copy(), s("err")))).with_env(s("TMPDIR"), own)
@@ -123,24 +123,24 @@ fn start_job(argv: List[List[u8]], tmp: List[u8]) -> Job uses io, fs, net {
     }
 }
 
-fn log_of(dir: List[u8], i: usize) -> List[u8] { fs.join(dir, bytes.concat(bytes.from_u64(i as u64), s(".log"))) }
+private fn log_of(dir: List[u8], i: usize) -> List[u8] { fs.join(dir, bytes.concat(bytes.from_u64(i as u64), s(".log"))) }
 
 /// The option that makes file `i`'s run leave its log in `dir`.
-fn log_to(inout argv: List[List[u8]], dir: List[u8], i: usize) {
+private fn log_to(inout argv: List[List[u8]], dir: List[u8], i: usize) {
     if dir.len() == 0 { return }
     argv.push(s("--test-data"))
     argv.push(log_of(dir, i))
 }
 
 /// The exit code of `eiderc test <file> --uses` when the program has no such function.
-pub const UNKNOWN: i32 = 4
+const UNKNOWN: i32 = 4
 
-pub fn no_function(what: List[u8], place: List[u8]) -> List[u8] {
+fn no_function(what: List[u8], place: List[u8]) -> List[u8] {
     bytes.concat(s("eiderc: `--uses`: there is no function `"), bytes.concat(what, bytes.concat(s("` in "), place)))
 }
 
 /// `eiderc test --uses <what>` in a package: every file's tests that can reach the function. The exit code.
-pub fn name_tests(me: List[u8], what: List[u8], dir: List[u8]) -> i32 uses io, fs, net {
+fn name_tests(me: List[u8], what: List[u8], dir: List[u8]) -> i32 uses io, fs, net {
     if !fs.exists(fs.join(dir.copy(), s("eider.toml"))) {
         io.errln(s("eiderc: `test` with no file runs a package's tests: there is no eider.toml in the directory"))
         return 2
@@ -178,7 +178,7 @@ pub fn name_tests(me: List[u8], what: List[u8], dir: List[u8]) -> i32 uses io, f
 /// `jobs` files run at once (`--jobs`; 1: one after the other, as ever). Each file's output is
 /// printed whole, in the order of the files, whatever order they finish in. `cov_fns` and `cov_min`:
 /// `--coverage-functions` and `--coverage-min` (cover.output), for the one report over all the files.
-pub fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: bool, lcov: List[u8], dir: List[u8], jobs: u64, cov_fns: bool, cov_min: u64) -> i32 uses io, fs, net, clock {
+fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: bool, lcov: List[u8], dir: List[u8], jobs: u64, cov_fns: bool, cov_min: u64) -> i32 uses io, fs, net, clock {
     if !fs.exists(fs.join(dir.copy(), s("eider.toml"))) {
         io.errln(s("eiderc: `test` with no file runs a package's tests: there is no eider.toml in the directory"))
         return 2

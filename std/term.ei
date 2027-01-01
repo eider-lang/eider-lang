@@ -32,11 +32,11 @@ import std.task
 import std.time
 
 /// The size of a terminal's window, in characters.
-pub type Size = { rows: i32, cols: i32 }
+type Size = { rows: i32, cols: i32 }
 
 /// The size of the terminal that the descriptor `n` is, such as 1 for the program's output. An error when it is no terminal.
 /// A terminal that nobody told its size says 0 and 0.
-pub fn size(n: i32) -> Result[Size, ioerror.Error] uses io {
+fn size(n: i32) -> Result[Size, ioerror.Error] uses io {
     let r = os.term_size(n)
     if r < 0 { return Err(ioerror.from_status("terminal size", r)) }
     Ok(Size((r / 65536) as i32, (r % 65536) as i32))
@@ -45,10 +45,10 @@ pub fn size(n: i32) -> Result[Size, ioerror.Error] uses io {
 /// A program that runs on a terminal of its own: its process id, for `child.wait` and `child.kill`, and our end of the
 /// terminal. `fd` can be polled and made non-blocking like any descriptor. Read until the end, then `child.wait` and `close`: on
 /// macOS a program does not end before what it wrote was read.
-pub type Started = { pid: i32, fd: i32 }
+type Started = { pid: i32, fd: i32 }
 
 /// Starts `argv` as `child.start_with` does, on a new terminal of that size. Of `o`, the three streams don't count.
-pub fn start(argv: List[List[u8]], o: child.Spawn, s: Size) -> Result[Started, ioerror.Error] uses io, fs, net {
+fn start(argv: List[List[u8]], o: child.Spawn, s: Size) -> Result[Started, ioerror.Error] uses io, fs, net {
     let r = os.pty_open(s.rows, s.cols)
     if r < 0 { return Err(ioerror.from_status("cannot open a terminal", r)) }
     let ends = sys.take()
@@ -90,18 +90,18 @@ impl Started {
 }
 
 /// Whether the descriptor `n` is a terminal, such as 0 for the program's input or 1 for its output.
-pub fn is_terminal(n: i32) -> bool uses io { os.term_size(n) >= 0 }
+fn is_terminal(n: i32) -> bool uses io { os.term_size(n) >= 0 }
 
 /// What `Raw.next` came back with: bytes that were typed or pasted (a key like an arrow is several bytes, that begin with 27);
 /// the window's new size; the time was up; or the terminal is gone, so that nothing more will come.
-pub type Event = | Input(List[u8]) | Resized(Size) | TimedOut | Ended
+type Event = | Input(List[u8]) | Resized(Size) | TimedOut | Ended
 
 /// A terminal that gives each key at once: made by `raw`. `input` and `resized` are descriptors for a poller of your own: the
 /// first is readable when something was typed, the second when the size changed. Don't close them.
-pub type Raw = { input: i32, resized: i32, terminal: i32, id: i64, undo: List[u8], own: Mutex[Back] }
+type Raw = { input: i32, resized: i32, terminal: i32, id: i64, undo: List[u8], own: Mutex[Back] }
 
 /// What the copies of a `Raw` share, so that the last one puts the terminal back.
-type Back = { id: i64 }
+private type Back = { id: i64 }
 
 impl Drop for Back {
     fn drop(inout self) { os.term_end(self.id) }
@@ -116,14 +116,14 @@ impl Drop for Back {
 /// "\x1b[?25h" to show the cursor.
 ///
 /// An error when `n` is no terminal, and when there is a `Raw` already: a program has one at a time.
-pub fn raw(n: i32, undo: List[u8]) -> Result[Raw, ioerror.Error] uses io {
+fn raw(n: i32, undo: List[u8]) -> Result[Raw, ioerror.Error] uses io {
     let a = begin(n, undo, 0)?
     Ok(Raw(a.input, a.resized, n, a.id, undo, Mutex.new(Back(a.id))))
 }
 
-type Begun = { id: i64, input: i32, resized: i32 }
+private type Begun = { id: i64, input: i32, resized: i32 }
 
-fn begin(n: i32, undo: List[u8], id: i64) -> Result[Begun, ioerror.Error] uses io {
+private fn begin(n: i32, undo: List[u8], id: i64) -> Result[Begun, ioerror.Error] uses io {
     sys.send(undo)
     let r = os.term_raw(n, id)
     if r < 0 { return Err(ioerror.from_status("raw mode", r)) }

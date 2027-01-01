@@ -6,12 +6,12 @@
 //! "C8.20"), so the List stays (decision C102). Two Sets are equal when they
 //! hold the same elements, in any order. A value like any other: copies don't share.
 
-pub type Set[T] = { index: Map[T, usize], elems: List[T] }
+type Set[T] = { index: Map[T, usize], elems: List[T] }
 
-pub fn new[T: Hash + Eq]() -> Set[T] { Set(Map.new(), List.new()) }
+fn new[T: Hash + Eq]() -> Set[T] { Set(Map.new(), List.new()) }
 
 /// A Set of the distinct elements of `xs` (first occurrences, in order).
-pub fn from_list[T: Hash + Eq](xs: List[T]) -> Set[T] {
+fn from_list[T: Hash + Eq](xs: List[T]) -> Set[T] {
     let mut s: Set[T] = new()
     for x in xs { s.insert(x) }
     s

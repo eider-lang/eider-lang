@@ -143,7 +143,7 @@ An error marked `unsupported` instead of a code means that this version of Eider
 
 | Code | What is wrong |
 |---|---|
-| [E0801](#e0801) | something private to another module |
+| [E0801](#e0801) | something private to another file, package or type |
 | [E0802](#e0802) | a C call outside unsafe |
 | [E0803](#e0803) | a type that C doesn't have |
 | [E0804](#e0804) | a module that can't be found |
@@ -211,7 +211,8 @@ fn main() uses io {
 - an unexpected character, an unterminated string or block comment, an unknown or refused string escape (`\0`, `\x80`,
   `\u{d800}`, ...; see [Lexical structure](lexical.md#string-literals)), a number that is too large, `0x` without digits;
 - a keyword used as a name;
-- `pub` on a `test` or an `impl`, bounds on the type parameters of a type declaration, an `extern "c"` function with a
+- `pub`, which older versions had: remove it ([Visibility](modules.md#visibility)); `private` or `internal` on a `test` or an
+  `impl`, bounds on the type parameters of a type declaration, an `extern "c"` function with a
   body;
 - a call of something that isn't a name (`only named functions can be called`): bind the function to a name first.
 
@@ -2268,10 +2269,10 @@ For a float, use `x.to_bits()` as the key.
 
 ## E0801
 
-**You use something that another file keeps to itself.**
+**You use something that another file, package or type keeps to itself.**
 
-**Why:** functions, types, constants and traits are private to their file unless they are marked `pub`, so that a module can
-change its inner workings without breaking others.
+**Why:** it is marked `private` or `internal`, so that its author can change it without breaking your code, or because a rule of
+the type depends on it.
 
 ```eider,compile_fail=E0801
 import std.strings
@@ -2280,7 +2281,8 @@ fn main() uses io {
 }
 ```
 
-**Fix:** use the module's public API (or, in your own module, add `pub`).
+**Fix:** use the public functions of the module or the type. In your own code, remove the word, or write `internal` to share it
+within the package.
 
 ```eider
 fn main() uses io {
@@ -2292,8 +2294,8 @@ fn main() uses io {
 0
 ```
 
-**Also E0801:** a private type in a `pub` function, field or alias that another module uses: mark the type `pub` too. And an
-item marked `pub(pkg)`, used from another package. See [Visibility](modules.md#visibility).
+**Also E0801:** making a record with `Name(...)`, or naming a field in a pattern, when a field is private: call a function of the
+type. And a private type in a public function, field or alias that another module uses: make the type public too. See [Visibility](modules.md#visibility).
 
 ## E0802
 

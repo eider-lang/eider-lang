@@ -11,37 +11,43 @@ warning[unused_item]: constant `LIMIT` is used only by code that is itself never
   |
 9 | const LIMIT: i32 = 3
   |       ^
-  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+  help: remove it, or start its name with `_` to keep it
 warning[unused_item]: constant `SPARE` is never used
   --> compiler/tests/pkgs/lints/unused.ei:11:7
    |
 11 | const SPARE: i32 = 5
    |       ^
-  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+  help: remove it, or start its name with `_` to keep it
 warning[unused_item]: type `Lonely` is never used
   --> compiler/tests/pkgs/lints/unused.ei:15:6
    |
 15 | type Lonely = { x: i32 }
    |      ^
-  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+  help: remove it, or start its name with `_` to keep it
 warning[unused_item]: function `only_for_lonely` is used only by code that is itself never used
   --> compiler/tests/pkgs/lints/unused.ei:22:4
    |
 22 | fn only_for_lonely(n: i32) -> i32 { n }
    |    ^
-  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+  help: remove it, or start its name with `_` to keep it
 warning[unused_item]: function `first` is never used
   --> compiler/tests/pkgs/lints/unused.ei:26:4
    |
 26 | fn first() -> i32 { second() }
    |    ^
-  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+  help: remove it, or start its name with `_` to keep it
 warning[unused_item]: function `second` is used only by code that is itself never used
   --> compiler/tests/pkgs/lints/unused.ei:27:4
    |
 27 | fn second() -> i32 { LIMIT }
    |    ^
-  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
+  help: remove it, or start its name with `_` to keep it
+warning[unused_item]: function `open` is never used
+  --> compiler/tests/pkgs/lints/unused.ei:32:4
+   |
+32 | fn open() {}
+   |    ^
+  help: remove it, or start its name with `_` to keep it
 warning[unused_variable]: variable `b` is never used
   --> compiler/tests/pkgs/lints/unused.ei:42:9
    |
@@ -132,6 +138,6 @@ warning[unused_item]: type `Gone` is never used
    |
 89 | type Gone = | One | Two
    |      ^
-  help: remove it, make it `pub` if other modules should use it, or start its name with `_` to keep it
-0 denied, 21 warnings
+  help: remove it, or start its name with `_` to keep it
+0 denied, 22 warnings
 --- exit 0

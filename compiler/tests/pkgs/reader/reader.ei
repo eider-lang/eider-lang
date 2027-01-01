@@ -1,4 +1,4 @@
 // reader: imports the pure module of parts, and grants parts nothing
 import parts
 
-pub fn read() -> i64 { parts.title(parts.Doc(21)) }
+fn read() -> i64 { parts.title(parts.Doc(21)) }

@@ -814,7 +814,7 @@ itself.
 - An alias can't refer to itself, directly or through other aliases (E0111); recursion
   through a record or enum is fine.
 - Type parameters of an alias take no bounds; a generic alias is checked where it is used.
-- `pub type` exports an alias like any type.
+- An alias can be `private` or `internal` like any type.
 
 ```eider
 type Id = u64

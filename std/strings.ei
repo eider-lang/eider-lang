@@ -10,7 +10,7 @@ import std.floatconv
 import core.libm
 
 /// A text argument: `str` or `String`.
-pub trait Text {
+trait Text {
     fn text(self) -> String
 }
 
@@ -22,12 +22,12 @@ impl Text for String {
     fn text(self) -> String { self }
 }
 
-fn empty() -> String { String.from("") }
+private fn empty() -> String { String.from("") }
 
 // s[a..b] (on character boundaries)
-fn cut(s: String, a: usize, b: usize) -> String { s.slice(a, b) }
+private fn cut(s: String, a: usize, b: usize) -> String { s.slice(a, b) }
 
-fn at(s: String, n: String, i: usize) -> bool {
+private fn at(s: String, n: String, i: usize) -> bool {
     if i + n.len() > s.len() { return false }
     for j in 0..n.len() {
         if s.byte(i + j) != n.byte(j) { return false }
@@ -35,7 +35,7 @@ fn at(s: String, n: String, i: usize) -> bool {
     true
 }
 
-fn find_in(s: String, n: String, from: usize) -> Option[usize] {
+private fn find_in(s: String, n: String, from: usize) -> Option[usize] {
     if n.len() > s.len() { return None }
     let last = s.len() - n.len()
     if n.len() == 0 { return if from <= s.len() { Some(from) } else { None } }
@@ -49,13 +49,13 @@ fn find_in(s: String, n: String, from: usize) -> Option[usize] {
 }
 
 /// The byte offset of the first `needle` (0 for an empty needle).
-pub fn find[A: Text, B: Text](s: A, needle: B) -> Option[usize] { find_in(s.text(), needle.text(), 0) }
+fn find[A: Text, B: Text](s: A, needle: B) -> Option[usize] { find_in(s.text(), needle.text(), 0) }
 
 /// `find`, starting at byte `from`.
-pub fn find_from[A: Text, B: Text](s: A, needle: B, from: usize) -> Option[usize] { find_in(s.text(), needle.text(), from) }
+fn find_from[A: Text, B: Text](s: A, needle: B, from: usize) -> Option[usize] { find_in(s.text(), needle.text(), from) }
 
 /// The byte offset of the last `needle`.
-pub fn rfind[A: Text, B: Text](s: A, needle: B) -> Option[usize] {
+fn rfind[A: Text, B: Text](s: A, needle: B) -> Option[usize] {
     let t = s.text()
     let n = needle.text()
     if n.len() > t.len() { return None }
@@ -67,7 +67,7 @@ pub fn rfind[A: Text, B: Text](s: A, needle: B) -> Option[usize] {
     None
 }
 
-pub fn contains[A: Text, B: Text](s: A, needle: B) -> bool {
+fn contains[A: Text, B: Text](s: A, needle: B) -> bool {
     match find(s, needle) {
         Some(_) => true
         None => false
@@ -76,7 +76,7 @@ pub fn contains[A: Text, B: Text](s: A, needle: B) -> bool {
 
 /// Non-overlapping occurrences of a non-empty `needle` (an empty one counts the character
 /// boundaries, as Go does: characters + 1).
-pub fn count[A: Text, B: Text](s: A, needle: B) -> usize {
+fn count[A: Text, B: Text](s: A, needle: B) -> usize {
     let t = s.text()
     let n = needle.text()
     if n.len() == 0 { return chars(t) + 1 }
@@ -94,9 +94,9 @@ pub fn count[A: Text, B: Text](s: A, needle: B) -> usize {
     c
 }
 
-pub fn starts_with[A: Text, B: Text](s: A, prefix: B) -> bool { at(s.text(), prefix.text(), 0) }
+fn starts_with[A: Text, B: Text](s: A, prefix: B) -> bool { at(s.text(), prefix.text(), 0) }
 
-pub fn ends_with[A: Text, B: Text](s: A, suffix: B) -> bool {
+fn ends_with[A: Text, B: Text](s: A, suffix: B) -> bool {
     let t = s.text()
     let x = suffix.text()
     if x.len() > t.len() { return false }
@@ -104,7 +104,7 @@ pub fn ends_with[A: Text, B: Text](s: A, suffix: B) -> bool {
 }
 
 // the number of characters (scalar values) of valid UTF-8
-fn chars(s: String) -> usize {
+private fn chars(s: String) -> usize {
     let mut n: usize = 0
     for i in 0..s.len() {
         let b = s.byte(i)
@@ -114,16 +114,16 @@ fn chars(s: String) -> usize {
 }
 
 /// The number of characters (Unicode scalar values), not bytes.
-pub fn char_count[A: Text](s: A) -> usize { chars(s.text()) }
+fn char_count[A: Text](s: A) -> usize { chars(s.text()) }
 
 // ---- splitting
 
 /// The parts between each `sep`: "a,b,,c" by "," is ["a", "b", "", "c"]; always at least
 /// one part. An empty `sep` splits into characters.
-pub fn split[A: Text, B: Text](s: A, sep: B) -> List[String] { split_n(s, sep, 0) }
+fn split[A: Text, B: Text](s: A, sep: B) -> List[String] { split_n(s, sep, 0) }
 
 /// `split` into at most `n` parts (0: no limit); the last part holds the rest.
-pub fn split_n[A: Text, B: Text](s: A, sep: B, n: usize) -> List[String] {
+fn split_n[A: Text, B: Text](s: A, sep: B, n: usize) -> List[String] {
     let t = s.text()
     let p = sep.text()
     let mut out: List[String] = List.new()
@@ -157,7 +157,7 @@ pub fn split_n[A: Text, B: Text](s: A, sep: B, n: usize) -> List[String] {
 }
 
 /// The text before and after the first `sep`; None when there is none.
-pub fn split_once[A: Text, B: Text](s: A, sep: B) -> Option[(String, String)] {
+fn split_once[A: Text, B: Text](s: A, sep: B) -> Option[(String, String)] {
     let t = s.text()
     let p = sep.text()
     match find_in(t, p, 0) {
@@ -167,7 +167,7 @@ pub fn split_once[A: Text, B: Text](s: A, sep: B) -> Option[(String, String)] {
 }
 
 /// The words between runs of ASCII whitespace (no empty words): Go's Fields.
-pub fn fields[A: Text](s: A) -> List[String] {
+fn fields[A: Text](s: A) -> List[String] {
     let t = s.text()
     let mut out: List[String] = List.new()
     let mut i: usize = 0
@@ -181,7 +181,7 @@ pub fn fields[A: Text](s: A) -> List[String] {
 }
 
 /// The lines without their `\n` (or `\r\n`); a final newline doesn't add an empty line.
-pub fn lines[A: Text](s: A) -> List[String] {
+fn lines[A: Text](s: A) -> List[String] {
     let t = s.text()
     let mut out: List[String] = List.new()
     let mut a: usize = 0
@@ -204,7 +204,7 @@ pub fn lines[A: Text](s: A) -> List[String] {
 }
 
 /// The parts with `sep` between them.
-pub fn join[B: Text](parts: List[String], sep: B) -> String {
+fn join[B: Text](parts: List[String], sep: B) -> String {
     let p = sep.text()
     let mut out = empty()
     for i in 0..parts.len() {
@@ -216,10 +216,10 @@ pub fn join[B: Text](parts: List[String], sep: B) -> String {
 
 // ---- trimming
 
-pub fn is_space(b: u8) -> bool { b == 32 || b == 9 || b == 10 || b == 13 || b == 11 || b == 12 }
+fn is_space(b: u8) -> bool { b == 32 || b == 9 || b == 10 || b == 13 || b == 11 || b == 12 }
 
 /// Without leading and trailing ASCII whitespace.
-pub fn trim[A: Text](s: A) -> String {
+fn trim[A: Text](s: A) -> String {
     let t = s.text()
     let mut a: usize = 0
     let mut z = t.len()
@@ -228,14 +228,14 @@ pub fn trim[A: Text](s: A) -> String {
     cut(t, a, z)
 }
 
-pub fn trim_start[A: Text](s: A) -> String {
+fn trim_start[A: Text](s: A) -> String {
     let t = s.text()
     let mut a: usize = 0
     while a < t.len() && is_space(t.byte(a)) { a += 1 }
     cut(t, a, t.len())
 }
 
-pub fn trim_end[A: Text](s: A) -> String {
+fn trim_end[A: Text](s: A) -> String {
     let t = s.text()
     let mut z = t.len()
     while z > 0 && is_space(t.byte(z - 1)) { z -= 1 }
@@ -243,7 +243,7 @@ pub fn trim_end[A: Text](s: A) -> String {
 }
 
 /// Without `prefix` if it starts with it (once), else unchanged.
-pub fn trim_prefix[A: Text, B: Text](s: A, prefix: B) -> String {
+fn trim_prefix[A: Text, B: Text](s: A, prefix: B) -> String {
     let t = s.text()
     let p = prefix.text()
     if at(t, p, 0) { return cut(t, p.len(), t.len()) }
@@ -251,7 +251,7 @@ pub fn trim_prefix[A: Text, B: Text](s: A, prefix: B) -> String {
 }
 
 /// Without `suffix` if it ends with it (once), else unchanged.
-pub fn trim_suffix[A: Text, B: Text](s: A, suffix: B) -> String {
+fn trim_suffix[A: Text, B: Text](s: A, suffix: B) -> String {
     let t = s.text()
     let x = suffix.text()
     if x.len() <= t.len() && at(t, x, t.len() - x.len()) { return cut(t, 0, t.len() - x.len()) }
@@ -259,7 +259,7 @@ pub fn trim_suffix[A: Text, B: Text](s: A, suffix: B) -> String {
 }
 
 /// The text after `prefix`, or None if it doesn't start with it.
-pub fn strip_prefix[A: Text, B: Text](s: A, prefix: B) -> Option[String] {
+fn strip_prefix[A: Text, B: Text](s: A, prefix: B) -> Option[String] {
     let t = s.text()
     let p = prefix.text()
     if at(t, p, 0) { return Some(cut(t, p.len(), t.len())) }
@@ -267,7 +267,7 @@ pub fn strip_prefix[A: Text, B: Text](s: A, prefix: B) -> Option[String] {
 }
 
 /// The text before `suffix`, or None if it doesn't end with it.
-pub fn strip_suffix[A: Text, B: Text](s: A, suffix: B) -> Option[String] {
+fn strip_suffix[A: Text, B: Text](s: A, suffix: B) -> Option[String] {
     let t = s.text()
     let x = suffix.text()
     if x.len() <= t.len() && at(t, x, t.len() - x.len()) { return Some(cut(t, 0, t.len() - x.len())) }
@@ -278,10 +278,10 @@ pub fn strip_suffix[A: Text, B: Text](s: A, suffix: B) -> Option[String] {
 
 /// Every `from` replaced by `to`, left to right, non-overlapping (an empty `from` returns
 /// the text unchanged).
-pub fn replace[A: Text, B: Text, C: Text](s: A, from: B, to: C) -> String { replace_n(s, from, to, 0) }
+fn replace[A: Text, B: Text, C: Text](s: A, from: B, to: C) -> String { replace_n(s, from, to, 0) }
 
 /// `replace` of the first `n` occurrences (0: all).
-pub fn replace_n[A: Text, B: Text, C: Text](s: A, from: B, to: C, n: usize) -> String {
+fn replace_n[A: Text, B: Text, C: Text](s: A, from: B, to: C, n: usize) -> String {
     let t = s.text()
     let f = from.text()
     let r = to.text()
@@ -305,7 +305,7 @@ pub fn replace_n[A: Text, B: Text, C: Text](s: A, from: B, to: C, n: usize) -> S
 }
 
 /// `s` `n` times.
-pub fn repeat[A: Text](s: A, n: usize) -> String {
+fn repeat[A: Text](s: A, n: usize) -> String {
     let t = s.text()
     let mut out = empty()
     for i in 0..n { out.append(t) }
@@ -313,7 +313,7 @@ pub fn repeat[A: Text](s: A, n: usize) -> String {
 }
 
 /// ASCII letters in upper case; everything else unchanged.
-pub fn to_upper[A: Text](s: A) -> String {
+fn to_upper[A: Text](s: A) -> String {
     let t = s.text()
     let mut b = t.bytes()
     for i in 0..b.len() {
@@ -323,7 +323,7 @@ pub fn to_upper[A: Text](s: A) -> String {
 }
 
 /// ASCII letters in lower case; everything else unchanged.
-pub fn to_lower[A: Text](s: A) -> String {
+fn to_lower[A: Text](s: A) -> String {
     let t = s.text()
     let mut b = t.bytes()
     for i in 0..b.len() {
@@ -333,7 +333,7 @@ pub fn to_lower[A: Text](s: A) -> String {
 }
 
 /// Equal when ASCII letters are compared without case.
-pub fn eq_ignore_case[A: Text, B: Text](a: A, b: B) -> bool {
+fn eq_ignore_case[A: Text, B: Text](a: A, b: B) -> bool {
     let x = a.text()
     let y = b.text()
     if x.len() != y.len() { return false }
@@ -343,10 +343,10 @@ pub fn eq_ignore_case[A: Text, B: Text](a: A, b: B) -> bool {
     true
 }
 
-fn lower(b: u8) -> u8 { if b >= 65 && b <= 90 { b + 32 } else { b } }
+private fn lower(b: u8) -> u8 { if b >= 65 && b <= 90 { b + 32 } else { b } }
 
 // bytes known to be valid UTF-8 without NUL (case mapping of a String keeps both)
-fn from_valid(b: List[u8]) -> String {
+private fn from_valid(b: List[u8]) -> String {
     match String.from_bytes(b) {
         Ok(s) => s
         Err(_) => empty()
@@ -357,10 +357,10 @@ fn from_valid(b: List[u8]) -> String {
 
 /// What was wrong with a number: no digits, a byte that isn't a digit (at byte offset
 /// `at`), or a value out of the type's range.
-pub type ParseKind = | Empty | InvalidDigit | OutOfRange
+type ParseKind = | Empty | InvalidDigit | OutOfRange
 
 /// A failed parse: the kind, and the byte offset of the offending digit (InvalidDigit).
-pub type ParseError = { kind: ParseKind, at: usize }
+type ParseError = { kind: ParseKind, at: usize }
 
 impl Show for ParseError {
     fn show(self, inout out: String) {
@@ -381,7 +381,7 @@ impl error.Error for ParseError {
     fn source(self) -> Option[error.Failure] { None }
 }
 
-fn digit(b: u8, radix: u32) -> Option[u32] {
+private fn digit(b: u8, radix: u32) -> Option[u32] {
     let mut d: u32 = 99
     if b >= 48 && b <= 57 { d = (b - 48) as u32 }
     if b >= 97 && b <= 122 { d = (b - 87) as u32 }
@@ -391,7 +391,7 @@ fn digit(b: u8, radix: u32) -> Option[u32] {
 }
 
 // the magnitude of digits t[from..], at most `limit`
-fn magnitude(t: String, from: usize, radix: u32, limit: u64) -> Result[u64, ParseError] {
+private fn magnitude(t: String, from: usize, radix: u32, limit: u64) -> Result[u64, ParseError] {
     if from >= t.len() { return Err(ParseError(Empty, from)) }
     let r = radix as u64
     let mut v: u64 = 0
@@ -408,7 +408,7 @@ fn magnitude(t: String, from: usize, radix: u32, limit: u64) -> Result[u64, Pars
 
 /// An unsigned integer in base `radix` (2 to 36; letters either case), with an optional `+`
 /// and no other text (no spaces, underscores or `0x`). At most `max`.
-pub fn parse_uint_radix[A: Text](s: A, radix: u32, max: u64) -> Result[u64, ParseError] {
+fn parse_uint_radix[A: Text](s: A, radix: u32, max: u64) -> Result[u64, ParseError] {
     if radix < 2 || radix > 36 { return Err(ParseError(InvalidDigit, 0)) }
     let t = s.text()
     let from: usize = if t.len() > 0 && t.byte(0) == 43 { 1 } else { 0 }
@@ -417,7 +417,7 @@ pub fn parse_uint_radix[A: Text](s: A, radix: u32, max: u64) -> Result[u64, Pars
 
 /// A signed integer in base `radix` (2 to 36), with an optional `+` or `-`, between `min` and
 /// `max` (min <= 0 <= max).
-pub fn parse_int_radix[A: Text](s: A, radix: u32, min: i64, max: i64) -> Result[i64, ParseError] {
+fn parse_int_radix[A: Text](s: A, radix: u32, min: i64, max: i64) -> Result[i64, ParseError] {
     if radix < 2 || radix > 36 { return Err(ParseError(InvalidDigit, 0)) }
     if min > 0 || max < 0 { return Err(ParseError(OutOfRange, 0)) }
     let t = s.text()
@@ -434,25 +434,25 @@ pub fn parse_int_radix[A: Text](s: A, radix: u32, min: i64, max: i64) -> Result[
     Ok(m as i64)
 }
 
-pub fn parse_i64[A: Text](s: A) -> Result[i64, ParseError] { parse_int_radix(s, 10, -9223372036854775807 - 1, 9223372036854775807) }
-pub fn parse_u64[A: Text](s: A) -> Result[u64, ParseError] { parse_uint_radix(s, 10, 18446744073709551615) }
+fn parse_i64[A: Text](s: A) -> Result[i64, ParseError] { parse_int_radix(s, 10, -9223372036854775807 - 1, 9223372036854775807) }
+fn parse_u64[A: Text](s: A) -> Result[u64, ParseError] { parse_uint_radix(s, 10, 18446744073709551615) }
 
-pub fn parse_i32[A: Text](s: A) -> Result[i32, ParseError] {
+fn parse_i32[A: Text](s: A) -> Result[i32, ParseError] {
     let v = parse_int_radix(s, 10, -2147483648, 2147483647)?
     Ok(v as i32)
 }
 
-pub fn parse_u32[A: Text](s: A) -> Result[u32, ParseError] {
+fn parse_u32[A: Text](s: A) -> Result[u32, ParseError] {
     let v = parse_uint_radix(s, 10, 4294967295)?
     Ok(v as u32)
 }
 
-pub fn parse_u8[A: Text](s: A) -> Result[u8, ParseError] {
+fn parse_u8[A: Text](s: A) -> Result[u8, ParseError] {
     let v = parse_uint_radix(s, 10, 255)?
     Ok(v as u8)
 }
 
-pub fn parse_usize[A: Text](s: A) -> Result[usize, ParseError] {
+fn parse_usize[A: Text](s: A) -> Result[usize, ParseError] {
     let v = parse_uint_radix(s, 10, 18446744073709551615)?
     Ok(v as usize)
 }
@@ -460,7 +460,7 @@ pub fn parse_usize[A: Text](s: A) -> Result[usize, ParseError] {
 // ---- parsing floats
 
 // the byte offset where text that parse_text refused stops being a float
-fn float_bad_at(b: List[u8]) -> usize {
+private fn float_bad_at(b: List[u8]) -> usize {
     let n = b.len()
     let mut i: usize = 0
     if n > 0 && (b[0] == 43 || b[0] == 45) { i = 1 }
@@ -495,7 +495,7 @@ fn float_bad_at(b: List[u8]) -> usize {
 /// and an optional exponent `e5` / `E-3`, or `inf`, `infinity` or `nan` in any case. No spaces,
 /// underscores or hex. A value past the range is infinity, one too small is zero (IEEE
 /// conversion, as `1e400` would be a literal error but a runtime text isn't). Locale-free.
-pub fn parse_f64[A: Text](s: A) -> Result[f64, ParseError] {
+fn parse_f64[A: Text](s: A) -> Result[f64, ParseError] {
     let b = s.text().bytes()
     if b.len() == 0 { return Err(ParseError(Empty, 0)) }
     let r = floatconv.parse_text(b, false)
@@ -504,7 +504,7 @@ pub fn parse_f64[A: Text](s: A) -> Result[f64, ParseError] {
 }
 
 /// As `parse_f64`, rounded once to the nearest f32 (not through f64: no double rounding).
-pub fn parse_f32[A: Text](s: A) -> Result[f32, ParseError] {
+fn parse_f32[A: Text](s: A) -> Result[f32, ParseError] {
     let b = s.text().bytes()
     if b.len() == 0 { return Err(ParseError(Empty, 0)) }
     let r = floatconv.parse_text(b, true)
@@ -513,7 +513,7 @@ pub fn parse_f32[A: Text](s: A) -> Result[f32, ParseError] {
 }
 
 /// "true" or "false", exactly.
-pub fn parse_bool[A: Text](s: A) -> Option[bool] {
+fn parse_bool[A: Text](s: A) -> Option[bool] {
     let t = s.text()
     if t == String.from("true") { return Some(true) }
     if t == String.from("false") { return Some(false) }

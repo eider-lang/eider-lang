@@ -1,1 +1,1 @@
-type A = { x i32 }
+private type A = { x i32 }
