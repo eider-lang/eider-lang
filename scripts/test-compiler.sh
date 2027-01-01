@@ -637,12 +637,19 @@ done
 
 fi
 if part ide; then
-# ide: the IDE analysis against its goldens
+# ide: the IDE analysis against its goldens. They say nothing about what is inside std and core, or a line added
+# there would change them: a name defined there is shown with its file instead of its number, as the dump itself
+# does for the prelude.
+own='$1 ~ /^<root>\// { next }
+  /^[a-z]/ { part = $1 }
+  part == "symbols" && $4 ~ /^<root>\// { split($4, a, ":"); file[$1] = a[1]; next }
+  part == "refs" && $3 in file { sub(" -> " $3 " ", " -> " file[$3] " ") }
+  { print }'
 for f in compiler/tests/ide/*.ei; do
   g="${f%.ei}.ide"
   ov=$(sed -n 's|^// overlay: \([^ ]*\) \([^ ]*\)$|--overlay \1 \2|p' "$f")
   # (absolute, so toolchain files are <root>/... however $new is spelled)
-  $anew ide "$f" $ov 2>&1 | norm >$tmp/ide
+  $anew ide "$f" $ov 2>&1 | norm | awk "$own" >$tmp/ide
   if [ -n "$BLESS" ]; then cp $tmp/ide "$g"; fi
   if cmp -s $tmp/ide "$g"; then echo "ok   ide $f"; else echo "FAIL ide $f"; diff "$g" $tmp/ide | head -10; fail=1; fi
 done
