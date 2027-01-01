@@ -5,6 +5,16 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.12.9
+
+- `std.net` has the rest of UDP (#337), on every platform: groups of receivers (multicast: `join_group`, `leave_group`, and `join_source` for one
+  sender only), the options `TTL`, `MULTICAST_TTL`, `MULTICAST_LOOP` and `MULTICAST_INTERFACE`, `disconnect`, and `try_recv_from` and
+  `try_send_to`, which don't wait.
+- `net.reset(fd)` ends a connection at once and tells the other side so with an error (#382). Use it when what you sent so far must not be taken
+  for the whole: an ordinary close looks the same as a complete answer.
+- `net.interfaces()` lists the network interfaces with their addresses (#338).
+- System calls: `getifaddrs`, `freeifaddrs` and `if_nametoindex` of the C library, for the list of interfaces. On Linux they open a netlink socket.
+
 ## 0.12.8
 
 - **Math functions gave NaN on Ubuntu when lld was not installed** (#383): `floor`, `sqrt`, `pow` and the others of `std.math`, without any message,

@@ -1851,8 +1851,109 @@ EC_FN(int64_t, ec_sock_name, (int32_t fd, int32_t peer)) {
   return 0;
 }
 
+/* One interface for the list: what it is, and how many addresses follow (if_put_addr). */
+static void if_put(uint32_t index, int up, int loopback, const char *name, const unsigned char *mac, size_t maclen, uint32_t addrs) {
+  size_t n = strlen(name);
+  if (n > 255) n = 255;
+  size_t k = 0;
+  while (k < maclen && !mac[k]) k++;
+  if (k == maclen) maclen = 0; /* (Linux gives the loopback one of zeros) */
+  unsigned char b[3] = {(unsigned char)((up ? 1 : 0) | (loopback ? 2 : 0)), (unsigned char)n, (unsigned char)maclen};
+  out_u32(index);
+  out_u32(addrs);
+  out_put(b, 3);
+  out_put(name, n);
+  out_put(mac, maclen);
+}
+static void if_put_addr(const struct sockaddr_storage *ss, socklen_t len, int prefix) {
+  unsigned char b[2] = {(unsigned char)prefix, 0};
+  out_put(b, 2);
+  size_t at = out_len;
+  addr_put(ss, len);
+  out_p[at - 1] = (unsigned char)(out_len - at);
+}
+#if defined(_WIN32)
+#include "platform/windows/interfaces.inc"
+#else
+#include "platform/posix/interfaces.inc"
+#endif
+
+/* The network interfaces: their number; out = for each u32 index, u32 number of addresses, u8 flags (1 up, 2 loopback),
+   u8 length of the name, u8 length of the hardware address, the name, the hardware address, and for each address u8
+   prefix length, u8 A, the address (A bytes). */
+EC_FN(int64_t, ec_net_interfaces, (void)) {
+  out_len = 0;
+  return net_interfaces();
+}
+
+static int sock_is(int fd, int name, int *v) {
+  socklen_t n = sizeof *v;
+  *v = 0;
+  return getsockopt(fd, SOL_SOCKET, name, v, &n) == 0;
+}
+/* The address family of a socket, which not every system tells by an option. */
+static int sock_family(int fd) {
+  struct sockaddr_storage ss;
+  socklen_t n = sizeof ss;
+  memset(&ss, 0, sizeof ss);
+#if defined(SO_DOMAIN)
+  int v;
+  if (sock_is(fd, SO_DOMAIN, &v)) return v;
+#endif
+  return getsockname(fd, (struct sockaddr *)&ss, &n) == 0 ? ss.ss_family : -1;
+}
+
+/* Joins (op 0) or leaves (op 1) the multicast group in, on interface index (0: the system's choice). in = the group's
+   address (group_len bytes), then the only sender to hear, or nothing for all. */
+EC_FN(int64_t, ec_sock_group, (int32_t fd, int32_t op, uint32_t index, int32_t group_len)) {
+#if defined(MCAST_JOIN_GROUP) && defined(MCAST_JOIN_SOURCE_GROUP)
+  if (op < 0 || op > 1 || group_len < 0 || (size_t)group_len > in_len) return -EINVAL;
+  const unsigned char *b = in_bytes();
+  struct group_source_req s;
+  struct group_req g;
+  memset(&s, 0, sizeof s);
+  memset(&g, 0, sizeof g);
+  if (!addr_get(b, (size_t)group_len, &g.gr_group)) return -EINVAL;
+  int family = g.gr_group.ss_family, level = family == AF_INET6 ? IPPROTO_IPV6 : IPPROTO_IP;
+  if (family != AF_INET && family != AF_INET6) return -EINVAL;
+  g.gr_interface = s.gsr_interface = index;
+  if ((size_t)group_len == in_len) return setsockopt(fd, level, op ? MCAST_LEAVE_GROUP : MCAST_JOIN_GROUP, (const void *)&g, sizeof g) == 0 ? 0 : fail();
+  s.gsr_group = g.gr_group;
+  if (!addr_get(b + group_len, in_len - (size_t)group_len, &s.gsr_source) || s.gsr_source.ss_family != family) return -EINVAL;
+  return setsockopt(fd, level, op ? MCAST_LEAVE_SOURCE_GROUP : MCAST_JOIN_SOURCE_GROUP, (const void *)&s, sizeof s) == 0 ? 0 : fail();
+#else
+  (void)fd, (void)op, (void)index, (void)group_len;
+  return -ENOSYS;
+#endif
+}
+
+/* A datagram socket that was connected sends to and receives from anyone again. */
+EC_FN(int64_t, ec_sock_disconnect, (int32_t fd)) {
+  int type;
+  if (!sock_is(fd, SO_TYPE, &type)) return fail();
+  if (type != SOCK_DGRAM) return -EINVAL;
+  struct sockaddr_storage none;
+  memset(&none, 0, sizeof none);
+  none.ss_family = AF_UNSPEC;
+#if !defined(__linux__) && !defined(_WIN32)
+  none.ss_len = sizeof(struct sockaddr_in);
+#endif
+  if (connect(fd, (struct sockaddr *)&none, sizeof(struct sockaddr_in)) == 0) return 0;
+#if !defined(__linux__) && !defined(_WIN32)
+  if (errno == EAFNOSUPPORT || errno == EINVAL) return 0; /* macOS and the BSDs say this, and have done it */
+#endif
+  return fail();
+}
+
 /* Eider option numbers -> (level, name). 0 if the system lacks the option. */
-static int sockopt(int32_t opt, int *level, int *name) {
+static int sockopt(int32_t fd, int32_t opt, int *level, int *name) {
+  if (opt >= 11 && opt <= 14) { /* these have a name for each family */
+    int six = sock_family(fd) == AF_INET6;
+    *level = six ? IPPROTO_IPV6 : IPPROTO_IP;
+    *name = opt == 11 ? (six ? IPV6_UNICAST_HOPS : IP_TTL) : opt == 12 ? (six ? IPV6_MULTICAST_HOPS : IP_MULTICAST_TTL)
+          : opt == 13 ? (six ? IPV6_MULTICAST_LOOP : IP_MULTICAST_LOOP) : (six ? IPV6_MULTICAST_IF : IP_MULTICAST_IF);
+    return 1;
+  }
   *level = SOL_SOCKET;
   switch (opt) {
   case 1: *name = SO_REUSEADDR; return 1;
@@ -1867,6 +1968,7 @@ static int sockopt(int32_t opt, int *level, int *name) {
   case 8: *name = SO_BROADCAST; return 1;
   case 9: *name = SO_RCVTIMEO; return 1;
   case 10: *name = SO_SNDTIMEO; return 1;
+  case 15: *name = SO_LINGER; return 1;
   default: return 0;
   }
 }
@@ -1874,7 +1976,7 @@ static int sockopt(int32_t opt, int *level, int *name) {
 /* Set option opt (ABI.md table) to value; 9/10 (timeouts) take milliseconds, 0 = none. */
 EC_FN(int64_t, ec_sock_setopt, (int32_t fd, int32_t opt, int64_t value)) {
   int level, name;
-  if (!sockopt(opt, &level, &name)) return opt == 2 ? -ENOPROTOOPT : -EINVAL;
+  if (!sockopt(fd, opt, &level, &name)) return opt == 2 ? -ENOPROTOOPT : -EINVAL;
   if (opt == 9 || opt == 10) {
     if (value < 0) return -EINVAL;
     struct timeval tv;
@@ -1884,14 +1986,33 @@ EC_FN(int64_t, ec_sock_setopt, (int32_t fd, int32_t opt, int64_t value)) {
   }
   if (value < INT_MIN || value > INT_MAX) return -EINVAL;
   int v = (int)value;
+  if (opt == 15) {
+    struct linger l;
+    memset(&l, 0, sizeof l);
+    l.l_onoff = v != 0; /* ... for 0 seconds: the close is a reset */
+    return setsockopt(fd, level, name, (const void *)&l, sizeof l) == 0 ? 0 : fail();
+  }
+  if (opt == 14 && level == IPPROTO_IP) {
+#if defined(_WIN32)
+    v = (int)htonl((uint32_t)v); /* (an address 0.x.x.x is an index here) */
+#elif defined(__OpenBSD__)
+    return -ENOSYS;
+#else
+    struct ip_mreqn m;
+    memset(&m, 0, sizeof m);
+    m.imr_ifindex = v;
+    return setsockopt(fd, level, name, &m, sizeof m) == 0 ? 0 : fail();
+#endif
+  }
   return setsockopt(fd, level, name, &v, sizeof v) == 0 ? 0 : fail();
 }
 
 /* The option's value (booleans 0/1 as the system reports them, sizes in bytes, timeouts in
    ms). */
 EC_FN(int64_t, ec_sock_getopt, (int32_t fd, int32_t opt)) {
+  if (opt >= 14) return -EINVAL; /* (to be set only) */
   int level, name;
-  if (!sockopt(opt, &level, &name)) return opt == 2 ? -ENOPROTOOPT : -EINVAL;
+  if (!sockopt(fd, opt, &level, &name)) return opt == 2 ? -ENOPROTOOPT : -EINVAL;
   if (opt == 9 || opt == 10) {
     struct timeval tv;
     socklen_t l = sizeof tv;

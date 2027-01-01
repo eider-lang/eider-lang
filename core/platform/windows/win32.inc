@@ -21,6 +21,7 @@
 #include <ws2tcpip.h>
 #include <afunix.h>
 #include <mstcpip.h>
+#include <iphlpapi.h>
 #include <windows.h>
 #include <wincrypt.h>
 #include <aclapi.h>
@@ -49,7 +50,7 @@
 #include <wchar.h>
 
 /* the system libraries, named here so that every link of the core finds them */
-__asm__(".section .drectve,\"yni\"\n .ascii \" -defaultlib:ws2_32 -defaultlib:bcrypt -defaultlib:advapi32 -defaultlib:shell32 -defaultlib:crypt32\"\n .text\n");
+__asm__(".section .drectve,\"yni\"\n .ascii \" -defaultlib:ws2_32 -defaultlib:bcrypt -defaultlib:advapi32 -defaultlib:shell32 -defaultlib:crypt32 -defaultlib:iphlpapi\"\n .text\n");
 
 // ---- constants the C library lacks (ours: they only meet functions of this file)
 
