@@ -721,7 +721,7 @@ fn dump_request(kind: u16) -> Message {
 // ---- the socket
 
 /// A netlink socket for rtnetlink (`open`, `open_in`). Close it with `close`.
-pub type Socket = { fd: i32, seq: u32 }
+pub type Socket = { @[deprecated("the field will be private: use `raw()`", since = "0.13.1")] fd: i32, seq: u32 }
 
 // more than the largest datagram the kernel builds for a dump
 const RECV_MAX: i64 = 262144
@@ -756,6 +756,7 @@ fn words_n(what: str, index: i32) -> String {
     m
 }
 
+@[allow(deprecated)]
 impl Socket {
     /// The descriptor (to poll it, or to subscribe it to groups by other means).
     fn raw(self) -> i32 { self.fd }
