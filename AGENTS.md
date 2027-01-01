@@ -91,7 +91,7 @@ eider run sum.ei
 | `cannot check the signature` | Install OpenSSL 3 or minisign (step 3). |
 | GitHub's rate limit (403 or 429) | Set `GH_TOKEN`, or wait an hour. |
 | No release for this system | There are releases for Linux and macOS on x86-64 and arm64, and Windows on x86-64. |
-| A project needs another Eider version | `eider toolchain install 0.12`, or set `EIDER_AUTO_INSTALL=1`. `eider toolchain show` says which one is used and why. |
+| A project needs another Eider version | `eider toolchain install 0.13`, or set `EIDER_AUTO_INSTALL=1`. `eider toolchain show` says which one is used and why. |
 
 To remove Eider, delete `~/.eider`, and the line in the shell profile if you added one.
 
@@ -208,7 +208,7 @@ of the installed release; `https://raw.githubusercontent.com/eider-lang/eider-la
 ## Add a dependency
 
 ```sh
-eider add json --git https://github.com/eider-lang/eider-json.git --version 0.12.0
+eider add json --git https://github.com/eider-lang/eider-json.git --version 0.13.0
 eider tree
 ```
 

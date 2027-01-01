@@ -7,19 +7,19 @@ In short:
 
 ```sh
 eider toolchain install          # the new version, beside the old one
-# set eider = "0.12" in eider.toml, and move the libraries to their releases for it
+# set eider = "0.13" in eider.toml, and move the libraries to their releases for it
 eider check                      # what to change, with what to write instead
 eider test
 ```
 
 ## What an upgrade can break
 
-A version is `MAJOR.MINOR.PATCH`. The first two numbers together, such as `0.12`, are called a *series*.
+A version is `MAJOR.MINOR.PATCH`. The first two numbers together, such as `0.13`, are called a *series*.
 
 | Upgrade | What to expect |
 |---|---|
 | a patch: 0.12.0 to 0.12.1 | Your code compiles and means the same. Take it whenever you like. |
-| a minor version before 1.0: 0.11 to 0.12 | The language, the standard library and the tools may have changed. Plan some time for it. |
+| a minor version before 1.0: 0.12 to 0.13 | The language, the standard library and the tools may have changed. Plan some time for it. |
 | a minor version from 1.0 on: 1.2 to 1.3 | Only additions. |
 
 Before 1.0, a breaking change keeps to these rules:
@@ -33,22 +33,34 @@ Before 1.0, a breaking change keeps to these rules:
 ## Take a patch
 
 ```sh
-eider toolchain install 0.12     # the newest 0.12
+eider toolchain install 0.13     # the newest 0.13
 eider test
 ```
 
-With mise: `mise upgrade github:eider-lang/eider-lang`. Projects that say `eider = "0.12"` use the new patch at once.
+With mise: `mise upgrade github:eider-lang/eider-lang`. Projects that say `eider = "0.13"` use the new patch at once.
 
 ## Move to a new minor version
 
 1. **Install it.** The old version stays, so your other projects go on as before.
 2. **Change `eider = "..."`** in your `eider.toml` to the new series. Until you do, `eider` keeps using the old one.
 3. **Update the libraries.** Before 1.0, the libraries of the eider-lang organization have the minor version of the Eider they are for:
-   use their 0.12 releases with Eider 0.12. [Update a dependency](eider-pkg.md#update-a-dependency) says how.
+   use their 0.13 releases with Eider 0.13. [Update a dependency](eider-pkg.md#update-a-dependency) says how.
 4. **Run `eider check`** and change what it points at, then `eider test`. In an editor with Eider's extension, many of these errors have a
    quick fix.
 
 If the upgrade has to wait, go back to the `eider.toml`, the `eider.lock` and the code you had: the old version is still installed.
+
+### From 0.12 to 0.13
+
+Most programs need no change. Look at these if you use them:
+
+| If your program | Then |
+|---|---|
+| uses `task.Group`, and a task goes on with something after another one failed | that task can't wait for anything any more; put what must still be done in [`task.cleanup`](../guide/concurrency.md#clean-up-first) |
+| builds a `child.Spawn` field by field | use `child.options()`: the type has a new field |
+| is a shared library (`eider build --lib`), and its user calls a C function that was only linked into it | only your `export fn`s, and what the library's header declares, can be called from outside |
+
+The [changelog](https://github.com/eider-lang/eider-lang/blob/main/CHANGELOG.md) has everything that is new.
 
 ### From 0.11 to 0.12
 
@@ -72,8 +84,8 @@ strange ones from inside your code. `eider new` writes it for you.
 
 | Write | Works with | Use it for |
 |---|---|---|
-| `eider = "0.12"` | every 0.12 | programs, and most packages |
-| `eider = ">=0.11, <0.13"` | 0.11 and 0.12 | a library that you tested with both |
+| `eider = "0.13"` | every 0.13 | programs, and most packages |
+| `eider = ">=0.12, <0.14"` | 0.12 and 0.13 | a library that you tested with both |
 | `eider = ">=0.10"` | 0.10 and everything later | a library that should not need a release for every new Eider |
 | `eider = ">=0.10.3"` | 0.10.3 and everything later | a library that needs something added in a patch |
 
@@ -85,8 +97,8 @@ first error has a note that names the range and the version in use.
 ### `error[E0811]`: a package needs another Eider
 
 ```text
-error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.12
-  help: build it with an Eider 9.9.x toolchain, or port it to 0.12 and set `eider = "0.12"` in <dir>/lib/newer/eider.toml
+error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/lib/newer/eider.toml), but this toolchain is 0.13
+  help: build it with an Eider 9.9.x toolchain, or port it to 0.13 and set `eider = "0.13"` in <dir>/lib/newer/eider.toml
 ```
 
 - **The package is a dependency**: use a release of it that is for your Eider.

@@ -2537,15 +2537,15 @@ Do this after you clone a project, and after you edit `[deps]` by hand.
 **A package was written for another version of Eider than the one you use.**
 
 ```text
-error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/newer/eider.toml), but this toolchain is 0.12
+error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/newer/eider.toml), but this toolchain is 0.13
   --> main.ei:3:1
   |
 3 | import newer
   | ^
-  help: build it with an Eider 9.9.x toolchain, or port it to 0.12 and set `eider = "0.12"` in <dir>/newer/eider.toml
+  help: build it with an Eider 9.9.x toolchain, or port it to 0.13 and set `eider = "0.13"` in <dir>/newer/eider.toml
 ```
 
-**Why:** before version 1.0, a minor release (0.11 to 0.12) may change the language. The `eider` line in a package's
+**Why:** before version 1.0, a minor release (0.12 to 0.13) may change the language. The `eider` line in a package's
 `eider.toml` says which versions it works with, and every build checks it. A package without the line is not checked.
 
 **Fix:** one of these:
@@ -2554,7 +2554,7 @@ error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/newer/ei
 - Use an Eider version the package accepts: `eider toolchain install 0.10`, then `eider +0.10 build`. `eider version`
   shows the one you have.
 - For your own package, check it on this version and change its `eider` line. The
-  [forms it can have](modules.md#the-eider-version-a-package-needs) are one series (`"0.12"`), a lowest version
+  [forms it can have](modules.md#the-eider-version-a-package-needs) are one series (`"0.13"`), a lowest version
   (`">=0.10"`, `">=0.10.3"`) and a range (`">=0.10, <0.12"`).
 
 If the help names `EIDER_TOOLCHAIN`, that variable chose the version you have, whatever the project asks for. Unset it, or point it at the
@@ -2565,9 +2565,9 @@ The error is at line 1 of your program for your own package, and at the first im
 With a lowest version or a range, the message names it:
 
 ```text
-error[E0811]: package `floor` needs Eider 9.9 or newer (`eider = ">=9.9"` in <dir>/floor/eider.toml), but this toolchain is 0.12
+error[E0811]: package `floor` needs Eider 9.9 or newer (`eider = ">=9.9"` in <dir>/floor/eider.toml), but this toolchain is 0.13
   help: build it with an Eider 9.9 or newer toolchain
-error[E0811]: package `capped` needs Eider from 0.1 up to, not including, 0.2 (`eider = ">=0.1, <0.2"` in <dir>/capped/eider.toml), but this toolchain is 0.12
+error[E0811]: package `capped` needs Eider from 0.1 up to, not including, 0.2 (`eider = ">=0.1, <0.2"` in <dir>/capped/eider.toml), but this toolchain is 0.13
   help: build it with an Eider toolchain older than 0.2, or check the package on this toolchain and raise the ceiling in <dir>/capped/eider.toml
 ```
 
@@ -2577,7 +2577,7 @@ A patch in the lowest version counts in its own series only: `">=0.10.3"` accept
 
 ```text
 error[E0811]: package `badrange` has `eider = "^0.9"` (<dir>/badrange/eider.toml), which is not a toolchain version or range
-  help: write `eider = "0.12"` (that series only), `eider = ">=X.Y"` (X.Y or any later toolchain) or `eider = ">=X.Y, <A.B"` (from X.Y up to, not including, A.B)
+  help: write `eider = "0.13"` (that series only), `eider = ">=X.Y"` (X.Y or any later toolchain) or `eider = ">=X.Y, <A.B"` (from X.Y up to, not including, A.B)
 ```
 
 **A note on other errors.** A package that says `">=0.1"` accepts versions that didn't exist when it was written, so it can
@@ -2589,7 +2589,7 @@ error[E0401]: expected i64, found bool
   |
 5 |     let a: i64 = true
   |                  ^
-  note: package `floornote` declares `eider = ">=0.1"` and this toolchain is 0.12: a change after 0.1 may be the cause
+  note: package `floornote` declares `eider = ">=0.1"` and this toolchain is 0.13: a change after 0.1 may be the cause
 ```
 
 ## E0812

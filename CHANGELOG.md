@@ -7,6 +7,9 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 ## 0.13.0
 
+**To upgrade:** set `eider = "0.13"` in your `eider.toml`, and ask for version 0.13.0 of the Eider libraries you use. Everything in 0.12.9 is in
+0.13.0. From now on 0.12 only gets security fixes.
+
 - A test can say what it depends on outside your code (#360): `testing.input("examples")` for a file or folder, `testing.program("git")`,
   `testing.setting("NAME")` for an environment variable, or `testing.no_inputs()`. `eider test` then leaves it out while that and the code are
   the same, as it does with other tests. So a test can take the place of a script that checks something in your project. A test that uses files

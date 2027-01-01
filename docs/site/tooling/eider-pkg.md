@@ -9,8 +9,8 @@ eider add postgres        # use it in this project
 ```
 
 ```text
-found postgres 0.12.0 at https://github.com/eider-lang/eider-postgres.git
-added postgres 0.12.0 — it uses: clock, fs, io, net (granted)
+found postgres 0.13.0 at https://github.com/eider-lang/eider-postgres.git
+added postgres 0.13.0 — it uses: clock, fs, io, net (granted)
 ```
 
 Then write `import postgres` in your code. Commit `eider.toml` and `eider.lock`: with both, everyone builds with the same code.
@@ -43,8 +43,8 @@ by task.
 
 | The package is | Command |
 |---|---|
-| in the registry | `eider add postgres`, or with `--version 0.12.0` for one version |
-| in a Git repository | `eider add json --git https://github.com/eider-lang/eider-json.git --version 0.12.0` |
+| in the registry | `eider add postgres`, or with `--version 0.13.0` for one version |
+| in a Git repository | `eider add json --git https://github.com/eider-lang/eider-json.git --version 0.13.0` |
 | in a Git repository, at a branch, tag or commit | the same with `--rev main` in place of `--version` |
 | in a directory on your machine | `eider add geom --path ../geom` |
 | part of Eider itself (today `crypto`) | `eider add crypto` |
@@ -54,7 +54,7 @@ The name must be the package's own name. `eider add` writes a table into `eider.
 ```toml
 [deps.postgres]
 git = "https://github.com/eider-lang/eider-postgres.git"
-version = "0.12.0"
+version = "0.13.0"
 uses = ["clock", "fs", "io", "net"]
 ```
 
@@ -84,7 +84,7 @@ decide first, use `--confirm`, which asks, or `--no-grant`, which adds the packa
 ```text
 $ eider fetch
 eider-pkg: more capabilities than granted (eider.lock is not written):
-  logging 0.12.0 now also uses: clock (granted: io)
+  logging 0.13.0 now also uses: clock (granted: io)
     first used: clock (logging.ei:333)
 to accept: eider fetch --grant logging (or --grant-all)
 ```
@@ -117,7 +117,7 @@ To move to a newer version, look it up, change the number in `eider.toml`, and f
 
 ```sh
 eider search json         # shows the newest version
-# version = "0.12.0" in [deps.json] of eider.toml
+# version = "0.13.0" in [deps.json] of eider.toml
 eider fetch
 eider test
 ```
@@ -127,8 +127,8 @@ eider test
 ```text
 $ eider tree
 shop 0.1.0
-  json 0.12.0
-  logging 0.12.0 uses clock,io
+  json 0.13.0
+  logging 0.13.0 uses clock,io
 ```
 
 `eider update` is for what can move without a new number in `eider.toml`: a dependency with `rev = "main"` gets the newest commit
@@ -305,7 +305,7 @@ The exit code is 0 when nothing is reachable, 1 when something is, and 2 for an 
 
 ```text
 $ eider vet certify logging --who "Ada <ada@example.com>"
-certified logging 0.12.0 (safe-to-deploy; uses: clock, io) in supply-chain/audits.toml
+certified logging 0.13.0 (safe-to-deploy; uses: clock, io) in supply-chain/audits.toml
 $ eider vet
 vetted 1 package(s)
 ```
@@ -338,12 +338,12 @@ version = "0.1.0"             # MAJOR.MINOR.PATCH
 description = "What it is"    # optional
 main = "main.ei"              # the program that `eider run` and `eider build` take
 entry = "warehouse.ei"        # what `import warehouse` loads (default: <name>.ei)
-eider = "0.12"                # the versions of Eider it works with
+eider = "0.13"                # the versions of Eider it works with
 sandbox = true                # optional: also hold the finished program to its capabilities (Linux)
 
 [deps.json]                   # one table for each dependency
 git = "https://github.com/eider-lang/eider-json.git"
-version = "0.12.0"            # or rev = "main": a branch, tag or commit
+version = "0.13.0"            # or rev = "main": a branch, tag or commit
 
 [deps.geom]
 path = "../geom"              # a directory, relative to this file

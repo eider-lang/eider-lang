@@ -171,8 +171,8 @@ eider add json
 ```
 
 ```text
-found json 0.12.0 at https://github.com/eider-lang/eider-json.git
-added json 0.12.0 — it uses nothing
+found json 0.13.0 at https://github.com/eider-lang/eider-json.git
+added json 0.13.0 — it uses nothing
 locked 1 package(s)
 ```
 
@@ -208,13 +208,13 @@ eider add http
 ```
 
 ```text
-added http 0.12.0 — it uses: clock, fs, io, net, threads (granted)
+added http 0.13.0 — it uses: clock, fs, io, net, threads (granted)
 ```
 
 ```toml
 [deps.http]
 git = "https://github.com/eider-lang/eider-http.git"
-version = "0.12.0"
+version = "0.13.0"
 uses = ["clock", "fs", "io", "net", "threads"]
 ```
 

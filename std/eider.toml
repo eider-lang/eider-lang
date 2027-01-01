@@ -1,5 +1,5 @@
 [package]
 name = "std"
-version = "0.12.9"
-eider = "0.12"
+version = "0.13.0"
+eider = "0.13"
 description = "The standard library: part of the toolchain, imported as `std/<module>` (docs/compiler.md, \"C8.3: packages and modules\")"
