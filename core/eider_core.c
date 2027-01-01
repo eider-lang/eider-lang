@@ -3187,7 +3187,10 @@ static pid_t spawn_quick(const struct spawn_child *c) {
   else if (c->flags & SPAWN_NEW_GROUP) how |= POSIX_SPAWN_SETPGROUP;
   bad |= posix_spawnattr_setsigmask(&attr, &none) | posix_spawnattr_setsigdefault(&attr, &pipe_only) | posix_spawnattr_setpgroup(&attr, 0);
   bad |= posix_spawnattr_setflags(&attr, how);
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations" /* since macOS 26 it has a name without _np, which macOS 15 lacks */
   if (c->cwd) bad |= posix_spawn_file_actions_addchdir_np(&acts, c->cwd);
+#pragma clang diagnostic pop
   /* each source as a duplicate above all that the child gets, so none is overwritten before its turn */
   for (int k = 0; k < 3 && !bad; k++) {
     if (c->mode[k] == 0 || c->mode[k] == 6) continue;
