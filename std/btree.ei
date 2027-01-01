@@ -250,8 +250,7 @@ private fn last_of[K: Ord, V](n: Node[K, V]) -> (K, V) {
 /// The first entry of the subtree whose key is not less than `k` (`above` false) or greater
 /// than `k` (`above` true).
 private fn first_from[K: Ord, V](n: Node[K, V], k: K, above: bool) -> Option[(K, V)] {
-    let mut i = search(n, k).0
-    if above { i = search_above(n, k) }
+    let i = if above { search_above(n, k) } else { search(n, k).0 }
     if n.kids.len() > 0 {
         let below = first_from(n.kids[i], k, above)
         if below.is_some() { return below }
@@ -264,8 +263,7 @@ private fn first_from[K: Ord, V](n: Node[K, V], k: K, above: bool) -> Option[(K,
 /// than `k` (`with` true).
 private fn last_before[K: Ord, V](n: Node[K, V], k: K, with: bool) -> Option[(K, V)] {
     // i: how many keys of n qualify
-    let mut i = search(n, k).0
-    if with { i = search_above(n, k) }
+    let i = if with { search_above(n, k) } else { search(n, k).0 }
     if n.kids.len() > 0 {
         let below = last_before(n.kids[i], k, with)
         if below.is_some() { return below }
