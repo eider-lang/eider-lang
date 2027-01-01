@@ -669,6 +669,7 @@ typedef struct {
   size_t map_len;
   struct ei_task *task; /* the task that is this "thread" (core/RUNTIME.md "Tasks"), or NULL */
   int64_t until; /* the deadline of the code that started it (ei_until); 0: none */
+  int64_t scope; /* ... and its scope, with a reference; 0: none */
 } ei_thread;
 
 /* The deadline of the code that runs now (std/task `within`), in ns on the monotonic clock; INT64_MAX: none. A spawn
@@ -677,7 +678,7 @@ int64_t ei_until(void);
 int64_t ei_until_set(int64_t at);
 /* Scopes (core/RUNTIME.md "Stopping tasks"): a handle (0: none) to what a task group stops. A new one is inside the scope
    of the calling task. ei_scope_enter moves the calling task into s and gives the scope it was in, which ei_scope_leave
-   takes back; 0 is outside every stop. A thread that is not a task starts in none, and a stop ends only its next wait. */
+   takes back; 0 is outside every stop. A new task or thread is in its starter's. */
 bool ei_stopped(void);
 int64_t ei_scope_now(void);
 int64_t ei_scope_new(void);
@@ -685,6 +686,10 @@ void ei_scope_free(int64_t s);
 void ei_scope_stop(int64_t s);
 int64_t ei_scope_enter(int64_t s);
 void ei_scope_leave(int64_t was);
+/* A wait of a plain thread: what a stop calls to end it. 1: registered (then ei_wait_end), -1: stopped already, 0: nothing to do
+   (a task, or no scope). */
+int ei_wait_begin(void (*wake)(int64_t), int64_t h);
+void ei_wait_end(void);
 /* The stack of a thread ei_thread_start starts, and its guard (bytes; the guard is rounded up
    to whole pages). */
 #define EI_THREAD_STACK ((size_t)8 << 20)

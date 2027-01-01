@@ -77,7 +77,7 @@ fn further() -> Result[bool, error.Failure] uses io, fs, net {
     Ok(true)
 }
 
-fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
+fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock, threads {
     // all three piped: tr upper-cases stdin; a note on stderr
     let c = child.start(sh("tr a-z A-Z; echo note >&2"), child.PIPE, child.PIPE, child.PIPE)?
     fd.write_all(c.stdin, sys.lit("streams to a child\n"))?
@@ -112,6 +112,28 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
         Ok(_) => print("unexpected")
         Err(m) => print(m)
     }
+    // a group that is stopped ends both waits as well
+    let mut waits: task.Group[i64] = task.group(task.root())
+    let began: Chan[bool] = Chan.new()
+    waits.spawn(|t| -> Result[i64, error.Failure] {
+        began.send(true)
+        Ok(match child.wait(s.pid) {
+            Ok(_) => 0
+            Err(e) => if e.kind == ioerror.Interrupted { 1 } else { 2 }
+        })
+    })
+    waits.spawn(|t| -> Result[i64, error.Failure] {
+        began.send(true)
+        Ok(match proc.run(sh("exec sleep 60")) {
+            Ok(_) => 0
+            Err(e) => if e.kind == ioerror.Interrupted { 1 } else { 2 }
+        })
+    })
+    began.recv()
+    began.recv()
+    time.sleep(time.millis(50))
+    waits.cancel()
+    for v in waits.wait()? { print(v) }
     child.kill(s.pid, signal.TERM)?
     let k = child.wait(s.pid)?
     print(k.code)
@@ -147,7 +169,7 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
     further()
 }
 
-fn main() uses io, fs, net, ffi, clock {
+fn main() uses io, fs, net, ffi, clock, threads {
     let r = if env.args().len() > 1 { given() } else { run() }
     match r {
         Ok(_) => print("done")

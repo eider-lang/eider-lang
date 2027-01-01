@@ -44,6 +44,7 @@ type TokSt = {
     kids: List[CancellationToken],
     next_id: i64,
     waiters: List[sync.Parker],
+    scope: Scope, // a group's: what a cancel stops
 }
 
 /// A cancellation token; copies share it (see the module comment).
@@ -54,11 +55,11 @@ pub type CancellationToken = { st: sync.Lock[TokSt], id: i64 }
 pub type Token = CancellationToken
 
 /// A token that is cancelled only by `cancel` (the root of a tree).
-pub fn root() -> CancellationToken { CancellationToken(sync.lock(TokSt(false, NEVER, List.new(), 1, List.new())), 0) }
+pub fn root() -> CancellationToken { CancellationToken(sync.lock(TokSt(false, NEVER, List.new(), 1, List.new(), Scope(0))), 0) }
 
 /// A root token that also expires at `dl`.
 pub fn root_until(dl: time.Deadline) -> CancellationToken {
-    CancellationToken(sync.lock(TokSt(false, dl.mono_ns(), List.new(), 1, List.new())), 0)
+    CancellationToken(sync.lock(TokSt(false, dl.mono_ns(), List.new(), 1, List.new(), Scope(0))), 0)
 }
 
 /// `t.copy()` is the same token, like any other copy of it: so a record that holds one can be copied.
@@ -73,11 +74,15 @@ impl CancellationToken {
 
     /// A child (as `child`) that also expires at `dl`: its deadline is the earlier of `dl`
     /// and this token's.
-    fn child_until(self, dl: time.Deadline) -> CancellationToken {
+    fn child_until(self, dl: time.Deadline) -> CancellationToken { self.child_with(dl, 0) }
+
+    // (takes over the scope)
+    fn child_with(self, dl: time.Deadline, scope: i64) -> CancellationToken {
         let made = self.st.modify(|inout t: TokSt| -> CancellationToken {
             let mut at = dl.mono_ns()
             if t.deadline_ns < at { at = t.deadline_ns }
-            let kid = CancellationToken(sync.lock(TokSt(t.cancelled, at, List.new(), 1, List.new())), t.next_id)
+            let kid = CancellationToken(sync.lock(TokSt(t.cancelled, at, List.new(), 1, List.new(), Scope(scope))), t.next_id)
+            if t.cancelled { os.scope_stop(scope) }
             t.next_id += 1
             if !t.cancelled { t.kids.push(kid) }
             kid
@@ -85,7 +90,8 @@ impl CancellationToken {
         made
     }
 
-    /// Cancels this token and every token made from it, and wakes whoever waits on them.
+    /// Cancels this token and every token made from it, and wakes whoever waits on them. What the tasks of a group with
+    /// one of these tokens wait for ends too.
     /// Cancelling twice is harmless.
     fn cancel(self) uses io {
         let kids = self.st.modify(|inout t: TokSt| -> List[CancellationToken] {
@@ -93,6 +99,7 @@ impl CancellationToken {
             t.cancelled = true
             sync.wake_all(t.waiters)
             t.waiters = List.new()
+            os.scope_stop(t.scope.h)
             t.kids.take()
         })
         for k in kids { k.cancel() }
@@ -253,7 +260,6 @@ pub type Group[T] = {
     results: List[chan.Channel[Result[T, error.Failure]]],
     threads: List[Task[i32]],
     errs: sync.Lock[List[error.Failure]],
-    scope: Scope,
 }
 
 /// A group whose token is a child of `parent`.
@@ -261,7 +267,7 @@ pub fn group[T](parent: CancellationToken) -> Group[T] { group_until(parent, tim
 
 /// A group whose token also expires at `dl`: children see it as cancelled from then on.
 pub fn group_until[T](parent: CancellationToken, dl: time.Deadline) -> Group[T] {
-    Group(parent, parent.child_until(dl), List.new(), List.new(), sync.lock(List.new()), Scope(os.scope_new()))
+    Group(parent, parent.child_with(dl, os.scope_new()), List.new(), List.new(), sync.lock(List.new()))
 }
 
 // What a stop of the group reaches: its tasks and the groups inside them (core/RUNTIME.md "Stopping tasks").
@@ -355,10 +361,12 @@ pub fn background(f: fn()) uses threads {
     })
 }
 
-/// What a child runs (false: it failed): `f` with the token (unless it is cancelled already), recording an
+/// What a child runs, in the group's scope and with its deadline: `f` with the token (unless it is cancelled already), recording an
 /// error and cancelling the siblings when it fails. A child that traps fails (its text is
 /// the error).
-fn run_child[T](f: fn(CancellationToken) -> Result[T, error.Failure], tok: CancellationToken, errs: sync.Lock[List[error.Failure]], out: chan.Channel[Result[T, error.Failure]]) -> bool uses io, clock {
+fn run_child[T](f: fn(CancellationToken) -> Result[T, error.Failure], tok: CancellationToken, errs: sync.Lock[List[error.Failure]], out: chan.Channel[Result[T, error.Failure]]) uses io, clock {
+    let _in = Inside(os.scope_enter(tok.st.modify(|inout t: TokSt| -> i64 t.scope.h)))
+    let _back = Until(os.until_set(tok.deadline().earlier(deadline()).mono_ns()))
     let r: Result[T, error.Failure] = match tok.reason() {
         Some(why) => Err(error.Failure.of(why))
         None => {
@@ -375,9 +383,7 @@ fn run_child[T](f: fn(CancellationToken) -> Result[T, error.Failure], tok: Cance
             tok.cancel()
         }
     }
-    let ok = r.is_ok()
     let _z = out.try_send(r)
-    ok
 }
 
 impl[T] Group[T] {
@@ -391,11 +397,8 @@ impl[T] Group[T] {
         let errs = self.errs
         let o = out
         self.results.push(out)
-        // (the child starts in the group's scope, and the group waits for it: the handle stays good)
-        let h = self.scope.h
-        let _in = Inside(os.scope_enter(h))
         self.threads.push(spawn(|| -> i32 {
-            if !run_child(f, tok, errs, o) { os.scope_stop(h) }
+            run_child(f, tok, errs, o)
             0
         }))
     }
@@ -409,7 +412,7 @@ impl[T] Group[T] {
         let errs = self.errs
         let o = out
         self.results.push(out)
-        match p.submit(|| -> () { let _ok = run_child(f, tok, errs, o) }, tok.deadline()) {
+        match p.submit(|| run_child(f, tok, errs, o), tok.deadline()) {
             Ok(b) => {}
             Err(why) => {
                 let e = error.Failure.of(why)
@@ -421,10 +424,7 @@ impl[T] Group[T] {
     }
 
     /// Cancels every child (they see it through the token).
-    fn cancel(self) uses io {
-        self.tok.cancel()
-        os.scope_stop(self.scope.h)
-    }
+    fn cancel(self) uses io { self.tok.cancel() }
 
     /// Waits for every child, then: Ok(their results, in start order), or Err(the first
     /// error). Never returns before all children have finished, whatever the deadline: a

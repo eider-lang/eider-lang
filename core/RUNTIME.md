@@ -428,19 +428,21 @@ generated glue and the compiler don't know the difference.
 
 ### Stopping tasks
 
-A scope is what a task group stops (std/task `Group`, #322). It knows the tasks that run in it, so a wait costs nothing more
-than before, and a stop walks the tasks. A task is in the scope of the code that spawned it until it ends, and a scope made in
-it is inside that one. `ei_scope_stop` marks the scope and those inside it, and unparks their tasks.
+A scope is what a task group stops (std/task `Group`, #322). It knows the tasks and threads that run in it, so a wait costs a
+task nothing more than before, and a stop walks them. A task or thread is in the scope of the code that spawned it until it
+ends, and a scope made in it is inside that one. `ei_scope_stop` marks the scope and those inside it, and wakes what waits there.
 
-A stopped task goes on; only what it waits for ends. A wait for a descriptor gives `-EINTR`, a sleep ends early and a channel
-gives what it gives when nothing came. `ei_until()` is in the past then, so whatever looks at the deadline ends as well. Locks
-and joins are still waited for, and so is a parker of one's own (`ec_parker_park_ns`; std/chan uses `ec_parker_park_stop_ns`).
-`ei_scope_enter(0)` is outside of every stop.
+Stopped code goes on; only what it waits for ends. A wait for a descriptor gives `-EINTR`, a sleep ends early, a channel gives
+what it gives when nothing came, and a program that `ec_run` runs is ended. `ei_until()` is in the past then, so whatever looks
+at the deadline ends as well. Locks and joins are still waited for, and so is a parker of one's own (`ec_parker_park_ns`;
+std/chan uses `ec_parker_park_stop_ns`). `ei_scope_enter(0)` is outside of every stop.
 
-No stop is lost: the mark is set before the unpark, and a task looks at the mark when it can already be woken. An unpark that
-comes between the look and the park leaves a permit, and the park returns at once.
+No stop is lost: the mark is set before the wake, and whoever waits looks at the mark when it can already be woken. An unpark
+that comes between the look and the park leaves a permit, and the park returns at once.
 
-Only tasks are woken. A thread ends its next wait, not the one it is in, and a thread that is started is in no scope.
+A plain thread has nothing that an unpark could wake, so in a scope it says what it waits for (`ei_wait_begin`): a channel, or
+a parker that it makes for the wait. Outside a scope its waits are what they were. Two waits look for a stop every 10 ms
+instead: for a program, and for a poller on Windows.
 
 ### A thread of its own
 

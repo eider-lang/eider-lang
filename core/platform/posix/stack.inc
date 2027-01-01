@@ -144,8 +144,9 @@ static void *thread_main(void *p) {
 #ifdef EI_RT_PROFILE
   prof_thread_begin();
 #endif
-  if (t->until) ei_until_set(t->until); /* (0: a thread of the runtime's own) */
+  thread_inherit(t);
   void *r = t->run(t->arg);
+  thread_disinherit();
 #ifdef EI_RT_PROFILE
   prof_thread_end();
 #endif

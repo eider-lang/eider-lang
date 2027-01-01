@@ -107,6 +107,9 @@ static _Thread_local ei_try_frame *try_top;
    callback from C keeps it. Out of line: the caller may have moved to another thread since it last asked. */
 static _Thread_local int64_t until_at = INT64_MAX;
 __attribute__((noinline)) static int64_t until_own(void) { return until_at; }
+typedef struct ei_scope ei_scope; /* (below, "stopping tasks") */
+static void thread_inherit(ei_thread *t);
+static void thread_disinherit(void);
 /* ... with a stop (ei_scope_stop) as a deadline that has passed. */
 int64_t ei_until(void) { return ei_stopped() ? 1 : until_own(); }
 __attribute__((noinline)) int64_t ei_until_set(int64_t at) {
@@ -832,6 +835,192 @@ void ei_mutex_destroy(ei_mutex *m) { pthread_mutex_destroy(&m->mu); }
 #endif
 #endif
 
+// ---- stopping tasks (core/RUNTIME.md "Stopping tasks")
+//
+// A scope is what a task group stops: it knows the tasks and threads that run in it, so a wait costs a task nothing extra
+// and a stop walks them. Code is in one scope or none, from the start of its task (its spawner's) until it ends;
+// ei_scope_enter changes that for a while. A stop sets the mark and then wakes each member; a waiting task looks at the mark
+// after it can be woken and before it parks, and an unpark that comes in between leaves it a permit, so no stop is lost.
+// Locks go from a scope to the ones inside it, then to a thread's record, and from there to what the thread waits for.
+
+/* A thread that is not a task has a record, which says what it waits for while it does (only in a scope). */
+typedef struct ei_strand ei_strand;
+struct ei_strand {
+  ei_scope *scope; /* changed by the thread itself */
+  ei_strand *prev, *next; /* under the scope's lock */
+  pthread_mutex_t mu; /* of the rest: held while the thread is woken, so what it waits for stays */
+  void (*wake)(int64_t);
+  int64_t h;
+  ei_chan *c;
+};
+struct ei_scope {
+  atomic_int refs; /* its handle, its tasks and threads, the scopes inside it, and who will return to it (ei_scope_leave) */
+  atomic_bool stopped;
+  pthread_mutex_t mu;
+  struct ei_task *tasks;
+  ei_strand *strands;
+  ei_scope *kids, *kprev, *knext; /* (the links are under the parent's lock) */
+  ei_scope *parent;
+};
+static _Thread_local ei_strand own_strand = {.mu = PTHREAD_MUTEX_INITIALIZER};
+__attribute__((noinline)) static ei_strand *strand_get(void) { return &own_strand; }
+
+static ei_scope *scope_ref(ei_scope *s) {
+  atomic_fetch_add_explicit(&s->refs, 1, memory_order_relaxed);
+  return s;
+}
+
+static void scope_unref(ei_scope *s) {
+  while (s && atomic_fetch_sub(&s->refs, 1) == 1) {
+    ei_scope *up = s->parent;
+    if (up) {
+      pthread_mutex_lock(&up->mu);
+      if (s->kprev) s->kprev->knext = s->knext;
+      else up->kids = s->knext;
+      if (s->knext) s->knext->kprev = s->kprev;
+      pthread_mutex_unlock(&up->mu);
+    }
+    pthread_mutex_destroy(&s->mu);
+    free(s);
+    s = up;
+  }
+}
+
+#if defined(EI_TASKS)
+/* A task's place in the lists: scope_join puts t, which is in none, into s, and takes over the caller's reference. */
+static void scope_join(ei_scope *s, struct ei_task *t);
+static ei_scope *scope_part(struct ei_task *t);
+static void scope_wake_tasks(ei_scope *s);
+static ei_scope **task_scope(void); /* the calling task's, or NULL outside tasks */
+static ei_scope *task_scope_swap(ei_scope *s);
+#else
+static ei_scope **task_scope(void) { return NULL; }
+static ei_scope *task_scope_swap(ei_scope *s) { return s; }
+static void scope_wake_tasks(ei_scope *s) { (void)s; }
+#endif
+
+static ei_scope *scope_now(void) {
+  ei_scope **t = task_scope();
+  return t ? *t : strand_get()->scope;
+}
+
+/* Moves the code that runs into s, with the caller's reference; gives the scope before, with its own. */
+static ei_scope *scope_swap(ei_scope *s) {
+  if (task_scope()) return task_scope_swap(s);
+  ei_strand *w = strand_get();
+  ei_scope *was = w->scope;
+  if (was) {
+    pthread_mutex_lock(&was->mu);
+    if (w->prev) w->prev->next = w->next;
+    else was->strands = w->next;
+    if (w->next) w->next->prev = w->prev;
+    pthread_mutex_unlock(&was->mu);
+  }
+  w->scope = s;
+  if (s) {
+    pthread_mutex_lock(&s->mu);
+    w->prev = NULL;
+    w->next = s->strands;
+    if (s->strands) s->strands->prev = w;
+    s->strands = w;
+    pthread_mutex_unlock(&s->mu);
+  }
+  return was;
+}
+
+static void strand_wake(ei_strand *w) {
+  pthread_mutex_lock(&w->mu);
+  if (w->wake) w->wake(w->h);
+  if (w->c) {
+    pthread_mutex_lock(&w->c->mu.mu);
+    pthread_cond_broadcast(&w->c->cv);
+    pthread_mutex_unlock(&w->c->mu.mu);
+  }
+  pthread_mutex_unlock(&w->mu);
+}
+
+static void scope_stop(ei_scope *s) {
+  pthread_mutex_lock(&s->mu);
+  if (!atomic_load(&s->stopped)) {
+    atomic_store(&s->stopped, true);
+    scope_wake_tasks(s);
+    for (ei_strand *w = s->strands; w; w = w->next) strand_wake(w);
+    for (ei_scope *k = s->kids; k; k = k->knext) scope_stop(k);
+  }
+  pthread_mutex_unlock(&s->mu);
+}
+
+bool ei_stopped(void) {
+  ei_scope *s = scope_now();
+  return s && atomic_load(&s->stopped);
+}
+
+/* A thread in a scope is about to wait for what wake(h) ends, or for c: 1, or -1 when it is stopped already. 0: the calling
+   code is a task or in no scope, and has nothing to do. After 1, strand_done. */
+static int strand_wait(void (*wake)(int64_t), int64_t h, ei_chan *c) {
+  if (task_scope()) return 0;
+  ei_strand *w = strand_get();
+  if (!w->scope) return 0;
+  pthread_mutex_lock(&w->mu);
+  w->wake = wake;
+  w->h = h;
+  w->c = c;
+  pthread_mutex_unlock(&w->mu);
+  if (!atomic_load(&w->scope->stopped)) return 1;
+  ei_wait_end();
+  return -1;
+}
+int ei_wait_begin(void (*wake)(int64_t), int64_t h) { return strand_wait(wake, h, NULL); }
+void ei_wait_end(void) {
+  ei_strand *w = strand_get();
+  pthread_mutex_lock(&w->mu);
+  w->wake = NULL;
+  w->c = NULL;
+  pthread_mutex_unlock(&w->mu);
+}
+
+int64_t ei_scope_now(void) { return (int64_t)(intptr_t)scope_now(); }
+
+int64_t ei_scope_new(void) {
+  ei_scope *s = calloc(1, sizeof *s), *up = scope_now();
+  if (!s) ei_trap("out of memory", 0);
+  atomic_init(&s->refs, 1);
+  pthread_mutex_init(&s->mu, NULL);
+  if (up) {
+    s->parent = scope_ref(up);
+    pthread_mutex_lock(&up->mu);
+    atomic_store(&s->stopped, atomic_load(&up->stopped));
+    s->knext = up->kids;
+    if (up->kids) up->kids->kprev = s;
+    up->kids = s;
+    pthread_mutex_unlock(&up->mu);
+  }
+  return (int64_t)(intptr_t)s;
+}
+
+void ei_scope_free(int64_t s) { scope_unref((ei_scope *)(intptr_t)s); }
+void ei_scope_stop(int64_t s) {
+  if (s) scope_stop((ei_scope *)(intptr_t)s);
+}
+
+int64_t ei_scope_enter(int64_t h) {
+  ei_scope *s = (ei_scope *)(intptr_t)h;
+  return (int64_t)(intptr_t)scope_swap(s ? scope_ref(s) : NULL);
+}
+
+void ei_scope_leave(int64_t was) { scope_unref(scope_swap((ei_scope *)(intptr_t)was)); }
+
+/* What a thread that code started gets from that code: its deadline and its scope (none for a thread of the runtime's own). */
+static void thread_inherit(ei_thread *t) {
+  if (t->until) ei_until_set(t->until);
+  if (t->scope) ei_scope_leave(t->scope); /* (takes the starter's reference) */
+}
+static void thread_bequeath(ei_thread *t) {
+  ei_scope *s = scope_now();
+  t->scope = s ? (int64_t)(intptr_t)scope_ref(s) : 0;
+}
+static void thread_disinherit(void) { ei_scope_leave(0); }
+
 #if defined(EI_TASKS)
 #include <limits.h>
 #include <sys/epoll.h>
@@ -897,7 +1086,7 @@ struct ei_task {
   ei_task *joiners;
   ei_try_frame *try_top;
   int64_t until; /* its deadline (ei_until) */
-  struct ei_scope *scope; /* what can stop it (below), with a reference; only the task itself changes it */
+  ei_scope *scope; /* what can stop it (below), with a reference; only the task itself changes it */
   ei_task *sprev, *snext; /* scope's tasks, under its lock */
   ei_trace trace; /* its error trace */
   /* what it waits for, for the listing (written by the task, read by the dump) */
@@ -1606,46 +1795,6 @@ static void switch_in(ei_worker *w, ei_task *t) {
 
 static void reg_remove(ei_task *t);
 
-// ---- stopping tasks (core/RUNTIME.md "Stopping tasks")
-//
-// A scope is what a task group stops: it knows the tasks that run in it, so a wait costs nothing extra and a stop walks
-// them. A task is in one scope or none, from its start (its spawner's) until it ends; ei_scope_enter changes that for a
-// while. A stop sets the mark and then unparks each task; a waiting task looks at the mark after it can be woken and before
-// it parks, and an unpark that comes in between leaves it a permit, so no stop is lost. Locks go from a scope to the ones
-// inside it, and from there to the scheduler's.
-
-typedef struct ei_scope ei_scope;
-struct ei_scope {
-  atomic_int refs; /* its handle, its tasks, the scopes inside it, and who will return to it (ei_scope_leave) */
-  atomic_bool stopped;
-  pthread_mutex_t mu;
-  ei_task *tasks;
-  ei_scope *kids, *kprev, *knext; /* (the links are under the parent's lock) */
-  ei_scope *parent;
-};
-
-static ei_scope *scope_ref(ei_scope *s) {
-  atomic_fetch_add_explicit(&s->refs, 1, memory_order_relaxed);
-  return s;
-}
-
-static void scope_unref(ei_scope *s) {
-  while (s && atomic_fetch_sub(&s->refs, 1) == 1) {
-    ei_scope *up = s->parent;
-    if (up) {
-      pthread_mutex_lock(&up->mu);
-      if (s->kprev) s->kprev->knext = s->knext;
-      else up->kids = s->knext;
-      if (s->knext) s->knext->kprev = s->kprev;
-      pthread_mutex_unlock(&up->mu);
-    }
-    pthread_mutex_destroy(&s->mu);
-    free(s);
-    s = up;
-  }
-}
-
-/* Puts t, which is in none, into s, and takes over the caller's reference. */
 static void scope_join(ei_scope *s, ei_task *t) {
   pthread_mutex_lock(&s->mu);
   t->scope = s;
@@ -1668,75 +1817,21 @@ static ei_scope *scope_part(ei_task *t) {
   return s;
 }
 
-static void scope_stop(ei_scope *s) {
-  pthread_mutex_lock(&s->mu);
-  if (!atomic_load(&s->stopped)) {
-    atomic_store(&s->stopped, true);
-    for (ei_task *t = s->tasks; t; t = t->snext) task_unpark(t);
-    for (ei_scope *k = s->kids; k; k = k->knext) scope_stop(k);
-  }
-  pthread_mutex_unlock(&s->mu);
+static void scope_wake_tasks(ei_scope *s) {
+  for (ei_task *t = s->tasks; t; t = t->snext) task_unpark(t);
 }
 
 static bool task_stopped(ei_task *t) { return t->scope && atomic_load(&t->scope->stopped); }
-
-/* The scope of the code that runs: its task's, or the thread's own outside tasks. A thread is in no scope's list, so a stop
-   doesn't wake it: its next wait ends at once. */
-static _Thread_local ei_scope *thread_scope;
-__attribute__((noinline)) static ei_scope *thread_scope_get(void) { return thread_scope; }
-__attribute__((noinline)) static void thread_scope_set(ei_scope *s) { thread_scope = s; }
-static ei_scope *scope_now(void) {
+static ei_scope **task_scope(void) {
   ei_task *t = task_self();
-  return t ? t->scope : thread_scope_get();
+  return t ? &t->scope : NULL;
 }
-/* Moves the code that runs into s, with the caller's reference; gives the scope before, with its own. */
-static ei_scope *scope_swap(ei_scope *s) {
+static ei_scope *task_scope_swap(ei_scope *s) {
   ei_task *t = task_self();
-  if (!t) {
-    ei_scope *was = thread_scope_get();
-    thread_scope_set(s);
-    return was;
-  }
   ei_scope *was = t->scope ? scope_part(t) : NULL;
   if (s) scope_join(s, t);
   return was;
 }
-
-bool ei_stopped(void) {
-  ei_scope *s = scope_now();
-  return s && atomic_load(&s->stopped);
-}
-
-int64_t ei_scope_now(void) { return (int64_t)(intptr_t)scope_now(); }
-
-int64_t ei_scope_new(void) {
-  ei_scope *s = calloc(1, sizeof *s), *up = scope_now();
-  if (!s) ei_trap("out of memory", 0);
-  atomic_init(&s->refs, 1);
-  pthread_mutex_init(&s->mu, NULL);
-  if (up) {
-    s->parent = scope_ref(up);
-    pthread_mutex_lock(&up->mu);
-    atomic_store(&s->stopped, atomic_load(&up->stopped));
-    s->knext = up->kids;
-    if (up->kids) up->kids->kprev = s;
-    up->kids = s;
-    pthread_mutex_unlock(&up->mu);
-  }
-  return (int64_t)(intptr_t)s;
-}
-
-void ei_scope_free(int64_t s) { scope_unref((ei_scope *)(intptr_t)s); }
-void ei_scope_stop(int64_t s) {
-  if (s) scope_stop((ei_scope *)(intptr_t)s);
-}
-
-int64_t ei_scope_enter(int64_t h) {
-  ei_scope *s = (ei_scope *)(intptr_t)h;
-  return (int64_t)(intptr_t)scope_swap(s ? scope_ref(s) : NULL);
-}
-
-void ei_scope_leave(int64_t was) { scope_unref(scope_swap((ei_scope *)(intptr_t)was)); }
 
 static void *worker_main(void *p) {
   ei_worker *w = p;
@@ -3133,16 +3228,6 @@ static bool tasks_on(void) {
 
 #endif
 
-#if !defined(EI_TASKS)
-/* (only tasks can be stopped) */
-bool ei_stopped(void) { return false; }
-int64_t ei_scope_now(void) { return 0; }
-int64_t ei_scope_new(void) { return 0; }
-void ei_scope_free(int64_t s) { (void)s; }
-void ei_scope_stop(int64_t s) { (void)s; }
-int64_t ei_scope_enter(int64_t s) { (void)s; return 0; }
-void ei_scope_leave(int64_t was) { (void)was; }
-#endif
 
 /* The next spawn of this thread is for a thread of its own. Out of line, like every thread-local a
    task may use (docs/design/lightweight-tasks.md "Thread-locals across a park"); nothing waits
@@ -3158,8 +3243,10 @@ __attribute__((noinline)) static bool dedicated_take(void) {
 #if !defined(EI_GUARDED_STACKS) && !defined(_WIN32)
 static void *thread_plain(void *p) {
   ei_thread *t = p;
-  ei_until_set(t->until);
-  return t->run(t->arg);
+  thread_inherit(t);
+  void *r = t->run(t->arg);
+  thread_disinherit();
+  return r;
 }
 #endif
 
@@ -3173,7 +3260,7 @@ void ei_thread_start(ei_thread *t, void *(*run)(void *), void *arg) {
   t->map = NULL;
   t->map_len = 0;
   t->task = NULL;
-  t->until = ei_until();
+  t->until = until_own();
 #ifdef EI_RT_PROFILE
   ei_prof_ev(EI_PEV_SPAWN, 0);
 #endif
@@ -3183,12 +3270,14 @@ void ei_thread_start(ei_thread *t, void *(*run)(void *), void *arg) {
       t->task = (struct ei_task *)task_create(run, arg);
       return;
     }
+    thread_bequeath(t);
     if (dedicated_start(t, run, arg)) return;
     int err = errno;
     ei_mutex_destroy(&t->mu);
     trap_errno("cannot create a thread", err);
   }
 #endif
+  thread_bequeath(t);
 #if defined(EI_GUARDED_STACKS)
   pthread_once(&fault_once, fault_handlers_install);
   if (thread_start_guarded(t)) return;
@@ -3462,6 +3551,7 @@ void ei_chan_send(ei_chan *c, const void *elem) {
 }
 
 static bool chan_recv_until(ei_chan *c, void *out, int64_t dl);
+static bool chan_take_until(ei_chan *c, void *out, int64_t dl);
 
 bool ei_chan_recv(ei_chan *c, void *out) {
   int64_t until = ei_until();
@@ -3510,6 +3600,13 @@ bool ei_chan_recv_timed(ei_chan *c, void *out, int64_t timeout_ms) {
 
 /* ... or until dl (ns on the monotonic clock; in the past: not at all). */
 static bool chan_recv_until(ei_chan *c, void *out, int64_t dl) {
+  int woken = strand_wait(NULL, 0, c); /* (a stop wakes the thread) */
+  bool got = chan_take_until(c, out, dl);
+  if (woken > 0) ei_wait_end();
+  return got;
+}
+
+static bool chan_take_until(ei_chan *c, void *out, int64_t dl) {
   ei_mutex_lock(&c->mu);
   while (c->len == 0 && !c->closed) {
     int64_t left = dl - mono_ns();
@@ -3518,6 +3615,10 @@ static bool chan_recv_until(ei_chan *c, void *out, int64_t dl) {
     if (dl == INT64_MAX) chan_wait(c);
     else if (!chan_wait_until(c, dl)) break;
 #else
+    if (dl == INT64_MAX) {
+      pthread_cond_wait(&c->cv, &c->mu.mu);
+      continue;
+    }
     struct timespec ts;
     clock_gettime(CLOCK_REALTIME, &ts);
     int64_t ns = (int64_t)ts.tv_nsec + left % 1000000000;
@@ -3737,6 +3838,7 @@ static int32_t test_run(const char *name, void (*fn)(void)) {
   }
   ei_set_trap_jmp(NULL);
   ei_until_set(INT64_MAX);
+  ei_scope_leave(0);
 #ifdef EI_RT_PROFILE
   /* a failed test longjmps past its frames' pops */
   ei_prof_unwind(0);

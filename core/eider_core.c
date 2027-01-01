@@ -2428,6 +2428,9 @@ __attribute__((noinline)) static int64_t poll_collect(int32_t pfd, int m, int64_
 #endif
 
 static int until_cut(int64_t *timeout_ns);
+static int stop_wait(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ns, int64_t *r);
+int64_t ei_scope_now(void);
+_Bool ei_stopped(void);
 
 /* ec_poll_wait with the timeout in nanoseconds. */
 EC_FN(int64_t, ec_poll_wait_ns, (int32_t pfd, int32_t max, int64_t timeout_ns)) {
@@ -2449,7 +2452,26 @@ EC_FN(int64_t, ec_poll_wait_ns, (int32_t pfd, int32_t max, int64_t timeout_ns)) 
       }
     }
   }
-  int64_t got = poll_collect(pfd, m, t);
+  int64_t got;
+#if defined(_WIN32)
+  /* (its poller has no descriptor to wait on: a thread that can be stopped looks again and again, at most 10 ms apart) */
+  if (t != 0 && ei_scope_now()) {
+    int64_t end = wait_end(t);
+    for (;;) {
+      int64_t left = t < 0 ? 10000000 : wait_left(t, end);
+      got = poll_collect(pfd, m, left < 10000000 ? left : 10000000);
+      if (got != 0 || (t >= 0 && left <= 0)) break;
+      if (ei_stopped()) return -EINTR;
+    }
+    return got == 0 && cut ? -ETIMEDOUT : got;
+  }
+#else
+  if (t != 0 && stop_wait(pfd, 1, -1, 0, t, &got)) {
+    if (got < 0) return got;
+    t = 0;
+  }
+#endif
+  got = poll_collect(pfd, m, t);
   return got == 0 && cut ? -ETIMEDOUT : got;
 }
 
@@ -2738,8 +2760,10 @@ static int64_t poll_flags(short revents);
 /* The deadline of the calling code (std/task `within`): the runtime's ei_until replaces this one. */
 int64_t ei_until(void);
 __attribute__((weak)) int64_t ei_until(void) { return INT64_MAX; }
-_Bool ei_stopped(void);
-int64_t ei_scope_now(void);
+int ei_wait_begin(void (*wake)(int64_t), int64_t h);
+void ei_wait_end(void);
+__attribute__((weak)) int ei_wait_begin(void (*wake)(int64_t), int64_t h) { (void)wake; (void)h; return 0; }
+__attribute__((weak)) void ei_wait_end(void) {}
 __attribute__((weak)) int64_t ei_scope_now(void) { return 0; }
 __attribute__((weak)) _Bool ei_stopped(void) { return 0; }
 
@@ -2823,6 +2847,39 @@ static int64_t pk_wait(int32_t fd, int32_t interest, int32_t fd2, int32_t intere
   return res;
 }
 
+static void stop_wake(int64_t h) { ec_parker_unpark(h); }
+
+/* pk_wait that a stop ends with -EINTR: a stop wakes a plain thread through the parker (a task needs nothing for that). */
+static int64_t pk_wait_stop(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t h, int64_t timeout_ns) {
+  int on = timeout_ns == 0 ? 0 : ei_wait_begin(stop_wake, h);
+  if (on < 0) return -EINTR;
+  int64_t r = pk_wait(fd, interest, fd2, interest2, h, timeout_ns, 1);
+  if (on) {
+    ei_wait_end();
+    if (r == PK_FLAG && ei_stopped()) return -EINTR;
+  }
+  return r;
+}
+
+/* A plain thread in a scope waits for the descriptors (fd < 0: none), the time or a stop: 1 and the result in *r, or 0 when the
+   calling code is something else (then nothing has happened). The parker lives as long as the wait. */
+static int stop_wait(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ns, int64_t *r) {
+  if (timeout_ns == 0) return 0;
+  int on = ei_wait_begin(NULL, 0);
+  if (on == 0) return 0;
+  *r = -EINTR;
+  if (on < 0) return 1;
+  ei_wait_end();
+  int64_t h = ec_parker_new();
+  if (h < 0) {
+    *r = h;
+    return 1;
+  }
+  *r = pk_wait_stop(fd, interest, fd2, interest2, h, timeout_ns);
+  ec_parker_close(h);
+  return 1;
+}
+
 /* Prints the live tasks to stderr (number, state, what each waits for, how long, its function):
    1 when there is a scheduler to ask, 0 when the program runs on threads. */
 EC_FN(int64_t, ec_task_dump, (void)) {
@@ -2843,7 +2900,7 @@ EC_FN(int64_t, ec_parker_park_ns, (int64_t h, int64_t timeout_ns)) {
 /* ... that a stop of the calling task ends too: -EINTR then (std/chan; a parker of one's own waits for its unpark). */
 EC_FN(int64_t, ec_parker_park_stop_ns, (int64_t h, int64_t timeout_ns)) {
   if (timeout_ns != 0 && ei_stopped()) return -EINTR;
-  int64_t r = pk_wait(-1, 0, -1, 0, h, timeout_ns, 1);
+  int64_t r = pk_wait_stop(-1, 0, -1, 0, h, timeout_ns);
   if (r < 0) return r;
   return (r & PK_FLAG) ? 1 : 0;
 }
@@ -2856,7 +2913,7 @@ EC_FN(int64_t, ec_fd_wait_ev_ns, (int32_t fd, int32_t interest, int64_t h, int64
   if ((interest & 3) == 0 || (interest & ~3) != 0 || fd < 0) return -EINVAL;
   int cut = until_cut(&timeout_ns);
   if (cut < 0) return cut;
-  int64_t r = pk_wait(fd, interest, -1, 0, h, timeout_ns, 1);
+  int64_t r = pk_wait_stop(fd, interest, -1, 0, h, timeout_ns);
   return r == 0 && cut ? -ETIMEDOUT : r;
 }
 
@@ -2865,7 +2922,7 @@ EC_FN(int64_t, ec_fd_wait2_ev_ns, (int32_t fd, int32_t interest, int32_t fd2, in
   if ((interest & 3) == 0 || (interest & ~3) != 0 || (interest2 & 3) == 0 || (interest2 & ~3) != 0 || fd < 0 || fd2 < 0 || fd == fd2) return -EINVAL;
   int cut = until_cut(&timeout_ns);
   if (cut < 0) return cut;
-  int64_t r = pk_wait(fd, interest, fd2, interest2, h, timeout_ns, 1);
+  int64_t r = pk_wait_stop(fd, interest, fd2, interest2, h, timeout_ns);
   return r == 0 && cut ? -ETIMEDOUT : r;
 }
 
@@ -2910,7 +2967,8 @@ EC_FN(int64_t, ec_fd_wait_ns, (int32_t fd, int32_t interest, int64_t timeout_ns)
   if ((interest & 3) == 0 || (interest & ~3) != 0) return -EINVAL;
   int cut = until_cut(&timeout_ns);
   if (cut < 0) return cut;
-  int64_t r = fd_wait_ns_raw(fd, interest, timeout_ns);
+  int64_t r;
+  if (!stop_wait(fd, interest, -1, 0, timeout_ns, &r)) r = fd_wait_ns_raw(fd, interest, timeout_ns);
   return r == 0 && cut ? -ETIMEDOUT : r;
 }
 
@@ -2960,7 +3018,8 @@ EC_FN(int64_t, ec_fd_wait2_ns, (int32_t fd, int32_t interest, int32_t fd2, int32
   if ((interest & 3) == 0 || (interest & ~3) != 0 || (interest2 & 3) == 0 || (interest2 & ~3) != 0) return -EINVAL;
   int cut = until_cut(&timeout_ns);
   if (cut < 0) return cut;
-  int64_t r = fd_wait2_ns_raw(fd, interest, fd2, interest2, timeout_ns);
+  int64_t r;
+  if (!stop_wait(fd, interest, fd2, interest2, timeout_ns, &r)) r = fd_wait2_ns_raw(fd, interest, fd2, interest2, timeout_ns);
   return r == 0 && cut ? -ETIMEDOUT : r;
 }
 
@@ -3033,7 +3092,8 @@ static int64_t sleep_raw(int64_t ns) {
 EC_FN(int64_t, ec_sleep_ns, (int64_t ns)) {
   int cut = ns > 0 ? until_cut(&ns) : 0;
   if (cut < 0) return cut;
-  int64_t r = sleep_raw(ns);
+  int64_t r;
+  if (ns <= 0 || !stop_wait(-1, 0, -1, 0, ns, &r)) r = sleep_raw(ns);
   return r == 0 && cut ? -ETIMEDOUT : r;
 }
 
@@ -3757,6 +3817,7 @@ static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int64_t 
   int cut = until_cut(&own); /* the deadline of the calling code is a time limit like the call's own */
   if (cut < 0) return cut;
   if (cut) timeout_ms = (own + 999999) / 1000000;
+  int scoped = ei_scope_now() != 0, stopped = 0; /* a stop ends the child as the time limit does, and is looked for every 10 ms */
   int limited = timeout_ms > 0, grouped = limited || max_out > 0, over = 0;
   if (timeout_ms > 1000000000000) timeout_ms = 1000000000000; /* ~31 years: no overflow */
   int64_t deadline = limited ? now_ms() + timeout_ms : 0;
@@ -3793,7 +3854,11 @@ static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int64_t 
     if (op >= 0) { pf[n].fd = op; pf[n].events = POLLIN; pf[n].revents = 0; n++; }
     if (ep >= 0) { pf[n].fd = ep; pf[n].events = POLLIN; pf[n].revents = 0; n++; }
     if (ip >= 0) { pf[n].fd = ip; pf[n].events = POLLOUT; pf[n].revents = 0; n++; }
-    if (n == 0 && !limited) break; /* all pipes closed: the blocking reap below */
+    if (scoped && !stopped && ei_stopped()) {
+      stopped = limited = 1;
+      if (stage == 0) deadline = now_ms();
+    }
+    if (n == 0 && !limited && !scoped) break; /* all pipes closed: the blocking reap below */
     if (n == 0) {                   /* the child closed its pipes; it may still be running */
       pid_t w = waitpid(pid, &status, WNOHANG);
       if (w == pid) { reaped = 1; break; }
@@ -3813,6 +3878,7 @@ static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int64_t 
       int64_t cap = n == 0 ? 10 : 1000000; /* without pipes, poll the child every 10 ms */
       wait_ms = (int)(left < cap ? left : cap);
     }
+    if (scoped && !stopped && (wait_ms < 0 || wait_ms > 10)) wait_ms = 10;
     if (n == 0) {
       if (poll(pf, 0, wait_ms) < 0 && errno != EINTR) { err = fail(); break; }
       continue;
@@ -3874,6 +3940,7 @@ static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int64_t 
   for (int i = 0; i < 8; i++) out_p[i] = (unsigned char)(olen >> (8 * i));
   out_put(eb, elen);
   free(eb);
+  if (stopped && stage > 0) return -EINTR;
   if (over) return EC_RUN_TOO_MUCH;
   if (stage > 0) return EC_RUN_TIMEOUT;
   return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);

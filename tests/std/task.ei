@@ -6,6 +6,7 @@
 
 import std.error
 import std.fd
+import std.poll
 import std.task
 import std.time
 import std.chan
@@ -140,6 +141,49 @@ fn stops() uses io, clock, threads {
     }
     // (a child that had not started when the group stopped doesn't run)
     print(lock.get() > 0 && lock.get() <= 1500)
+    // a poller
+    let p = poll.create().unwrap()
+    poll.add(p, n.r, fd.READY_READ, 1).unwrap()
+    let mut polls: task.Group[i64] = task.group(task.root())
+    let began: Chan[bool] = Chan.new()
+    polls.spawn(|t| -> Result[i64, error.Failure] {
+        began.send(true)
+        Ok(match poll.wait_ns(p, 4, -1) {
+            Ok(_) => 0
+            Err(e) => if e.kind == ioerror.Interrupted { 1 } else { 2 }
+        })
+    })
+    began.recv()
+    polls.cancel()
+    print(polls.wait().unwrap()[0])
+    // a parent's token stops the groups made from it, also one whose children are on a pool or on threads of their own
+    let pool = task.pool(2, 4)
+    let top = task.root()
+    let mut g: task.Group[i64] = task.group(top.child())
+    for k in 0..2 { g.spawn_on(pool, |t| -> Result[i64, error.Failure] {
+        began.send(true)
+        Ok(if quiet.recv().is_none() { 1 } else { 0 })
+    }) }
+    g.spawn(|t| -> Result[i64, error.Failure] Ok(task.spawn_thread(|| -> i64 {
+        began.send(true)
+        silent(n.r).len() as i64
+    }).join()))
+    for k in 0..3 { began.recv() }
+    top.cancel()
+    print(g.wait().unwrap().len())
+    // the workers go on, outside of the stop
+    print(pool.run(|| -> i64 {
+        time.sleep(time.millis(1))
+        7
+    }, time.never()).unwrap().get(time.never()).unwrap())
+    pool.shutdown()
+    // a group's own deadline ends the waits as well
+    let mut short: task.Group[i64] = task.group_until(task.root(), time.after_ms(5))
+    short.spawn(|t| -> Result[i64, error.Failure] {
+        print(silent(n.r))
+        Ok(1)
+    })
+    print(short.wait().is_ok())
     print(soon(t0))
 }
 

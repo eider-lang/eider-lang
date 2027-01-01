@@ -281,7 +281,7 @@ symbols
   273 local frac <root>/std/time.ei:312:21-312:25 full 312:13-312:43 in 270 :: String
   274 local end <root>/std/time.ei:314:21-314:24 full 314:13-314:35 in 270 :: usize
   275 local a <root>/std/time.ei:322:17-322:18 full 322:13-322:92 in 270 :: i64
-  276 module os <root>/core/os.ei:1:1-1:1 full 1:1-392:1 :: <root>/core/os.ei
+  276 module os <root>/core/os.ei:1:1-1:1 full 1:1-410:1 :: <root>/core/os.ei
   277 fn ec_err_kind <root>/core/os.ei:20:15-20:26 full 20:1-20:41 :: extern "c" fn ec_err_kind(e: i64) -> i32
   278 param e <root>/core/os.ei:20:27-20:28 full 20:27-20:33 in 277 :: e: i64
   279 fn ec_fd_open <root>/core/os.ei:21:15-21:25 full 21:1-21:55 :: extern "c" fn ec_fd_open(flags: i32, mode: i32) -> i64
@@ -931,10 +931,38 @@ symbols
   923 fn until <root>/core/os.ei:382:8-382:13 full 382:1-382:57 :: pub fn until() -> i64 uses ffi
   924 fn until_set <root>/core/os.ei:383:8-383:17 full 383:1-383:74 :: pub fn until_set(at: i64) -> i64 uses ffi
   925 param at <root>/core/os.ei:383:18-383:20 full 383:18-383:25 in 924 :: at: i64
-  926 fn ei_spawn_dedicated <root>/core/os.ei:387:15-387:33 full 387:1-387:35 :: extern "c" fn ei_spawn_dedicated()
-  927 fn spawn_dedicated <root>/core/os.ei:388:8-388:23 full 388:1-388:70 :: pub fn spawn_dedicated() uses ffi
-  928 fn ei_spawn_background <root>/core/os.ei:390:15-390:34 full 390:1-390:36 :: extern "c" fn ei_spawn_background()
-  929 fn spawn_background <root>/core/os.ei:391:8-391:24 full 391:1-391:72 :: pub fn spawn_background() uses ffi
+  926 fn ei_stopped <root>/core/os.ei:386:15-386:25 full 386:1-386:35 :: extern "c" fn ei_stopped() -> bool
+  927 fn ei_scope_now <root>/core/os.ei:387:15-387:27 full 387:1-387:36 :: extern "c" fn ei_scope_now() -> i64
+  928 fn ei_scope_new <root>/core/os.ei:388:15-388:27 full 388:1-388:36 :: extern "c" fn ei_scope_new() -> i64
+  929 fn ei_scope_free <root>/core/os.ei:389:15-389:28 full 389:1-389:36 :: extern "c" fn ei_scope_free(s: i64)
+  930 param s <root>/core/os.ei:389:29-389:30 full 389:29-389:35 in 929 :: s: i64
+  931 fn ei_scope_stop <root>/core/os.ei:390:15-390:28 full 390:1-390:36 :: extern "c" fn ei_scope_stop(s: i64)
+  932 param s <root>/core/os.ei:390:29-390:30 full 390:29-390:35 in 931 :: s: i64
+  933 fn ei_scope_enter <root>/core/os.ei:391:15-391:29 full 391:1-391:44 :: extern "c" fn ei_scope_enter(s: i64) -> i64
+  934 param s <root>/core/os.ei:391:30-391:31 full 391:30-391:36 in 933 :: s: i64
+  935 fn ei_scope_leave <root>/core/os.ei:392:15-392:29 full 392:1-392:39 :: extern "c" fn ei_scope_leave(was: i64)
+  936 param was <root>/core/os.ei:392:30-392:33 full 392:30-392:38 in 935 :: was: i64
+  937 fn stopped <root>/core/os.ei:393:8-393:15 full 393:1-393:62 :: pub fn stopped() -> bool uses ffi
+  938 fn can_stop <root>/core/os.ei:394:8-394:16 full 394:1-394:70 :: pub fn can_stop() -> bool uses ffi
+  939 fn scope_new <root>/core/os.ei:395:8-395:17 full 395:1-395:65 :: pub fn scope_new() -> i64 uses ffi
+  940 fn scope_free <root>/core/os.ei:396:8-396:18 full 396:1-396:67 :: pub fn scope_free(s: i64) uses ffi
+  941 param s <root>/core/os.ei:396:19-396:20 full 396:19-396:25 in 940 :: s: i64
+  942 fn scope_stop <root>/core/os.ei:397:8-397:18 full 397:1-397:67 :: pub fn scope_stop(s: i64) uses ffi
+  943 param s <root>/core/os.ei:397:19-397:20 full 397:19-397:25 in 942 :: s: i64
+  944 fn scope_enter <root>/core/os.ei:398:8-398:19 full 398:1-398:76 :: pub fn scope_enter(s: i64) -> i64 uses ffi
+  945 param s <root>/core/os.ei:398:20-398:21 full 398:20-398:26 in 944 :: s: i64
+  946 fn scope_leave <root>/core/os.ei:399:8-399:19 full 399:1-399:73 :: pub fn scope_leave(was: i64) uses ffi
+  947 param was <root>/core/os.ei:399:20-399:23 full 399:20-399:28 in 946 :: was: i64
+  948 fn ec_parker_park_stop_ns <root>/core/os.ei:400:15-400:37 full 400:1-400:69 :: extern "c" fn ec_parker_park_stop_ns(h: i64, timeout_ns: i64) -> i64
+  949 param h <root>/core/os.ei:400:38-400:39 full 400:38-400:44 in 948 :: h: i64
+  950 param timeout_ns <root>/core/os.ei:400:46-400:56 full 400:46-400:61 in 948 :: timeout_ns: i64
+  951 fn parker_park_stop_ns <root>/core/os.ei:401:8-401:27 full 401:1-401:125 :: pub fn parker_park_stop_ns(h: i64, timeout_ns: i64) -> i64 uses io, ffi
+  952 param h <root>/core/os.ei:401:28-401:29 full 401:28-401:34 in 951 :: h: i64
+  953 param timeout_ns <root>/core/os.ei:401:36-401:46 full 401:36-401:51 in 951 :: timeout_ns: i64
+  954 fn ei_spawn_dedicated <root>/core/os.ei:405:15-405:33 full 405:1-405:35 :: extern "c" fn ei_spawn_dedicated()
+  955 fn spawn_dedicated <root>/core/os.ei:406:8-406:23 full 406:1-406:70 :: pub fn spawn_dedicated() uses ffi
+  956 fn ei_spawn_background <root>/core/os.ei:408:15-408:34 full 408:1-408:36 :: extern "c" fn ei_spawn_background()
+  957 fn spawn_background <root>/core/os.ei:409:8-409:24 full 409:1-409:72 :: pub fn spawn_background() uses ffi
   (105 symbols in <prelude>)
 refs
   compiler/tests/ide/caps.ei:3:12-3:16 -> 18 module time
@@ -2061,8 +2089,22 @@ refs
   <root>/core/os.ei:382:43-382:51 -> 920 fn ei_until
   <root>/core/os.ei:383:54-383:66 -> 921 fn ei_until_set
   <root>/core/os.ei:383:67-383:69 -> 925 param at
-  <root>/core/os.ei:388:46-388:64 -> 926 fn ei_spawn_dedicated
-  <root>/core/os.ei:391:47-391:66 -> 928 fn ei_spawn_background
+  <root>/core/os.ei:393:46-393:56 -> 926 fn ei_stopped
+  <root>/core/os.ei:394:47-394:59 -> 927 fn ei_scope_now
+  <root>/core/os.ei:395:47-395:59 -> 928 fn ei_scope_new
+  <root>/core/os.ei:396:47-396:60 -> 929 fn ei_scope_free
+  <root>/core/os.ei:396:61-396:62 -> 941 param s
+  <root>/core/os.ei:397:47-397:60 -> 931 fn ei_scope_stop
+  <root>/core/os.ei:397:61-397:62 -> 943 param s
+  <root>/core/os.ei:398:55-398:69 -> 933 fn ei_scope_enter
+  <root>/core/os.ei:398:70-398:71 -> 945 param s
+  <root>/core/os.ei:399:50-399:64 -> 935 fn ei_scope_leave
+  <root>/core/os.ei:399:65-399:68 -> 947 param was
+  <root>/core/os.ei:401:84-401:106 -> 948 fn ec_parker_park_stop_ns
+  <root>/core/os.ei:401:107-401:108 -> 952 param h
+  <root>/core/os.ei:401:110-401:120 -> 953 param timeout_ns
+  <root>/core/os.ei:406:46-406:64 -> 954 fn ei_spawn_dedicated
+  <root>/core/os.ei:409:47-409:66 -> 956 fn ei_spawn_background
 caps
   compiler/tests/ide/caps.ei:28:18-28:25 uses clock
   compiler/tests/ide/caps.ei:30:13-30:18 uses io
@@ -3538,5 +3580,25 @@ types
   <root>/core/os.ei:383:18-383:20 : i64
   <root>/core/os.ei:383:54-383:66 : i64
   <root>/core/os.ei:383:67-383:69 : i64
-  <root>/core/os.ei:388:46-388:64 : ()
-  <root>/core/os.ei:391:47-391:66 : ()
+  <root>/core/os.ei:393:46-393:56 : bool
+  <root>/core/os.ei:394:47-394:59 : i64
+  <root>/core/os.ei:395:47-395:59 : i64
+  <root>/core/os.ei:396:19-396:20 : i64
+  <root>/core/os.ei:396:47-396:60 : ()
+  <root>/core/os.ei:396:61-396:62 : i64
+  <root>/core/os.ei:397:19-397:20 : i64
+  <root>/core/os.ei:397:47-397:60 : ()
+  <root>/core/os.ei:397:61-397:62 : i64
+  <root>/core/os.ei:398:20-398:21 : i64
+  <root>/core/os.ei:398:55-398:69 : i64
+  <root>/core/os.ei:398:70-398:71 : i64
+  <root>/core/os.ei:399:20-399:23 : i64
+  <root>/core/os.ei:399:50-399:64 : ()
+  <root>/core/os.ei:399:65-399:68 : i64
+  <root>/core/os.ei:401:28-401:29 : i64
+  <root>/core/os.ei:401:36-401:46 : i64
+  <root>/core/os.ei:401:84-401:106 : i64
+  <root>/core/os.ei:401:107-401:108 : i64
+  <root>/core/os.ei:401:110-401:120 : i64
+  <root>/core/os.ei:406:46-406:64 : ()
+  <root>/core/os.ei:409:47-409:66 : ()
