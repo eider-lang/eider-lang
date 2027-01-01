@@ -18,7 +18,7 @@ limits() {
   echo 1000000 > /proc/sys/kernel/threads-max; echo 1 > /proc/sys/vm/overcommit_memory
   ip link set lo up 2>/dev/null; ulimit -n 1048576; ulimit -u 1000000
 }
-fetch() { curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1000 --speed-time 60 -o "$2" "$1" && echo "$3  $2" | sha256sum -c -; }   # url file sha256
+fetch() { curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --speed-limit 1000 --speed-time 60 -o "$2" "$1" && echo "$3  $2" | sha256sum -c -; }   # url file sha256
 # Fedora's packages, from the ones GitHub keeps for a week (linux.yml) when they are there: its mirrors take from one minute to twelve
 packages() {
   o="-y -q --setopt=keepcache=True --setopt=install_weak_deps=False"

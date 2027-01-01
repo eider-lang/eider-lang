@@ -114,7 +114,7 @@ find_clang() {
   mkdir -p "$CACHE/dl" || { WHY="cannot create $CACHE"; return; }
   if [ ! -f "$CACHE/dl/$tarball" ]; then
     echo "clang-matrix: downloading $tarball" >&2
-    curl -fsSL -o "$CACHE/dl/$tarball.part" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$full/$tarball" || { rm -f "$CACHE/dl/$tarball.part"; WHY="cannot download $tarball from github.com/llvm/llvm-project"; return; }
+    curl -fsSL --retry 5 --retry-all-errors -o "$CACHE/dl/$tarball.part" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$full/$tarball" || { rm -f "$CACHE/dl/$tarball.part"; WHY="cannot download $tarball from github.com/llvm/llvm-project"; return; }
     mv "$CACHE/dl/$tarball.part" "$CACHE/dl/$tarball"
   fi
   got=$(sha256sum "$CACHE/dl/$tarball" | sed 's/ .*//')

@@ -13,7 +13,7 @@ tmp=target/crypto/vectors-fetch
 rm -rf "$tmp"; mkdir -p "$tmp" "$out"
 
 get() { # url sha256 file
-  curl -fsSL -o "$tmp/$3" "$1"
+  curl -fsSL --retry 5 --retry-all-errors -o "$tmp/$3" "$1"
   got=$(sha256sum "$tmp/$3" | cut -d' ' -f1)
   [ "$got" = "$2" ] || { echo "fetch-crypto-vectors: $3 has SHA-256 $got, expected $2" >&2; exit 1; }
 }
