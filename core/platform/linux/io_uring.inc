@@ -11,7 +11,7 @@
    `done`, which is only set from the request's completion: nothing the kernel was given goes
    away before the kernel is done with it. A wait has no deadline and nothing cancels it, so
    there is no other way out. */
-int64_t ec_sleep_ns(int64_t ns) EC_SYM(ec_sleep_ns);
+static int64_t sleep_raw(int64_t ns);
 
 #if !defined(SYS_io_uring_setup) && !defined(__alpha__)
 #define SYS_io_uring_setup 425
@@ -301,7 +301,7 @@ EC_NOINLINE static int64_t ur_run(int opcode, int fd, uint64_t off, const void *
     while (!atomic_load(&op->done)) {
       if (pk > 0 && pk_wait(-1, 0, -1, 0, pk, -1) >= 0) continue;
       /* no parker to be had: look for the completion now and then */
-      ec_sleep_ns(200000);
+      sleep_raw(200000);
       pthread_mutex_lock(&UR.mu);
       ur_reap();
       pthread_mutex_unlock(&UR.mu);

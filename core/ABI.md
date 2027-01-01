@@ -429,6 +429,10 @@ descriptors; each registration carries a 64-bit token that comes back with its e
 
 `ec_fd_wait2_ev_ns(fd, interest, fd2, interest2, parker, timeout_ns)` waits for all three: the flags of `ec_fd_wait2`, plus `256`.
 
+**The deadline of the calling code.** Under std/task's `within` the runtime's `ei_until()` gives a point in time. A wait for a
+descriptor and `ec_sleep_ns` end there, with `-ETIMEDOUT` in place of `0`, and at once when it has passed. A wait of no time
+(`0`) only asks, so it stays as it is. Waits for a parker alone don't look at it.
+
 **Timeouts in nanoseconds.** `ec_poll_wait_ns`, `ec_fd_wait_ns`, `ec_fd_wait2_ns`, `ec_fd_wait_ev_ns`
 and `ec_parker_park_ns` (Parkers) are the five waits above with their last argument a timeout in
 nanoseconds (`< 0` forever, `0` not at all); everything else is the same, and the millisecond
@@ -484,7 +488,7 @@ tasks are not there). `ec_fd_wait_ev` (Readiness) waits for a descriptor and a p
 |---|---|
 | `int64_t ec_time_mono_ns(void)` | nanoseconds on the monotonic clock, from an arbitrary start: never goes backwards, unaffected by setting the time. `CLOCK_MONOTONIC` (Linux, BSD: does not count suspend on Linux); `CLOCK_UPTIME_RAW` on macOS (does not count sleep, as `mach_absolute_time`). For durations and deadlines |
 | `int64_t ec_time_wall_ns(void)` | nanoseconds since 1970-01-01 00:00 UTC (`CLOCK_REALTIME`), negative before it. It jumps when the clock is set: for timestamps, never for durations |
-| `int64_t ec_sleep_ns(int64_t ns)` | `0` after at least `ns` ns (`nanosleep`, resumed with the remaining time after each signal); `ns <= 0` returns at once |
+| `int64_t ec_sleep_ns(int64_t ns)` | `0` after at least `ns` ns (`nanosleep`, resumed with the remaining time after each signal); `ns <= 0` returns at once; `-ETIMEDOUT` when the calling code's deadline ended it |
 
 The language's `now_ms()` (`ei_now_ms`, core/RUNTIME.md) is now monotonic milliseconds too; it
 used to be processor time, which stood still while the program slept or waited.

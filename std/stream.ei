@@ -283,6 +283,7 @@ pub fn pipe() -> Result[Pipe, ioerror.Error] uses io {
 
 const READY_READ: i32 = 1
 const READY_WRITE: i32 = 2
+const NO_DEADLINE: i64 = 9223372036854775807
 
 impl Fd {
     /// The descriptor number (for std/fd, std/net, std/poll).
@@ -297,6 +298,14 @@ impl Fd {
     fn set_nonblocking(self, on: bool) -> Result[(), ioerror.Error] uses io {
         let n = os.fd_nonblock(self.fd, on)
         if n < 0 { return Err(ioerror.from_status("set non-blocking", n)) }
+        Ok(())
+    }
+
+    // Under a deadline (std/task `within`) a call that could block waits here first, where the deadline ends it.
+    fn in_time(self, interest: i32, what: str) -> Result[(), ioerror.Error] uses io {
+        if os.until() == NO_DEADLINE { return Ok(()) }
+        let n = os.fd_wait(self.fd, interest, -1)
+        if n < 0 { return Err(ioerror.from_status(what, n)) }
         Ok(())
     }
 
@@ -364,6 +373,7 @@ impl Reader for Fd {
     fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io {
         if max == 0 { return Err(bad_max()) }
         while true {
+            self.in_time(READY_READ, "read")?
             let n = sys.read_fd(self.fd, max as i64)
             if n >= 0 { return Ok(sys.take()) }
             if os.err_kind(n) != 1 { return Err(ioerror.from_status("read", n)) }
@@ -390,6 +400,7 @@ impl Writer for Fd {
         if data.len() == 0 { return Ok(0) }
         if self.fd == 1 || self.fd == 2 { return std_write(self.fd, data) }
         while true {
+            self.in_time(READY_WRITE, "write")?
             sys.send(data)
             let n = os.fd_write(self.fd)
             if n >= 0 { return Ok(n as usize) }

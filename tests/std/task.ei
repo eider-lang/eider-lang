@@ -9,6 +9,8 @@ import std.task
 import std.time
 import std.chan
 import std.atomic
+import std.ioerror
+import std.stream
 
 fn err_of[T, E: Show](r: Result[T, E]) -> String {
     match r {
@@ -18,6 +20,45 @@ fn err_of[T, E: Show](r: Result[T, E]) -> String {
 }
 
 type Job = { name: String, stop: task.CancellationToken }
+
+// Reads what never comes.
+fn silent(n: i32) -> String uses io {
+    let mut c = stream.fd(n)
+    match c.read(10) {
+        Ok(b) => String.from("data?")
+        Err(e) => "{e.message} ({e.kind == ioerror.TimedOut})"
+    }
+}
+
+fn soon(from: i64) -> bool uses clock { time.mono_ns() - from < 20000000000 }
+
+// `within`: what waits ends with the time, here and in the tasks that start here (each of these would last for 60 s or for ever)
+fn within() uses io, clock, threads {
+    let pair = stream.pipe().unwrap()
+    let n = pair.r.raw()
+    let d = time.millis(30)
+    let t0 = time.mono_ns()
+    print(task.within(d, || -> String silent(n)))
+    task.within(d, || -> () time.sleep(time.seconds(60)))
+    print(task.within(d, || -> String spawn(|| -> String silent(n)).join()))
+    print(task.within(d, || -> String task.spawn_thread(|| -> String silent(n)).join()))
+    // one inside another only makes it shorter, and the one outside goes on after it
+    task.within(d, || -> () task.within(time.seconds(60), || -> () time.sleep(time.seconds(60))))
+    print(task.within(time.seconds(60), || -> bool {
+        task.within(time.millis(1), || -> () time.sleep(time.seconds(60)))
+        task.deadline().expired()
+    }))
+    // it is gone afterwards, also after a trap
+    print(task.catch(|| -> i64 task.within(d, || -> i64 { panic("no") })).is_err())
+    print(task.deadline().mono_ns() == time.never().mono_ns())
+    // a pool outlives the code that made it; a job has the deadline of the code that gave it
+    let pool = task.within(time.millis(1), || -> task.Pool task.pool(1, 4))
+    time.sleep(time.millis(5))
+    print(pool.run(|| -> bool task.deadline().expired(), time.never()).unwrap().get(time.never()).unwrap())
+    let job = task.within(d, || -> task.Future[String] pool.run(|| -> String silent(n), time.never()).unwrap())
+    print(job.get(time.never()).unwrap())
+    print(soon(t0))
+}
 
 fn main() uses io, clock, threads {
     // tokens: a tree, cancelled from any node downwards, never upwards
@@ -212,4 +253,5 @@ fn main() uses io, clock, threads {
     let k = j.copy()
     k.stop.cancel()
     print(j.stop.is_cancelled())
+    within()
 }

@@ -94,6 +94,7 @@ typedef struct ei_try_frame {
   struct ei_try_frame *prev;
   char *volatile msg;
   uint32_t held; /* ei_mutex locks this thread held when the frame was made */
+  int64_t until; /* ei_until then */
   ei_chan **guards; /* channels whose element a ei_guard_enter holder has out (below), innermost last */
   uint32_t nguards, capguards;
 #ifdef EI_RT_PROFILE
@@ -101,6 +102,15 @@ typedef struct ei_try_frame {
 #endif
 } ei_try_frame;
 static _Thread_local ei_try_frame *try_top;
+/* The deadline of the code that runs now (std/task `within`). Thread-local and swapped with the task, like try_top, so a
+   callback from C keeps it. Out of line: the caller may have moved to another thread since it last asked. */
+static _Thread_local int64_t until_at = INT64_MAX;
+__attribute__((noinline)) int64_t ei_until(void) { return until_at; }
+__attribute__((noinline)) int64_t ei_until_set(int64_t at) {
+  int64_t was = until_at;
+  until_at = at;
+  return was;
+}
 /* Taken by the first thread that traps without a hook and never released: a second
    trapping thread waits here while the first reports and exits (exit must not race). */
 static pthread_mutex_t dying = PTHREAD_MUTEX_INITIALIZER;
@@ -746,6 +756,7 @@ int32_t ei_try(void (*fn)(void *, void *), void *a, void *b, ei_String *msg) {
   fr.prev = try_get();
   fr.msg = NULL;
   fr.held = held_get();
+  fr.until = ei_until();
   fr.guards = NULL;
   fr.nguards = fr.capguards = 0;
 #ifdef EI_RT_PROFILE
@@ -762,6 +773,7 @@ int32_t ei_try(void (*fn)(void *, void *), void *a, void *b, ei_String *msg) {
      locks they held are released and the thread goes on */
   try_set(fr.prev);
   held_unwind(fr.held);
+  ei_until_set(fr.until);
   guards_poison(&fr);
 #ifdef EI_RT_PROFILE
   ei_prof_unwind(fr.depth);
@@ -879,6 +891,7 @@ struct ei_task {
   bool in_wq;
   ei_task *joiners;
   ei_try_frame *try_top;
+  int64_t until; /* its deadline (ei_until) */
   ei_trace trace; /* its error trace */
   /* what it waits for, for the listing (written by the task, read by the dump) */
   atomic_int wkind, wflags;
@@ -1549,6 +1562,7 @@ static void switch_in(ei_worker *w, ei_task *t) {
   t->w = w;
   tls_task_set(w, t);
   try_top = t->try_top;
+  until_at = t->until;
   trace_cur = &t->trace;
   guard_lo = (uintptr_t)t->map;
   guard_hi = guard_lo + t->guard;
@@ -1572,6 +1586,8 @@ static void switch_in(ei_worker *w, ei_task *t) {
 #endif
   t->try_top = try_top;
   try_top = NULL;
+  t->until = until_at;
+  until_at = INT64_MAX;
   trace_cur = NULL;
   guard_lo = w->glo;
   guard_hi = w->ghi;
@@ -1981,6 +1997,7 @@ static ei_task *task_create(void *(*run)(void *), void *arg) {
   }
   t->run = run;
   t->arg = arg;
+  t->until = ei_until();
   t->id = atomic_fetch_add(&S.next_id, 1) + 1;
   atomic_init(&t->state, T_READY);
 #ifdef EI_TASK_TSAN
@@ -2980,6 +2997,14 @@ __attribute__((noinline)) static bool dedicated_take(void) {
   return d;
 }
 
+#if !defined(EI_GUARDED_STACKS) && !defined(_WIN32)
+static void *thread_plain(void *p) {
+  ei_thread *t = p;
+  ei_until_set(t->until);
+  return t->run(t->arg);
+}
+#endif
+
 void ei_thread_start(ei_thread *t, void *(*run)(void *), void *arg) {
   bool own = dedicated_take();
   (void)own;
@@ -2990,6 +3015,7 @@ void ei_thread_start(ei_thread *t, void *(*run)(void *), void *arg) {
   t->map = NULL;
   t->map_len = 0;
   t->task = NULL;
+  t->until = ei_until();
 #ifdef EI_RT_PROFILE
   ei_prof_ev(EI_PEV_SPAWN, 0);
 #endif
@@ -3013,7 +3039,7 @@ void ei_thread_start(ei_thread *t, void *(*run)(void *), void *arg) {
   if (w32_thread_start(t, EI_THREAD_STACK)) return;
   int err = errno;
 #else
-  int err = pthread_create(&t->th, NULL, run, arg);
+  int err = pthread_create(&t->th, NULL, thread_plain, t);
   if (err == 0) return;
 #endif
   ei_mutex_destroy(&t->mu);
@@ -3540,6 +3566,7 @@ static int32_t test_run(const char *name, void (*fn)(void)) {
     return 0;
   }
   ei_set_trap_jmp(NULL);
+  ei_until_set(INT64_MAX);
 #ifdef EI_RT_PROFILE
   /* a failed test longjmps past its frames' pops */
   ei_prof_unwind(0);

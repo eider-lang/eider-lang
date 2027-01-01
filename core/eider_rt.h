@@ -668,7 +668,13 @@ typedef struct {
   unsigned char *map;
   size_t map_len;
   struct ei_task *task; /* the task that is this "thread" (core/RUNTIME.md "Tasks"), or NULL */
+  int64_t until; /* the deadline of the code that started it (ei_until); 0: none */
 } ei_thread;
+
+/* The deadline of the code that runs now (std/task `within`), in ns on the monotonic clock; INT64_MAX: none. A spawn
+   copies it. ei_until_set gives the one before. */
+int64_t ei_until(void);
+int64_t ei_until_set(int64_t at);
 /* The stack of a thread ei_thread_start starts, and its guard (bytes; the guard is rounded up
    to whole pages). */
 #define EI_THREAD_STACK ((size_t)8 << 20)

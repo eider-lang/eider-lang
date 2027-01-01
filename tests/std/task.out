@@ -38,4 +38,13 @@ true
 1
 pool is shut down
 true
+read: timed out (true)
+read: timed out (true)
+read: timed out (true)
+false
+true
+true
+false
+read: timed out (true)
+true
 exit 0

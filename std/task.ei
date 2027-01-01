@@ -5,6 +5,7 @@
 //!   parent's. A token past its deadline counts as cancelled. Cancellation is cooperative:
 //!   code checks `is_cancelled`/`check`, or waits with the token's deadline, a `cancel_case`
 //!   in a select, or `wait_fd` for a descriptor; nothing is interrupted from outside.
+//! - `within(d, f)`: `f` and the tasks it starts have to be done within `d`; what they wait for ends then (C1034).
 //! - `Group[T]`: a parent that starts children (each gets the group's token) and waits for
 //!   all of them. The first child that fails cancels the others; `wait` always waits for
 //!   every child (no child outlives its group), then gives every result in start order or
@@ -271,6 +272,27 @@ pub fn group_until[T](parent: CancellationToken, dl: time.Deadline) -> Group[T] 
 /// main thread outside `catch` end the process as before.
 pub fn catch[T](f: fn() -> T) -> Result[T, String] { Task.catch(f) }
 
+/// Runs `f`, which has to be done within `d`, and gives its result. When the time is up, whatever `f` waits for ends: a
+/// read, a write or a connection fails with `TimedOut`, and a sleep ends early. That goes for everything `f` calls and
+/// for the tasks it starts, without passing anything to them. A `within` inside another can only make the time shorter.
+///
+/// Nothing is stopped in the middle of a computation: a long loop asks `deadline().expired()` itself. What goes on after
+/// `f`, such as a `background` thread or the workers of a `pool` made in `f`, doesn't get the deadline; a job that `f` gives to a
+/// pool does.
+pub fn within[T](d: time.Duration, f: fn() -> T) -> T uses clock {
+    let _back = Until(os.until_set(time.after(d).earlier(deadline()).mono_ns()))
+    f()
+}
+
+// The deadline that applies again when the code under another one is done.
+type Until = { was: i64 }
+impl Drop for Until {
+    fn drop(inout self) { os.until_set(self.was) }
+}
+
+/// The deadline that `within` gave the code that runs now (`time.never()` if there is none).
+pub fn deadline() -> time.Deadline { time.at_mono_ns(os.until()) }
+
 /// `spawn` of a thread that runs `f` under `catch`: `join` gives the outcome and the process
 /// goes on if `f` traps.
 pub fn spawn_caught[T](f: fn() -> T) -> Task[Result[T, String]] uses threads {
@@ -306,6 +328,7 @@ pub fn background(f: fn()) uses threads {
     // taken out of the channel by the thread, which so frees what `f` captured when `f` has returned
     let once: Chan[fn()] = Chan.new()
     once.send(f)
+    let _back = Until(os.until_set(NEVER)) // (it outlives the code that runs now)
     os.spawn_background()
     spawn(|| -> () {
         match once.recv() {
@@ -432,6 +455,7 @@ pub fn pool(n: usize, queue: usize) -> Pool uses threads, io, clock {
     let jobs: chan.Channel[fn()] = chan.bounded(queue)
     let lost: sync.Lock[List[String]] = sync.lock(List.new())
     let mut ws: List[Task[i32]] = List.new()
+    let _back = Until(os.until_set(NEVER)) // (the workers outlive the code that runs now)
     for i in 0..n {
         let js = jobs
         let lo = lost
@@ -498,7 +522,13 @@ impl Pool {
     /// Queues `job`, waiting while the queue is full until `dl`. Err("deadline exceeded")
     /// or Err("pool is shut down") when it wasn't queued (then it never runs).
     fn submit(self, job: fn(), dl: time.Deadline) -> Result[bool, String] uses io, clock {
-        match self.jobs.send(job, dl) {
+        // (the worker is not part of the code that submits, so the job brings that code's deadline)
+        let until = os.until()
+        let bound = || -> () {
+            let _back = Until(os.until_set(until))
+            job()
+        }
+        match self.jobs.send(bound, dl) {
             chan.Sent => Ok(true)
             chan.Full(j) => Err(String.from("deadline exceeded"))
             chan.Rejected(j) => Err(String.from("pool is shut down"))

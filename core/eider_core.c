@@ -2606,6 +2606,22 @@ static int64_t poll_flags(short revents);
 #include "platform/posix/parker.inc"
 #endif
 
+/* The deadline of the calling code (std/task `within`): the runtime's ei_until replaces this one. */
+int64_t ei_until(void);
+__attribute__((weak)) int64_t ei_until(void) { return INT64_MAX; }
+
+/* Shortens a wait to that deadline: 0 when it stays as it is, 1 when it is shorter now (so the end of its time is
+   -ETIMEDOUT, not 0), -ETIMEDOUT when the deadline has passed. A wait of no time at all only asks, and stays. */
+static int until_cut(int64_t *timeout_ns) {
+  int64_t at = ei_until();
+  if (at == INT64_MAX || *timeout_ns == 0) return 0;
+  int64_t left = at - mono_ns();
+  if (left <= 0) return -ETIMEDOUT;
+  if (*timeout_ns >= 0 && *timeout_ns <= left) return 0;
+  *timeout_ns = left;
+  return 1;
+}
+
 /* Waits for the parker's permit, for fd if it is >= 0, and then for fd2 if it is: their flags as in ec_fd_wait2, plus
    PK_FLAG if the permit was taken; 0 when timeout_ns ran out; -errno. */
 static int64_t pk_wait(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t h, int64_t timeout_ns) {
@@ -2697,13 +2713,19 @@ EC_FN(int64_t, ec_parker_park, (int64_t h, int64_t timeout_ms)) { return ec_park
    the permit was taken. How a wait on a descriptor is cancelled (std/task Token.wait_fd). */
 EC_FN(int64_t, ec_fd_wait_ev_ns, (int32_t fd, int32_t interest, int64_t h, int64_t timeout_ns)) {
   if ((interest & 3) == 0 || (interest & ~3) != 0 || fd < 0) return -EINVAL;
-  return pk_wait(fd, interest, -1, 0, h, timeout_ns);
+  int cut = until_cut(&timeout_ns);
+  if (cut < 0) return cut;
+  int64_t r = pk_wait(fd, interest, -1, 0, h, timeout_ns);
+  return r == 0 && cut ? -ETIMEDOUT : r;
 }
 
 /* ec_fd_wait2 that also ends when the parker is unparked (std/task Token.wait_fds). */
 EC_FN(int64_t, ec_fd_wait2_ev_ns, (int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t h, int64_t timeout_ns)) {
   if ((interest & 3) == 0 || (interest & ~3) != 0 || (interest2 & 3) == 0 || (interest2 & ~3) != 0 || fd < 0 || fd2 < 0 || fd == fd2) return -EINVAL;
-  return pk_wait(fd, interest, fd2, interest2, h, timeout_ns);
+  int cut = until_cut(&timeout_ns);
+  if (cut < 0) return cut;
+  int64_t r = pk_wait(fd, interest, fd2, interest2, h, timeout_ns);
+  return r == 0 && cut ? -ETIMEDOUT : r;
 }
 
 EC_FN(int64_t, ec_fd_wait_ev, (int32_t fd, int32_t interest, int64_t h, int64_t timeout_ms)) {
@@ -2714,8 +2736,7 @@ EC_FN(int64_t, ec_fd_wait_ev, (int32_t fd, int32_t interest, int64_t h, int64_t 
    most timeout_ns (< 0 forever, 0 not at all). The flags that are set (1 readable,
    2 writable, 4 error, 8 hang-up), or 0 when the time ran out. A signal doesn't end the
    wait: it is resumed with the time that is left. */
-EC_FN(int64_t, ec_fd_wait_ns, (int32_t fd, int32_t interest, int64_t timeout_ns)) {
-  if ((interest & 3) == 0 || (interest & ~3) != 0) return -EINVAL;
+static int64_t fd_wait_ns_raw(int32_t fd, int32_t interest, int64_t timeout_ns) {
   const ec_block_ops *blk = atomic_load(&ec_block_hook);
   if (blk) {
     int64_t r = blk->fd_wait(fd, interest, timeout_ns);
@@ -2744,6 +2765,14 @@ EC_FN(int64_t, ec_fd_wait_ns, (int32_t fd, int32_t interest, int64_t timeout_ns)
   }
 }
 
+EC_FN(int64_t, ec_fd_wait_ns, (int32_t fd, int32_t interest, int64_t timeout_ns)) {
+  if ((interest & 3) == 0 || (interest & ~3) != 0) return -EINVAL;
+  int cut = until_cut(&timeout_ns);
+  if (cut < 0) return cut;
+  int64_t r = fd_wait_ns_raw(fd, interest, timeout_ns);
+  return r == 0 && cut ? -ETIMEDOUT : r;
+}
+
 EC_FN(int64_t, ec_fd_wait, (int32_t fd, int32_t interest, int64_t timeout_ms)) {
   return ec_fd_wait_ns(fd, interest, ms_to_ns(timeout_ms));
 }
@@ -2760,8 +2789,7 @@ static int64_t poll_flags(short revents) {
   return f;
 }
 
-EC_FN(int64_t, ec_fd_wait2_ns, (int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ns)) {
-  if ((interest & 3) == 0 || (interest & ~3) != 0 || (interest2 & 3) == 0 || (interest2 & ~3) != 0) return -EINVAL;
+static int64_t fd_wait2_ns_raw(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ns) {
   const ec_block_ops *blk = atomic_load(&ec_block_hook);
   if (blk) {
     int64_t r = blk->fd_wait2(fd, interest, fd2, interest2, timeout_ns);
@@ -2785,6 +2813,14 @@ EC_FN(int64_t, ec_fd_wait2_ns, (int32_t fd, int32_t interest, int32_t fd2, int32
     if ((p[0].revents | p[1].revents) & POLLNVAL) return -EBADF;
     return poll_flags(p[0].revents) | (poll_flags(p[1].revents) << 4);
   }
+}
+
+EC_FN(int64_t, ec_fd_wait2_ns, (int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ns)) {
+  if ((interest & 3) == 0 || (interest & ~3) != 0 || (interest2 & 3) == 0 || (interest2 & ~3) != 0) return -EINVAL;
+  int cut = until_cut(&timeout_ns);
+  if (cut < 0) return cut;
+  int64_t r = fd_wait2_ns_raw(fd, interest, fd2, interest2, timeout_ns);
+  return r == 0 && cut ? -ETIMEDOUT : r;
 }
 
 EC_FN(int64_t, ec_fd_wait2, (int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ms)) {
@@ -2830,7 +2866,7 @@ EC_FN(int64_t, ec_time_wall_ns, (void)) {
 }
 
 /* Sleep at least ns nanoseconds; a signal doesn't cut it short. */
-EC_FN(int64_t, ec_sleep_ns, (int64_t ns)) {
+static int64_t sleep_raw(int64_t ns) {
   const ec_block_ops *blk = atomic_load(&ec_block_hook);
   if (blk) {
     int64_t r = blk->sleep_ns(ns);
@@ -2850,6 +2886,14 @@ EC_FN(int64_t, ec_sleep_ns, (int64_t ns)) {
   }
   return 0;
 #endif
+}
+
+/* ... or until the deadline of the calling code: -ETIMEDOUT then. */
+EC_FN(int64_t, ec_sleep_ns, (int64_t ns)) {
+  int cut = ns > 0 ? until_cut(&ns) : 0;
+  if (cut < 0) return cut;
+  int64_t r = sleep_raw(ns);
+  return r == 0 && cut ? -ETIMEDOUT : r;
 }
 
 // ---- signals (ABI.md "Signals")
