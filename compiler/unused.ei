@@ -295,7 +295,7 @@ private fn has_effect(p: resolve.Program, t: u32) -> bool {
         let n = a.nodes[ast.at(a, a.items_start, k) as usize]
         if n.kind == ast.IImpl && n.a > 0 {
             let ty = a.nodes[n.b as usize]
-            if ty.kind != ast.TName && ty.kind != ast.TGeneric || ty.b > 0 || !p.mods[t as usize].own.contains(ty.a) { return true }
+            if ty.kind != ast.TName && ty.kind != ast.TGeneric || ty.b > 0 || !resolve.owns(p, t, ty.a) { return true }
         }
         if n.kind == ast.IFn && ast.has(n.b, ast.FN_EXPORT) { return true }
     }

@@ -73,7 +73,8 @@ type Module = {
     toks: List[lex.Tok],
     strs: List[List[u8]],
     aliases: List[Alias],
-    own: Map[u32, bool],
+    /// the module's own top-level names (compute_own): a bit per symbol, asked for every name read
+    own: List[u64],
 }
 
 /// A package: `dir` (canonical) holds its eider.toml, which names it and its direct
@@ -176,11 +177,16 @@ fn key_text(names: intern.Interner, k: u64) -> List[u8] {
 fn node(p: Program, m: u32, id: u32) -> ast.Node { p.mods[m as usize].ast.nodes[id as usize] }
 private fn at(p: Program, m: u32, start: u32, i: u32) -> u32 { p.mods[m as usize].ast.extra[(start + i) as usize] }
 
-private fn owns(p: Program, m: u32, sym: u32) -> bool {
-    match p.mods[m as usize].own.get(sym) {
-        Some(_) => true
-        None => false
-    }
+fn owns(p: Program, m: u32, sym: u32) -> bool {
+    let w = (sym / 64) as usize
+    w < p.mods[m as usize].own.len() && ((p.mods[m as usize].own[w] >> (sym % 64) as u64) & 1) == 1
+}
+
+/// Adds sym to a module's `own`.
+fn add_own(inout own: List[u64], sym: u32) {
+    let w = (sym / 64) as usize
+    while own.len() <= w { own.push(0) }
+    own[w] |= 1 << (sym % 64) as u64
 }
 
 /// The prefix that alias `sym` stands for at (line, col) in module m (the last import of
@@ -404,9 +410,7 @@ fn read_source(fp: Files, path: List[u8]) -> Option[List[u8]] uses fs {
 }
 
 private fn add_module(inout p: Program, path: List[u8], pre: u32, pkg: u32, src: List[u8], q: parse.P) -> u32 {
-    let mut own: Map[u32, bool] = Map.new()
-    let m = Module(path, pre, pkg, src, q.ast, q.toks, q.strs, List.new(), own)
-    p.mods.push(m)
+    p.mods.push(Module(path, pre, pkg, src, q.ast, q.toks, q.strs, List.new(), List.new()))
     (p.mods.len() - 1) as u32
 }
 
@@ -1580,22 +1584,22 @@ fn offers(p: Program, m: u32, sym: u32) -> bool {
 /// other than `extern` fns and `main`.
 private fn compute_own(inout p: Program, m: u32) {
     let a = p.mods[m as usize].ast
-    let mut own: Map[u32, bool] = Map.new()
+    let mut own: List[u64] = List.new()
     for k in 0..a.items_len {
         let n = a.nodes[ast.at(a, a.items_start, k) as usize]
         match n.kind {
             ast.IType => {
-                own.insert(n.a, true)
+                add_own(inout own, n.a)
                 for v in 0..n.f {
                     let vn = a.nodes[ast.at(a, n.e, v) as usize]
-                    if vn.kind == ast.Variant { own.insert(vn.a, true) }
+                    if vn.kind == ast.Variant { add_own(inout own, vn.a) }
                 }
             }
             ast.IFn => {
-                if !ast.has(n.b, ast.FN_EXTERN) && !is_main(p, n.a) { own.insert(n.a, true) }
+                if !ast.has(n.b, ast.FN_EXTERN) && !is_main(p, n.a) { add_own(inout own, n.a) }
             }
-            ast.IConst => { own.insert(n.a, true) }
-            ast.ITrait => { own.insert(n.a, true) }
+            ast.IConst => { add_own(inout own, n.a) }
+            ast.ITrait => { add_own(inout own, n.a) }
             _ => {}
         }
     }

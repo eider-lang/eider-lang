@@ -1006,7 +1006,7 @@ private fn evaluator(inout p: resolve.Program, ment: Ment, sees: List[bool], m: 
             mf.end_col = 18
             keep.push(ast.add(inout md.ast, mf))
             // `__ct` is one of the module's own names (prefixed in an imported module)
-            md.own.insert(s_ct, true)
+            resolve.add_own(inout md.own, s_ct)
         }
         md.ast.items_start = ast.list(inout md.ast, keep)
         md.ast.items_len = keep.len() as u32
