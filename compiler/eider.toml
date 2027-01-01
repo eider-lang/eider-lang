@@ -1,6 +1,6 @@
 [package]
 name = "eiderc"
-version = "0.13.0"
+version = "0.13.1"
 eider = "0.13"
 main = "main.ei"
 description = "The Eider compiler, written in Eider (see docs/compiler.md)"
