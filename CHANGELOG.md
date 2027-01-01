@@ -10,6 +10,7 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - Starting a program no longer takes longer the more memory your program uses (#378). With about 300 MB in use on Linux it took 13.5 ms and
   takes 0.4 ms now; on a Mac 6.5 ms, and 1.7 ms now. This is for everything that starts programs: `std.child`, `std.proc` and `std.term`. A start
   with another user or in new namespaces is as before, and on macOS also one on a terminal of its own.
+- `net.listener` closes its socket when it can't listen, for example because the address is in use. Each failed try left a descriptor open.
 - System calls: `clone` with `CLONE_VM` and `CLONE_VFORK`, to start a program.
 
 ## 0.12.6

@@ -219,7 +219,25 @@ fn waker() -> Result[bool, error.Failure] uses io, clock, threads, ffi {
     Ok(true)
 }
 
+/// A listener that cannot be made leaves no descriptor open: the next one has the same number.
+fn taken() -> Result[bool, error.Failure] uses io, net {
+    let ls = net.listener(net.ipv4(127, 0, 0, 1, 0), true)?
+    let here = net.local_addr(ls)?
+    let before = net.socket(here.family, net.STREAM, true)?
+    fd.close(before)?
+    for _i in 0..3 { print(net.listener(here, true).is_err()) }
+    let after = net.socket(here.family, net.STREAM, true)?
+    print(after == before)
+    fd.close(after)?
+    fd.close(ls)?
+    Ok(true)
+}
+
 fn main() uses io, fs, net, clock, threads, ffi {
+    match taken() {
+        Ok(_) => {}
+        Err(e) => print(e)
+    }
     match tcp_echo() {
         Ok(_) => {}
         Err(e) => print(e)
