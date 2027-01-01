@@ -1,6 +1,6 @@
 // std/child start/wait/try_wait/kill: a child's stdin, stdout and stderr as pipes; /dev/null;
-// a non-blocking wait on a running child; a child killed by a signal; further descriptors (`with_fd`): this program
-// starts itself and uses a file, a socket and both ends of pipes that it was given.
+// a non-blocking wait on a running child; a child killed by a signal; a group after its leader's end; further
+// descriptors (`with_fd`): this program starts itself and uses a file, a socket and both ends of pipes that it was given.
 
 import std.proc
 import std.ioerror
@@ -120,6 +120,12 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
         Ok(_) => print("unexpected")
         Err(m) => print(m)
     }
+    // a group outlives its leader: what the child left running is reached after the child was waited for (the pipe ends with it)
+    let g = child.start_with(sh("sleep 30 & exit 3"), child.options().with_stdout(child.Pipe).with_group())?
+    print(child.wait(g.pid)?.code)
+    child.kill_group(g.pid, signal.KILL)?
+    print(read_all(g.stdout)?.len())
+    fd.close(g.stdout)?
     // not startable
     let mut bad: List[List[u8]] = List.new()
     bad.push(sys.lit("eider-no-such-program"))

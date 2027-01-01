@@ -35,7 +35,7 @@ fetch)
   name=eider-$v-$t
   mkdir -p target; w=$(mktemp -d target/previous.XXXXXX); trap 'rm -rf "$w"' EXIT
   a=${2:-}
-  [ -n "$a" ] || { a=$w/a.tar.gz; curl -fsSL --retry 5 -o "$a" "$releases/v$v/$name.tar.gz" || die "cannot download $name.tar.gz"; }
+  [ -n "$a" ] || { a=$w/a.tar.gz; curl -fsSL --retry 5 --retry-all-errors -o "$a" "$releases/v$v/$name.tar.gz" || die "cannot download $name.tar.gz"; }
   got=$(sha "$a")
   [ "$got" = "$want" ] || die "$name.tar.gz has SHA-256 $got, not $want ($pin)"
   mkdir "$w/new"
@@ -48,7 +48,7 @@ path) have || exit 1; echo "$(pwd)/$d/eiderc$exe" ;;
 pin)
   command -v minisign >/dev/null 2>&1 || die "pin needs minisign, to check the release's signature"
   v=${2:?a version}; w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
-  for f in SHA256SUMS SHA256SUMS.minisig; do curl -fsSL --retry 5 -o "$w/$f" "$releases/v$v/$f" || die "cannot download $f of $v"; done
+  for f in SHA256SUMS SHA256SUMS.minisig; do curl -fsSL --retry 5 --retry-all-errors -o "$w/$f" "$releases/v$v/$f" || die "cannot download $f of $v"; done
   minisign -Vqm "$w/SHA256SUMS" -p packages/eider/release.pub || die "SHA256SUMS of $v is not signed with packages/eider/release.pub"
   {
     echo "# The Eider release that builds this checkout's compiler, and the SHA-256 of its archives: scripts/previous.sh pin <version>"

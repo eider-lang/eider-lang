@@ -234,6 +234,12 @@ pub fn sock_name(fd: i32, peer: bool) -> i64 uses net, ffi {
     let p = flag(peer)
     unsafe { ec_sock_name(fd, p) }
 }
+extern "c" fn ec_sock_group(fd: i32, op: i32, index: u32, group_len: i32) -> i64
+pub fn sock_group(fd: i32, op: i32, index: u32, group_len: i32) -> i64 uses net, ffi { unsafe { ec_sock_group(fd, op, index, group_len) } }
+extern "c" fn ec_sock_disconnect(fd: i32) -> i64
+pub fn sock_disconnect(fd: i32) -> i64 uses net, ffi { unsafe { ec_sock_disconnect(fd) } }
+extern "c" fn ec_net_interfaces() -> i64
+pub fn net_interfaces() -> i64 uses net, ffi { unsafe { ec_net_interfaces() } }
 pub fn sock_setopt(fd: i32, opt: i32, value: i64) -> i64 uses net, ffi { unsafe { ec_sock_setopt(fd, opt, value) } }
 pub fn sock_getopt(fd: i32, opt: i32) -> i64 uses net, ffi { unsafe { ec_sock_getopt(fd, opt) } }
 pub fn dns_lookup(family: i32, kind: i32, flags: i32) -> i64 uses net, ffi { unsafe { ec_dns_lookup(family, kind, flags) } }

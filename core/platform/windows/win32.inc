@@ -21,6 +21,7 @@
 #include <ws2tcpip.h>
 #include <afunix.h>
 #include <mstcpip.h>
+#include <iphlpapi.h>
 #include <windows.h>
 #include <wincrypt.h>
 #include <aclapi.h>
@@ -49,7 +50,7 @@
 #include <wchar.h>
 
 /* the system libraries, named here so that every link of the core finds them */
-__asm__(".section .drectve,\"yni\"\n .ascii \" -defaultlib:ws2_32 -defaultlib:bcrypt -defaultlib:advapi32 -defaultlib:shell32 -defaultlib:crypt32\"\n .text\n");
+__asm__(".section .drectve,\"yni\"\n .ascii \" -defaultlib:ws2_32 -defaultlib:bcrypt -defaultlib:advapi32 -defaultlib:shell32 -defaultlib:crypt32 -defaultlib:iphlpapi\"\n .text\n");
 
 // ---- constants the C library lacks (ours: they only meet functions of this file)
 
@@ -3115,6 +3116,45 @@ static pthread_mutex_t w32_ch_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t w32_ch_cv = PTHREAD_COND_INITIALIZER;
 static w32_child *w32_children;
 
+/* The groups whose leader was waited for: as with a group elsewhere, what the leader left running is still reached by its number.
+   One is dropped once nothing is left in it. (w32_ch_mu) */
+typedef struct w32_group {
+  struct w32_group *next;
+  DWORD pid;
+  HANDLE job;
+} w32_group;
+static w32_group *w32_groups;
+static int w32_job_empty(HANDLE job) {
+  JOBOBJECT_BASIC_ACCOUNTING_INFORMATION a;
+  return QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &a, sizeof a, NULL) && a.ActiveProcesses == 0;
+}
+/* Drops the empty groups, and the one numbered pid: the system has given that number to another process. */
+static void w32_groups_drop(DWORD pid) {
+  for (w32_group **q = &w32_groups; *q;) {
+    w32_group *g = *q;
+    if (g->pid != pid && !w32_job_empty(g->job)) {
+      q = &g->next;
+      continue;
+    }
+    *q = g->next;
+    CloseHandle(g->job);
+    free(g);
+  }
+}
+/* Keeps the job of a leader that was waited for. */
+static void w32_group_keep(DWORD pid, HANDLE job) {
+  w32_groups_drop(pid);
+  w32_group *g = w32_job_empty(job) ? NULL : malloc(sizeof *g);
+  if (!g) {
+    CloseHandle(job);
+    return;
+  }
+  g->pid = pid;
+  g->job = job;
+  g->next = w32_groups;
+  w32_groups = g;
+}
+
 /* A process's exit code as waitpid's status. */
 static int w32_status(DWORD c) {
   if ((c & 0xffffff00u) == W32_SIG_EXIT && (c & 0xff) != 0 && (c & 0xff) < W32_SIGS) return (int)(c & 0xff);
@@ -3158,10 +3198,10 @@ static int64_t w32_waitpid(int64_t pid, int *st, int opt) {
       any = 1;
       if (!c->done) continue;
       *q = c->next;
+      if (c->job) w32_group_keep(c->pid, c->job);
       pthread_mutex_unlock(&w32_ch_mu);
       UnregisterWaitEx(c->wait, INVALID_HANDLE_VALUE);
       CloseHandle(c->h);
-      if (c->job) CloseHandle(c->job);
       int64_t r = (int64_t)c->pid;
       *st = c->status;
       free(c);
@@ -3226,10 +3266,14 @@ static int w32_kill(int64_t pid, int sig) {
     errno = EPERM;
     return -1;
   }
-  HANDLE job = NULL;
+  HANDLE job = NULL, found = NULL;
   pthread_mutex_lock(&w32_ch_mu);
+  w32_groups_drop(0);
+  for (w32_group *g = w32_groups; g; g = g->next)
+    if (g->pid == (DWORD)-pid) found = g->job;
   for (w32_child *c = w32_children; c; c = c->next)
-    if (c->pid == (DWORD)-pid && c->job) DuplicateHandle(GetCurrentProcess(), c->job, GetCurrentProcess(), &job, 0, FALSE, DUPLICATE_SAME_ACCESS);
+    if (c->pid == (DWORD)-pid && c->job) found = c->job;
+  if (found) DuplicateHandle(GetCurrentProcess(), found, GetCurrentProcess(), &job, 0, FALSE, DUPLICATE_SAME_ACCESS);
   pthread_mutex_unlock(&w32_ch_mu);
   if (!job) {
     errno = ESRCH;
@@ -3800,6 +3844,7 @@ static int64_t w32_spawn(const char *prog, int argc, char **argv, const char *cw
   CloseHandle(pi.hThread);
   pid = (int64_t)c->pid;
   pthread_mutex_lock(&w32_ch_mu);
+  w32_groups_drop(c->pid);
   c->next = w32_children;
   w32_children = c;
   if (!RegisterWaitForSingleObject(&c->wait, c->h, w32_child_end, c, INFINITE, WT_EXECUTEONLYONCE | WT_EXECUTELONGFUNCTION)) {

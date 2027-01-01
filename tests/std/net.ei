@@ -127,6 +127,113 @@ fn udp() -> Result[bool, error.Failure] uses io, net, ffi {
     Ok(true)
 }
 
+// Multicast within this machine, over the loopback interface (IPv6: one with a link-local address, as Linux has no way for it there): a packet through a group, one from a source that is
+// not wanted, and none after leaving.
+fn group(any: net.Addr, group: net.Addr, on: u32) -> Result[bool, error.Failure] uses io, net, ffi, clock {
+    let a = net.socket(any.family, net.DATAGRAM, true)?
+    let b = net.socket(any.family, net.DATAGRAM, true)?
+    net.set_option(b, net.REUSE_ADDR, 1)?
+    net.bind(a, any)?
+    net.bind(b, any)?
+    let to = net.with_port(group, net.local_addr(b)?.port)
+    net.set_option(a, net.MULTICAST_INTERFACE, on as i64)?
+    net.set_option(a, net.MULTICAST_TTL, 0)?
+    net.set_option(a, net.TTL, 9)?
+    let options = net.get_option(a, net.MULTICAST_TTL)? == 0 && net.get_option(a, net.TTL)? == 9 && net.get_option(a, net.MULTICAST_LOOP)? == 1
+    let empty = net.try_recv_from(b, 100)?.is_none()
+    net.join_group(b, group, on)?
+    let sent = net.try_send_to(a, sys.lit("to all"), to)?.is_some()
+    let came = fd.wait_ready(b, fd.READY_READ, time.after_ms(10000))?
+    let same = came && net.try_recv_from(b, 100)?.unwrap().data == "to all".bytes()
+    net.leave_group(b, group, on)?
+    net.send_to(a, sys.lit("nobody hears this"), to)?
+    let left = !fd.wait_ready(b, fd.READY_READ, time.after_ms(50))?
+    fd.close(a)?
+    fd.close(b)?
+    if !(options && empty && sent && same && left) { print("options {options}, empty {empty}, sent {sent}, came {came}, same {same}, left {left}") }
+    Ok(options && empty && sent && same && left)
+}
+
+fn multicast() -> Result[bool, error.Failure] uses io, net, ffi, clock {
+    let mut lo: u32 = 0
+    let mut six: u32 = 0
+    for i in net.interfaces()? {
+        for x in i.addresses {
+            if six == 0 && i.up && x.addr.family == net.IPV6 && x.addr.ip[0] == 254 && x.addr.ip[1] == 128 {
+                six = i.index
+                if x.addr.scope != i.index { print("scope {x.addr.scope} of interface {i.index}") }
+            }
+        }
+        if !i.loopback { continue }
+        for x in i.addresses {
+            if x.addr.ip == net.ipv4(127, 0, 0, 1, 0).ip {
+                lo = i.index
+                print("{i.up} {x.prefix}")
+            }
+        }
+    }
+    print(group(net.ipv4(0, 0, 0, 0, 0), net.ipv4(239, 77, 3, 9, 0), lo)?)
+    let mut g6: List[u8] = List.filled(0 as u8, 16)
+    let any6 = net.ipv6(g6.copy(), 0)
+    g6[0] = 255
+    g6[1] = 2
+    g6[15] = 77
+    // (a machine without IPv6, such as some containers, has no such address)
+    // (macOS lets only root, or a program with the permission "Local Network", send to a group that is not on 127.0.0.1)
+    match group(any6, net.ipv6(g6, 0), six) {
+        Ok(good) => print(good)
+        Err(e) => if six == 0 || (sys.OS == "macos" && e.to_string().bytes() == "sendto: No route to host".bytes()) { print(true) } else { return Err(e) }
+    }
+    // one source only
+    let me = net.ipv4(127, 0, 0, 1, 0)
+    let g = net.ipv4(232, 77, 3, 9, 0)
+    let s = net.socket(net.IPV4, net.DATAGRAM, false)?
+    net.bind(s, net.ipv4(0, 0, 0, 0, 0))?
+    net.join_source(s, g, me, lo)?
+    net.leave_source(s, g, me, lo)?
+    match net.join_group(s, me, lo) {
+        Ok(_) => print("not a group")
+        Err(e) => print(bytes.starts_with(e.message.bytes(), sys.lit("join_group: ")))
+    }
+    fd.close(s)?
+    Ok(true)
+}
+
+// `disconnect` opens a datagram socket for everyone again; `reset` ends a connection with an error for the other side.
+fn endings() -> Result[bool, error.Failure] uses io, net, ffi, clock {
+    let a = net.socket(net.IPV4, net.DATAGRAM, true)?
+    let b = net.socket(net.IPV4, net.DATAGRAM, false)?
+    let c = net.socket(net.IPV4, net.DATAGRAM, false)?
+    for s in List[a, b, c] { net.bind(s, net.ipv4(127, 0, 0, 1, 0))? }
+    net.connect(a, net.local_addr(b)?)?
+    net.disconnect(a)?
+    print(net.peer_addr(a).is_err())
+    net.send_to(a, sys.lit("to c"), net.local_addr(c)?)?
+    let d = net.recv_from(c, 100)?
+    show(d.data)
+    net.send_to(c, sys.lit("from c"), d.from)?
+    print(fd.wait_ready(a, fd.READY_READ, time.after_ms(10000))?)
+    show(net.recv_from(a, 100)?.data)
+    for s in List[a, b, c] { fd.close(s)? }
+
+    let ls = net.listener(net.ipv4(127, 0, 0, 1, 0), false)?
+    let cs = net.socket(net.IPV4, net.STREAM, false)?
+    net.connect(cs, net.local_addr(ls)?)?
+    let peer = net.accept(ls, false)?.unwrap().fd
+    match net.disconnect(cs) {
+        Ok(_) => print("disconnected a stream")
+        Err(e) => print(e.kind == ioerror.InvalidInput)
+    }
+    net.reset(peer)?
+    match net.recv(cs, 100) {
+        Ok(_) => print("an ordinary end")
+        Err(e) => print(e.kind == ioerror.ConnectionReset)
+    }
+    fd.close(cs)?
+    fd.close(ls)?
+    Ok(true)
+}
+
 fn unix_socket() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
     let dir = sys.lit("target/tmp/std_net")
     fs.remove_all(dir)?
@@ -289,6 +396,14 @@ fn main() uses io, fs, net, clock, threads, ffi {
         Err(e) => print(e)
     }
     match udp() {
+        Ok(_) => {}
+        Err(e) => print(e)
+    }
+    match multicast() {
+        Ok(_) => {}
+        Err(e) => print(e)
+    }
+    match endings() {
         Ok(_) => {}
         Err(e) => print(e)
     }

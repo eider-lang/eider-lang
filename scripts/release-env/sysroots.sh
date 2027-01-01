@@ -27,7 +27,7 @@ clang=${EIDER_LLVM_CC:-clang}; jobs=$(nproc)
 w=$(mktemp -d "${TMPDIR:-/var/tmp}/sysroots.XXXXXX"); trap 'rm -rf "$w"' EXIT; trap 'exit 1' HUP INT TERM
 
 fetch() { # address file sha256
-  curl -fsSL --retry 3 --connect-timeout 30 -o "$2" "$1" || die "cannot download $1"
+  curl -fsSL --retry 3 --retry-all-errors --connect-timeout 30 -o "$2" "$1" || die "cannot download $1"
   echo "$3  $2" | sha256sum -c - >/dev/null || die "$1 is not the file pinned here"
 }
 run() { l=$1; shift; "$@" > "$w/$l.log" 2>&1 || { tail -n 30 "$w/$l.log" >&2; die "$l failed"; }; }

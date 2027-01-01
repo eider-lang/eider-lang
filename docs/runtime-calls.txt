@@ -35,6 +35,7 @@ flock 0.8.0
 fopen 0.8.0
 fork 0.8.0
 freeaddrinfo 0.8.0
+freeifaddrs 0.12.9
 fstat 0.8.0
 fsync 0.8.0
 ftruncate 0.8.0
@@ -42,6 +43,7 @@ getaddrinfo 0.8.0
 getcwd 0.8.0
 getegid 0.10.2
 geteuid 0.10.2
+getifaddrs 0.12.9
 getnameinfo 0.8.0
 getpeername 0.8.0
 getpgid 0.8.0
@@ -50,6 +52,7 @@ getrandom 0.8.0
 getsockname 0.8.0
 getsockopt 0.8.0
 gettid 0.8.0
+if_nametoindex 0.12.9
 io_uring_enter 0.10.2
 io_uring_register 0.10.2
 io_uring_setup 0.10.2

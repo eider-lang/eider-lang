@@ -43,7 +43,7 @@ mkdir -p "$fetch"
 tarball=${EIDER_AWSLC_TARBALL:-$fetch/aws-lc-$TAG.tar.gz}
 if [ ! -f "$tarball" ]; then
   command -v curl >/dev/null || { echo "fetch-awslc: needs curl (or EIDER_AWSLC_TARBALL=<file>)" >&2; exit 2; }
-  curl -fsSL -o "$tarball.part" "https://github.com/aws/aws-lc/archive/refs/tags/$TAG.tar.gz"
+  curl -fsSL --retry 5 --retry-all-errors -o "$tarball.part" "https://github.com/aws/aws-lc/archive/refs/tags/$TAG.tar.gz"
   mv "$tarball.part" "$tarball"
 fi
 got=$(sha256sum "$tarball" | cut -d' ' -f1)
@@ -69,7 +69,7 @@ src=$fetch/src/$top
 rm -rf "$fetch/src" "$fetch/crate"; mkdir -p "$fetch/src" "$fetch/crate"
 tar -xzf "$tarball" -C "$fetch/src"
 crate=$fetch/$CRATE-$CRATE_VERSION.crate
-[ -f "$crate" ] || curl -fsSL -o "$crate" "https://static.crates.io/crates/$CRATE/$CRATE-$CRATE_VERSION.crate"
+[ -f "$crate" ] || curl -fsSL --retry 5 --retry-all-errors -o "$crate" "https://static.crates.io/crates/$CRATE/$CRATE-$CRATE_VERSION.crate"
 got=$(sha256sum "$crate" | cut -d' ' -f1)
 [ "$got" = "$CRATE_SHA256" ] || { echo "fetch-awslc: $crate has SHA-256 $got, PIN says $CRATE_SHA256" >&2; exit 1; }
 tar -xzf "$crate" -C "$fetch/crate"

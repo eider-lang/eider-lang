@@ -16,6 +16,16 @@ true
 ping
 true
 pong
+true 8
+true
+true
+true
+true
+to c
+true
+from c
+true
+true
 unix:target/tmp/std_net/s
 unix:
 over a unix socket

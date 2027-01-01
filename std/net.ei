@@ -43,6 +43,14 @@ pub const V6_ONLY: i32 = 7
 pub const BROADCAST: i32 = 8
 pub const RECV_TIMEOUT_MS: i32 = 9
 pub const SEND_TIMEOUT_MS: i32 = 10
+/// How many routers a packet may pass, 1 to 255 (the TTL, or hop limit in IPv6). `MULTICAST_TTL` is that of packets to a
+/// group: 1 unless you set it, so they stay in the local network; 0 keeps them on this machine.
+pub const TTL: i32 = 11
+pub const MULTICAST_TTL: i32 = 12
+/// Whether this machine gets its own packets to a group too (on unless you set it to 0).
+pub const MULTICAST_LOOP: i32 = 13
+/// The index of the interface that packets to a group leave by (`interfaces`; 0: the system's choice). `get_option` can't read it.
+pub const MULTICAST_INTERFACE: i32 = 14
 
 /// `shutdown` directions.
 pub const SHUT_READ: i32 = 0
@@ -457,9 +465,114 @@ pub fn send_to(s: i32, data: List[u8], to: Addr) -> Result[i64, ioerror.Error] u
 pub fn recv_from(s: i32, max: i64) -> Result[Datagram, ioerror.Error] uses net {
     let n = os.sock_recvfrom(s, max)
     if n < 0 { return Err(error("recvfrom", n)) }
+    Ok(take_datagram())
+}
+
+fn take_datagram() -> Datagram {
     let raw = sys.take()
     let alen = raw[0] as usize
-    Ok(Datagram(decode(raw, 1, alen), bytes.slice(raw, 1 + alen, raw.len())))
+    Datagram(decode(raw, 1, alen), bytes.slice(raw, 1 + alen, raw.len()))
+}
+
+/// `recv_from` on a non-blocking socket: None when nothing is available yet.
+pub fn try_recv_from(s: i32, max: i64) -> Result[Option[Datagram], ioerror.Error] uses net {
+    let n = os.sock_recvfrom(s, max)
+    if n < 0 {
+        if fd.would_block(n) { return Ok(None) }
+        return Err(error("recvfrom", n))
+    }
+    Ok(Some(take_datagram()))
+}
+
+/// `send_to` on a non-blocking socket: None when the send buffer is full (wait for writability, then try again).
+pub fn try_send_to(s: i32, data: List[u8], to: Addr) -> Result[Option[i64], ioerror.Error] uses net {
+    let a = encode(to)
+    sys.send(bytes.concat(a, data))
+    let n = os.sock_sendto(s, a.len() as i32)
+    if n < 0 {
+        if fd.would_block(n) { return Ok(None) }
+        return Err(error("sendto", n))
+    }
+    Ok(Some(n))
+}
+
+/// A datagram socket after `connect` talks to one address only. This ends that: it sends to and receives from anyone again.
+pub fn disconnect(s: i32) -> Result[(), ioerror.Error] uses net {
+    let n = os.sock_disconnect(s)
+    if n < 0 { return Err(error("disconnect", n)) }
+    Ok(())
+}
+
+/// Closes a connection with a reset: what was not sent yet is dropped, and the other side gets an error ("Connection reset by
+/// peer") at once in place of an ordinary end. For a peer that misbehaves; `fd.close` is the way to end a connection.
+pub fn reset(s: i32) -> Result[(), ioerror.Error] uses net, io {
+    set_option(s, RESET, 1)?
+    fd.close(s)?
+    Ok(())
+}
+const RESET: i32 = 15
+
+/// Receives what is sent to the multicast group `group` (its port doesn't matter) from now on. `interface` is the index of the
+/// network interface to hear it on (`interfaces`; 0: the system's choice). The socket has to be bound to the port that the
+/// group's packets go to, with `REUSE_ADDR` if others on this machine listen too.
+/// On macOS 15 and newer, sending to a group fails with "No route to host" until the user allows the program in System Settings,
+/// Privacy & Security, Local Network. Programs that run as root don't need that.
+pub fn join_group(s: i32, group: Addr, interface: u32) -> Result[(), ioerror.Error] uses net { membership("join_group", s, 0, group, None, interface) }
+
+/// Undoes `join_group` with the same arguments. Closing the socket does that too.
+pub fn leave_group(s: i32, group: Addr, interface: u32) -> Result[(), ioerror.Error] uses net { membership("leave_group", s, 1, group, None, interface) }
+
+/// `join_group` that hears only what `source` sends. Can be called for several sources.
+pub fn join_source(s: i32, group: Addr, source: Addr, interface: u32) -> Result[(), ioerror.Error] uses net {
+    membership("join_source", s, 0, group, Some(source), interface)
+}
+
+/// Undoes `join_source` with the same arguments.
+pub fn leave_source(s: i32, group: Addr, source: Addr, interface: u32) -> Result[(), ioerror.Error] uses net {
+    membership("leave_source", s, 1, group, Some(source), interface)
+}
+
+fn membership(what: str, s: i32, op: i32, group: Addr, source: Option[Addr], interface: u32) -> Result[(), ioerror.Error] uses net {
+    let g = encode(group)
+    match source {
+        Some(a) => sys.send(bytes.concat(g, encode(a)))
+        None => sys.send(g)
+    }
+    let n = os.sock_group(s, op, interface, g.len() as i32)
+    if n < 0 { return Err(error(what, n)) }
+    Ok(())
+}
+
+/// A network interface of this machine. `index` is its number for `join_group` and the scope of a link-local address, `mac` its
+/// hardware address (empty when it has none), `up` whether it is in use.
+pub type Interface = { index: u32, name: String, up: bool, loopback: bool, mac: List[u8], addresses: List[InterfaceAddr] }
+
+/// An address of an interface (port 0), and how many of its leading bits name the network: 24 for 192.168.1.7/24.
+pub type InterfaceAddr = { addr: Addr, prefix: i32 }
+
+/// The machine's network interfaces, in the system's order.
+pub fn interfaces() -> Result[List[Interface], ioerror.Error] uses net {
+    let n = os.net_interfaces()
+    if n < 0 { return Err(error("interfaces", n)) }
+    let raw = sys.take()
+    let mut out: List[Interface] = List.new()
+    let mut at: usize = 0
+    for i in 0..n {
+        let index = os.le_u32(raw, at)
+        let count = os.le_u32(raw, at + 4)
+        let flags = raw[at + 8]
+        let name = at + 11
+        let mac = name + raw[at + 9] as usize
+        at = mac + raw[at + 10] as usize
+        let mut addresses: List[InterfaceAddr] = List.new()
+        for k in 0..count {
+            let len = raw[at + 1] as usize
+            addresses.push(InterfaceAddr(decode(raw, at + 2, len), raw[at] as i32))
+            at += 2 + len
+        }
+        out.push(Interface(index, sys.to_string(bytes.slice(raw, name, mac)), (flags & 1) != 0, (flags & 2) != 0, bytes.slice(raw, mac, mac + raw[name - 1] as usize), addresses))
+    }
+    Ok(out)
 }
 
 pub fn local_addr(s: i32) -> Result[Addr, ioerror.Error] uses net {

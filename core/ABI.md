@@ -373,6 +373,9 @@ is 11 bytes: `40`, `0 0`, the context id (u32 LE), the port (u32 LE). Elsewhere 
 | `int64_t ec_sock_name(int32_t fd, int32_t peer)` | | `0`; `out` = the local address (`peer == 0`, `getsockname`) or the peer's (`getpeername`; `-ENOTCONN` if none) |
 | `int64_t ec_sock_setopt(int32_t fd, int32_t opt, int64_t value)` | | `0`; option table below |
 | `int64_t ec_sock_getopt(int32_t fd, int32_t opt)` | | the option's value |
+| `int64_t ec_sock_disconnect(int32_t fd)` | a datagram socket (else `-EINVAL`) | `0`: a connected one sends to and receives from anyone again |
+| `int64_t ec_sock_group(int32_t fd, int32_t op, uint32_t index, int32_t group_len)` | `in` = the group's address (`group_len` bytes), then the address of the only sender to hear, or nothing for all | `0`; `op` `0` joins, `1` leaves the multicast group on interface `index` (`0` the system's choice). `-ENOSYS` where the system has no `MCAST_JOIN_GROUP` |
+| `int64_t ec_net_interfaces(void)` | | the number of network interfaces; `out` = for each u32 index, u32 number of addresses, u8 flags (`1` up, `2` loopback), u8 length of the name, u8 length of the hardware address, the name, the hardware address, and for each address u8 prefix length, u8 A, the address (A bytes) |
 
 | `opt` | Option | Value |
 |---|---|---|
@@ -386,6 +389,11 @@ is 11 bytes: `40`, `0 0`, the context id (u32 LE), the port (u32 LE). Elsewhere 
 | `8` | `SO_BROADCAST` | `0`/`1`, datagram sockets |
 | `9` | `SO_RCVTIMEO` | milliseconds, `0` none: a blocking receive returns `-EAGAIN` after this long |
 | `10` | `SO_SNDTIMEO` | milliseconds, `0` none (as above, for sends) |
+| `11` | `IP_TTL`, `IPV6_UNICAST_HOPS` | how many routers a packet may pass |
+| `12` | `IP_MULTICAST_TTL`, `IPV6_MULTICAST_HOPS` | the same for packets to a group; `0` stays on this machine |
+| `13` | `IP_MULTICAST_LOOP`, `IPV6_MULTICAST_LOOP` | `0`/`1`: this machine's own members of the group hear it too |
+| `14` | `IP_MULTICAST_IF`, `IPV6_MULTICAST_IF` | the index of the interface packets to a group leave by, `0` the system's choice. To be set only |
+| `15` | `SO_LINGER` | `1`: the close is a reset (on, for 0 seconds), `0`: an ordinary close. To be set only |
 
 Booleans read back as the system reports them: non-zero is on. Any other `opt` is `-EINVAL`.
 

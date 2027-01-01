@@ -1034,7 +1034,7 @@ fn need_text(n: Need) -> List[u8] {
 
 /// Check package pk's `eider` (once) and report E0811 at (line, col) of `file` when this
 /// toolchain isn't what it asks for.
-fn check_series(inout p: Program, pk: u32, line: u32, col: u32, file: List[u8], inout diags: List[diag.Diag]) {
+fn check_series(inout p: Program, pk: u32, line: u32, col: u32, file: List[u8], inout diags: List[diag.Diag]) uses io, fs {
     if pk == NOPKG { return }
     if p.pkgs[pk as usize].vchecked { return }
     p.pkgs[pk as usize].vchecked = true
@@ -1093,6 +1093,14 @@ fn check_series(inout p: Program, pk: u32, line: u32, col: u32, file: List[u8], 
     } else {
         h = quoted("build it with an Eider toolchain older than ", series_text(n.hi_major, n.hi_minor), ", or check the package on this toolchain and raise the ceiling in ")
         bytes.append(inout h, mf)
+    }
+    let by = toolchain.by_variable()
+    if by.len() > 0 {
+        bytes.append(inout h, sys.lit("; Eider "))
+        bytes.append(inout h, sys.lit(version.VERSION))
+        bytes.append(inout h, sys.lit(" is used because of the variable EIDER_TOOLCHAIN="))
+        bytes.append(inout h, by)
+        bytes.append(inout h, sys.lit(": without it, `eider` takes the version that the project asks for"))
     }
     d.help = h
     diags.push(in_file(d, file))

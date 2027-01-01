@@ -9,7 +9,7 @@ name=llvm-mingw-$release-ucrt-x86_64
 [ $# = 1 ] || { sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 2; }
 [ ! -e "$1" ] || { echo "fetch-llvm-mingw: $1 exists" >&2; exit 1; }
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
-curl -fsSL --retry 5 -o "$w/m.zip" "https://github.com/mstorsjo/llvm-mingw/releases/download/$release/$name.zip"
+curl -fsSL --retry 5 --retry-all-errors -o "$w/m.zip" "https://github.com/mstorsjo/llvm-mingw/releases/download/$release/$name.zip"
 got=$(sha256sum "$w/m.zip" | cut -d' ' -f1)
 [ "$got" = $sha256 ] || { echo "fetch-llvm-mingw: $name.zip has SHA-256 $got, not $sha256" >&2; exit 1; }
 "$SYSTEMROOT/System32/tar.exe" -xf "$(cygpath -w "$w/m.zip")" -C "$(cygpath -w "$w")"   # Git's tar reads no zip

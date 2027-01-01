@@ -8,8 +8,8 @@ the three files include it in the place where it belongs. Every file is part of 
 | `linux/` | Linux | arguments (`/proc`), epoll, io_uring, namespaces, the capability sandbox (seccomp), the profiler's timers |
 | `macos/` | macOS | arguments, waits with an exact time-out |
 | `bsd/` | the BSDs; `poller.inc` (kqueue) on macOS too | arguments, kqueue |
-| `windows/` | Windows | the POSIX calls the core makes, over Win32 (`win32.inc`); arguments, readiness, parkers, signals, stacks, profiler |
-| `posix/` | all but Windows | system headers, signals, parkers, guarded stacks, the profiler's samples |
+| `windows/` | Windows | the POSIX calls the core makes, over Win32 (`win32.inc`); arguments, readiness, parkers, signals, stacks, network interfaces, profiler |
+| `posix/` | all but Windows | system headers, signals, parkers, guarded stacks, network interfaces, the profiler's samples |
 
 - A function whose systems differ in a line or two stays whole in the shared file, with the `#if` inside it.
 - The contract of every function is in the shared file, or in `core/ABI.md` and `core/RUNTIME.md`; the files here say what one system does

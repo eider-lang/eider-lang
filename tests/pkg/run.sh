@@ -974,6 +974,7 @@ manifest "$T/floorlib" floorlib 0.1.0 'eider = ">=99.0"
 check "fetch accepts a floor above the toolchain" "exit 0" "$(pkg rng fetch | tail -1)"
 check "the compiler refuses it: E0811 names the range and the toolchain" "error[E0811]: package \`floorlib\` needs Eider 99.0 or newer (\`eider = \">=99.0\"\` in <T>/floorlib/eider.toml), but this toolchain is $series
 exit 1" "$(run rng | sed -n '1p;$p')"
+check "E0811 names EIDER_TOOLCHAIN when the toolchain comes from it" "1 0" "$(EIDER_ROOT=$PWD EIDER_TOOLCHAIN=$PWD run rng | grep -c "; Eider $(head -1 VERSION) is used because of the variable EIDER_TOOLCHAIN=.*$(basename "$PWD"): without it") $(EIDER_ROOT=$PWD EIDER_TOOLCHAIN=$T run rng | grep -c EIDER_TOOLCHAIN)"
 # at or above the ceiling
 manifest "$T/floorlib" floorlib 0.1.0 'eider = ">=0.1, <0.2"
 '

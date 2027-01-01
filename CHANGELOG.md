@@ -23,6 +23,18 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - New: `child.options().unquoted()` gives a program on Windows its arguments exactly as you write them, for `cmd.exe /s /c` and others that have
   their own rules for quotes (#380). `child.Spawn` has a new field for it; code that uses `child.options()` needs no change.
 
+## 0.12.9
+
+- `std.net` has the rest of UDP (#337), on every platform: groups of receivers (multicast: `join_group`, `leave_group`, and `join_source` for one
+  sender only), the options `TTL`, `MULTICAST_TTL`, `MULTICAST_LOOP` and `MULTICAST_INTERFACE`, `disconnect`, and `try_recv_from` and
+  `try_send_to`, which don't wait.
+- `net.reset(fd)` ends a connection at once and tells the other side so with an error (#382). Use it when what you sent so far must not be taken
+  for the whole: an ordinary close looks the same as a complete answer.
+- `net.interfaces()` lists the network interfaces with their addresses (#338).
+- On Windows, `child.kill_group` still reaches what a child left running after you have waited for the child itself, as on Linux and macOS (#377).
+- When a project needs another Eider than the one in use and `EIDER_TOOLCHAIN` is why, the error names the variable, its value and both versions (#369).
+- System calls: `getifaddrs`, `freeifaddrs` and `if_nametoindex` of the C library, for the list of interfaces. On Linux they open a netlink socket.
+
 ## 0.12.8
 
 - **Math functions gave NaN on Ubuntu when lld was not installed** (#383): `floor`, `sqrt`, `pow` and the others of `std.math`, without any message,
