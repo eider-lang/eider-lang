@@ -49,6 +49,12 @@ true
 true
 3000
 true
+dir directory true
+file file true
+link link true
+socket socket true
+true
+true
 true
 1
 true
