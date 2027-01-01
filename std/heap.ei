@@ -38,10 +38,7 @@ impl[T: Ord] Heap[T] {
         self.items[a] < self.items[b]
     }
 
-    fn swap(inout self, a: usize, b: usize) {
-        let t = self.items[a].replace(self.items[b])
-        self.items[b] = t
-    }
+    fn swap(inout self, a: usize, b: usize) { self.items.swap(a, b) }
 
     fn up(inout self, at: usize) {
         let mut i = at.copy()

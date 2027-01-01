@@ -19,59 +19,54 @@ fn sort_desc[T: Ord](xs: List[T]) -> List[T] { sort_by(xs, |a: T, b: T| -> Order
 fn sort_by[T](xs: List[T], cmp: fn(T, T) -> Ordering) -> List[T] {
     let n = xs.len()
     if n < 2 { return xs }
-    // insertion sort on each run of RUN elements
-    // an independent List: `.copy()` would need `T: Copy`, and `let mut a = xs` would be a
-    // mutable alias of a read-only parameter (E0307)
+    // (`let mut a = xs` would be a mutable alias of a read-only parameter, E0307)
     let mut a: List[T] = List.new()
-    for x in xs { a.push(x) }
+    a.extend(xs)
+    // insertion sort on each run of RUN elements
     let mut lo: usize = 0
     while lo < n {
         let hi = if lo + RUN < n { lo + RUN } else { n }
-        let mut i = lo + 1
-        while i < hi {
+        for i in lo + 1..hi {
             let mut j = i.copy()
             while j > lo && cmp(a[j], a[j - 1]) == Less {
-                let t = a[j].replace(a[j - 1])
-                a[j - 1] = t
+                a.swap(j, j - 1)
                 j -= 1
             }
-            i += 1
         }
         lo = hi
     }
-    // bottom-up merges of runs, doubling the width
+    if n <= RUN { return a }
+    // bottom-up merges of runs, doubling the width, from one half of `a` to the other and
+    // back. `swap` moves the elements, so none is copied (a String's count of owners stays
+    // as it is); what it leaves behind is only there to fill the other half
+    a.extend(xs)
+    let mut from: usize = 0
+    let mut to = n
     let mut width = RUN
     while width < n {
-        let mut out: List[T] = List.new()
         let mut start: usize = 0
         while start < n {
             let mid = if start + width < n { start + width } else { n }
             let end = if start + 2 * width < n { start + 2 * width } else { n }
-            let mut i = start.copy()
-            let mut j = mid.copy()
-            while i < mid && j < end {
+            let mut i = from + start
+            let mut j = from + mid
+            for k in to + start..to + end {
                 // the right one only when strictly smaller: that keeps it stable
-                if cmp(a[j], a[i]) == Less {
-                    out.push(a[j])
+                if j < from + end && (i == from + mid || cmp(a[j], a[i]) == Less) {
+                    a.swap(j, k)
                     j += 1
                 } else {
-                    out.push(a[i])
+                    a.swap(i, k)
                     i += 1
                 }
             }
-            while i < mid {
-                out.push(a[i])
-                i += 1
-            }
-            while j < end {
-                out.push(a[j])
-                j += 1
-            }
             start = end
         }
-        a = out
+        from = to
+        to = n - from
         width = width * 2
     }
+    a.remove_range(to, to + n)
     a
 }
 
