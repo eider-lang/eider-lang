@@ -512,6 +512,8 @@ const RESET: i32 = 15
 /// Receives what is sent to the multicast group `group` (its port doesn't matter) from now on. `interface` is the index of the
 /// network interface to hear it on (`interfaces`; 0: the system's choice). The socket has to be bound to the port that the
 /// group's packets go to, with `REUSE_ADDR` if others on this machine listen too.
+/// On macOS 15 and newer, sending to a group fails with "No route to host" until the user allows the program in System Settings,
+/// Privacy & Security, Local Network. Programs that run as root don't need that.
 pub fn join_group(s: i32, group: Addr, interface: u32) -> Result[(), ioerror.Error] uses net { membership("join_group", s, 0, group, None, interface) }
 
 /// Undoes `join_group` with the same arguments. Closing the socket does that too.
