@@ -4559,7 +4559,10 @@ private fn gfn_begin(inout e: E, p: lower.P, name: List[u8], ptys: List[u32], re
 }
 
 /// The function onto the module (a block left open returns: void, or unreachable).
-private fn gfn_end(inout e: E, p: lower.P, gf: GF) {
+private fn gfn_end(inout e: E, p: lower.P, gf: GF) { gfn_end_as(inout e, p, gf, "") }
+
+/// `gfn_end` with more attributes for the function.
+private fn gfn_end_as(inout e: E, p: lower.P, gf: GF, attrs: str) {
     if !e.term {
         if gf.sig.ret.kind == abi.A_VOID || gf.sig.ret.kind == abi.A_SRET {
             stmt_text(inout e, lit("ret void"))
@@ -4574,6 +4577,7 @@ private fn gfn_end(inout e: E, p: lower.P, gf: GF) {
     bytes.append(inout h, lit("("))
     bytes.append(inout h, signature_params(inout e, p, gf.sig, false))
     bytes.append(inout h, lit(") unnamed_addr nounwind"))
+    bytes.append(inout h, lit(attrs))
     bytes.append(inout h, probe_attr(e))
     bytes.append(inout h, lit(" \x7b\nentry:\n"))
     flush_fn(inout e, h)
@@ -5578,12 +5582,12 @@ private fn own_copy(inout e: E, p: lower.P, ty: u32, x: List[u8]) {
 /// leaving the others (the buffer is already x's alone).
 private fn g_uniq(inout e: E, p: lower.P, ty: u32) {
     let _h58 = gname(e, "uniq_", ty)
-    let gf = gfn_begin(inout e, p, _h58, tys1(PTR + ty), types.UNIT)
-    let x = gf.args[0].copy()
+    let mut gf = gfn_begin(inout e, p, _h58, tys1(PTR + ty), types.UNIT)
+    let mut x = gf.args[0].copy()
     let t = types.get(p.t, ty)
     let k = t.kind
     let fi: u32 = if k == types.T_MAP { 2 } else { 0 }
-    let b0 = load_ptr_field(inout e, p, ty, x, fi)
+    let mut b0 = load_ptr_field(inout e, p, ty, x, fi)
     let sh = buf_shared(inout e, p, b0)
     let _h59 = val(inout e, catb(lit("xor i1 "), cat(sh, ", true")))
     let j = if_then(inout e, _h59)
@@ -5603,6 +5607,15 @@ private fn g_uniq(inout e: E, p: lower.P, ty: u32) {
     }
     gret_void(inout e)
     if_end(inout e, j)
+    if k != types.T_RECORD {
+        // the copy is a function of its own, so that the check, which is before every write, is small enough to go in line
+        let cn = gname(e, "cow_", ty)
+        call(inout e, p, cn, tys1(PTR + ty), args1(x), types.UNIT, List.new())
+        gfn_end(inout e, p, gf)
+        gf = gfn_begin(inout e, p, cn, tys1(PTR + ty), types.UNIT)
+        x = gf.args[0].copy()
+        b0 = load_ptr_field(inout e, p, ty, x, fi)
+    }
     if e.prof > 0 {
         // the copy's bytes
         let mut cb = bytes.from_u64(0)
@@ -5691,7 +5704,7 @@ private fn g_uniq(inout e: E, p: lower.P, ty: u32) {
     let none: List[u8] = List.new()
     let _h73 = gname(e, "drop_", ty)
     call(inout e, p, _h73, tys1(PTR + ty), args1(old), types.UNIT, none)
-    gfn_end(inout e, p, gf)
+    gfn_end_as(inout e, p, gf, " noinline cold")
 }
 
 private fn g_own(inout e: E, p: lower.P, ty: u32) {
@@ -6543,7 +6556,22 @@ private fn g_push(inout e: E, p: lower.P, ty: u32) {
     let cap = load_i64_field(inout e, p, ty, l, 2)
     let _h141 = val(inout e, catb(lit("icmp eq i64 "), catb(n, catb(lit(", "), cap))))
     let j = if_then(inout e, _h141)
-    let nc = rt_call(inout e, p, "ei_grow_cap", tys4(types.U64, types.U64, types.U64, types.U64), args4(cap, n, lit("1"), lit("4")), types.U64)
+    let none: List[u8] = List.new()
+    let gn_ = gname(e, "grow_", ty)
+    call(inout e, p, gn_, tys1(PTR + ty), args1(l), types.UNIT, none)
+    if_end(inout e, j)
+    let d = load_ptr_field(inout e, p, ty, l, 0)
+    if !is_void(el) {
+        let _h143 = elem(inout e, p, el, d, n)
+        copy_mem(inout e, p, el, _h143, xa)
+    }
+    let _h144 = val(inout e, catb(lit("add nuw i64 "), cat(n, ", 1")))
+    store_field_i64(inout e, p, ty, l, 1, _h144)
+    gfn_end(inout e, p, gf)
+    // the growth is a function of its own, so that a push is small enough to go in line
+    let gs = gfn_begin(inout e, p, gn_, tys1(PTR + ty), types.UNIT)
+    let c0 = load_i64_field(inout e, p, ty, l, 2)
+    let nc = rt_call(inout e, p, "ei_grow_cap", tys4(types.U64, types.U64, types.U64, types.U64), args4(c0, c0, lit("1"), lit("4")), types.U64)
     if e.prof > 0 {
         let es0 = size(inout e, p, el)
         let gb = mul_const(inout e, nc, es0)
@@ -6554,15 +6582,7 @@ private fn g_push(inout e: E, p: lower.P, ty: u32) {
     let nd = rt_call(inout e, p, "ei_buf_grow", tys3(types.STR, types.U64, types.U64), _h142, types.STR)
     store_field_ptr(inout e, p, ty, l, 0, nd)
     store_field_i64(inout e, p, ty, l, 2, nc)
-    if_end(inout e, j)
-    let d = load_ptr_field(inout e, p, ty, l, 0)
-    if !is_void(el) {
-        let _h143 = elem(inout e, p, el, d, n)
-        copy_mem(inout e, p, el, _h143, xa)
-    }
-    let _h144 = val(inout e, catb(lit("add nuw i64 "), cat(n, ", 1")))
-    store_field_i64(inout e, p, ty, l, 1, _h144)
-    gfn_end(inout e, p, gf)
+    gfn_end_as(inout e, p, gs, " noinline cold")
 }
 
 private fn g_has(inout e: E, p: lower.P, ty: u32) {

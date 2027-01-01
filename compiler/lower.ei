@@ -22,7 +22,7 @@
 //                  numbered per enclosing function), `[...]` is dropped and `_<h>` appended
 //   x_<name>_<h>   test block (`_2`, `_3`... for repeated names)
 //   <op>_<type>    glue: eq_ drop_ clone_ name_ push_ has_ find_ get_ ins_ rem_ new_
-//                  uniq_ own_ (copy-on-write)
+//                  uniq_ cow_ own_ (copy-on-write) grow_ (push)
 //                  threads: spawn_ run_ join_ (Task), new_ get_ set_ upd_ (Mutex),
 //                  new_ send_ recv_ (Chan)
 //   env_<f> edrop_<f> eclone_<f> eown_<f> k_<f>   closure environment and its glue; thunk of a
