@@ -426,6 +426,22 @@ generated glue and the compiler don't know the difference.
 | `ec_poll_wait` in a task | the task waits for the poller's own descriptor to be readable (an epoll set is readable while events are pending), then collects them without waiting: a `Loop` costs the task, not a worker |
 | the starvation guard | the monitor ticks every 10 ms while tasks are queued and no worker is idle; if no worker has switched tasks since the last tick, it starts one more worker. The cap is `EIDER_WORKERS_MAX`: default 256, never below `EIDER_WORKERS`, never above 256 (the size of the worker table). At the cap nothing more is started: the tasks that are queued wait until a blocked worker returns. Workers that were added stay (they sleep when there is nothing to do) |
 
+### Stopping tasks
+
+A scope is what a task group stops (std/task `Group`, #322). It knows the tasks that run in it, so a wait costs nothing more
+than before, and a stop walks the tasks. A task is in the scope of the code that spawned it until it ends, and a scope made in
+it is inside that one. `ei_scope_stop` marks the scope and those inside it, and unparks their tasks.
+
+A stopped task goes on; only what it waits for ends. A wait for a descriptor gives `-EINTR`, a sleep ends early and a channel
+gives what it gives when nothing came. `ei_until()` is in the past then, so whatever looks at the deadline ends as well. Locks
+and joins are still waited for, and so is a parker of one's own (`ec_parker_park_ns`; std/chan uses `ec_parker_park_stop_ns`).
+`ei_scope_enter(0)` is outside of every stop.
+
+No stop is lost: the mark is set before the unpark, and a task looks at the mark when it can already be woken. An unpark that
+comes between the look and the park leaves a permit, and the park returns at once.
+
+Only tasks are woken. A thread ends its next wait, not the one it is in, and a thread that is started is in no scope.
+
 ### A thread of its own
 
 `ei_spawn_dedicated()` followed by `ei_thread_start` starts an OS thread (the guarded stack of

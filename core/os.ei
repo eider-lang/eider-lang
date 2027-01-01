@@ -382,6 +382,24 @@ extern "c" fn ei_until_set(at: i64) -> i64
 pub fn until() -> i64 uses ffi { unsafe { ei_until() } }
 pub fn until_set(at: i64) -> i64 uses ffi { unsafe { ei_until_set(at) } }
 
+// What a task group stops (core/RUNTIME.md "Stopping tasks"). `scope_enter` gives what `scope_leave` takes; 0: outside of any stop.
+extern "c" fn ei_stopped() -> bool
+extern "c" fn ei_scope_now() -> i64
+extern "c" fn ei_scope_new() -> i64
+extern "c" fn ei_scope_free(s: i64)
+extern "c" fn ei_scope_stop(s: i64)
+extern "c" fn ei_scope_enter(s: i64) -> i64
+extern "c" fn ei_scope_leave(was: i64)
+pub fn stopped() -> bool uses ffi { unsafe { ei_stopped() } }
+pub fn can_stop() -> bool uses ffi { unsafe { ei_scope_now() != 0 } }
+pub fn scope_new() -> i64 uses ffi { unsafe { ei_scope_new() } }
+pub fn scope_free(s: i64) uses ffi { unsafe { ei_scope_free(s) } }
+pub fn scope_stop(s: i64) uses ffi { unsafe { ei_scope_stop(s) } }
+pub fn scope_enter(s: i64) -> i64 uses ffi { unsafe { ei_scope_enter(s) } }
+pub fn scope_leave(was: i64) uses ffi { unsafe { ei_scope_leave(was) } }
+extern "c" fn ec_parker_park_stop_ns(h: i64, timeout_ns: i64) -> i64
+pub fn parker_park_stop_ns(h: i64, timeout_ns: i64) -> i64 uses io, ffi { unsafe { ec_parker_park_stop_ns(h, timeout_ns) } }
+
 // The next `spawn` of the calling thread or task starts an OS thread of its own (core/RUNTIME.md
 // "A thread of its own"; std/task `spawn_thread`). Only the `ffi` capability, like guard_enter.
 extern "c" fn ei_spawn_dedicated()

@@ -253,6 +253,7 @@ pub type Group[T] = {
     results: List[chan.Channel[Result[T, error.Failure]]],
     threads: List[Task[i32]],
     errs: sync.Lock[List[error.Failure]],
+    scope: Scope,
 }
 
 /// A group whose token is a child of `parent`.
@@ -260,7 +261,19 @@ pub fn group[T](parent: CancellationToken) -> Group[T] { group_until(parent, tim
 
 /// A group whose token also expires at `dl`: children see it as cancelled from then on.
 pub fn group_until[T](parent: CancellationToken, dl: time.Deadline) -> Group[T] {
-    Group(parent, parent.child_until(dl), List.new(), List.new(), sync.lock(List.new()))
+    Group(parent, parent.child_until(dl), List.new(), List.new(), sync.lock(List.new()), Scope(os.scope_new()))
+}
+
+// What a stop of the group reaches: its tasks and the groups inside them (core/RUNTIME.md "Stopping tasks").
+type Scope = { h: i64 }
+impl Drop for Scope {
+    fn drop(inout self) { os.scope_free(self.h) }
+}
+
+// The code that runs is in another scope (0: in none) until this is dropped.
+type Inside = { was: i64 }
+impl Drop for Inside {
+    fn drop(inout self) { os.scope_leave(self.was) }
 }
 
 /// Runs `f` and gives `Ok(its result)`, or `Err(the text of the trap that ended it)`: an
@@ -331,6 +344,7 @@ pub fn background(f: fn()) uses threads {
     // taken out of the channel by the thread, which so frees what `f` captured when `f` has returned
     let once: Chan[fn()] = Chan.new()
     once.send(f)
+    let _out = Inside(os.scope_enter(0))
     let _back = Until(os.until_set(NEVER)) // (it outlives the code that runs now)
     os.spawn_background()
     spawn(|| -> () {
@@ -341,10 +355,10 @@ pub fn background(f: fn()) uses threads {
     })
 }
 
-/// What a child runs: `f` with the token (unless it is cancelled already), recording an
+/// What a child runs (false: it failed): `f` with the token (unless it is cancelled already), recording an
 /// error and cancelling the siblings when it fails. A child that traps fails (its text is
 /// the error).
-fn run_child[T](f: fn(CancellationToken) -> Result[T, error.Failure], tok: CancellationToken, errs: sync.Lock[List[error.Failure]], out: chan.Channel[Result[T, error.Failure]]) uses io, clock {
+fn run_child[T](f: fn(CancellationToken) -> Result[T, error.Failure], tok: CancellationToken, errs: sync.Lock[List[error.Failure]], out: chan.Channel[Result[T, error.Failure]]) -> bool uses io, clock {
     let r: Result[T, error.Failure] = match tok.reason() {
         Some(why) => Err(error.Failure.of(why))
         None => {
@@ -361,7 +375,9 @@ fn run_child[T](f: fn(CancellationToken) -> Result[T, error.Failure], tok: Cance
             tok.cancel()
         }
     }
+    let ok = r.is_ok()
     let _z = out.try_send(r)
+    ok
 }
 
 impl[T] Group[T] {
@@ -375,8 +391,11 @@ impl[T] Group[T] {
         let errs = self.errs
         let o = out
         self.results.push(out)
+        // (the child starts in the group's scope, and the group waits for it: the handle stays good)
+        let h = self.scope.h
+        let _in = Inside(os.scope_enter(h))
         self.threads.push(spawn(|| -> i32 {
-            run_child(f, tok, errs, o)
+            if !run_child(f, tok, errs, o) { os.scope_stop(h) }
             0
         }))
     }
@@ -390,7 +409,7 @@ impl[T] Group[T] {
         let errs = self.errs
         let o = out
         self.results.push(out)
-        match p.submit(|| run_child(f, tok, errs, o), tok.deadline()) {
+        match p.submit(|| -> () { let _ok = run_child(f, tok, errs, o) }, tok.deadline()) {
             Ok(b) => {}
             Err(why) => {
                 let e = error.Failure.of(why)
@@ -402,7 +421,10 @@ impl[T] Group[T] {
     }
 
     /// Cancels every child (they see it through the token).
-    fn cancel(self) uses io { self.tok.cancel() }
+    fn cancel(self) uses io {
+        self.tok.cancel()
+        os.scope_stop(self.scope.h)
+    }
 
     /// Waits for every child, then: Ok(their results, in start order), or Err(the first
     /// error). Never returns before all children have finished, whatever the deadline: a
@@ -412,6 +434,7 @@ impl[T] Group[T] {
         let mut vals: List[T] = List.new()
         // (every child is waited for; the deadline of this code is theirs too, and ends what they wait for)
         let _back = Until(os.until_set(NEVER))
+        let _out = Inside(os.scope_enter(0))
         for c in self.results {
             match c.recv(time.never()) {
                 chan.Value(r) => {
@@ -460,6 +483,7 @@ pub fn pool(n: usize, queue: usize) -> Pool uses threads, io, clock {
     let jobs: chan.Channel[fn()] = chan.bounded(queue)
     let lost: sync.Lock[List[String]] = sync.lock(List.new())
     let mut ws: List[Task[i32]] = List.new()
+    let _out = Inside(os.scope_enter(0))
     let _back = Until(os.until_set(NEVER)) // (the workers outlive the code that runs now)
     for i in 0..n {
         let js = jobs

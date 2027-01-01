@@ -675,6 +675,16 @@ typedef struct {
    copies it. ei_until_set gives the one before. */
 int64_t ei_until(void);
 int64_t ei_until_set(int64_t at);
+/* Scopes (core/RUNTIME.md "Stopping tasks"): a handle (0: none) to what a task group stops. A new one is inside the scope
+   of the calling task. ei_scope_enter moves the calling task into s and gives the scope it was in, which ei_scope_leave
+   takes back; 0 is outside every stop. A thread that is not a task starts in none, and a stop ends only its next wait. */
+bool ei_stopped(void);
+int64_t ei_scope_now(void);
+int64_t ei_scope_new(void);
+void ei_scope_free(int64_t s);
+void ei_scope_stop(int64_t s);
+int64_t ei_scope_enter(int64_t s);
+void ei_scope_leave(int64_t was);
 /* The stack of a thread ei_thread_start starts, and its guard (bytes; the guard is rounded up
    to whole pages). */
 #define EI_THREAD_STACK ((size_t)8 << 20)

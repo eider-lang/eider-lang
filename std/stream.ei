@@ -303,7 +303,7 @@ impl Fd {
 
     // Under a deadline (std/task `within`) a call that could block waits here first, where the deadline ends it.
     fn in_time(self, interest: i32, what: str) -> Result[(), ioerror.Error] uses io {
-        if os.until() == NO_DEADLINE { return Ok(()) }
+        if os.until() == NO_DEADLINE && !os.can_stop() { return Ok(()) }
         let n = os.fd_wait(self.fd, interest, -1)
         if n < 0 { return Err(ioerror.from_status(what, n)) }
         Ok(())

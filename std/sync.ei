@@ -248,6 +248,7 @@ pub fn parker() -> Parker uses io {
 impl Parker {
     /// Waits until unparked or `dl` passes: true when unparked. An unpark that came before
     /// the wait counts (it is not lost); several unparks before a wait are one.
+    /// A stop of the task's group doesn't end it: `park_or_stop` is for that.
     fn park(self, dl: time.Deadline) -> bool uses io, clock {
         while true {
             let r = os.parker_park_ns(self.h, dl.timeout_ns())
@@ -255,6 +256,17 @@ impl Parker {
             if r == CLOSED { panic("sync.park: wait on a closed parker") }
             if r < 0 { panic("sync.park: {sys.error_text(r)}") }
             if dl.expired() { return false }
+        }
+        false
+    }
+
+    /// `park` that a stop of the task's group ends too (false then).
+    fn park_or_stop(self, dl: time.Deadline) -> bool uses io, clock {
+        while !dl.expired() && !os.stopped() {
+            let r = os.parker_park_stop_ns(self.h, dl.timeout_ns())
+            if r > 0 { return true }
+            if r == CLOSED { panic("sync.park: wait on a closed parker") }
+            if r < 0 && !os.stopped() { panic("sync.park: {sys.error_text(r)}") }
         }
         false
     }
@@ -367,7 +379,9 @@ fn receive[E](ch: Chan[E]) -> E {
 // and will send the value back.
 fn wait_on[E](ch: Chan[E]) -> E {
     let was = os.until_set(9223372036854775807)
+    let scope = os.scope_enter(0)
     let v = ch.recv()
+    os.scope_leave(scope)
     os.until_set(was)
     v.unwrap()
 }

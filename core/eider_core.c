@@ -2300,7 +2300,7 @@ typedef struct {
   int64_t (*fd_wait)(int32_t fd, int32_t interest, int64_t timeout_ns);
   int64_t (*sleep_ns)(int64_t ns);
   int64_t (*fd_wait2)(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t timeout_ns);
-  int64_t (*wait_ev)(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t parker, int64_t timeout_ns);
+  int64_t (*wait_ev)(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t parker, int64_t timeout_ns, int stops);
   void (*dump)(void);
   int (*in_task)(void); /* whether the caller is a task (its file operations then go through io_uring) */
 } ec_block_ops;
@@ -2738,14 +2738,18 @@ static int64_t poll_flags(short revents);
 /* The deadline of the calling code (std/task `within`): the runtime's ei_until replaces this one. */
 int64_t ei_until(void);
 __attribute__((weak)) int64_t ei_until(void) { return INT64_MAX; }
+_Bool ei_stopped(void);
+int64_t ei_scope_now(void);
+__attribute__((weak)) int64_t ei_scope_now(void) { return 0; }
+__attribute__((weak)) _Bool ei_stopped(void) { return 0; }
 
 /* Shortens a wait to that deadline: 0 when it stays as it is, 1 when it is shorter now (so the end of its time is
-   -ETIMEDOUT, not 0), -ETIMEDOUT when the deadline has passed. A wait of no time at all only asks, and stays. */
+   -ETIMEDOUT, not 0), -ETIMEDOUT when the deadline has passed, -EINTR when the calling task was stopped. A wait of no time at all only asks, and stays. */
 static int until_cut(int64_t *timeout_ns) {
   int64_t at = ei_until();
   if (at == INT64_MAX || *timeout_ns == 0) return 0;
   int64_t left = at - mono_ns();
-  if (left <= 0) return -ETIMEDOUT;
+  if (left <= 0) return ei_stopped() ? -EINTR : -ETIMEDOUT;
   if (*timeout_ns >= 0 && *timeout_ns <= left) return 0;
   *timeout_ns = left;
   return 1;
@@ -2753,7 +2757,7 @@ static int until_cut(int64_t *timeout_ns) {
 
 /* Waits for the parker's permit, for fd if it is >= 0, and then for fd2 if it is: their flags as in ec_fd_wait2, plus
    PK_FLAG if the permit was taken; 0 when timeout_ns ran out; -errno. */
-static int64_t pk_wait(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t h, int64_t timeout_ns) {
+static int64_t pk_wait(int32_t fd, int32_t interest, int32_t fd2, int32_t interest2, int64_t h, int64_t timeout_ns, int stops) {
   pthread_mutex_t *m;
   pk_ent *e = pk_lock(h, &m);
   if (!e) return -EBADF;
@@ -2765,7 +2769,7 @@ static int64_t pk_wait(int32_t fd, int32_t interest, int32_t fd2, int32_t intere
   pthread_mutex_unlock(m);
   const ec_block_ops *blk = atomic_load(&ec_block_hook);
   if (blk && blk->wait_ev) {
-    int64_t r = blk->wait_ev(fd, interest, fd2, interest2, h, timeout_ns);
+    int64_t r = blk->wait_ev(fd, interest, fd2, interest2, h, timeout_ns, stops);
     if (r != EC_NOT_A_TASK) return r;
   }
   if (timeout_ns == 0 && fd < 0) return 0;
@@ -2831,7 +2835,15 @@ EC_FN(int64_t, ec_task_dump, (void)) {
 /* Waits until unparked or timeout_ns passes (< 0 forever, 0 not at all): 1 when unparked (the
    permit is taken), 0 when the time ran out, -errno (-EBADF: not a parker). */
 EC_FN(int64_t, ec_parker_park_ns, (int64_t h, int64_t timeout_ns)) {
-  int64_t r = pk_wait(-1, 0, -1, 0, h, timeout_ns);
+  int64_t r = pk_wait(-1, 0, -1, 0, h, timeout_ns, 0);
+  if (r < 0) return r;
+  return (r & PK_FLAG) ? 1 : 0;
+}
+
+/* ... that a stop of the calling task ends too: -EINTR then (std/chan; a parker of one's own waits for its unpark). */
+EC_FN(int64_t, ec_parker_park_stop_ns, (int64_t h, int64_t timeout_ns)) {
+  if (timeout_ns != 0 && ei_stopped()) return -EINTR;
+  int64_t r = pk_wait(-1, 0, -1, 0, h, timeout_ns, 1);
   if (r < 0) return r;
   return (r & PK_FLAG) ? 1 : 0;
 }
@@ -2844,7 +2856,7 @@ EC_FN(int64_t, ec_fd_wait_ev_ns, (int32_t fd, int32_t interest, int64_t h, int64
   if ((interest & 3) == 0 || (interest & ~3) != 0 || fd < 0) return -EINVAL;
   int cut = until_cut(&timeout_ns);
   if (cut < 0) return cut;
-  int64_t r = pk_wait(fd, interest, -1, 0, h, timeout_ns);
+  int64_t r = pk_wait(fd, interest, -1, 0, h, timeout_ns, 1);
   return r == 0 && cut ? -ETIMEDOUT : r;
 }
 
@@ -2853,7 +2865,7 @@ EC_FN(int64_t, ec_fd_wait2_ev_ns, (int32_t fd, int32_t interest, int32_t fd2, in
   if ((interest & 3) == 0 || (interest & ~3) != 0 || (interest2 & 3) == 0 || (interest2 & ~3) != 0 || fd < 0 || fd2 < 0 || fd == fd2) return -EINVAL;
   int cut = until_cut(&timeout_ns);
   if (cut < 0) return cut;
-  int64_t r = pk_wait(fd, interest, fd2, interest2, h, timeout_ns);
+  int64_t r = pk_wait(fd, interest, fd2, interest2, h, timeout_ns, 1);
   return r == 0 && cut ? -ETIMEDOUT : r;
 }
 
@@ -3958,12 +3970,13 @@ static int64_t wait_raw(int32_t pid, int32_t nohang) {
 /* ... with the deadline of the calling code: -ETIMEDOUT then, and the child goes on. The system has no wait for a child
    with a time limit on every platform, so this one looks again and again, at most 10 ms apart. */
 EC_FN(int64_t, ec_wait, (int32_t pid, int32_t nohang)) {
-  if (nohang || ei_until() == INT64_MAX) return wait_raw(pid, nohang);
+  if (nohang || (ei_until() == INT64_MAX && !ei_scope_now())) return wait_raw(pid, nohang);
   for (int64_t step = 200000;; step = step < 5000000 ? step * 2 : 10000000) {
     int64_t r = wait_raw(pid, 1);
     if (r != -EAGAIN) return r;
     int64_t ns = step;
-    if (until_cut(&ns) < 0) return -ETIMEDOUT;
+    int cut = until_cut(&ns);
+    if (cut < 0) return cut;
     sleep_raw(ns);
   }
 }

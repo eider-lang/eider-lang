@@ -130,7 +130,7 @@ impl[T] Channel[T] {
                 if have { me.close() }
                 return Rejected(v)
             }
-            if dl.expired() {
+            if dl.expired() || os.stopped() {
                 if have {
                     leave_tx(self.st, me)
                     me.close()
@@ -142,7 +142,7 @@ impl[T] Channel[T] {
                 me = sync.parker()
                 have = true
             } else {
-                me.park(dl)
+                me.park_or_stop(dl)
             }
         }
         Full(v)
@@ -174,7 +174,7 @@ impl[T] Channel[T] {
                 if have { me.close() }
                 return Closed
             }
-            if dl.expired() {
+            if dl.expired() || os.stopped() {
                 if have {
                     leave_rx(self.st, me)
                     me.close()
@@ -185,7 +185,7 @@ impl[T] Channel[T] {
                 me = sync.parker()
                 have = true
             } else {
-                me.park(dl)
+                me.park_or_stop(dl)
             }
         }
         Empty
@@ -307,10 +307,10 @@ pub fn select[U](cases: List[Case[U]], at: time.Deadline) -> Option[U] uses io, 
                 }
             }
         }
-        if out.is_some() || dl.expired() {
+        if out.is_some() || dl.expired() || os.stopped() {
             going = false
         } else {
-            me.park(wake)
+            me.park_or_stop(wake)
         }
     }
     for k in 0..reg {

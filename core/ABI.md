@@ -442,6 +442,9 @@ descriptor or a poller, `ec_wait` and `ec_sleep_ns` end there, with `-ETIMEDOUT`
 `ec_run` and `ec_run_ex` take it as a time limit of their own. A wait of no time (`0`) only asks, so it stays as it is. A wait for a
 parker alone doesn't look at it: std/chan does, before it parks.
 
+**A stopped task.** When `ei_stopped()` says so, these waits end with `-EINTR` in the same places, also the one that is under
+way (core/RUNTIME.md "Stopping tasks"). `ec_parker_park_stop_ns(h, timeout_ns)` is `ec_parker_park_ns` that a stop ends too.
+
 **Timeouts in nanoseconds.** `ec_poll_wait_ns`, `ec_fd_wait_ns`, `ec_fd_wait2_ns`, `ec_fd_wait_ev_ns`
 and `ec_parker_park_ns` (Parkers) are the five waits above with their last argument a timeout in
 nanoseconds (`< 0` forever, `0` not at all); everything else is the same, and the millisecond

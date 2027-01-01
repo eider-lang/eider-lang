@@ -5,6 +5,7 @@
 // deadline, shutdown that finishes the queue, submitting after shutdown).
 
 import std.error
+import std.fd
 import std.task
 import std.time
 import std.chan
@@ -87,6 +88,58 @@ fn within() uses io, clock, threads {
         g.spawn(|t: task.CancellationToken| -> Result[i64, error.Failure] { Ok(silent(n).len() as i64) })
         g.wait().unwrap()[0] > 0
     }))
+    print(soon(t0))
+}
+
+// What child `k` of a group waits for, without ever looking at the token; only a stop ends it.
+fn waits(k: i32, n: i32, quiet: Chan[i64], still: chan.Channel[i64], lock: sync.Lock[i64]) -> Result[i64, error.Failure] uses io, clock, threads {
+    let ended = if k == 0 {
+        let mut c = stream.fd(n)
+        match c.read(10) {
+            Ok(b) => false
+            Err(e) => e.kind == ioerror.Interrupted
+        }
+    } else if k == 1 {
+        time.sleep(time.seconds(600))
+        true
+    } else if k == 2 {
+        quiet.recv().is_none()
+    } else if k == 3 {
+        match still.recv(time.never()) {
+            chan.Empty => true
+            chan.Value(v) => false
+            chan.Closed => false
+        }
+    } else {
+        // a group inside this one, and a task that it starts
+        let mut g: task.Group[i64] = task.group(task.root())
+        g.spawn(|t| -> Result[i64, error.Failure] Ok(if spawn(|| -> Option[i64] quiet.recv()).join().is_none() { 1 } else { 0 }))
+        g.wait().unwrap()[0] == 1
+    }
+    // (a stopped task still gets its locks)
+    if ended { lock.modify(|inout v: i64| -> () { v += 1 }) }
+    Ok(0)
+}
+
+// A child that fails stops what the others wait for, whenever it comes (#322).
+fn stops() uses io, clock, threads {
+    let n = fd.pipe().unwrap()
+    let quiet: Chan[i64] = Chan.new()
+    let still: chan.Channel[i64] = chan.bounded(1)
+    let lock = sync.lock(0 as i64)
+    let t0 = time.mono_ns()
+    for r in 0..300 {
+        let mut g: task.Group[i64] = task.group(task.root())
+        for k in 0..5 { g.spawn(|t| -> Result[i64, error.Failure] waits(k, n.r, quiet, still, lock)) }
+        let late = (r % 3) as i64 * 100
+        g.spawn(|t| -> Result[i64, error.Failure] {
+            time.sleep(time.micros(late))
+            Err(error.Failure.of(String.from("no")))
+        })
+        if g.wait().is_ok() { print("no error?") }
+    }
+    // (a child that had not started when the group stopped doesn't run)
+    print(lock.get() > 0 && lock.get() <= 1500)
     print(soon(t0))
 }
 
@@ -284,4 +337,5 @@ fn main() uses io, clock, threads {
     k.stop.cancel()
     print(j.stop.is_cancelled())
     within()
+    stops()
 }
