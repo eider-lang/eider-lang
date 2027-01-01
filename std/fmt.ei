@@ -131,23 +131,13 @@ private fn number(inout out: String, neg: bool, mag: u64, sp: Spec) {
     put_pad(inout out, body, sp)
 }
 
-// characters (scalar values) of a String
-private fn chars(s: String) -> usize {
-    let mut n: usize = 0
-    for i in 0..s.len() {
-        let b = s.byte(i)
-        if b < 128 || b >= 192 { n += 1 }
-    }
-    n
-}
-
 private fn fill_n(inout out: String, b: u8, n: usize) {
     for i in 0..n { out.push_byte(b) }
 }
 
 /// Appends `s` padded to `sp`'s width with its fill and alignment.
 fn put_pad(inout out: String, s: String, sp: Spec) {
-    let n = chars(s)
+    let n = strings.char_count(s)
     if n >= sp.wid {
         out.append(s)
         return

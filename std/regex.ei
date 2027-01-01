@@ -86,6 +86,7 @@
 //! 1,000,000 ranges between them (`[\pL\d]` is 678; a `\pL` outside brackets is kept once
 //! however often it is written).
 
+import std.bytes
 import std.error
 import std.regex_data
 import std.sort
@@ -350,14 +351,10 @@ private type Group = { node: usize, flags: u32, only_flags: bool }
 
 private fn fail[T](kind: ErrorKind, at: usize) -> Result[T, Error] { Err(Error(kind, at)) }
 
-private fn is_digit(b: u8) -> bool { b >= 48 && b <= 57 }
-
-private fn is_alpha(b: u8) -> bool { (b >= 65 && b <= 90) || (b >= 97 && b <= 122) }
-
-private fn is_word(b: u8) -> bool { is_digit(b) || is_alpha(b) || b == 95 }
+private fn is_word(b: u8) -> bool { bytes.is_digit(b) || bytes.is_alpha(b) || b == 95 }
 
 private fn hex_value(b: u8) -> Option[u32] {
-    if is_digit(b) { return Some((b - 48) as u32) }
+    if bytes.is_digit(b) { return Some((b - 48) as u32) }
     if b >= 97 && b <= 102 { return Some((b - 87) as u32) }
     if b >= 65 && b <= 70 { return Some((b - 55) as u32) }
     None
@@ -598,7 +595,7 @@ impl Parser {
         let mut i = self.pos + 1
         let mut min: usize = 0
         let d0 = i
-        while is_digit(byte_at(self.src, i)) {
+        while bytes.is_digit(byte_at(self.src, i)) {
             if min < 9999 { min = min * 10 + ((byte_at(self.src, i) - 48) as usize) }
             if min > 9999 { min = 9999 }
             i += 1
@@ -612,7 +609,7 @@ impl Parser {
             } else {
                 let d1 = i
                 max = 0
-                while is_digit(byte_at(self.src, i)) {
+                while bytes.is_digit(byte_at(self.src, i)) {
                     if max < 9999 { max = max * 10 + ((byte_at(self.src, i) - 48) as usize) }
                     if max > 9999 { max = 9999 }
                     i += 1
@@ -687,7 +684,7 @@ impl Parser {
         if b == 112 || b == 80 { return fail(UnicodeClass, at) }
         if b == 67 { return fail(AnyByte, at) }
         // punctuation stands for itself
-        if b < 128 && !is_alpha(b) { return Ok(b as u32) }
+        if b < 128 && !bytes.is_alpha(b) { return Ok(b as u32) }
         fail(BadEscape, at)
     }
 
@@ -854,7 +851,7 @@ impl Parser {
                     let mut word = true
                     let mut k = s
                     while k < e {
-                        if !is_alpha(self.src[k]) { word = false }
+                        if !bytes.is_alpha(self.src[k]) { word = false }
                         k += 1
                     }
                     if !word || !add_posix_class(inout rs, ascii(self.src, s, e), neg) {
@@ -917,7 +914,7 @@ impl Parser {
                 let s = q + 1
                 let mut e = s
                 while is_word(byte_at(self.src, e)) { e += 1 }
-                if e == s || is_digit(self.src[s]) || byte_at(self.src, e) != 62 { return fail(BadGroupName, at) }
+                if e == s || bytes.is_digit(self.src[s]) || byte_at(self.src, e) != 62 { return fail(BadGroupName, at) }
                 name = ascii(self.src, s, e)
                 match index_of(self.names, name) {
                     Some(_) => return fail(DuplicateGroupName, at)
@@ -1618,7 +1615,7 @@ private fn expand(re: Regex, rep: String, text: String, out: List[usize], inout 
         let mut e = s
         let mut digits = true
         while e < n && is_word(rep.byte(e)) {
-            if !is_digit(rep.byte(e)) { digits = false }
+            if !bytes.is_digit(rep.byte(e)) { digits = false }
             e += 1
         }
         if e == s || (braced && (e >= n || rep.byte(e) != 125)) {
