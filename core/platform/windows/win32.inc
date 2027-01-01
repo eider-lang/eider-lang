@@ -3457,6 +3457,7 @@ static int64_t w32_getpgid(int64_t pid) {
 /* The last of the `atexit` functions: closes the sockets, as the end of a process does elsewhere. The table stays locked, so that no thread
    that still runs finds a descriptor missing. One in use by such a thread is closed when that is done with it, or by the system. */
 static void w32_end(void) {
+  fflush(stdout); /* what was printed comes before the end of a connection, as elsewhere */
   AcquireSRWLockExclusive(&w32_tab_mu);
   for (int i = 0; w32_tab && i < W32_FDS; i++) {
     w32_file *f = w32_tab[i];
