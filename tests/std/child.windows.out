@@ -6,6 +6,9 @@ note
 after
 6
 running
+wait: timed out
+4
+sh: timed out
 -1
 15
 wait: No child processes

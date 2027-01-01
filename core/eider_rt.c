@@ -3303,7 +3303,11 @@ void ei_chan_send(ei_chan *c, const void *elem) {
   ei_mutex_unlock(&c->mu);
 }
 
+static bool chan_recv_until(ei_chan *c, void *out, int64_t dl);
+
 bool ei_chan_recv(ei_chan *c, void *out) {
+  int64_t until = ei_until();
+  if (until != INT64_MAX) return chan_recv_until(c, out, until);
   ei_mutex_lock(&c->mu);
 #ifdef EI_RT_PROFILE
   uint64_t waited = c->len == 0 && !c->closed && prof_conc_on() ? prof_now() : 0;
@@ -3337,23 +3341,30 @@ bool ei_chan_recv(ei_chan *c, void *out) {
 /* ei_chan_recv that waits at most timeout_ms milliseconds (0 or less: not at all): false when
    nothing came in time, or the channel is closed and empty. */
 bool ei_chan_recv_timed(ei_chan *c, void *out, int64_t timeout_ms) {
+  int64_t dl = 0;
+  if (timeout_ms > 0) {
+    int64_t now = mono_ns(), until = ei_until();
+    dl = timeout_ms > (INT64_MAX - now) / 1000000 ? INT64_MAX : now + timeout_ms * 1000000;
+    if (until < dl) dl = until;
+  }
+  return chan_recv_until(c, out, dl);
+}
+
+/* ... or until dl (ns on the monotonic clock; in the past: not at all). */
+static bool chan_recv_until(ei_chan *c, void *out, int64_t dl) {
   ei_mutex_lock(&c->mu);
-  if (c->len == 0 && !c->closed && timeout_ms > 0) {
+  while (c->len == 0 && !c->closed) {
+    int64_t left = dl - mono_ns();
+    if (left <= 0) break;
 #if defined(EI_TASKS)
-    int64_t now = mono_ns();
-    int64_t dl = timeout_ms > (INT64_MAX - now) / 1000000 ? INT64_MAX : now + timeout_ms * 1000000;
-    while (c->len == 0 && !c->closed) {
-      if (!chan_wait_until(c, dl) || mono_ns() >= dl) break;
-    }
+    if (!chan_wait_until(c, dl)) break;
 #else
     struct timespec ts;
     clock_gettime(CLOCK_REALTIME, &ts);
-    int64_t ns = (int64_t)ts.tv_nsec + (timeout_ms % 1000) * 1000000;
-    ts.tv_sec += (time_t)(timeout_ms / 1000 + ns / 1000000000);
+    int64_t ns = (int64_t)ts.tv_nsec + left % 1000000000;
+    ts.tv_sec += (time_t)(left / 1000000000 + ns / 1000000000);
     ts.tv_nsec = (long)(ns % 1000000000);
-    while (c->len == 0 && !c->closed) {
-      if (pthread_cond_timedwait(&c->cv, &c->mu.mu, &ts) != 0) break;
-    }
+    pthread_cond_timedwait(&c->cv, &c->mu.mu, &ts);
 #endif
   }
   if (c->len == 0) {

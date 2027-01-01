@@ -121,6 +121,8 @@ pub fn run_spec(argv: List[List[u8]], opts: Options, sp: Spec) -> Result[Output,
 /// Run with inherited stdin/stdout/stderr; returns the exit code.
 pub fn run(argv: List[List[u8]]) -> Result[i32, ioerror.Error] uses io, fs, net {
     let o = run_with(argv, Options(false, false, 0))?
+    // (only `task.within` can end this one)
+    if o.timed_out { return Err(ioerror.timed_out(sys.to_string(argv[0]))) }
     Ok(o.code)
 }
 
@@ -132,6 +134,7 @@ pub fn output(argv: List[List[u8]]) -> Result[Output, ioerror.Error] uses io, fs
 /// Run, capture stdout, and fail unless the exit code is 0.
 pub fn check(argv: List[List[u8]]) -> Result[List[u8], ioerror.Error] uses io, fs, net {
     let o = output(argv)?
+    if o.timed_out { return Err(ioerror.timed_out(sys.to_string(argv[0]))) }
     if o.code != 0 {
         let mut m = String.from("command failed (exit ")
         m.append(String.from_int(o.code as i64))

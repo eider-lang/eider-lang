@@ -430,8 +430,9 @@ descriptors; each registration carries a 64-bit token that comes back with its e
 `ec_fd_wait2_ev_ns(fd, interest, fd2, interest2, parker, timeout_ns)` waits for all three: the flags of `ec_fd_wait2`, plus `256`.
 
 **The deadline of the calling code.** Under std/task's `within` the runtime's `ei_until()` gives a point in time. A wait for a
-descriptor and `ec_sleep_ns` end there, with `-ETIMEDOUT` in place of `0`, and at once when it has passed. A wait of no time
-(`0`) only asks, so it stays as it is. Waits for a parker alone don't look at it.
+descriptor or a poller, `ec_wait` and `ec_sleep_ns` end there, with `-ETIMEDOUT` in place of `0`, and at once when it has passed.
+`ec_run` and `ec_run_ex` take it as a time limit of their own. A wait of no time (`0`) only asks, so it stays as it is. A wait for a
+parker alone doesn't look at it: std/chan does, before it parks.
 
 **Timeouts in nanoseconds.** `ec_poll_wait_ns`, `ec_fd_wait_ns`, `ec_fd_wait2_ns`, `ec_fd_wait_ev_ns`
 and `ec_parker_park_ns` (Parkers) are the five waits above with their last argument a timeout in

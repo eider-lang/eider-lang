@@ -69,7 +69,7 @@ const POISONED: str = "sync.Lock is poisoned: a trap ended a closure that held i
 /// contained trap poisons the lock instead of leaving it empty. A poisoned lock is put back
 /// as it was (for the next user and `reset`) and traps.
 fn take[T](ch: Chan[Slot[T]]) -> Slot[T] {
-    let s = ch.recv().unwrap()
+    let s = receive(ch)
     os.guard_enter()
     match s {
         Poisoned => {
@@ -87,7 +87,7 @@ fn take_by[T](ch: Chan[Slot[T]], dl: time.Deadline, inout got: bool) -> Slot[T] 
     while true {
         // the built-in channel's timed receive counts in milliseconds (0: only what is there)
         let ms = dl.timeout_ms()
-        let r = if ms < 0 { ch.recv() } else { ch.recv_timeout(ms) }
+        let r = if ms < 0 { Some(receive(ch)) } else { ch.recv_timeout(ms) }
         match r {
             Some(s) => {
                 os.guard_enter()
@@ -104,7 +104,8 @@ fn take_by[T](ch: Chan[Slot[T]], dl: time.Deadline, inout got: bool) -> Slot[T] 
                 }
             }
             None => {
-                if dl.expired() { return Poisoned }
+                // (a deadline of its own is a wait that may be given up, so `task.within` ends it too)
+                if dl.expired() || time.at_mono_ns(os.until()).expired() { return Poisoned }
             }
         }
     }
@@ -212,7 +213,7 @@ impl[T] Lock[T] {
     /// Whether a trap poisoned the Lock (and `reset` has not made it usable again). Waits for
     /// a holder like any use.
     fn poisoned(self) -> bool {
-        let mut o = self.ch.recv().unwrap()
+        let mut o = receive(self.ch)
         let p = match o {
             Poisoned => true
             Full(_) => false
@@ -225,7 +226,7 @@ impl[T] Lock[T] {
     /// Waits for a holder like any use. This is how a program goes on after a contained trap
     /// in a closure that held the Lock: put back a value known to be sound.
     fn reset(self, v: T) {
-        let mut _old = self.ch.recv().unwrap()
+        let mut _old = receive(self.ch)
         _old = Poisoned
         self.ch.send(Full(v))
     }
@@ -355,7 +356,21 @@ const RW_POISONED: str = "sync.RwLock is poisoned: a trap ended a write closure 
 /// The next element of `ch`, with no other holder: the Option the receive made is dropped
 /// on return (bound in the caller, it would share the element, and sending the element back
 /// would copy it).
-fn receive[E](ch: Chan[E]) -> E { ch.recv().unwrap() }
+fn receive[E](ch: Chan[E]) -> E {
+    match ch.recv() {
+        Some(v) => v
+        None => wait_on(ch)
+    }
+}
+
+// The deadline of the code that runs (std/task `within`) ended the receive. A lock is never given up: its holder is at work
+// and will send the value back.
+fn wait_on[E](ch: Chan[E]) -> E {
+    let was = os.until_set(9223372036854775807)
+    let v = ch.recv()
+    os.until_set(was)
+    v.unwrap()
+}
 
 /// `read`'s step: `f(v)` under `catch`, so that a trap in `f` cannot take the replica with
 /// it. A function of its own: the closure shares `v` while it exists, and it is gone when
@@ -371,7 +386,7 @@ impl[T: Copy] RwLock[T] {
 
     // Waits while a writer waits or writes (it has the token), and lets the next one pass.
     fn pass(self) {
-        let t = self.turn.recv().unwrap()
+        let t = receive(self.turn)
         self.turn.send(t)
     }
 
@@ -397,7 +412,7 @@ impl[T: Copy] RwLock[T] {
     /// that arrive while it waits or runs wait for it (writers come first).
     fn write[R](self, f: fn(inout T) -> R) -> R {
         // the token stays out until the end; the runtime gives it back if `f` traps
-        let t = self.turn.recv().unwrap()
+        let t = receive(self.turn)
         os.guard_enter()
         let mut o = receive(self.pool)
         let mut ok = true
@@ -465,7 +480,7 @@ impl[T: Copy] RwLock[T] {
     /// Makes the RwLock hold `v` again, whether it was poisoned or not (the old value is
     /// dropped). Waits for the readers and writers like a write.
     fn reset(self, v: T) {
-        let t = self.turn.recv().unwrap()
+        let t = receive(self.turn)
         let mut o = receive(self.pool)
         let p = match o {
             Poisoned => true
@@ -515,7 +530,7 @@ impl Once {
     /// its own closure.
     fn call_once(self, f: fn()) {
         if self.done.load(atomic.Acquire) == 1 { return }
-        let s = self.st.recv().unwrap()
+        let s = receive(self.st)
         let first = match s {
             Idle => true
             Done => false

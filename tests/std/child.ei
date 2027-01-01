@@ -2,6 +2,10 @@
 // a non-blocking wait on a running child; a child killed by a signal; further descriptors (`with_fd`): this program
 // starts itself and uses a file, a socket and both ends of pipes that it was given.
 
+import std.proc
+import std.ioerror
+import std.time
+import std.task
 import std.error
 import core.sys
 import std.bytes
@@ -73,7 +77,7 @@ fn further() -> Result[bool, error.Failure] uses io, fs, net {
     Ok(true)
 }
 
-fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
+fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
     // all three piped: tr upper-cases stdin; a note on stderr
     let c = child.start(sh("tr a-z A-Z; echo note >&2"), child.PIPE, child.PIPE, child.PIPE)?
     fd.write_all(c.stdin, sys.lit("streams to a child\n"))?
@@ -96,6 +100,17 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
     match child.try_wait(s.pid)? {
         Some(_) => print("finished too soon")
         None => print("running")
+    }
+    // the deadline of `task.within` ends the wait, not the child
+    match task.within(time.millis(30), || -> Result[child.Exit, ioerror.Error] child.wait(s.pid)) {
+        Ok(_) => print("unexpected")
+        Err(m) => print(m)
+    }
+    print(task.within(time.seconds(60), || -> Result[child.Exit, ioerror.Error] child.wait(child.start(sh("exit 4"), child.NULL, child.NULL, child.NULL)?.pid))?.code)
+    // a program that proc runs is ended by it
+    match task.within(time.millis(200), || -> Result[i32, ioerror.Error] proc.run(sh("exec sleep 60"))) {
+        Ok(_) => print("unexpected")
+        Err(m) => print(m)
     }
     child.kill(s.pid, signal.TERM)?
     let k = child.wait(s.pid)?
@@ -126,7 +141,7 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
     further()
 }
 
-fn main() uses io, fs, net, ffi {
+fn main() uses io, fs, net, ffi, clock {
     let r = if env.args().len() > 1 { given() } else { run() }
     match r {
         Ok(_) => print("done")

@@ -2303,12 +2303,16 @@ __attribute__((noinline)) static int64_t poll_collect(int32_t pfd, int m, int64_
 }
 #endif
 
+static int until_cut(int64_t *timeout_ns);
+
 /* ec_poll_wait with the timeout in nanoseconds. */
 EC_FN(int64_t, ec_poll_wait_ns, (int32_t pfd, int32_t max, int64_t timeout_ns)) {
   out_reset();
   if (max <= 0) return -EINVAL;
   int m = max < EC_POLL_MAX ? max : EC_POLL_MAX;
   int64_t t = timeout_ns < 0 ? -1 : timeout_ns;
+  int cut = until_cut(&t);
+  if (cut < 0) return cut;
   if (t != 0) {
     /* a task waits on the poller's own descriptor (it is readable while events are pending), so
        the worker is free meanwhile; what is ready is then collected without waiting */
@@ -2321,7 +2325,8 @@ EC_FN(int64_t, ec_poll_wait_ns, (int32_t pfd, int32_t max, int64_t timeout_ns)) 
       }
     }
   }
-  return poll_collect(pfd, m, t);
+  int64_t got = poll_collect(pfd, m, t);
+  return got == 0 && cut ? -ETIMEDOUT : got;
 }
 
 EC_FN(int64_t, ec_poll_wait, (int32_t pfd, int32_t max, int64_t timeout_ms)) {
@@ -3612,6 +3617,10 @@ EC_FN(int64_t, ec_spawn, (int32_t in_mode, int32_t out_mode, int32_t err_mode)) 
    (then closed), and it is reaped; contract in ABI.md "Running a program". `in` holds the strings
    ec_spawn_ex takes (NUL-separated). */
 static int64_t run_impl(int out_mode, int err_mode, int64_t timeout_ms, int64_t max_out, int flags, int argc, int envc, int has_in, const unsigned char *sdata, size_t slen) {
+  int64_t own = timeout_ms > 0 ? ms_to_ns(timeout_ms) : -1;
+  int cut = until_cut(&own); /* the deadline of the calling code is a time limit like the call's own */
+  if (cut < 0) return cut;
+  if (cut) timeout_ms = (own + 999999) / 1000000;
   int limited = timeout_ms > 0, grouped = limited || max_out > 0, over = 0;
   if (timeout_ms > 1000000000000) timeout_ms = 1000000000000; /* ~31 years: no overflow */
   int64_t deadline = limited ? now_ms() + timeout_ms : 0;
@@ -3810,7 +3819,7 @@ EC_FN(int64_t, ec_getpgid, (int32_t pid)) {
 /* waitpid(pid) (pid -1: any child). 0..255 exit code, 256 + Eider signal number if a signal
    killed it, -EAGAIN if nohang != 0 and it is still running. out = the reaped pid (4 bytes
    LE). EINTR is retried. */
-EC_FN(int64_t, ec_wait, (int32_t pid, int32_t nohang)) {
+static int64_t wait_raw(int32_t pid, int32_t nohang) {
   int st = 0;
   pid_t r;
   out_len = 0;
@@ -3820,6 +3829,19 @@ EC_FN(int64_t, ec_wait, (int32_t pid, int32_t nohang)) {
   out_u32((uint32_t)r);
   if (WIFEXITED(st)) return WEXITSTATUS(st);
   return 256 + sig_portable(WTERMSIG(st));
+}
+
+/* ... with the deadline of the calling code: -ETIMEDOUT then, and the child goes on. The system has no wait for a child
+   with a time limit on every platform, so this one looks again and again, at most 10 ms apart. */
+EC_FN(int64_t, ec_wait, (int32_t pid, int32_t nohang)) {
+  if (nohang || ei_until() == INT64_MAX) return wait_raw(pid, nohang);
+  for (int64_t step = 200000;; step = step < 5000000 ? step * 2 : 10000000) {
+    int64_t r = wait_raw(pid, 1);
+    if (r != -EAGAIN) return r;
+    int64_t ns = step;
+    if (until_cut(&ns) < 0) return -ETIMEDOUT;
+    sleep_raw(ns);
+  }
 }
 
 /* kill(2) with an Eider signal number (0: only check that pid exists). */

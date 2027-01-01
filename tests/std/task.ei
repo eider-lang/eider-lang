@@ -11,6 +11,7 @@ import std.chan
 import std.atomic
 import std.ioerror
 import std.stream
+import std.sync
 
 fn err_of[T, E: Show](r: Result[T, E]) -> String {
     match r {
@@ -57,6 +58,35 @@ fn within() uses io, clock, threads {
     print(pool.run(|| -> bool task.deadline().expired(), time.never()).unwrap().get(time.never()).unwrap())
     let job = task.within(d, || -> task.Future[String] pool.run(|| -> String silent(n), time.never()).unwrap())
     print(job.get(time.never()).unwrap())
+    // channels: the built-in one, std.chan's and a select; a lock is never given up
+    let quiet: Chan[i64] = Chan.new()
+    print(task.within(d, || -> bool quiet.recv().is_none()))
+    let more: chan.Channel[i64] = chan.bounded(1)
+    print(task.within(d, || -> bool {
+        match more.recv(time.never()) {
+            chan.Empty => true
+            _ => false
+        }
+    }))
+    print(task.within(d, || -> bool chan.select(List[more.recv_case(|r: Option[i64]| -> i64 1)], time.never()).is_none()))
+    let lock = sync.lock(5 as i64)
+    let held: Chan[i64] = Chan.new()
+    let holder = spawn(|| -> () {
+        lock.modify(|inout v: i64| -> () {
+            held.send(1)
+            time.sleep(time.millis(80))
+            v = 6
+        })
+    })
+    held.recv()
+    print(task.within(time.millis(10), || -> i64 lock.get()))
+    holder.join()
+    // a group waits for all its children, which the same deadline ends
+    print(task.within(d, || -> bool {
+        let mut g: task.Group[i64] = task.group(task.root())
+        g.spawn(|t: task.CancellationToken| -> Result[i64, error.Failure] { Ok(silent(n).len() as i64) })
+        g.wait().unwrap()[0] > 0
+    }))
     print(soon(t0))
 }
 

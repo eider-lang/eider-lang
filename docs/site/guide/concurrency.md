@@ -180,7 +180,37 @@ A send that gives up hands the value back to you (`Full(v)`, `Rejected(v)`), so 
 
 ## Stop waiting after a while
 
-Without a limit, one slow server can hold up your program forever. The standard library's waiting operations take a *deadline*: a point in
+Without a limit, one slow server can hold up your program forever. `task.within` gives a piece of code a time limit:
+
+```eider
+import std.task
+import std.time
+
+fn main() uses io, clock {
+    let start = time.mono_ns()
+    task.within(time.millis(50), || -> () {
+        time.sleep(time.seconds(60))
+    })
+    print((time.mono_ns() - start) / 1000000000)
+}
+```
+
+```output
+0
+```
+
+When the time is up, whatever the code waits for ends. A read, a write or a connection fails with an error of kind `TimedOut`, a sleep ends early,
+and `recv` on a channel gives `None`. This works in every function that the code calls and in every task that it starts, so you don't have to
+pass anything on. A `within` inside another one can only make the time shorter.
+
+Some things don't end by themselves:
+
+- A long calculation. Ask `task.deadline().expired()` in its loop, and stop when it says so.
+- The wait for a lock, and the `join` of a task that was started outside.
+
+### Give one step a limit
+
+The standard library's waiting operations also take a *deadline*: a point in
 time, and not a number of seconds. You make it once and pass it on, so that all steps together stay within the limit:
 
 ```eider

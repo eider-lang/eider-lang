@@ -273,8 +273,11 @@ pub fn group_until[T](parent: CancellationToken, dl: time.Deadline) -> Group[T] 
 pub fn catch[T](f: fn() -> T) -> Result[T, String] { Task.catch(f) }
 
 /// Runs `f`, which has to be done within `d`, and gives its result. When the time is up, whatever `f` waits for ends: a
-/// read, a write or a connection fails with `TimedOut`, and a sleep ends early. That goes for everything `f` calls and
-/// for the tasks it starts, without passing anything to them. A `within` inside another can only make the time shorter.
+/// read, a write, a connection or the wait for a program fails with `TimedOut`, a sleep ends early, and a receive gives what
+/// it gives when nothing came (`None` for a `Chan`, `chan.Empty`). That goes for everything `f` calls and for the tasks it
+/// starts, without passing anything to them. A `within` inside another can only make the time shorter.
+///
+/// A lock is always waited for, and so is a task that is joined: one that `f` started has the same deadline.
 ///
 /// Nothing is stopped in the middle of a computation: a long loop asks `deadline().expired()` itself. What goes on after
 /// `f`, such as a `background` thread or the workers of a `pool` made in `f`, doesn't get the deadline; a job that `f` gives to a
@@ -407,6 +410,8 @@ impl[T] Group[T] {
     /// Then the group's token is detached from its parent.
     fn wait(self) -> Result[List[T], error.Failure] uses io, clock {
         let mut vals: List[T] = List.new()
+        // (every child is waited for; the deadline of this code is theirs too, and ends what they wait for)
+        let _back = Until(os.until_set(NEVER))
         for c in self.results {
             match c.recv(time.never()) {
                 chan.Value(r) => {

@@ -115,7 +115,8 @@ fn leave_tx(st: sync.Lock[St], me: sync.Parker) uses io {
 impl[T] Channel[T] {
     /// Sends `v`, waiting while the channel is full until `dl`. Cancel-safe: the value is
     /// queued (`Sent`) or returned (`Full`, `Rejected`).
-    fn send(self, v: T, dl: time.Deadline) -> Send[T] uses io, clock {
+    fn send(self, v: T, at: time.Deadline) -> Send[T] uses io, clock {
+        let dl = at.earlier(time.at_mono_ns(os.until()))
         let mut me = sync.no_parker()
         let mut have = false
         while true {
@@ -159,7 +160,8 @@ impl[T] Channel[T] {
     }
 
     /// Receives the oldest value, waiting until `dl`. Cancel-safe: one value or none.
-    fn recv(self, dl: time.Deadline) -> Recv[T] uses io, clock {
+    fn recv(self, at: time.Deadline) -> Recv[T] uses io, clock {
+        let dl = at.earlier(time.at_mono_ns(os.until()))
         let mut me = sync.no_parker()
         let mut have = false
         while true {
@@ -267,7 +269,8 @@ pub fn timer_case[U](dl: time.Deadline, u: U) -> Case[U] uses clock {
 /// passes first. If several are ready, which one wins rotates (no case starves another).
 /// Exactly one case's event is taken: the others are left as they were (each case is
 /// cancel-safe, see above), so a select can be abandoned at its deadline.
-pub fn select[U](cases: List[Case[U]], dl: time.Deadline) -> Option[U] uses io, clock {
+pub fn select[U](cases: List[Case[U]], at: time.Deadline) -> Option[U] uses io, clock {
+    let dl = at.earlier(time.at_mono_ns(os.until()))
     let n = cases.len()
     if n == 0 {
         time.sleep_until(dl)

@@ -17,6 +17,9 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   file and the others go on, and only the cases whose files changed run again. `eider test --case <text>` runs one.
 - `with_fd` works on Windows (#379): a program that you start can get more open files, sockets and pipes than its three streams, as on
   Linux and macOS. And `send_fds` and `recv_fds` pass open files and sockets to a running program, over an end of a `net.pair` that it was given.
+- New: `task.within(time.seconds(5), || fetch(url))` gives code a time limit (#322). When it is up, whatever that code waits for ends, also in the
+  functions it calls and in the tasks it starts: you don't pass a deadline or a cancellation token to any of them. Reads, writes, connections and
+  the wait for a program fail with `TimedOut`. `task.deadline()` gives the deadline to code that computes for a long time.
 - New: `child.options().unquoted()` gives a program on Windows its arguments exactly as you write them, for `cmd.exe /s /c` and others that have
   their own rules for quotes (#380). `child.Spawn` has a new field for it; code that uses `child.options()` needs no change.
 
