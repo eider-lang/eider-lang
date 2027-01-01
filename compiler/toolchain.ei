@@ -26,6 +26,19 @@ fn search_up(dir: List[u8]) -> List[u8] uses fs {
     List.new()
 }
 
+/// The value of EIDER_TOOLCHAIN when that is why this toolchain runs (`eider` takes it before the version a project asks for), else "".
+pub fn by_variable() -> List[u8] uses io, fs {
+    let v = env.get(sys.lit("EIDER_TOOLCHAIN")).unwrap_or(List.new())
+    if v.len() == 0 { return v }
+    match fs.canonical(fs.from_native(v.copy())) {
+        Ok(a) => match fs.canonical(find()) {
+            Ok(b) => if bytes.eq(a, b) { v } else { List.new() }
+            Err(_) => List.new()
+        }
+        Err(_) => List.new()
+    }
+}
+
 /// The toolchain root (see the top of this file), or "" when there is none.
 pub fn find() -> List[u8] uses io, fs {
     match env.get(sys.lit("EIDER_ROOT")) {

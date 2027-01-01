@@ -14,6 +14,7 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   for the whole: an ordinary close looks the same as a complete answer.
 - `net.interfaces()` lists the network interfaces with their addresses (#338).
 - On Windows, `child.kill_group` still reaches what a child left running after you have waited for the child itself, as on Linux and macOS (#377).
+- When a project needs another Eider than the one in use and `EIDER_TOOLCHAIN` is why, the error names the variable, its value and both versions (#369).
 - System calls: `getifaddrs`, `freeifaddrs` and `if_nametoindex` of the C library, for the list of interfaces. On Linux they open a netlink socket.
 
 ## 0.12.8

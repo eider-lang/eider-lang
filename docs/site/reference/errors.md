@@ -2557,6 +2557,9 @@ error[E0811]: package `newer` needs Eider 9.9 (`eider = "9.9"` in <dir>/newer/ei
   [forms it can have](modules.md#the-eider-version-a-package-needs) are one series (`"0.12"`), a lowest version
   (`">=0.10"`, `">=0.10.3"`) and a range (`">=0.10, <0.12"`).
 
+If the help names `EIDER_TOOLCHAIN`, that variable chose the version you have, whatever the project asks for. Unset it, or point it at the
+version you need.
+
 The error is at line 1 of your program for your own package, and at the first import for any other.
 
 With a lowest version or a range, the message names it:
