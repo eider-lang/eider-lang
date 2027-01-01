@@ -1349,7 +1349,7 @@ its pins.
   inlay hints, filling all arms at once, a workspace-wide index, generating the grammar's rules.
 - `scripts/version.sh bump` (#205) now does the release prep that was edited by hand in 0.6.0 and 0.7.0: the siblings' own
   `version` lines (eider-profiler included), the `[deps.*]` pins on other siblings, the series and version text of docs,
-  tests and goldens (the oracle's E0811 text, the `eiderc doc` goldens, the analyzer's session goldens), and it fails
+  tests and goldens (the recorded results' E0811 text, the `eiderc doc` goldens, the analyzer's session goldens), and it fails
   loudly, naming each place, where it cannot; `check` fails while vendor.lock pins another series; the tag commands for the
   six libraries and the shopping example are printed. `tests/version/run.sh` tests it against a copy (a verify leg). A minor bump from a patch release (0.7.1) rewrites the docs' `eider add ... --version 0.7.0` of a library too, which
   follow the library's version, not eider-lang's; the test fakes the libraries at the series' `.0`.
@@ -1455,7 +1455,7 @@ A patch for the clang that builds programs. Nothing in the language, std or the 
 (eider-analyzer, tree-sitter-eider, eider-profiler and the libraries stay at 0.6.0).
 
 **Tested with clang 17.0.6, 20.1.8, 22.1.8 and 23.1.5** (upstream LLVM releases): for each, the
-compiler was built with it, then the compile-fail suite, the run tests and the whole oracle
+compiler was built with it, then the compile-fail suite, the run tests and the whole results
 (`scripts/test-compiler.sh`: every run test again at `-O2`, under UBSan, with the allocation
 counter, and so on) passed with that clang as `EIDER_LLVM_CC`. The floor stays clang 17.
 `RELEASE.toml` records the versions of each release as `clang_tested`.
@@ -1797,7 +1797,7 @@ The first version.
   a C11 compiler: check, build (native, `--lib`, `--wasm`), run, test, compile-fail suites,
   lex/parse/ir dumps, caps, migrate-var, audit-refs, ide (the analysis eider-analyzer uses);
   every independent error with a stable code (E0001 to E0811), JSON diagnostics and
-  machine-applicable fixes; a binary cache; tests against a recorded oracle.
+  machine-applicable fixes; a binary cache; tests against recorded results.
 - **core**: the C runtime and core (eider_rt, eider_core: buffers, OS primitives, threads,
   crypto glue against libcrypto backends), the prelude, `core/sys`, `core/os`,
   `core/crypto`, `core/version`.

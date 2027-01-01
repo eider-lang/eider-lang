@@ -43,7 +43,7 @@ scripts/selfhost.sh                       # seed -> stage1 -> stage2 -> stage3, 
 
 ## Verification
 
-`scripts/verify.sh`: the compile-fail/pass suite (tests/checks), run tests (the C core built with gcc and with clang, and under UBSan, ASan and TSan), the C core, std, packages and the package manager, the pinned libraries (fetched into `.vendor/` on first use and hash-checked against `vendor.lock`: `scripts/vendor.sh`), the docs site and its doc tests, the crypto backends that are present, the compiler against its recorded oracle (`scripts/test-compiler.sh`), the compiler and run tests with the other clang versions (17, 20, 23; the `llvms` leg), the seed reproducing itself, C and C++ consumers of an exported library, the sibling repositories (editor tooling, libraries) when checked out next to this one, and a Node check of the WebAssembly build. It ends with `ALL GREEN` (naming the legs skipped for a missing toolchain).
+`scripts/verify.sh`: the compile-fail/pass suite (tests/checks), run tests (the C core built with gcc and with clang, and under UBSan, ASan and TSan), the C core, std, packages and the package manager, the pinned libraries (fetched into `.vendor/` on first use and hash-checked against `vendor.lock`: `scripts/vendor.sh`), the docs site and its doc tests, the crypto backends that are present, the compiler against its recorded results (`scripts/test-compiler.sh`), the compiler and run tests with the other clang versions (17, 20, 23; the `llvms` leg), the seed reproducing itself, C and C++ consumers of an exported library, the sibling repositories (editor tooling, libraries) when checked out next to this one, and a Node check of the WebAssembly build. It ends with `ALL GREEN` (naming the legs skipped for a missing toolchain).
 
 ## Known limits
 
@@ -56,4 +56,4 @@ scripts/selfhost.sh                       # seed -> stage1 -> stage2 -> stage3, 
 
 ## Layout
 
-`compiler/` (docs/compiler.md): `lex.ei` -> `parse.ei` (AST arena, `ast.ei`) -> `resolve.ei` (modules) -> `check.ei` (types, typed IR in `ir.ei`) -> `lower.ei` and `llvm.ei` (LLVM IR) -> `driver.ei` (clang, cache); `diag.ei` holds codes, fixes, JSON. The expected results of its tests are recorded in `tests/oracle/` (`BLESS=1 sh scripts/test-compiler.sh` updates them).
+`compiler/` (docs/compiler.md): `lex.ei` -> `parse.ei` (AST arena, `ast.ei`) -> `resolve.ei` (modules) -> `check.ei` (types, typed IR in `ir.ei`) -> `lower.ei` and `llvm.ei` (LLVM IR) -> `driver.ei` (clang, cache); `diag.ei` holds codes, fixes, JSON. The expected results of its tests are recorded in `tests/expected/` (`BLESS=1 sh scripts/test-compiler.sh` updates them).

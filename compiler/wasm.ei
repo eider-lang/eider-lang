@@ -20,7 +20,7 @@
 //
 // Next to <name>.wasm go <name>.d.ts (TypeScript declarations of the exports) and <name>.js
 // (an ES module loader that supplies the host imports and wraps the exports), byte-identical
-// to what tests/oracle records. `emit-header --wasm` prints both the way the oracle
+// to what tests/expected records. `emit-header --wasm` prints both the way the recorded results
 // records them: the declarations, a \x01 byte, then the loader naming the module `@WASM@`.
 //
 // `--wasm-core`: an ordinary program (with `main`) as a core module: the same build with

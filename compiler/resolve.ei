@@ -1,6 +1,6 @@
 // resolve: the module graph and name keys.
 //
-// Loading (held to tests/oracle): imports are read depth first in source order; a module
+// Loading (held to tests/expected): imports are read depth first in source order; a module
 // already loaded (by canonical path) is merged once; two different files with one module
 // identity clash (E0808). Items come out in a fixed order: the prelude first, then each
 // module's imports before its own items, so the entry file is last (`Program.order`).
@@ -344,7 +344,7 @@ fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
     false
 }
 
-/// The OS error text for a file that can't be read (the common cases, as tests/oracle records).
+/// The OS error text for a file that can't be read (the common cases, as tests/expected records).
 pub fn read_error(path: List[u8]) -> List[u8] uses fs {
     match fs.kind(path) {
         fs.Missing => sys.lit("No such file or directory (os error 2)")

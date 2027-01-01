@@ -16,7 +16,7 @@
 //
 // Semantics are the language's, statement for statement, with nothing undefined: checked
 // arithmetic is `llvm.*.with.overflow` and an explicit trap branch (the runtime's ei_trap with
-// the message and the encoded line, so traps print and exit as the oracle records), bounds
+// the message and the encoded line, so traps print and exit as the recorded results say), bounds
 // checks are an `icmp uge` and a trap branch, division checks zero and MIN / -1 first, shifts
 // check the count. Flags only restate what a check or a language rule proved: `nsw`/`nuw` on
 // checked arithmetic past its trap branch, `inbounds` GEPs, `noalias`/`noundef`/
@@ -7600,7 +7600,7 @@ fn test_main(inout e: E, p: lower.P, file: List[u8]) {
 
 /// A library's entry points: `eider_<name>` for each `export fn`, with the C convention of
 /// the header (lower.header), calling it after naming "lib" as the trap file (as
-/// tests/oracle expects); for WebAssembly also exported under that name.
+/// tests/expected expects); for WebAssembly also exported under that name.
 ///
 /// A program (`lib` false, #289) defines them too, for the C code it links to call back. There the
 /// trap files are main's own, the body runs between ei_callback_enter and _leave (a trap or a wait

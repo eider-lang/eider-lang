@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the compiler and runs the compile-fail, run and oracle suites against several clang
+# Builds the compiler and runs the compile-fail, run and recorded-results suites against several clang
 # versions (#169): programs are built by clang from LLVM (the backend writes textual IR,
 # docs/compiler.md "Backends"), and the verify run otherwise sees only the clang installed on
 # the development machine.
@@ -179,11 +179,11 @@ for n in $versions; do
     rm -f "$d/usual.ll" "$d/this.ll"
     steps="$steps, the same compiler"
     # 5. the programs
-    EIDERC="$d/eiderc" sh scripts/test-compiler.sh --programs > "$d/oracle.log" 2>&1; orc=$?
-    if grep -q "^FAIL" "$d/oracle.log" || [ $orc != 0 ]; then
-      echo "FAIL clang $n ($v): scripts/test-compiler.sh --programs (exit $orc)"; grep -A6 "^FAIL" "$d/oracle.log" | head -24; tail -3 "$d/oracle.log"; fail=1; continue
+    EIDERC="$d/eiderc" sh scripts/test-compiler.sh --programs > "$d/programs.log" 2>&1; orc=$?
+    if grep -q "^FAIL" "$d/programs.log" || [ $orc != 0 ]; then
+      echo "FAIL clang $n ($v): scripts/test-compiler.sh --programs (exit $orc)"; grep -A6 "^FAIL" "$d/programs.log" | head -24; tail -3 "$d/programs.log"; fail=1; continue
     fi
-    steps="$steps, programs ($(grep -c '^ok' "$d/oracle.log") groups ok)"
+    steps="$steps, programs ($(grep -c '^ok' "$d/programs.log") groups ok)"
   fi
   echo "ok   clang $n ($v): $steps; $(( $(date +%s) - t0 ))s" | tee "$d/ok"
   sh scripts/green.sh write "$key" $unit "$c" < "$d/ok"

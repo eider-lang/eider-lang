@@ -1,4 +1,4 @@
-// diag: diagnostics, rendered exactly as tests/oracle records them (human and --json).
+// diag: diagnostics, rendered exactly as tests/expected records them (human and --json).
 // Messages are bytes so they can go to stderr.
 
 import core.sys

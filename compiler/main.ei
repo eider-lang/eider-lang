@@ -10,7 +10,7 @@
 // `-l <lib>` (repeatable) links a C library into build, run, test and build --lib.
 // `--wasm` checks (and emits) the file as a WebAssembly module (a library whose exports take
 // and return integers and bool, no threads: E0806): `check --wasm`, `emit-llvm --wasm`,
-// `emit-header --wasm` (the .d.ts and the loader, \x01-separated, as tests/oracle records them) and
+// `emit-header --wasm` (the .d.ts and the loader, \x01-separated, as tests/expected records them) and
 // `build --wasm` / `run --wasm` (<name>.wasm, <name>.d.ts, <name>.js; wasm.ei). `test`
 // ignores it, as it ignores `--lib`. `build --wasm-core` builds a program (with `main`) as a
 // WebAssembly module whose imports are the C core's ABI (env.ec_*; wasm.ei): the seed.
@@ -251,7 +251,7 @@ fn usage_error(msg: List[u8]) uses io {
     env.exit(2)
 }
 
-/// No command at all: the usage text on stderr, exit 2 (as tests/oracle records).
+/// No command at all: the usage text on stderr, exit 2 (as tests/expected records).
 fn usage() uses io {
     io.err(usage_text())
     env.exit(2)
@@ -664,7 +664,7 @@ fn parse_args() -> Args uses io, fs {
     Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, filter, bench, strict, update, all, uses_fn, tree_only, None, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, one, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
 }
 
-/// Print `d` as tests/oracle records: JSON on stdout, or the rendered form (against the source of
+/// Print `d` as tests/expected records: JSON on stdout, or the rendered form (against the source of
 /// the file it is in) on stderr. Module prefixes in the text are shown as `module.Name`.
 fn report(d: diag.Diag, a: Args, src: List[u8]) uses io, fs {
     let mut d2 = d.copy()
@@ -1523,7 +1523,7 @@ fn main() uses io, fs, net, clock {
         }
         bef = Some(b)
     }
-    // `comptime` constants are evaluated between loading and checking, as tests/oracle expects
+    // `comptime` constants are evaluated between loading and checking, as tests/expected expects
     // what `sys.ARCH` and `sys.OS` are in this program: the target's
     let (t_arch, t_os) = driver.target_names(a.target, a.wasm || a.wasm_core)
     // the code of modules that nothing changed for is taken from the last build (kept.ei)

@@ -1,6 +1,6 @@
 # The self-hosted compiler (`eiderc`)
 
-Status: C1 to C7 done: eiderc is self-hosted (since #127 the seed is `seed/eiderc.wasm`, the compiler as WebAssembly, with the translator `seed/wasm2c.c`), its observable behaviour is recorded in `tests/oracle/` ("C7: recording the oracle"), and the compiler builds from the seed with only a C compiler ("Bootstrap chain"). Next is C8 (the language work and the parity quirks listed in "C8 candidates"). This file owns the plan; update it as stages land.
+Status: C1 to C7 done: eiderc is self-hosted (since #127 the seed is `seed/eiderc.wasm`, the compiler as WebAssembly, with the translator `seed/wasm2c.c`), its observable behaviour is recorded in `tests/expected/` ("C7: recording the expected results"), and the compiler builds from the seed with only a C compiler ("Bootstrap chain"). Next is C8 (the language work and the parity quirks listed in "C8 candidates"). This file owns the plan; update it as stages land.
 
 Progress: **C1 done** (lexer, interner, diagnostics rendering; `scripts/test-compiler.sh`).
 **C2 done** (parser to the AST arena, `eiderc parse` dump, parse-error corpus and AST goldens).
@@ -15,8 +15,8 @@ through core/sys.ei's externs. **Comptime is done** (`const X: T = comptime expr
 "C7: comptime"). **Threads are done** (`spawn`, Task, Mutex, Chan, the `threads`
 capability; see "C7: threads"). **Driver parity is done** (`test --compile-fail`, the binary
 and core-object cache, work directories, `--help`; see "C7: driver"). **C7 done**: the tests'
-expected results are recorded in `tests/oracle/`, and everything builds from the seed (see
-"C7: recording the oracle").
+expected results are recorded in `tests/expected/`, and everything builds from the seed (see
+"C7: recording the expected results").
 
 ## Goal
 
@@ -78,11 +78,11 @@ the C of stages 2 and 3.
 
 eiderc was bootstrapped from an earlier implementation of the language, written in Rust and
 kept in a separate repository. Until C7 it was the first stage of the chain (it built stage1;
-the first seed, committed at C6, came out of that chain) and the differential oracle of the
+the first seed, committed at C6, came out of that chain) and the reference implementation of the
 compiler tests: `compiler/` had to build with it, and eiderc was ported pass by pass to
 reproduce its observable behaviour. At C7, once eiderc reached parity, that behaviour
 (diagnostics, dumps, program output, headers, wasm loaders) was recorded once into
-`tests/oracle/` by a one-off script (`scripts/record-oracle.sh`, commit 8446756, deleted
+`tests/expected/` by a one-off script (`scripts/record-expected.sh`, commit 8446756, deleted
 afterwards) and the earlier implementation was retired; nothing in this repository builds or
 runs it. Where eiderc still reproduces one of its quirks for compatibility with those
 recordings, the quirk is listed under "C8 candidates"; the bugs eiderc fixed deliberately have
@@ -104,7 +104,7 @@ and portable per target, instead of being a string inside a compiler.
 ## Language contract
 
 The language is what the test suites specify, with the expected results recorded in
-`tests/oracle/`:
+`tests/expected/`:
 
 - `tests/checks/fail` and `tests/checks/pass`: every diagnostic code with its exact position.
 - `tests/run/*.ei` + `.out`: runtime behaviour, including evaluation order and traps.
@@ -177,13 +177,13 @@ seed supports:
 ## C3: checking
 
 `eiderc check` runs lex, parse, `resolve.load_from` (module graph) and `check.check`, and prints
-`ok` or the diagnostics exactly as tests/oracle records them (`--json` byte for byte);
+`ok` or the diagnostics exactly as tests/expected records them (`--json` byte for byte);
 `eiderc ir` dumps the typed IR.
 
 - **Fixed passes, fixed order.** `check.ei` runs: type templates, non-generic types,
   function names, constants, every signature, test bodies, then function bodies in *reverse*
   order (popped from a stack). This order decides which error (and which file) comes first
-  in a program with several errors, as tests/oracle records it, and the order of the rest
+  in a program with several errors, as tests/expected records it, and the order of the rest
   ("Several errors").
 - **Names.** An imported module's items are named `<module name>__Name` (the stem, or since
   C8.3 `<stem>__0<package>...` for a module in a package: "C8.3: packages and modules"), and the checker sees one
@@ -204,7 +204,7 @@ seed supports:
   source evaluation order, variable reads are explicit `read`s of places (local, field,
   bounds-checked element, enum payload), `&&`/`||` and `match` are lowered to `if`, `for`
   loops to `loop` with a `step` block (what `continue` runs). Constants are folded values.
-- **Tests.** `scripts/test-compiler.sh` compares `check --json` with the oracle on
+- **Tests.** `scripts/test-compiler.sh` compares `check --json` with the recorded results on
   tests/checks (51/74 in scope at C3, 64/74 since C5, 69/74 since FFI, 72/74 since comptime,
   all agree), tests/run (3/11, then 8/11, then 9/11, then 10/11), and eiderc's own cases
   (229 at C3, 418 since C5, 456 since FFI, 503 since comptime) in
@@ -212,14 +212,14 @@ seed supports:
   `eiderc test --compile-fail`; helper modules in `lib/`); IR goldens live in
   `compiler/tests/ir`. `scripts/fuzz-check.sh` (packages/fuzz) mutates v0 programs; it holds
   eiderc to crash and consistency invariants and compares `check --json` with the seed ("C7:
-  recording the oracle"); run it after checker changes.
+  recording the expected results"); run it after checker changes.
 - **Quirks once kept for compatibility with the recorded expectations** are settled: see "C8
   candidates" (#6, 0.10.2).
 
 ## C5: checking S1–S3
 
 `check.ei` covers the rest of the language that `compiler/`, std and the packages use:
-everything in them checks `ok`, as tests/oracle records, once core/sys.ei's `extern` fns are
+everything in them checks `ok`, as tests/expected records, once core/sys.ei's `extern` fns are
 replaced by stubs (and, since "C7: FFI", without stubs).
 
 - **S1.** Tuples (types, literals, `.0`, patterns, `let (a, b) =`); generic types and
@@ -231,7 +231,7 @@ replaced by stubs (and, since "C7: FFI", without stubs).
   E0603), inherent and generic methods, `Self`, `?` (E0406), `if let`, nested patterns.
   Bodies are checked from a stack of pending instances, which fixes which error comes
   first. Option and Result come from **`core/prelude.ei`** (its text fixes the positions
-  tests/oracle records for prelude items), which `resolve.load_from` reads from the toolchain root:
+  tests/expected records for prelude items), which `resolve.load_from` reads from the toolchain root:
   `$EIDER_ROOT`, else the parent of the directory holding the eiderc binary (argv[0]),
   else the current directory.
 - **S2.** String, List, Map, Box with their associated functions and methods, `len`,
@@ -260,7 +260,7 @@ drop (ir.ei, "Ownership"), so lowering only prints them: S_READ is a bitwise cop
 of owned data), S_CLONE calls the type's clone, S_DROP its drop, S_MOVE is a bitwise copy
 whose source is dead. (Since C8.1 a clone of a String, List, Map or Box shares its buffer; see "C8.1: copy-on-write".)
 
-- **Layout** (fixed where it is observable; Map behaviour is what tests/oracle records): tuples are structs `f<n>`; String is the
+- **Layout** (fixed where it is observable; Map behaviour is what tests/expected records): tuples are structs `f<n>`; String is the
   runtime's `ei_String`; List[T] `{ T *d; uint64_t len, cap; }` (grows by doubling from 4);
   Map[K, V] an open-addressing table `{ K *k; V *v; uint8_t *s; uint64_t len, cap,
   used; }` (slot states empty/used/deleted, capacity a power of two from 8, grows when
@@ -315,7 +315,7 @@ whose source is dead. (Since C8.1 a clone of a String, List, Map or Box shares i
   arrays and Lists; copies that don't share; drops on return/break/continue/`?`/match arms;
   generic functions, types and methods with several instances; closures capturing owned
   values, stored, copied and returned; `?` on Option and Result): 31/31 in-scope run tests
-  agree with the oracle, every run is clean under UBSan at -O2 and ends with 0
+  agree with the recorded results, every run is clean under UBSan at -O2 and ends with 0
   outstanding allocations ("leaks"), and `emit-c` of every run test is byte-identical twice
   and from a copy of the test directory at another path ("determinism").
 - **Self-hosting** before FFI landed: with core/sys.ei's extern fns stubbed in a scratch
@@ -395,7 +395,7 @@ capability encapsulation ("Language work" item 5) came with
   with `EIDER=eiderc` (C and C++ consumers, static and shared, trap exit code),
   `compiler/tests/export/run.sh` (more types, nested records, an imported module's export,
   two libraries in one program, headers as C11 and C++ with -Werror), and `check --lib` and
-  `emit-header` against the oracle. `eiderc check` accepts core/sys.ei, std and
+  `emit-header` against the recorded results. `eiderc check` accepts core/sys.ei, std and
   `compiler/main.ei` (no `unsupported` left in them).
 
 ## C7: comptime
@@ -406,7 +406,7 @@ graph and checking: `consteval.eval_all`, called by main.ei between
 `resolve.load_from` and checking (check.ei still answers `unsupported` for a comptime
 constant it is handed, so a caller that skips it finds out).
 
-- **Semantics** (as tests/oracle records them). Each comptime constant in item order: if its type isn't
+- **Semantics** (as tests/expected records them). Each comptime constant in item order: if its type isn't
   spelled as an integer type or `bool`, E0807 at the constant's name. Otherwise an
   evaluator program is checked: the program without any `main` (imported modules' too),
   test blocks or comptime constants not yet evaluated, plus `fn __ct() -> T { return expr }`
@@ -460,7 +460,7 @@ constant it is handed, so a caller that skips it finds out).
   memory: llvm.ei builds that export as `eider.raw.<name>` and wasm.ei's generated C wrapper
   (core/wasm/marshal.c) exports `eider_<name>` over it (core/wasm/README.md, "Values across
   the boundary"). A program that uses a thread type (`Task`, `Mutex`, `Chan`, so also
-  `spawn`) gets E0806 at 1:1 after everything else is checked (as tests/oracle records:
+  `spawn`) gets E0806 at 1:1 after everything else is checked (as tests/expected records:
   the thread type is noted while checking, the error reported at the end). Until eiderc
   checks threads, `spawn` stops checking with `unsupported`, which becomes
   that E0806. The compile-fail runner reads `// mode: wasm` and
@@ -489,7 +489,7 @@ constant it is handed, so a caller that skips it finds out).
   recorded text byte for byte (`emit-header --wasm` prints both: declarations, `\x01`,
   loader naming the module `@WASM@`). Only this command needs clang and wasm-ld.
 - **Tests.** The two `e0806_*` compile-fail tests; "wasm" in `scripts/test-compiler.sh`:
-  `check --wasm` and `emit-header --wasm` against the oracle, then
+  `check --wasm` and `emit-header --wasm` against the recorded results, then
   `compiler/tests/wasm/run.sh`: `tests/wasm/core.sh` (core/wasm warning-free for wasm32 and
   as `-fsyntax-only -nostdinc` freestanding C on the host; the emitted C of the wasm tests
   likewise), `tests/wasm/run.sh` with `EIDER=eiderc`, and `compiler/tests/wasm/*.ei` (every
@@ -517,7 +517,7 @@ cross threads only by move (the spawned closure, `send`) or by copy under the lo
   "`update` takes exactly one closure"; the closure is checked against `fn(T) -> T` with
   that hint), `send`, `recv` (-> `Option[T]`), `close`; anything else is E0115, also a
   method a user `impl` adds to `Mutex[i32]` (the built-in methods are tried first).
-  None needs an assignable receiver or a capability. Diagnostics match tests/oracle byte for byte.
+  None needs an assignable receiver or a capability. Diagnostics match tests/expected byte for byte.
 - **IR** (ir.ei): types T_TASK/T_MUTEX/T_CHAN (types.ei; `task_of` also interns
   `fn() -> T`); builtins B_SPAWN, B_TASK_JOIN, B_MUTEX_NEW/GET/SET/UPDATE,
   B_CHAN_NEW/SEND/RECV/CLOSE (no new statement kinds). Receivers are borrowed operands;
@@ -569,7 +569,7 @@ cross threads only by move (the spawned closure, `send`) or by copy under the lo
 The rest of the driver, so every command the tests use exists in eiderc.
 
 - **`eiderc test --compile-fail [<dir>]`** (`suite.ei`; default `tests/checks`): the
-  compile-fail runner, with the lines and exit code tests/oracle records. Each `<dir>/fail/*.ei` starts with
+  compile-fail runner, with the lines and exit code tests/expected records. Each `<dir>/fail/*.ei` starts with
   `// expect: CODE LINE:COL` (the header is line 1 of the file as compiled) and must fail
   with exactly that code and position; if the diagnostic carries a fix, `diag.apply_fix`
   applies it (columns in Unicode scalar values) and the fixed source must compile
@@ -616,7 +616,7 @@ The rest of the driver, so every command the tests use exists in eiderc.
   an unknown option, an unknown command, a missing source file, a stray second file, `-o`/`-l`
   without a value, or `--compile-fail` with another command is a one-line `eiderc:` error
   plus a pointer to `--help`, exit 2 (unknown flags are not silently ignored). The text is
-  recorded (tests/oracle/compiler/main.help, the version written `<VERSION>`).
+  recorded (tests/expected/compiler/main.help, the version written `<VERSION>`).
 - **Program arguments** (C300). `eiderc run <file> [options] [--] args...`: a word after the
   file that isn't an option goes to the program, and after `--` every word does, options
   included (`eiderc run server.ei --release -- --port 80`); the program sees them after its
@@ -635,15 +635,15 @@ The rest of the driver, so every command the tests use exists in eiderc.
   `EIDER_CFLAGS` and the core in the key; concurrency; no work directory left; `off`) and
   "usage".
 
-## C7: recording the oracle
+## C7: recording the expected results
 
 With parity reached (tests/checks 74/74, the compile-fail runner at 42/42 coverage, every
 run, wasm, export and thread test), the tests' expected results were recorded and the build
 moved to the seed alone ("History"), in three steps.
 
-- **The oracle.** A one-off script recorded, for every input the differential tests compare
+- **The recorded results.** A one-off script recorded, for every input the differential tests compare
   eiderc against, each observable result to
-  `tests/oracle/<source path without .ei>.<kind>`: 840 text files, 182 KB. Kinds:
+  `tests/expected/<source path without .ei>.<kind>`: 840 text files, 182 KB. Kinds:
   `.front` (the lex/parse diagnostic of a file, filtered as test-compiler.sh's front end
   does; written only when there is one: 117 files, every other .ei in the repository must
   have none), `.check.json` (`check --json`, `--wasm` for `// mode: wasm` files; 648 with the
@@ -656,15 +656,15 @@ moved to the seed alone ("History"), in three steps.
   message) is written `<root>`, and the tests write eiderc's output the same way before
   comparing.
 - **The tests read it.** `scripts/test-compiler.sh` and `compiler/tests/wasm/run.sh` compare
-  with the oracle (same commands, same comparisons, same in-scope rules as the live
+  with the recorded results (same commands, same comparisons, same in-scope rules as the live
   differential tests they replaced, which the whole script was checked against before the
   switch), so the tests kept their strength. A compiler/tests/wasm
-  file whose first line is `// oracle differs: <why>` (long.ei: the recorded output cut
+  file whose first line is `// recorded differs: <why>` (long.ei: the recorded output cut
   lines at 511 bytes) must differ from its recorded node output, and is checked against its
-  hand-written `X.out`. **`BLESS=1 sh scripts/test-compiler.sh`** rewrites every oracle file
+  hand-written `X.out`. **`BLESS=1 sh scripts/test-compiler.sh`** rewrites every recorded file
   (and the lex/parse/IR goldens) from eiderc's output: that is how expected behaviour changes
-  from now on, after reviewing the diff (`git diff tests/oracle`). It never rewrites a
-  hand-written `X.out` or an `oracle differs` file's `.node`.
+  from now on, after reviewing the diff (`git diff tests/expected`). It never rewrites a
+  hand-written `X.out` or a `recorded differs` file's `.node`.
 - **Everything builds with eiderc.** `scripts/ei` builds `target/eiderc` from
   `seed/eiderc.c` with `$CC` when it is missing or older than the seed or anything in
   `core/`, then runs it; eiderc links the C core itself (the old `-l eider_core` archive and
@@ -676,7 +676,7 @@ moved to the seed alone ("History"), in three steps.
   from the seed ("Bootstrap chain"). `scripts/verify.sh`'s compile-fail leg is
   `eiderc test --compile-fail tests/checks`.
 - **The fuzzer** (`packages/fuzz`, `scripts/fuzz-check.sh`) needed a second compiler. The
-  previous seed is no independent oracle (it is the same source until the compiler changes),
+  previous seed is no independent results (it is the same source until the compiler changes),
   so the fuzzer became a crash and consistency fuzzer that needs none: per mutant, `check
   --json` ends in 30 s with exit 0 and no output or exit 1 and one diagnostic, nothing on
   stderr; `emit-c` succeeds exactly when `check` does and fails with the same code; a program
@@ -825,7 +825,7 @@ first diagnostic).
   commands, `resolve.load_from` for imports and `ide.analyze` use the recovered tree, so
   checking goes on after syntax errors ("Several errors").
 - **Tests.** scripts/test-compiler.sh's `recover` section: compiler/tests/recover/*.src
-  (several independent errors each; `.src`, not `.ei`, so the front-end loop and the oracle
+  (several independent errors each; `.src`, not `.ei`, so the front-end loop and the recorded results
   don't see them) against their `.recover` goldens (BLESS=1 rewrites them), and for every
   `.ei` in the repository the first diagnostic of `front.report` equals `eiderc parse
   --json`'s error, and without one the dump is `eiderc parse`'s.
@@ -894,19 +894,19 @@ first diagnostic, so its output, tests/checks' 74/74 and the 42/42 coverage are 
   `{"note":"..."}` line with --json). Exit codes are unchanged (1), and nothing is lowered or
   built after an error. `ide.analyze` returns every diagnostic (no cap), and the IDE
   recording goes on after errors.
-- **Tests.** The oracle (tests/oracle, `BLESS=1`) gained lines only after the first: for
+- **Tests.** The recorded results (tests/expected, `BLESS=1`) gained lines only after the first: for
   every changed file the recorded text is a prefix of the new one. compiler/tests/check/multi
   holds programs with several errors (across functions, unknown names used repeatedly, an
   error value used in later statements, errors after resolution errors, items, generics,
   comptime, the `--max-errors` cap); `scripts/test-compiler.sh` compares everything `check
-  --json` and `check` print for them with the oracle (X.check.json, X.check.err). The
+  --json` and `check` print for them with the recorded results (X.check.json, X.check.err). The
   fuzzer holds every line of `check --json` to be a diagnostic, none repeated, and only the
   first line to equal the reference compiler's.
 
 ## C8 candidates: parity quirks to fix deliberately
 
 eiderc kept a list of behaviours only for compatibility with the recorded expectations in
-`tests/oracle/`. They are settled (#6, decision C948; 0.10.2 fixed the last of them):
+`tests/expected/`. They are settled (#6, decision C948; 0.10.2 fixed the last of them):
 
 - `Enum.Variant` names a variant of any enum, with or without a payload, as a value and as a
   pattern, also for an enum of an imported module and inside it (tests/run/enum_qualified.ei).
@@ -1119,8 +1119,8 @@ lldb are not installed here). At -O2 the variables of inlined functions are opti
 **Tests.** Until it became the default (C440), `scripts/llvm-diff.sh` ran every
 run test through both backends and required byte-identical stdout, stderr and exit codes at
 -O0, -O2 (with LTO), with `-DEI_RT_COUNT_ALLOCS` and under ASan+UBSan; it is gone (C440).
-The reference is now the recorded oracle: scripts/test-compiler.sh's run, sanitize and leaks
-legs build every run test with the LLVM backend and compare it with tests/oracle's `.run` and
+The reference is now the recorded results: scripts/test-compiler.sh's run, sanitize and leaks
+legs build every run test with the LLVM backend and compare it with tests/expected's `.run` and
 `.test` files. compiler/tests/llvm/run.sh (verify.sh's "llvm" leg, skipped with the reason
 when clang 17+ is missing) checks the C ABI, the AArch64 signatures (a64.sh) and the DWARF;
 scripts/selfhost.sh checks that two stages emit byte-identical IR for compiler/main.ei.
@@ -1420,7 +1420,7 @@ development (docs/design/memory-model.md is the charter for the memory model). W
 waves. Within a wave, items touch different files and run in parallel; a wave starts when the
 previous one is merged, the seed regenerated and `scripts/verify.sh` is ALL GREEN.
 
-Rules for every item: diagnostics keep the first-error contract; oracle changes only through
+Rules for every item: diagnostics keep the first-error contract; recorded results change only through
 reviewed `BLESS=1` runs with the diff explained; no item commits `seed/eiderc.c` (the seed is
 regenerated once per wave after the merge); `compiler/` uses a new feature only after the
 seed that supports it is committed; each item adds compile-fail and run tests, a docs section,
@@ -1437,7 +1437,7 @@ and leaves the analyzer building.
 | 3 | **8.7 `Ref[T]`** (done: "C8.7: `Ref[T]`") | shared mutable handle with scoped `read`/`update`, run-time conflict check, not sendable | 8.4 |
 | 4 | **8.8 Closures by reference** | non-escaping closures capture by reference | 8.6 |
 | 4 | **8.9 Std on the new base** | std speaks `String`, uses traits and references; `List[u8]` workarounds and `sys.lit` byte loops go | 8.2, 8.4, 8.5, 8.6 |
-| 4 | **8.10 Parity quirks** | fix each item in "C8 candidates" deliberately (wasm loader bugs, checker quirks), re-blessing the oracle per item | — |
+| 4 | **8.10 Parity quirks** | fix each item in "C8 candidates" deliberately (wasm loader bugs, checker quirks), re-blessing the recorded results per item | — |
 | 5 | **8.11 Comptime interpreter** (#7; done: "C8.11: the comptime interpreter") | evaluate `comptime` by interpreting the IR: no C compiler at compile time, no capabilities by construction | — |
 | 5 | **8.12 Performance** | smaller generated C, one C file per module compiled in parallel, incremental front end keyed by module hash | 8.3 |
 | 5 | **8.13 Tooling** | `eiderc fmt` (formatter); analyzer: rename, workspace symbols, signature help, inlay hints, formatting; tree-sitter grammar generated from the compiler grammar | 8.9 |
@@ -1608,7 +1608,7 @@ through its eider.lock, and builds with a compiler that knows package imports.
 
 `String`, `List[T]`, `Map[K, V]` and `Box[T]` share their heap buffer between copies
 (docs/design/memory-model.md, "Copy-on-write values"). Semantics are unchanged: values are
-still values, and every test and oracle file behaves byte for byte as before. The checker
+still values, and every test and recorded file behaves byte for byte as before. The checker
 already decided every clone, move and drop (ir.ei, "Ownership"); only what they cost changed.
 
 - **Layout.** The core's shared buffer (core/RUNTIME.md, "Shared buffers"): a 16-byte header
@@ -1787,7 +1787,7 @@ it, and implementable by the type's own package. Code: check.ei's "Operation tra
 "Bounds of generic code" sections, lower.ei's "operation traits" glue, ir.Ir.impls. `compiler/`
 uses none of it until the next seed.
 
-**The prelude** gains, after Option and Result (so every position tests/oracle records for
+**The prelude** gains, after Option and Result (so every position tests/expected records for
 prelude items is unchanged):
 
 ```eider
@@ -1933,7 +1933,7 @@ has no generic instances); in a program with them it rechecks each used generic 
 **Known limits.** A program that shadows a language trait can't implement that trait. The order of a Map's printed
 entries follows its slots (fixed for a given insertion history, not sorted). `main`'s `Err` is still printed only for the types C8.2 lists.
 
-**Oracle changes** (`BLESS=1`, reviewed): only messages, positions unchanged. Tests whose
+**Recorded results changes** (`BLESS=1`, reviewed): only messages, positions unchanged. Tests whose
 program became valid were changed to keep failing with the same code at the same place,
 with a type that still lacks the trait (a Mutex, Chan, Task or fn value inside): e0401_*
 for `==` on Maps, Lists of Maps and records holding Maps, `<` on Lists, tuples and bools,
@@ -2336,7 +2336,7 @@ has no Copy).
 **Codes.** New: E0307 (a mutable alias of a read-only place), E0308 (the protection rule).
 Changed: none of the existing messages; E0301 gains the two reference cases above.
 
-**Oracle changes** (`BLESS=1`, reviewed): only additions: the new compile-fail cases and the
+**Recorded results changes** (`BLESS=1`, reviewed): only additions: the new compile-fail cases and the
 pass case in the runner outputs (tests/checks, compiler/tests/check), the coverage lines
 (52 to 54 codes), the new cases' check.json and the multi case refs.check.{json,err}. No
 recorded output of an existing program changed. The IR goldens (compiler/tests/ir: forms,
@@ -2615,7 +2615,7 @@ at the last holder through a Ref log, nested access of different Refs and nested
 one, a graph of Refs, a List of Refs, closures with `inout` parameters called directly,
 through a fn type and through a function; hand-checked .out, leak-free, sanitizers);
 refs_conflict.ei and refs_conflict_{update,set,get,read}.ei (each overlap traps with its
-message and line; the oracle records them). Compile-fail (compiler/tests/check/fail):
+message and line; the recorded results have them). Compile-fail (compiler/tests/check/fail):
 `e0411_mutex_of_ref`, `e0411_mutex_new_ref`, `e0411_chan_record_ref`,
 `e0411_task_result_ref`, `e0411_spawn_captures_ref`, `e0304_closure_param_inout`,
 `e0304_closure_param_not_inout`, `e0304_closure_arg_needs_inout`,
@@ -2689,7 +2689,7 @@ seed, each with a regression test. Code: lower.ei (`op`, `put_line`, `files_tabl
    (variants with and without payloads, records, Lists, generics, Option and Result of them,
    `to_string`).
 
-**Oracle changes** (`BLESS=1`, reviewed): compiler/tests/run/modules.run prints `South`,
+**Recorded results changes** (`BLESS=1`, reviewed): compiler/tests/run/modules.run prints `South`,
 `West`, `North`, `East` (was `geo__South` ...); modules.test names `compiler/tests/run/lib/
 geo.ei:46` (was the entry's `modules.ei:46`); the comptime evaluator's trap in an imported
 module names that module (e0807_comptime_mod_trap: `(compiler/tests/check/fail/../lib/
@@ -2734,8 +2734,8 @@ leave joining to the compiler.
 **Tests.** Run: compiler/tests/run/escapes.ei (`\r\n`, `\x41\x7f\x1b`, `\u{...}` of one to four
 UTF-8 bytes up to 10FFFF, joined literals, a String built from joined literals, escaped
 backslashes; hand-checked .out); lexer: compiler/tests/lex/escape_*.ei (each refusal, with
-its position; the oracle records them) and compiler/tests/lex_ok/escapes.ei (the tokens: one
-literal for three joined ones, two for literals on two lines). No oracle file changed.
+its position; the recorded results have them) and compiler/tests/lex_ok/escapes.ei (the tokens: one
+literal for three joined ones, two for literals on two lines). No recorded file changed.
 
 ## C8.18: type aliases
 
@@ -2860,7 +2860,7 @@ patterns over a List, nested and with `mut`; hand-checked .out, leak-free, sanit
 Compile-fail: `e0101_for_refutable`, `e0410_for_pattern_shape`, `e0405_map_keys_args`,
 `e0116_impl_map_keys`; e0401_heap_for_map (a Map wasn't iterable) became
 `e0401_heap_for_box`. The `for` E0401 help now lists a Map: "iterate over a List, an array, a
-Map, a range ..." (oracle: the three cases with that help).
+Map, a range ..." (recorded results: the three cases with that help).
 
 ## C8.15: take and replace
 
@@ -2946,7 +2946,7 @@ one function, no conversion when the types agree, explicit `AppError.from(...)` 
 argument, a generic target `Tagged[T]`; hand-checked .out, leak-free, sanitizers).
 Compile-fail: `e0604_from_orphan`, `e0602_from_signature`, `e0602_from_caps`,
 `e0603_from_no_source`, `e0603_trait_type_args`, `e0107_from_twice`, `e0401_from_call_no_impl`,
-`e0401_try_no_from`. Oracle: the IDE goldens' prelude symbol count (90 to 93: the trait, its
+`e0401_try_no_from`. Recorded results: the IDE goldens' prelude symbol count (90 to 93: the trait, its
 method and its parameter), and compiler/tests/parse/impl_trait_not_name.ei, which named
 `List[i32]` as a trait and now uses a tuple (`impl (i32, i32) for A`; same error, column 21)
 since a generic trait name parses.
@@ -3078,7 +3078,7 @@ and otherwise a `default_T()` glue that fills each part (`T r = {0}; r.f0 = ...`
 changes for a program that doesn't call `default` or `take` on a new type: no glue, the same
 C (checked for every run test, benchmark, example and eiderc itself).
 
-**Oracle changes** (`BLESS=1`, reviewed): the IDE goldens' prelude symbol count (two more:
+**Recorded results changes** (`BLESS=1`, reviewed): the IDE goldens' prelude symbol count (two more:
 the trait and its method); compiler/tests/check/multi/e0115.ei (e0115_take_no_empty) used a record of
 an i32, which has a Default now, so it holds a Chan instead (same error, same position), and
 its help is the new one.
@@ -3897,7 +3897,7 @@ Tests: compiler/tests/run/patterns.ei (hand-checked .out, no leaks), compiler/te
 patterns.ei, tests/checks/fail/e0117_*, e0118_*, compiler/tests/check/multi/e0101.ei (e0101_range_gap),
 e0101_guard_not_exhaustive.ei, e0102_after_constant.ei, e0410_record_missing_field.ei,
 e0113_record_field.ei; compiler/tests/check/fail/e0001_or_pattern_binds.ei became
-e0117_or_pattern_binds.ei (a reviewed oracle change).
+e0117_or_pattern_binds.ei (a reviewed results change).
 
 ## C8.31: default methods
 
@@ -4304,13 +4304,13 @@ Each with a design note, compile-fail tests and new codes:
 
 | Id | Scope | Done when |
 |---|---|---|
-| C1 ✅ | `lex`, `intern`, `diag`; `eiderc lex` dumps tokens | every `.ei` in the repo plus `compiler/tests/lex` agrees with the oracle on lexer errors (JSON); golden dump in `compiler/tests/lex_ok` |
+| C1 ✅ | `lex`, `intern`, `diag`; `eiderc lex` dumps tokens | every `.ei` in the repo plus `compiler/tests/lex` agrees with the recorded results on lexer errors (JSON); golden dump in `compiler/tests/lex_ok` |
 | C2 ✅ | `parse` to the AST arena; `eiderc parse` dumps the AST | every `.ei` in the repo parses; parse errors (E0001) match the recorded positions, including the one-file-per-error-path corpus in `compiler/tests/parse`; golden dumps in `compiler/tests/parse_ok` |
 | C3 ✅ | `resolve` + `check` for the v0 language (ints, bool, str, records, enums, arrays, control flow, `inout`, capabilities, const folding), producing the typed IR (`eiderc ir`) | v0 compile-fail and compile-pass tests match |
 | C4 ✅ | `lower` + C for v0 (plus non-generic payload enums) against `core/eider_rt.*`; driver (`emit-c`, `build`, `run`, `test`) | v0 run tests match (stdout, stderr, exit code, for `run` and `test`); C is `-pedantic -Wall -Wextra -Werror` clean at -O0 and -O2 and clean under UBSan (ASan/TSan when their runtimes exist) |
 | C5 ✅ | S1–S3: payload enums, generics, traits, Option/Result/`?`, tuples, patterns, String/List/Map/Box, closures | all the features `compiler/` itself uses; their tests match (checking ✅, lowering ✅) |
 | C6 ✅ | Self-host: stage1 builds stage2 builds stage3; fixed point; commit the seed | `scripts/selfhost.sh` green (stages compile `-Werror`, stage3 passes `scripts/test-compiler.sh`), `scripts/selfhost.sh --from-seed` reproduces the seed with only a C compiler |
-| C7 ✅ | Parity: modules/namespaces, FFI/export/`--lib`, threads, WASM, comptime, driver (`test --compile-fail`, cache, `--help`); then record the oracle in `tests/oracle/` and build everything from the seed ("History") | in a clean clone with only a C toolchain `verify.sh` ends ALL GREEN and `selfhost.sh` prints SELF-HOSTED |
+| C7 ✅ | Parity: modules/namespaces, FFI/export/`--lib`, threads, WASM, comptime, driver (`test --compile-fail`, cache, `--help`); then record the expected results in `tests/expected/` and build everything from the seed ("History") | in a clean clone with only a C toolchain `verify.sh` ends ALL GREEN and `selfhost.sh` prints SELF-HOSTED |
 | C8+ | See "C8 plan: the backlog" (waves 1–5). Language work above, the parity quirks in "C8 candidates", then std and package-manager rework; comptime by an IR interpreter instead of a C compiler ("C7: comptime") | per feature |
 
 ## C8.46: capability polymorphism
@@ -4559,9 +4559,9 @@ every case starts with a comment that has its name (`// e0110_out_of_scope`), so
 
 - Golden dumps per pass (`lex`, `parse`, `ir`), regenerated with a bless flag and
   reviewed in diffs.
-- Differential testing against the recorded oracle: the observable behaviour (diagnostics,
+- Differential testing against the recorded results: the observable behaviour (diagnostics,
   stdout, stderr, exit code, headers, wasm loaders) of every program in the suites must match
-  `tests/oracle/` ("C7: recording the oracle"). Expected
+  `tests/expected/` ("C7: recording the expected results"). Expected
   behaviour changes only through `BLESS=1 sh scripts/test-compiler.sh` and a reviewed diff.
 - Unit tests in Eider `test` blocks inside `compiler/`.
 - Fixed-point check in `scripts/selfhost.sh`.
@@ -4570,7 +4570,7 @@ every case starts with a comment that has its name (`// e0110_out_of_scope`), so
   than the recorded one.
 - `scripts/fuzz-check.sh`: crash and consistency fuzzing, plus `check --json` against the seed.
 - Every run test built through the LLVM backend at -O0, at -O2 under UBSan, with ASan and
-  TSan and with the runtime's allocation count, against the oracle; the emitted IR is
+  TSan and with the runtime's allocation count, against the recorded results; the emitted IR is
   deterministic (also from another directory).
 
 ## Layout
@@ -4590,7 +4590,7 @@ compiler/
   llvm_units.ei       the module cut into units ("C8.27")
   wasm.ei             `build --wasm` and `--wasm-core` ("C7: WebAssembly")
   tests/              pass-level golden tests (lex, lex_ok, check, ir, run, wasm, export, ide, pkgs, ...)
-tests/oracle/         the recorded expected results (scripts/test-compiler.sh, BLESS=1)
+tests/expected/         the recorded expected results (scripts/test-compiler.sh, BLESS=1)
 ```
 
 `compiler/` depends on `core` and `std` only.
@@ -5383,7 +5383,7 @@ e0301_same_type_cast_place.ei; compiler/tests/check/fail/e0301_read_before_inout
 What is not relaxed, because it is passed as a reference to the place: a variable, field or element (`f(inout p, p.x)`),
 an `as` to the value's own type, and two `inout` arguments of one root. The adversarial cases are in the E0301 tests above.
 Operators were E0301 in 0.7.0 as a precaution ("C8.67"); no program that compiled changes, and programs that were E0301
-now compile, so the two oracle cases that used an operator now use a place.
+now compile, so the two recorded cases that used an operator now use a place.
 
 ## C8.86: name resolution with a deadline (#59)
 
@@ -6634,7 +6634,7 @@ it compiles C, so they apply to the C core only, and the language's own traps (o
 conversion, division, shift, index) are the checks of generated code.
 
 **Without a sanitizer** the mask is 0 and nothing is appended: the IR is byte for byte what it
-was (the recorded `.ir`/`.ll` tests and the oracle are unchanged, and the compiler built by
+was (the recorded `.ir`/`.ll` tests and the recorded results are unchanged, and the compiler built by
 itself is a fixed point as before).
 
 **Cache.** A unit's key already has clang's whole command, so an instrumented object is never

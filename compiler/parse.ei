@@ -1,4 +1,4 @@
-// parse: tokens -> ast.Ast. A recursive-descent parser held to tests/oracle: the same
+// parse: tokens -> ast.Ast. A recursive-descent parser held to tests/expected: the same
 // grammar, the same error at the same token with the same message.
 //
 // `parse_all` goes on after an error ("recovery" below) and reports every one, with error
@@ -2710,7 +2710,7 @@ fn primary(inout p: P) -> Result[u32, diag.Diag] {
         node.a = n.sym
         match qualified(inout p, n.sym) {
             Some(q) => {
-                // the position stays at the qualifier, as tests/oracle expects
+                // the position stays at the qualifier, as tests/expected expects
                 node.a = q.sym
                 node.b = p.qual + 1
             }
@@ -3136,7 +3136,7 @@ fn pattern(inout p: P) -> Result[u32, diag.Diag] {
         let mut qual: u32 = 0
         match qualified(inout p, nm.sym) {
             Some(q) => {
-                // the position stays at the qualifier, as tests/oracle expects
+                // the position stays at the qualifier, as tests/expected expects
                 qual = p.qual + 1
                 nm = Name(q.sym, nm.line, nm.col)
             }

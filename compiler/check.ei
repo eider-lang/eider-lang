@@ -1,6 +1,6 @@
 // check: type checking, producing the typed IR. The checker runs its passes in a fixed
 // order and emits no C itself (lowering does). The order is part of the contract: it
-// decides which error is reported first, which must be the one tests/oracle records for the
+// decides which error is reported first, which must be the one tests/expected records for the
 // input (code, position, message, help, fix), and the order of the errors found after it
 // (see "Recovery").
 //
@@ -11,7 +11,7 @@
 // generic instances when a call needs them) and the most recent one is checked first. Errors in
 // imported modules name their file as the recorded expectations do: explicitly for types and
 // signatures, otherwise through `err_mod`, the module of the item being checked (left stale
-// while tests are checked, kept for compatibility with tests/oracle).
+// while tests are checked, kept for compatibility with tests/expected).
 //
 // Generics are monomorphized on demand: a generic type gets one definition per instance
 // (types.ei), a generic function or method one IR function per instance, checked with its

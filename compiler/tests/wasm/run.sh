@@ -1,11 +1,11 @@
 #!/bin/sh
 # eiderc's WebAssembly tests (scripts/test-compiler.sh, "wasm"). For each X.ei here:
 # `eiderc build --wasm` gives X.wasm, X.d.ts and X.js; `node X.mjs` against them must print
-# X.out, and the recorded oracle (scripts/test-compiler.sh): the node output must equal
-# tests/oracle/compiler/tests/wasm/X.node and X.d.ts and X.js must equal the oracle's byte for
-# byte (unless line 1 is `// oracle differs: <why>`, for a bug of the recorded oracle's shim that
+# X.out, and the recorded results (scripts/test-compiler.sh): the node output must equal
+# tests/expected/compiler/tests/wasm/X.node and X.d.ts and X.js must equal the recorded results' byte for
+# byte (unless line 1 is `// recorded differs: <why>`, for a bug of the recorded results' shim that
 # eiderc fixes: then only X.out counts, and the recorded output must really differ).
-# BLESS=1 rewrites the oracle files from eiderc's (X.node not for `oracle differs` files).
+# BLESS=1 rewrites the recorded files from eiderc's (X.node not for `recorded differs` files).
 # Also: tests/wasm/core.sh (core/wasm compiles as strict freestanding C) and
 # tests/wasm/run.sh (calc.ei) with EIDER=eiderc.
 # WebAssembly is optional (LAYERS.md, "Dependencies"): without clang's wasm32 target,
@@ -13,7 +13,7 @@
 # usage: run.sh <eiderc>
 cd "$(dirname "$0")/../../.." || exit 1
 E=$1
-O=tests/oracle/compiler/tests/wasm
+O=tests/expected/compiler/tests/wasm
 case "$E" in /*) ;; *) E=$(pwd)/$E ;; esac
 WASM_CC=${WASM_CC:-clang}
 fail=0
@@ -45,22 +45,22 @@ for f in compiler/tests/wasm/*.ei; do
   if ! cmp -s compiler/tests/wasm/$x.out $T/new.out; then
     echo "FAIL wasm $f:"; diff compiler/tests/wasm/$x.out $T/new.out | head -20; fail=1; continue
   fi
-  # `// oracle differs:` on line 1: the recorded module had a shim bug, so X.out alone is
+  # `// recorded differs:` on line 1: the recorded module had a shim bug, so X.out alone is
   # the reference
   differs=0
-  if head -1 "$f" | grep -q '^// oracle differs:'; then differs=1; fi
+  if head -1 "$f" | grep -q '^// recorded differs:'; then differs=1; fi
   if [ -n "$BLESS" ]; then
     [ $differs = 0 ] && cp $T/new.out $O/$x.node
     cp $T/new/$x.d.ts $O/$x.d.ts
     cp $T/new/$x.js $O/$x.js
   fi
   if [ $differs = 1 ]; then
-    if cmp -s $O/$x.node $T/new.out; then echo "FAIL wasm $f: says the oracle differs, but it agrees"; fail=1; continue; fi
+    if cmp -s $O/$x.node $T/new.out; then echo "FAIL wasm $f: says the recorded results differ, but it agrees"; fail=1; continue; fi
   elif ! cmp -s $O/$x.node $T/new.out; then
-    echo "FAIL wasm $f: the node output differs from the oracle's:"; diff $O/$x.node $T/new.out | head -20; fail=1; continue
+    echo "FAIL wasm $f: the node output differs from the recorded results':"; diff $O/$x.node $T/new.out | head -20; fail=1; continue
   fi
   if ! cmp -s $O/$x.d.ts $T/new/$x.d.ts || ! cmp -s $O/$x.js $T/new/$x.js; then
-    echo "FAIL wasm $f: .d.ts or .js differ from the oracle's"; fail=1; continue
+    echo "FAIL wasm $f: .d.ts or .js differ from the recorded results'"; fail=1; continue
   fi
   ok=$((ok + 1))
 done
@@ -89,5 +89,5 @@ for f in compiler/tests/wasm/link/*.ei; do
 done
 rm -rf $T
 if [ "$ok" = "$n" ]; then v="ok  "; else v="FAIL"; fi
-echo "$v wasm: $ok/$n eiderc build --wasm modules give the expected node output, and the oracle's node output and .d.ts/.js"
+echo "$v wasm: $ok/$n eiderc build --wasm modules give the expected node output, and the recorded results' node output and .d.ts/.js"
 exit $fail

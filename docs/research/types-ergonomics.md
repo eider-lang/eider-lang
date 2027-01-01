@@ -212,7 +212,7 @@ Eider already has the best-practice core: no null, sum types with exhaustive mat
 **Lessons.** Eider is immutable by default with value semantics, the strongest default in the table. For contracts, the experience is that Eiffel- and D-style blocks are rarely used, while `require`-as-a-function (Kotlin) is used constantly. C++26 took 20 years because of "what happens in release builds". Eider's answer is already settled: checks run in every build, like overflow. Recommendation:
 - Keep `assert` and add an `assert` with a computed message (#47), always on.
 - Add **record invariants via a validating constructor**, by documenting the pattern: private fields (`pub` on the type, not its fields) plus `fn new(...) -> Result[T, E]`. That is "parse, don't validate", with no new feature.
-- Do **not** add `requires`/`ensures` syntax now. Revisit if a prover or fuzzer integration wants machine-readable pre/post conditions; the eider-fuzzer could use them as oracles.
+- Do **not** add `requires`/`ensures` syntax now. Revisit if a prover or fuzzer integration wants machine-readable pre/post conditions; the eider-fuzzer could use them to check against.
 
 ## 11. Numeric tower: floats, decimal, bigints, saturating and wrapping
 

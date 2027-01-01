@@ -1,6 +1,6 @@
 # Eider handoff
 
-Eider is a compiled, type-safe language that compiles through LLVM IR. Source files use `.ei`, the compiler is `eiderc`. The compiler (`compiler/`) is written in Eider and self-hosted; it is committed compiled to WebAssembly as `seed/eiderc.wasm`, with the translator `seed/wasm2c.c`, so building the compiler needs only a C11 compiler, nothing else (programs need clang 17+); the compiler tests' expected results are recorded in `tests/oracle/` (docs/compiler.md, "History"). Everything is Eider on top of a small C core. Read `LAYERS.md` first.
+Eider is a compiled, type-safe language that compiles through LLVM IR. Source files use `.ei`, the compiler is `eiderc`. The compiler (`compiler/`) is written in Eider and self-hosted; it is committed compiled to WebAssembly as `seed/eiderc.wasm`, with the translator `seed/wasm2c.c`, so building the compiler needs only a C11 compiler, nothing else (programs need clang 17+); the compiler tests' expected results are recorded in `tests/expected/` (docs/compiler.md, "History"). Everything is Eider on top of a small C core. Read `LAYERS.md` first.
 
 ## Get running
 
@@ -29,7 +29,7 @@ Env: `CC`, `WASM_CC`, `EIDER_CFLAGS`, `EIDER_CACHE` (dir or `off`), `EIDER_CACHE
 | S5 | `spawn`, `Task`, `Mutex`, `Chan` (pthreads; checked under TSan) |
 | S6 | `build --wasm` (.wasm + .d.ts + JS loader), `comptime` consts, binary cache |
 | S7 | namespaced imports (`import "x.ei" as y`, `y.Name`), E0808, `run`/`test` at -O0 |
-| C6-C7 | self-hosting (`seed/eiderc.c`), the recorded oracle, FFI, threads, the driver, every independent error per run, IDE analysis (`eiderc ide`) |
+| C6-C7 | self-hosting (`seed/eiderc.c`), the recorded results, FFI, threads, the driver, every independent error per run, IDE analysis (`eiderc ide`) |
 | C8 waves 1-2 | copy-on-write buffers (8.1); bitwise operators, byte access, `()` values, `main` exit codes (8.2); packages and package imports through eider.lock (8.3); operation traits `Copy`, `Eq`, `Ord`, `Hash`, `Show`, `Iter`, `Drop` (8.4); capabilities per package with grants (8.5) |
 | C8 waves 3-4 | references by default: `let` references, `let mut` aliases, `.copy()`, the protection rule E0308 (8.6); `Ref[T]` (8.7); `take`/`replace` (8.15); string escapes (8.17); type aliases (8.18); calling a fn stored in a field (8.19); iterating a Map (8.20); `From` for `?` (8.21); `while let` and labeled loops (8.22); `Default` (8.23); std/error (8.24); method chains across lines (8.25) |
 | Tooling | eider-pkg, eider-doc and the docs site, the fuzzer, crypto over AWS-LC, `--profile` (eider-profiler), toolchain versions (`VERSION`); the libraries and frameworks in repositories of their own (LAYERS.md, "Where code lives") |
@@ -40,7 +40,7 @@ Integer types: `i32`, `i64`, `u8`, `u32`, `u64`, `usize`. 56 error codes (E0001.
 
 `compiler/` (docs/compiler.md, "Architecture"): `lex.ei` -> `parse.ei` (AST arena) -> `resolve.ei` (module graph; `toolchain.ei` finds the toolchain) -> `check.ei` (typed IR, `ir.ei`) -> `llvm.ei` (LLVM IR; `lower.ei` keeps the C names and layouts) -> `driver.ei` (clang, units, cache; `track.ei` records the front end's file-system questions and `manifest.ei` serves an unchanged program from the cache), with `main.ei` the CLI; `consteval.ei` (comptime) and `interp.ei` (its IR interpreter), `wasm.ei`, `suite.ei` (compile-fail runner), `ide.ei` (the analyzer's API), `doc.ei`. The runtime is `core/eider_rt.{h,c}` (core/RUNTIME.md); `core/eider_core.c` is the OS ABI (core/ABI.md); `core/wasm/` is the runtime and freestanding libc for WASM. After a compiler change: `sh scripts/selfhost.sh --seed` and commit `seed/eiderc.wasm`.
 
-Tests (extend an existing one before adding a file: docs/compiler.md "Testing"): `tests/checks/{fail,pass}` (header `// expect: CODE LINE:COL`, header counts as line 1; `// mode: wasm|test|build`), `tests/run/*.ei` + `.out`, `tests/std`, `tests/export/`, `tests/wasm/`, `tests/pkg`, and the compiler's own in `compiler/tests/` (`scripts/test-compiler.sh`, against the recorded `tests/oracle/`; `BLESS=1` rewrites the expectations, review the diff). `LEARNINGS.md` has the gotchas; read it before changing the checker.
+Tests (extend an existing one before adding a file: docs/compiler.md "Testing"): `tests/checks/{fail,pass}` (header `// expect: CODE LINE:COL`, header counts as line 1; `// mode: wasm|test|build`), `tests/run/*.ei` + `.out`, `tests/std`, `tests/export/`, `tests/wasm/`, `tests/pkg`, and the compiler's own in `compiler/tests/` (`scripts/test-compiler.sh`, against the recorded `tests/expected/`; `BLESS=1` rewrites the expectations, review the diff). `LEARNINGS.md` has the gotchas; read it before changing the checker.
 
 ## Known limits
 

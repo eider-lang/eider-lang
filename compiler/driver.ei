@@ -29,7 +29,7 @@
 // for the same flags, and makes lib<name>.a (ar rcs) and lib<name>.so (cc -shared, with the
 // -l libraries) from them, plus <name>.h (lower.header); <name> is `-o`'s file name, else the
 // source's stem, and the files go next to `-o`'s path (else in the working directory), as
-// tests/oracle expects. The library is self-contained: it carries the runtime and the core.
+// tests/expected expects. The library is self-contained: it carries the runtime and the core.
 //
 // The commands are `build_llvm`, `build_lib_llvm` and `run_llvm`.
 //

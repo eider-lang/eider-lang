@@ -4,7 +4,7 @@
 calls for traps, checked arithmetic, allocation, `String`, `print`, the clock, and the
 type-independent half of threads. The self-hosted compiler emits `#include "eider_rt.h"`
 and links `eider_rt.c`. This file is its contract. Its observable behaviour (trap messages,
-exit code 101, print formats) is fixed by the recorded expectations (`tests/oracle/`),
+exit code 101, print formats) is fixed by the recorded expectations (`tests/expected/`),
 because the language contract tests compare program output.
 
 ## How the two core files relate

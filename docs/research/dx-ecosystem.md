@@ -183,7 +183,7 @@ The front end today is whole-program every time (README "Known limits"), so incr
 - `fuzz` blocks in the test runner using `packages/fuzz` (coverage-guided through `-fsanitize-coverage=trace-pc-guard` with clang), corpus in `testdata/fuzz/<name>/`, failing inputs saved as regression cases.
 - `Arbitrary` derived through reflection (#20), with integrated shrinking (Hypothesis-style choice sequences, which shrink any generator without writing a shrinker).
 - `--cover` through `#line` (#25) plus gcov/llvm-cov on the C, mapped back to `.ei` lines.
-- Snapshots: `testing.snapshot(name, value)` writing `Show` output to `testdata/snapshots/`, accepted with `EIDER_BLESS=1`. The repository already uses `BLESS=1` for the oracle.
+- Snapshots: `testing.snapshot(name, value)` writing `Show` output to `testdata/snapshots/`, accepted with `EIDER_BLESS=1`. The repository already uses `BLESS=1` for the recorded results.
 - Fake capabilities, a fake clock and fake I/O in std/testing (some exist), and a deterministic scheduler for tasks once #14 lands.
 - Mutation testing: later, as an eider-pkg-adjacent tool, not core.
 

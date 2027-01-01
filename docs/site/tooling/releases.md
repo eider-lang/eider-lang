@@ -351,7 +351,7 @@ A release tests that Eider works; qualification checks that it is safe. They run
 
 | | Release (`release.sh`, `VERIFY_SCOPE=release`) | Qualification (`scripts/qualify.sh`) |
 |---|---|---|
-| compiler | compile-fail suite, oracle, determinism, LLVM, fmt, watch, cross, wasm, `tests/safety` | the oracle's sanitizer and leak passes, 1,000 sanitizer fuzz mutants, the `tests/safety` TSan run |
+| compiler | compile-fail suite, recorded results, determinism, LLVM, fmt, watch, cross, wasm, `tests/safety` | the recorded results' sanitizer and leak passes, 1,000 sanitizer fuzz mutants, the `tests/safety` TSan run |
 | programs | the run tests (in the compiler leg with `$CC`, and with `clang`), std's, the packages' and the export tests | the run tests under UBSan, ASan and TSan (in the compiler leg) |
 | core, std | functional tests (and UBSan in trap mode) | ASan, UBSan, TSan |
 | seed, self-hosting | the seed and the previous release give the same compiler, `wasm2c` tests, fixed point | `wasm2c` and stage0 under sanitizers, seed fuzzing, the compiler's leak check (all in the leg `seed`) |

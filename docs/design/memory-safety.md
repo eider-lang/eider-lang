@@ -177,7 +177,7 @@ generated code, must be reported, while a program with no bug must stay clean. W
 
 Known limits of a sanitizer build: frames are larger and `main` gets 8 MiB, so `stack_overflow_main.ei` and
 `stack_overflow_big_frame.ei` overflow in their bounded recursion at -O0 under ASan (they pass at -O2, which is how
-the oracle's sanitizer pass runs them) and stay excluded from TSan; LeakSanitizer reports the leak of a contained
+the recorded results' sanitizer pass runs them) and stay excluded from TSan; LeakSanitizer reports the leak of a contained
 trap, which is outside the claim; TSan on glibc 2.4x cannot follow `longjmp`, so there only programs with no
 contained trap run under it.
 

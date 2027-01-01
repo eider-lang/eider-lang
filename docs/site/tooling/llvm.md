@@ -75,7 +75,7 @@ Every function becomes LLVM IR, and so do the operations each type needs (drop, 
 closure environments, the thread handles, `Default`), `main` and the test driver. They call
 the language runtime and the C core (`core/`, C) through the C ABI; calls between Eider
 functions use a faster internal convention (large records by reference). Every run test's
-output, trap messages (with file and line) and exit code are recorded in tests/oracle, and
+output, trap messages (with file and line) and exit code are recorded in tests/expected, and
 `scripts/test-compiler.sh` checks them at -O0, at -O2 under UBSan, with ASan and TSan, and
 with the runtime's allocation count.
 
@@ -88,7 +88,7 @@ happens where the language says it does.
 ## Testing it
 
 ```sh
-sh scripts/test-compiler.sh         # every run test against tests/oracle (and much more)
+sh scripts/test-compiler.sh         # every run test against tests/expected (and much more)
 sh compiler/tests/llvm/run.sh       # the C ABI, AArch64 signatures, DWARF
 sh scripts/llvm-bench.sh            # compile and run times
 ```

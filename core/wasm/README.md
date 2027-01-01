@@ -125,12 +125,12 @@ All four are exported only by modules that need them.
 - Threads (E0806), files, processes, environment, arguments (no ABI.md backend; see above).
 - Unsigned results above the signed range come back negative in JavaScript (`u32` as a
   negative number, `u64`/`usize` as a negative BigInt): the loader passes the raw wasm values
-  through (kept for byte-identity with the recorded oracle; a C8 candidate,
+  through (kept for byte-identity with the recorded results; a C8 candidate,
   docs/compiler.md).
 
 ## Compared with the recorded behaviour
 
-The recorded oracle (`tests/oracle/compiler/tests/wasm/`) was produced with a smaller shim
+The recorded results (`tests/expected/compiler/tests/wasm/`) were produced with a smaller shim
 pasted into every build. Differences, all fixes:
 
 - printf formatted into a 512-byte buffer and silently dropped the rest of longer output

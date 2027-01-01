@@ -658,7 +658,7 @@ fn eval_one(inout p: resolve.Program, ment: Ment, sees: List[bool], m: u32, id: 
     } else {
         let neg = kind == T_SIGNED && v.n >= 9223372036854775808
         let mag = if neg { 0 -% v.n } else { v.n }
-        // as tests/oracle expects: a negative value is `-(magnitude)`, both at the expression's position
+        // as tests/expected expects: a negative value is `-(magnitude)`, both at the expression's position
         md.toks.push(lex.Tok(lex.Int, 0, 0, vn.line, vn.col, vn.col, mag, false))
         lit = ast.node(ast.EInt, vn.line, vn.col)
         lit.a = (md.toks.len() - 1) as u32
@@ -911,7 +911,7 @@ fn hold_attrs(p: resolve.Program, m: u32, inout a: ast.Ast, drop: Map[u64, bool]
 
 /// The evaluator program for comptime constant `id` of module m: the modules of `p` that m can see (`sees`), as a value can
 /// come from nothing else, without `main`, test blocks, comptime constants and the items that need a constant in `drop` (`gone`), plus
-/// `__ct` and a `main` printing it at the end of m's items (see the top of this file). The recorded oracle has the two after every item of the
+/// `__ct` and a `main` printing it at the end of m's items (see the top of this file). The recorded results have the two after every item of the
 /// program, which is the same place when m is the entry file; for a constant of an imported
 /// module only the order in which two independent errors are found can differ. The nodes
 /// take the positions they have in the stub text above (`__ct` at 1:4 for E0107), the
@@ -1015,7 +1015,7 @@ fn evaluator(inout p: resolve.Program, ment: Ment, sees: List[bool], m: u32, id:
     ev
 }
 
-/// Check the evaluator program as tests/oracle records: its errors are reported as they are, except
+/// Check the evaluator program as tests/expected records: its errors are reported as they are, except
 /// that a missing capability can't be fixed by adding it (the evaluator has none).
 fn checked(ev: resolve.Program) -> Result[check.C, diag.Diag] {
     // the first diagnostic: the rest of the program's are found again when it is checked

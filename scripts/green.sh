@@ -13,7 +13,7 @@
 #
 # A unit is a leg of scripts/verify.sh (compiler, driver, safety, sanfuzz, seed, std, ...), `tool-<library>` (one
 # library of scripts/check-tools.sh), `clang-<N>` and `clang-<N>-quick` (one version of
-# scripts/clang-matrix.sh), `from-seed` (scripts/selfhost.sh), or `oracle` with the compiler binary it tests
+# scripts/clang-matrix.sh), `from-seed` (scripts/selfhost.sh), or `recorded` with the compiler binary it tests
 # (scripts/test-compiler.sh). `seed-translator` is the share of `seed` that tests seed/wasm2c.c, `platform-<part>` a part of
 # scripts/check-platform.sh.
 #
@@ -24,7 +24,7 @@
 #   - the versions of the tools (C compilers, linkers, node, Lean, CBMC, the emulator) and the C library;
 #   - every EIDER_*, VERIFY_*, SAN* setting that changes what is tested, and CC, CXX, WASM_CC;
 #   - for `tool-*`: the content of the library's checkout and of the siblings it builds on;
-#   - for `oracle`: the compiler binary.
+#   - for `recorded`: the compiler binary.
 # A run with the sanitizers on (EIDER_SANITIZERS=1) does all of what one without them does and more, so
 # its record is also accepted for EIDER_SANITIZERS=0; a full clang-<N> also for clang-<N>-quick.
 #
@@ -72,7 +72,7 @@ ignored() {
   case $1 in
     docs|misc) echo '^$'; return ;;
     # the front-end sweep, fmt and the fuzzer read every .ei file there is
-    compiler|driver|safety|sanfuzz|oracle) echo "$prose|$ctests|^proofs/"; return ;;
+    compiler|driver|safety|sanfuzz|recorded) echo "$prose|$ctests|^proofs/"; return ;;
     # the proofs and CBMC read the model and the C core, not the compiler
     memsafe) echo "$prose|^(compiler|std|packages|examples|debug|seed)/|^(compiler/)?tests/|^install[.]sh\$ own tests/cbmc/"; return ;;
     # the C translator, the seed and the C core that it runs on: nothing else is tested there
@@ -83,7 +83,7 @@ ignored() {
     eider) own='(tests/eider/|install[.]sh)' ;;
     pkg) own='tests/pkg/' ;;
     clang) own='tests/run' ;;
-    clang-*-quick) own='tests/(run|checks|oracle)' ;;
+    clang-*-quick) own='tests/(run|checks|expected)' ;;
     tool-*) own='tests/crypto/' ;;
     *) echo "$prose|$ctests|^proofs/"; return ;;
   esac
@@ -135,9 +135,9 @@ inputs() {
   # GREEN_BACKENDS names them where they are built only when a unit must run (job.sh part)
   case $1 in crypto|tool-*|eider|pkg) if [ -n "$GREEN_BACKENDS" ]; then printf 'crypto-backend %s/\n' $GREEN_BACKENDS; else (cd target/crypto 2>/dev/null && ls -d awslc/ awslc-fips/ boringssl/ libressl/ 2>/dev/null | sed 's/^/crypto-backend /'); fi ;; esac
   # the sandbox's tests differ with Landlock and without. A kernel built without it has the name too, as a weak symbol (W)
-  case $1 in oracle|compiler) echo "landlock $(grep -q ' [Tt] .*_sys_landlock_create_ruleset$' /proc/kallsyms 2>/dev/null && echo yes || echo no)" ;; esac
+  case $1 in recorded|compiler) echo "landlock $(grep -q ' [Tt] .*_sys_landlock_create_ruleset$' /proc/kallsyms 2>/dev/null && echo yes || echo no)" ;; esac
   # clang-<N>: which clang that is (its path is not an input: its version is)
-  case $1 in oracle) echo "binary $(git hash-object "$2")" ;; clang-*) echo "clang $(first "$2" --version)" ;; esac
+  case $1 in recorded) echo "binary $(git hash-object "$2")" ;; clang-*) echo "clang $(first "$2" --version)" ;; esac
   ig=$(ignored "$1"); own=; case $ig in *" own "*) own=${ig##* own }; ig=${ig% own *} ;; esac
   # (when the hash can't be made, those files are inputs)
   if by_ir "$1" && p=$(sh scripts/ir-key.sh 2>/dev/null) && [ -n "$p" ]; then echo "programs $p"; ig="$ig|$front"; fi

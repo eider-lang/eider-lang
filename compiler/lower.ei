@@ -37,7 +37,7 @@
 // (the union only when some variant has fields); `str` is `const char *`; String is the
 // runtime's `ei_String`; List[T] `{ T *d; uint64_t len, cap; }`; Map[K, V] an open
 // addressing table `{ K *k; V *v; uint8_t *s; uint64_t len, cap, used; }` (s: 0 empty, 1 used,
-// 2 deleted; hashing and probing fixed by tests/oracle); Box[T] `{ T *p; }`; a fn value
+// 2 deleted; hashing and probing fixed by tests/expected); Box[T] `{ T *p; }`; a fn value
 // `{ void *env; R (*call)(void *, ...); void (*drop)(void *); void *(*clone)(void *);
 // void (*own)(void *); }`;
 // Task[T], Mutex[T] and Chan[T] `{ struct <name>_c *p; }`, a pointer to a shared object that
@@ -657,7 +657,7 @@ pub fn c_names(p: P) -> Result[Names, List[u8]] {
 
 // ---- the library header (docs/compiler.md, "C7: FFI"). It spells types as the recorded
 // header does (`R_<mangled>` records with `f_<field>` members), so it is byte-identical
-// to the header tests/oracle records; the layouts equal the C's `t_` structs, which is all the ABI needs.
+// to the header tests/expected records; the layouts equal the C's `t_` structs, which is all the ABI needs.
 
 /// The C name of a type's spelling (the mangling the recorded headers use).
 fn mangle(inout out: List[u8], s: List[u8]) {

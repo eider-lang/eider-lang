@@ -1,9 +1,9 @@
 #!/bin/sh
-# Tests for the self-hosted compiler (compiler/). Differential against a recorded oracle:
-# tests/oracle/ holds the expected output for every input below (tests/oracle/README.md;
+# Tests for the self-hosted compiler (compiler/). Each output is compared with a recorded one:
+# tests/expected/ holds the expected output for every input below (tests/expected/README.md;
 # docs/compiler.md, "Testing"), one file per (command, input) at
-# tests/oracle/<source path without .ei>.<kind>. Output is compared with the checkout's
-# root written `<root>`. BLESS=1 rewrites the oracle (and the goldens) from eiderc's output:
+# tests/expected/<source path without .ei>.<kind>. Output is compared with the checkout's
+# root written `<root>`. BLESS=1 rewrites the recorded results (and the goldens) from eiderc's output:
 # that is how expected behaviour changes from now on, after reviewing the diff.
 #
 #   front:    for every .ei in the repo and in compiler/tests/{lex,parse}, eiderc's lex or
@@ -19,10 +19,10 @@
 #   ir:       IR dumps of compiler/tests/ir/*.ei match their .ir goldens.
 #   multi:    compiler/tests/check/multi/*.ei have several independent errors: `check --json`
 #             (one JSON line per diagnostic) and `check` (rendered diagnostics, the summary,
-#             the --max-errors note) equal the oracle (X.check.json, X.check.err).
+#             the --max-errors note) equal the recorded results (X.check.json, X.check.err).
 #   check:    for every compile-fail/pass test (tests/checks/{fail,pass}) whose features eiderc
 #             supports (it doesn't answer `unsupported`), `eiderc check --json` must equal the
-#             oracle (X.check.json) byte for byte; the same for tests/run/*.ei. eiderc's own
+#             recorded results (X.check.json) byte for byte; the same for tests/run/*.ei. eiderc's own
 #             cases in compiler/tests/check/{fail,pass} must all be in scope and agree.
 #   run:      every tests/run/*.ei and compiler/tests/run/*.ei that eiderc checks without
 #             `unsupported` must give the recorded stdout, stderr and exit code under
@@ -45,8 +45,8 @@
 #   export:   libraries from `eiderc build --lib`: tests/export/run.sh (C and C++ consumers)
 #             with EIDER=eiderc, compiler/tests/export/run.sh (eiderc's own: more types,
 #             nested records, two libraries, traps), and `check --lib --json`
-#             (X.check-lib.json) and `emit-header` (X.emit-header) equal to the oracle.
-#   wasm:     `check --wasm --json` and `emit-header --wasm` equal to the oracle
+#             (X.check-lib.json) and `emit-header` (X.emit-header) equal to the recorded results.
+#   wasm:     `check --wasm --json` and `emit-header --wasm` equal to the recorded results
 #             (X.check-wasm.json, X.emit-header-wasm) for tests/wasm and
 #             compiler/tests/wasm{,/check} (`// mode: wasm` check tests use --wasm in the check
 #             section); compiler/tests/wasm/run.sh: core/wasm is strict freestanding C, and
@@ -97,7 +97,7 @@
 #             (what `main` declares works, what it does not is refused, the opt-out, nothing
 #             without the flag, every std test under the sandbox); it skips with the reason
 #             where the kernel refuses a seccomp filter.
-#   usage:    `--help` lists every command and equals the oracle (X.help); unknown
+#   usage:    `--help` lists every command and equals the recorded results (X.help); unknown
 #             options/commands, stray arguments, a bad `-j` or `cache` subcommand exit 2; `--version` and `version` print
 #             `eiderc <VERSION>`; `run <file> [--] args...` passes the arguments to the program
 #             (compiler/tests/driver/args.ei); an eiderc at <root>/bin/x/eiderc finds its
@@ -156,10 +156,10 @@ fi
 [ -n "$part" ] && { new=$TC_NEW; novendor=$TC_NOVENDOR; }
 # needs_vendor <dir>: the package at <dir> depends on a pinned library and .vendor/ is missing
 needs_vendor() { [ -n "$novendor" ] && grep -q '^path = "\.\./\.\./\.vendor/' "$1/eider.toml" 2>/dev/null; }
-# the oracle (see the top): `oracle <source> <kind>` is the expected file of that (input,
+# the recorded results (see the top): `recorded <source> <kind>` is the expected file of that (input,
 # command); norm writes the checkout's root as <root>
-O=tests/oracle
-oracle() { echo "$O/${1%.ei}.$2"; }
+O=tests/expected
+recorded() { echo "$O/${1%.ei}.$2"; }
 rootre=$(pwd | sed 's/[]\/.[*^$|]/\\&/g')
 # (Windows: a program names it C:/..., the shell /c/...)
 case $(uname -s) in
@@ -167,12 +167,12 @@ case $(uname -s) in
   *) norm() { sed "s|$rootre/|<root>/|g"; } ;;
 esac
 # want_of <source> <kind>: the expected text (a placeholder that never matches if there is
-# no oracle file; BLESS=1 records one)
-want_of() { p=$(oracle "$1" "$2"); if [ -f "$p" ]; then cat "$p"; else echo "(no oracle file $p)"; fi; }
+# no recorded file; BLESS=1 records one)
+want_of() { p=$(recorded "$1" "$2"); if [ -f "$p" ]; then cat "$p"; else echo "(no recorded file $p)"; fi; }
 # bless <source> <kind> <file>: under BLESS=1, make <file> the expected output
 bless() {
   [ -n "$BLESS" ] || return 0
-  p=$(oracle "$1" "$2")
+  p=$(recorded "$1" "$2")
   mkdir -p "$(dirname "$p")"
   cp "$3" "$p"
 }
@@ -202,7 +202,7 @@ runs_here() { case "$($new check --json "$1" 2>&1)" in *'"error":"unsupported"'*
 # summary <part>: the summary lines of a sharded part, from its shards' tallies
 summary() {
   case $1 in
-    front) [ "$(sum front fbad)" = 0 ] && echo "ok   front end (lex+parse): $(sum front n) files agree with the oracle" ;;
+    front) [ "$(sum front fbad)" = 0 ] && echo "ok   front end (lex+parse): $(sum front n) files agree with the recorded results" ;;
     recover)
       rbad=$(all recover rbad)
       if [ -z "$rbad" ]; then echo "ok   recover: $(sum recover rn) files: the first of all the front-end errors is eiderc's, and without one the dump is eiderc's"
@@ -248,7 +248,7 @@ fbad=0
 for f in $(find . -name '*.ei' -not -path './target/*' -not -path './.claude/*' -not -path '*/deps/*' | sort | sharded); do
   n=$((n + 1))
   # no .front file: no lex or parse error expected
-  p=$(oracle "${f#./}" front)
+  p=$(recorded "${f#./}" front)
   want=""
   [ -f "$p" ] && want=$(cat "$p")
   got=$(front "$($new check --json "$f" 2>/dev/null | head -1 | norm)" "$f")
@@ -258,7 +258,7 @@ for f in $(find . -name '*.ei' -not -path './target/*' -not -path './.claude/*' 
   fi
   if [ "$want" != "$got" ]; then
     echo "FAIL front end $f"
-    echo "  oracle: $want"
+    echo "  expected: $want"
     echo "  eiderc: $got"
     fail=1
     fbad=1
@@ -310,7 +310,7 @@ done
 
 fi
 
-# check: `check --json` against the oracle
+# check: `check --json` against the recorded results
 if part check; then
 # usage: check_set <must-be-in-scope: 0|1> <name> files...; tallies <name>_total, _inscope, _agree, _outside
 check_set() {
@@ -342,7 +342,7 @@ check_set() {
       agree=$((agree + 1))
     else
       echo "FAIL check $f"
-      echo "  oracle: $want"
+      echo "  expected: $want"
       echo "  eiderc: $got"
       fail=1
     fi
@@ -370,7 +370,7 @@ echo "$v lowers: $lok/$ltotal accepted programs of compiler/tests/check/pass giv
 fi
 
 # multi: programs with several independent errors (compiler/tests/check/multi): everything
-# `check --json` and `check` print, against the oracle (X.check.json, X.check.err: every
+# `check --json` and `check` print, against the recorded results (X.check.json, X.check.err: every
 # diagnostic in order, the summary, the --max-errors note); a first line `// args: <options>`
 # adds options
 if part multi; then
@@ -385,10 +385,10 @@ for f in compiler/tests/check/multi/*.ei; do
   bless "$f" check.err $tmp/m_err
   ok=1
   for k in check.json check.err; do
-    p=$(oracle "$f" $k)
+    p=$(recorded "$f" $k)
     if [ ! -f "$p" ] || ! cmp -s "$p" "$tmp/m_${k#check.}"; then
       echo "FAIL multi $f ($k)"
-      if [ -f "$p" ]; then diff "$p" "$tmp/m_${k#check.}" | head -10; else echo "  (no oracle file $p)"; fi
+      if [ -f "$p" ]; then diff "$p" "$tmp/m_${k#check.}" | head -10; else echo "  (no recorded file $p)"; fi
       ok=0
       fail=1
     fi
@@ -399,7 +399,7 @@ if [ "$magree" = "$mtotal" ]; then echo "ok   multi: $magree/$mtotal programs wi
 
 fi
 
-# run: `run` / `test` (stdout, stderr, exit code) against the oracle
+# run: `run` / `test` (stdout, stderr, exit code) against the recorded results
 if part run; then
 # ASan/TSan need runtime libraries that may not be installed; UBSan in trap mode needs none
 # The probe uses setjmp/longjmp, which traps and the test driver rely on: a sanitizer that cannot follow them (TSan
@@ -459,11 +459,11 @@ for f in $(ls tests/run/*.ei compiler/tests/run/*.ei | sharded); do
     outcome env EIDER_CFLAGS=-Werror EIDER_TEST_ALL=1 EIDER_KEPT=check $new $cmd "$f"
     cp $tmp/out $tmp/got
     if [ -n "$exp" ] && [ -f "$exp" ]; then
-      # a regression for a deliberate fix: hand-written expected output, not the oracle's
+      # a regression for a deliberate fix: hand-written expected output, not the recorded results'
       { cat "$exp"; echo "--- stderr"; echo "--- exit 0"; } >$tmp/want
     else
       bless "$f" $cmd $tmp/got
-      if [ -f "$(oracle "$f" $cmd)" ]; then cp "$(oracle "$f" $cmd)" $tmp/want; else echo "(no oracle file $(oracle "$f" $cmd))" >$tmp/want; fi
+      if [ -f "$(recorded "$f" $cmd)" ]; then cp "$(recorded "$f" $cmd)" $tmp/want; else echo "(no recorded file $(recorded "$f" $cmd))" >$tmp/want; fi
     fi
     if ! cmp -s $tmp/want $tmp/got; then
       echo "FAIL run: eiderc $cmd $f"
@@ -589,17 +589,17 @@ for f in tests/export/mathlib.ei compiler/tests/export/shapes.ei compiler/tests/
   got=$(cat $tmp/l_got)
   if [ "$want" != "$got" ]; then
     echo "FAIL check --lib $f"
-    echo "  oracle: $want"
+    echo "  expected: $want"
     echo "  eiderc: $got"
     fail=1
     continue
   fi
   # nested.ei: the recorded header lacked the inner record's typedef, so there is no
-  # oracle for it (compiler/tests/export/run.sh compiles eiderc's)
+  # recorded results for it (compiler/tests/export/run.sh compiles eiderc's)
   case "$f" in tests/export/*|*/shapes.ei)
     $new emit-header "$f" 2>&1 | norm >$tmp/h_got
     bless "$f" emit-header $tmp/h_got
-    if ! cmp -s "$(oracle "$f" emit-header)" $tmp/h_got; then
+    if ! cmp -s "$(recorded "$f" emit-header)" $tmp/h_got; then
       echo "FAIL emit-header $f"
       fail=1
       continue
@@ -613,7 +613,7 @@ echo "$v export: $lagree/$ltotal files agree on check --lib and emit-header"
 fi
 if part wasm; then
 # wasm: `check --wasm` and `emit-header --wasm` (the .d.ts and the loader) equal the
-# oracle; core/wasm and the emitted C compile as strict freestanding C; and, when clang
+# recorded results; core/wasm and the emitted C compile as strict freestanding C; and, when clang
 # has the wasm32 target and wasm-ld and node are installed, `build --wasm` modules behave
 # as recorded (compiler/tests/wasm/run.sh; it skips with the reason otherwise)
 wagree=0
@@ -626,7 +626,7 @@ for f in tests/wasm/*.ei compiler/tests/wasm/*.ei compiler/tests/wasm/check/*.ei
   bless "$f" emit-header-wasm $tmp/h_got
   want=$(want_of "$f" check-wasm.json)
   got=$(cat $tmp/w_got)
-  if [ "$want" != "$got" ] || ! cmp -s "$(oracle "$f" emit-header-wasm)" $tmp/h_got; then
+  if [ "$want" != "$got" ] || ! cmp -s "$(recorded "$f" emit-header-wasm)" $tmp/h_got; then
     echo "FAIL check --wasm / emit-header --wasm $f"
     fail=1
     continue
@@ -786,7 +786,7 @@ done
 tally m_ok m_n m_skip
 fi
 if part compile-fail; then
-# compile-fail: `eiderc test --compile-fail` against the recorded runner output (the oracle's
+# compile-fail: `eiderc test --compile-fail` against the recorded runner output (the recorded results'
 # <dir>.compile-fail: the output, then `--- exit <code>`)
 for d in compiler/tests/check compiler/tests/suite; do
   $new test --compile-fail $d >$tmp/cf_o 2>&1
@@ -799,7 +799,7 @@ for d in compiler/tests/check compiler/tests/suite; do
     grep '^  FAIL' $tmp/cf_got | head -10
     fail=1
   elif cmp -s $O/$d.compile-fail $tmp/cf_got; then
-    echo "ok   compile-fail: test --compile-fail $d equals the oracle ($(grep 'error-code coverage' $tmp/cf_got))"
+    echo "ok   compile-fail: test --compile-fail $d equals the recorded results ($(grep 'error-code coverage' $tmp/cf_got))"
   else
     echo "FAIL compile-fail: test --compile-fail $d (exit $gcode)"
     diff $O/$d.compile-fail $tmp/cf_got | head -10
@@ -809,7 +809,7 @@ done
 fi
 if part compile-fail-checks; then
 # tests/checks: files eiderc can't check (`unsupported`) are `skip`; every other line is the
-# oracle's
+# recorded results'
 $new test --compile-fail tests/checks >$tmp/cf_o 2>&1
 gcode=$?
 norm <$tmp/cf_o >$tmp/cf_got
@@ -1142,11 +1142,11 @@ for v in --version version; do
   [ $? = 0 ] && [ "$got" = "$want" ] || { echo "FAIL usage: \`eiderc $v\` prints \`$got\`, not \`$want\`"; uok=0; }
 done
 head -1 $tmp/o | grep -q "^$want " || { echo "FAIL usage: --help does not start with \`$want\`"; uok=0; }
-# the whole --help text is the oracle's (tests/oracle/compiler/main.help, the version written
+# the whole --help text is the recorded results' (tests/expected/compiler/main.help, the version written
 # <VERSION>): every option and environment variable (WASM_CC too) is listed
 sed "1s/^$want /eiderc <VERSION> /" $tmp/o >$tmp/help
 bless compiler/main.ei help $tmp/help
-want_of compiler/main.ei help | cmp -s - $tmp/help || { echo "FAIL usage: --help differs from the oracle"; want_of compiler/main.ei help | diff - $tmp/help | head -10; uok=0; }
+want_of compiler/main.ei help | cmp -s - $tmp/help || { echo "FAIL usage: --help differs from the recorded results"; want_of compiler/main.ei help | diff - $tmp/help | head -10; uok=0; }
 # `run <file> [--] args...`: the program gets every argument after the file; after `--` also
 # the ones that look like options (driver.run); with another command they are an error
 printf '1: [a]\n2: [-b]\n3: [c d]\n4: [--release]\n5: [--]\nargs: 5\n' >$tmp/args_want
@@ -1441,7 +1441,7 @@ $newabs run --object tests/run/adt.ei >/dev/null 2>&1
 CC=$ob/no-such-cc $newabs build --target aarch64-linux-musl $ob/no-such-file.ei -o $ob/x >$ob/log 2>&1
 [ $? = 1 ] && grep -q "can't build a program for aarch64-linux-musl" $ob/log && grep -q 'cross.md' $ob/log || { echo "FAIL usage: a cross build without a C compiler for the target should stop first, naming cross.md:"; head -3 $ob/log; uok=0; }
 rm -rf $ob
-if [ $uok = 1 ]; then echo "ok   usage: --help lists every command and equals the oracle; unknown options, commands and stray arguments exit 2; --version is VERSION; run passes program arguments; an eiderc below <root>/bin finds the toolchain; build --object links by hand and cross-compiles; a cross build that can't link stops first"; else fail=1; fi
+if [ $uok = 1 ]; then echo "ok   usage: --help lists every command and equals the recorded results; unknown options, commands and stray arguments exit 2; --version is VERSION; run passes program arguments; an eiderc below <root>/bin finds the toolchain; build --object links by hand and cross-compiles; a cross build that can't link stops first"; else fail=1; fi
 fi
 [ -n "$part" ] && exit $fail
 
@@ -1450,7 +1450,7 @@ want=${only:-$PARTS}
 J=${TEST_JOBS:-$(nproc 2>/dev/null || echo 4)}
 green=
 if [ -z "$BLESS$only" ]; then
-  green=$(sh scripts/green.sh key oracle "$new")
+  green=$(sh scripts/green.sh key recorded "$new")
   if sh scripts/green.sh show "$green"; then exit 0; fi
 fi
 R=$(mktemp -d)
@@ -1497,5 +1497,5 @@ for p in $PARTS; do
 done
 [ -f $R/failed ] && fail=1
 [ -n "$times" ] && sort -rn $R/times >&2
-[ $fail = 0 ] && [ -n "$green" ] && { for p in $PARTS; do grep "^$p " $R/queue | while read -r p i k; do cat $R/$p.$i.out; done; summary $p; done; } | sh scripts/green.sh write "$green" oracle "$new"
+[ $fail = 0 ] && [ -n "$green" ] && { for p in $PARTS; do grep "^$p " $R/queue | while read -r p i k; do cat $R/$p.$i.out; done; summary $p; done; } | sh scripts/green.sh write "$green" recorded "$new"
 exit $fail

@@ -1,4 +1,4 @@
-// lex: source bytes -> tokens. Token for token as tests/oracle records, including the
+// lex: source bytes -> tokens. Token for token as tests/expected records, including the
 // E0001 messages and positions. Columns count Unicode scalar values (UTF-8 lead bytes).
 //
 // Tokens hold no text: identifiers carry an interned symbol id, strings an index into
