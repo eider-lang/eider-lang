@@ -3321,11 +3321,24 @@ static int64_t w32_getpgid(int64_t pid) {
   return r;
 }
 
+// ---- the end: Windows resets a connection whose socket the process has not closed, and the peer loses what it did not read yet
+
+/* The last of the `atexit` functions: closes the sockets, as the end of a process does elsewhere. The table stays locked, so that no thread
+   that still runs finds a descriptor missing. One in use by such a thread is closed when that is done with it, or by the system. */
+static void w32_end(void) {
+  AcquireSRWLockExclusive(&w32_tab_mu);
+  for (int i = 0; w32_tab && i < W32_FDS; i++) {
+    w32_file *f = w32_tab[i];
+    if (f && f->kind == K_SOCK && atomic_fetch_sub(&f->refs, 1) == 1) closesocket(f->s);
+  }
+}
+
 // ---- start: bytes stay bytes, and a console shows UTF-8
 
 static UINT w32_cp;
 static void w32_cp_back(void) { SetConsoleOutputCP(w32_cp); }
 __attribute__((constructor)) static void w32_start(void) {
+  atexit(w32_end); /* (the first one registered runs last) */
   _setmode(0, _O_BINARY);
   _setmode(1, _O_BINARY);
   _setmode(2, _O_BINARY);

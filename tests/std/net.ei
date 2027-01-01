@@ -1,10 +1,12 @@
 // std/net + std/poll: a TCP echo over loopback with non-blocking accept/connect driven by the
-// poller, a UDP round trip, a Unix-domain socket, socket options, name resolution, and a
-// waker woken from another thread.
+// poller, a UDP round trip, a Unix-domain socket, socket options, name resolution, a
+// waker woken from another thread, and a program that ends with a connection open.
 
 import std.error
 import core.sys
 import std.bytes
+import std.child
+import std.env
 import std.fd
 import std.fs
 import std.io
@@ -233,7 +235,51 @@ fn taken() -> Result[bool, error.Failure] uses io, net {
     Ok(true)
 }
 
+/// The other program of `unclosed`: it connects to port `p`, sends, and ends without a close.
+fn sender(p: i32) -> Result[bool, error.Failure] uses net {
+    let s = net.socket(net.IPV4, net.STREAM, false)?
+    net.connect(s, net.ipv4(127, 0, 0, 1, p))?
+    let mut b: List[u8] = List.new()
+    for _i in 0..50000 { b.push(120) }
+    net.send_all(s, b)?
+    Ok(true)
+}
+
+/// What a program sent arrives, and then the end of the stream, also when it ended with the connection open and before we read.
+fn unclosed() -> Result[bool, error.Failure] uses io, fs, net {
+    let ls = net.listener(net.ipv4(127, 0, 0, 1, 0), false)?
+    let port = net.local_addr(ls)?.port
+    let c = child.start(List[env.args()[0], "{port}".bytes()], child.NULL, child.INHERIT, child.INHERIT)?
+    match net.accept(ls, false)? {
+        Some(a) => {
+            print(child.wait(c.pid)?.code)
+            let mut n: usize = 0
+            while true {
+                let b = net.recv(a.fd, 65536)?
+                if b.len() == 0 { break }
+                n += b.len()
+            }
+            print(n)
+            fd.close(a.fd)?
+        }
+        None => {}
+    }
+    fd.close(ls)?
+    Ok(true)
+}
+
 fn main() uses io, fs, net, clock, threads, ffi {
+    if env.args().len() > 1 {
+        match sender(bytes.parse_u64(env.args()[1]).unwrap_or(0) as i32) {
+            Ok(_) => {}
+            Err(e) => print(e)
+        }
+        return
+    }
+    match unclosed() {
+        Ok(_) => {}
+        Err(e) => print(e)
+    }
     match taken() {
         Ok(_) => {}
         Err(e) => print(e)
