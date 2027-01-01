@@ -1,0 +1,53 @@
+// A record argument is the place itself, not a copy, when nothing can write the place before the call ends
+// (docs/compiler.md, "Backends"). Here each call has something that could: another argument's call, the callee's
+// own `inout` argument, an assignment of the result to the place, a loop.
+
+type Big = { xs: List[u64], a: u64, b: u64, c: u64 }
+
+type Two = { left: Big, right: Big, n: u64 }
+
+fn total(b: Big) -> u64 {
+    let mut t = b.a + b.b + b.c
+    for x in b.xs { t += x }
+    t
+}
+
+/// a Big built from another, returned through the result's address
+fn grown(b: Big, by: u64) -> Big {
+    let mut xs = b.xs.copy()
+    xs.push(by)
+    Big(xs, b.a + by, b.b, b.c)
+}
+
+fn absorb(inout dst: Big, src: Big) {
+    dst.xs.push(src.xs.len() as u64)
+    dst.a += src.a
+}
+
+fn bump(inout t: Two) -> u64 {
+    t.left.a += 100
+    t.n += 1
+    t.n
+}
+
+fn with(b: Big, n: u64) -> u64 { b.a * 10 + n }
+
+fn mix(t: Two, k: u64, b: Big) -> u64 { t.left.a * 1000 + k * 100 + b.a + t.right.xs.len() as u64 }
+
+fn lent(inout t: Two) -> u64 {
+    let before = with(t.left, bump(inout t))
+    let same = mix(t, with(t.left, t.n), grown(t.right, 2))
+    absorb(inout t.left, t.right)
+    for i in 0..3 { t.right = grown(t.right, i as u64) }
+    before * 1000000 + same + with(t.right, t.left.a)
+}
+
+fn main() uses io {
+    let mut xs: List[u64] = List.new()
+    xs.push(1)
+    xs.push(2)
+    let b = Big(xs, 10, 20, 30)
+    let mut two = Two(b.copy(), b.copy(), 0)
+    print(lent(inout two))
+    print(two.left.a + two.right.a + total(two.right))
+}

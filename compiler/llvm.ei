@@ -123,6 +123,8 @@ private type E = {
     /// value once assigned
     ssa: List[bool],
     vals: List[List[u8]],
+    /// per local: the place + 1 that a call takes in its stead (scan, `lent`), else 0
+    lent: List[u32],
     md: List[u8],
     nmd: u32,
     sp: u32,
@@ -1283,6 +1285,8 @@ private fn opa(inout e: E, p: lower.P, id: u32) -> List[u8] {
         unsupported(inout e, "an aggregate constant")
         return lit("null")
     }
+    let pl = e.lent[x.a as usize]
+    if pl > 0 { return paddr(inout e, p, pl - 1) }
     laddr(x.a)
 }
 
@@ -1753,7 +1757,7 @@ private fn stmt(inout e: E, p: lower.P, id: u32) {
         return
     }
     let copies = k == ir.S_COPY || k == ir.S_READ || k == ir.S_MOVE || k == ir.S_CLONE
-    if copies && is_void(loc(p, e, s.dst).ty) { return }
+    if copies && (is_void(loc(p, e, s.dst).ty) || e.lent[s.dst as usize] > 0) { return }
     if k == ir.S_DROP && !owns(inout e, p, s.ty) { return }
     if k == ir.S_READ || k == ir.S_STORE || k == ir.S_TAG || k == ir.S_MOVE || k == ir.S_DROP { checks(inout e, p, s.a) }
     if k == ir.S_CHECK {
@@ -3619,10 +3623,17 @@ private fn thread_builtin(inout e: E, p: lower.P, s: ir.Stmt) {
 // one statement, never a place, never read before it is assigned (not `nz`, so that one
 // assignment dominates every read) and not read by unreachable code, is an SSA value: it
 // has no alloca, its assignment records the value and its reads use it (`ssa_slot`).
+//
+// `lent`: a temporary that only borrows a record (an S_READ) for one argument of a call is no copy either: the call gets
+// the address of the place (`opa`). That is so when nothing between the read and the call can write the place (both are in
+// one `run` of statements that write only their destination) and the call neither takes its local `inout` nor assigns it,
+// so for the callee it is as constant and as unshared as the copy was. Only places inside the local itself count, not
+// those behind a pointer (a List's elements, an L_REF). `nuse` counts the statements' uses of a local.
 
-private type Scan = { da: List[bool], nz: List[bool], wr: List[bool], log: List[u32], tmp: List[bool], dead: bool, ndef: List[u32], placed: List[bool], deaduse: List[bool] }
+private type Scan = { da: List[bool], nz: List[bool], wr: List[bool], log: List[u32], tmp: List[bool], dead: bool, ndef: List[u32], placed: List[bool], deaduse: List[bool], nuse: List[u32], lent: List[u32], borrow: List[u32], run_of: List[u32], run: u32 }
 
 private fn sc_use(inout sc: Scan, l: u32) {
+    sc.nuse[l as usize] += 1
     if sc.dead { sc.deaduse[l as usize] = true }
     if !sc.dead && !sc.da[l as usize] { sc.nz[l as usize] = true }
 }
@@ -3685,23 +3696,72 @@ private fn sc_args(p: lower.P, inout sc: Scan, s: ir.Stmt, writes: bool) {
     }
 }
 
-private fn sc_block(p: lower.P, inout sc: Scan, b: u32) {
+private fn sc_block(e: E, p: lower.P, inout sc: Scan, b: u32) {
     let bl = p.ir.blocks[b as usize]
-    for i in 0..bl.len { sc_stmt(p, inout sc, p.ir.extra[(bl.start + i) as usize]) }
+    sc.run += 1
+    for i in 0..bl.len {
+        let id = p.ir.extra[(bl.start + i) as usize]
+        sc_stmt(e, p, inout sc, id)
+        sc_lend(e, p, inout sc, p.ir.stmts[id as usize])
+    }
 }
 
-private fn sc_stmt(p: lower.P, inout sc: Scan, id: u32) {
+/// Whether place id lies in its local's own memory, and that local is no pointer.
+private fn in_local(e: E, p: lower.P, id: u32) -> bool {
+    let x = p.ir.places[id as usize]
+    if x.kind == ir.P_LOCAL {
+        let k = loc(p, e, x.a).kind
+        return k != ir.L_REF && k != ir.L_CAPREF
+    }
+    x.kind == ir.P_FIELD && !lower.shared_rec(p, p.ir.places[x.a as usize].ty) && in_local(e, p, x.a)
+}
+
+/// Whether s writes nothing but its destination.
+private fn quiet(p: lower.P, s: ir.Stmt) -> bool {
+    if s.kind == ir.S_CALL {
+        for i in 0..s.c {
+            if p.ir.extra[(s.b + i) as usize] >= ir.ARG_PLACE { return false }
+        }
+        return true
+    }
+    s.kind == ir.S_READ || s.kind == ir.S_COPY || s.kind == ir.S_CLONE || s.kind == ir.S_UNARY || s.kind == ir.S_BINARY || s.kind == ir.S_CAST || s.kind == ir.S_TAG || s.kind == ir.S_CHECK
+}
+
+/// `lent`, after statement s. `borrow[l]` is the place + 1 that temporary l reads; `run_of[l]` the run in which l was
+/// such a temporary, or the local of such a place.
+private fn sc_lend(e: E, p: lower.P, inout sc: Scan, s: ir.Stmt) {
+    if s.kind == ir.S_CALL && internal_fn(e, p, s.a) {
+        for i in 0..s.c {
+            let a = p.ir.extra[(s.b + i) as usize]
+            if a >= ir.ARG_PLACE || p.ir.ops[a as usize].kind != ir.O_LOCAL { continue }
+            let l = p.ir.ops[a as usize].a as usize
+            if sc.borrow[l] == 0 || sc.run_of[l] != sc.run { continue }
+            let root = place_root(p, sc.borrow[l] - 1)
+            if s.dst != root && !arg_root_is(p, s, root) { sc.lent[l] = sc.borrow[l] }
+        }
+    }
+    if !quiet(p, s) || (s.dst != NONE && sc.run_of[s.dst as usize] == sc.run) { sc.run += 1 }
+    if s.kind != ir.S_READ { return }
+    let d = loc(p, e, s.dst)
+    if d.kind == ir.L_TEMP && !is_void(d.ty) && !is_scalar(p, d.ty) && p.ir.places[s.a as usize].ty == d.ty && in_local(e, p, s.a) {
+        sc.borrow[s.dst as usize] = s.a + 1
+        sc.run_of[s.dst as usize] = sc.run
+        sc.run_of[place_root(p, s.a) as usize] = sc.run
+    }
+}
+
+private fn sc_stmt(e: E, p: lower.P, inout sc: Scan, id: u32) {
     let s = p.ir.stmts[id as usize]
     let k = s.kind
     if k == ir.S_IF {
         sc_op(p, inout sc, s.a)
         let mark = sc.log.len()
         let dead0 = sc.dead.copy()
-        sc_block(p, inout sc, s.b)
+        sc_block(e, p, inout sc, s.b)
         let tdead = sc.dead.copy()
         let tl = sc_undo(inout sc, mark)
         sc.dead = dead0
-        sc_block(p, inout sc, s.c)
+        sc_block(e, p, inout sc, s.c)
         let edead = sc.dead.copy()
         let el = sc_undo(inout sc, mark)
         sc.dead = dead0
@@ -3726,10 +3786,10 @@ private fn sc_stmt(p: lower.P, inout sc: Scan, id: u32) {
     if k == ir.S_LOOP {
         let mark = sc.log.len()
         let dead0 = sc.dead.copy()
-        sc_block(p, inout sc, s.a)
+        sc_block(e, p, inout sc, s.a)
         sc_undo(inout sc, mark)
         sc.dead = dead0
-        sc_block(p, inout sc, s.b)
+        sc_block(e, p, inout sc, s.b)
         sc_undo(inout sc, mark)
         sc.dead = dead0
         return
@@ -3804,10 +3864,10 @@ private fn sc_stmt(p: lower.P, inout sc: Scan, id: u32) {
 }
 
 /// The walk over function f: parameters and captures start assigned.
-private fn scan(p: lower.P, f: u32) -> Scan {
+private fn scan(e: E, p: lower.P, f: u32) -> Scan {
     let fd = p.ir.fns[f as usize]
     let n = fd.lcount as usize
-    let mut sc = Scan(List.new(), List.new(), List.new(), List.new(), List.new(), false, List.new(), List.new(), List.new())
+    let mut sc = Scan(List.new(), List.new(), List.new(), List.new(), List.new(), false, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), 0)
     for i in 0..n {
         sc.da.push(false)
         sc.nz.push(false)
@@ -3816,11 +3876,15 @@ private fn scan(p: lower.P, f: u32) -> Scan {
         sc.ndef.push(0)
         sc.placed.push(false)
         sc.deaduse.push(false)
+        sc.nuse.push(0)
+        sc.lent.push(0)
+        sc.borrow.push(0)
+        sc.run_of.push(0)
     }
     let mut np: u32 = 0
     while np < fd.lcount && ir.is_capture(p.ir.locals[(fd.lstart + np) as usize].kind) { np += 1 }
     for i in 0..(np + fd.nparams) { sc.da[i as usize] = true }
-    sc_block(p, inout sc, fd.body - 1)
+    sc_block(e, p, inout sc, fd.body - 1)
     sc
 }
 
@@ -3889,14 +3953,16 @@ private fn function(inout e: E, p: lower.P, f: u32) -> bool {
     let internal = internal_fn(e, p, f)
     let sg = if internal { isig(inout e, p, f) } else { csig(inout e, p, f) }
     e.rsig = sg.ret
-    let sc = scan(p, f)
+    let sc = scan(e, p, f)
     e.ssa = List.new()
     e.vals = List.new()
+    e.lent = List.new()
     for i in 0..fd.lcount {
         let l = loc(p, e, i)
         let ok = i >= e.nc + fd.nparams && !is_void(l.ty) && is_scalar(p, l.ty) && sc.ndef[i as usize] == 1 && !sc.nz[i as usize] && !sc.placed[i as usize] && !sc.deaduse[i as usize]
         e.ssa.push(ok)
         e.vals.push(List.new())
+        e.lent.push(if sc.ndef[i as usize] == 1 && sc.nuse[i as usize] == 1 && !sc.placed[i as usize] { sc.lent[i as usize] } else { 0 })
     }
     let first_line = first_line_of(p, fd)
     if e.dbg { subprogram(inout e, p, f, first_line) }
@@ -3966,7 +4032,7 @@ private fn function(inout e: E, p: lower.P, f: u32) -> bool {
     for i in 0..fd.lcount {
         if i < e.nc + fd.nparams { continue }
         let l = loc(p, e, i)
-        if is_void(l.ty) || e.ssa[i as usize] { continue }
+        if is_void(l.ty) || e.ssa[i as usize] || e.lent[i as usize] > 0 { continue }
         alloca(inout e, p, i, l.ty)
         if sc.nz[i as usize] && l.kind != ir.L_REF { zero(inout e, p, l.ty, laddr(i)) }
     }
@@ -4468,6 +4534,7 @@ private fn gfn_begin(inout e: E, p: lower.P, name: List[u8], ptys: List[u32], re
     e.brks = List.new()
     e.ssa = List.new()
     e.vals = List.new()
+    e.lent = List.new()
     e.rsig = sg.ret.copy()
     e.pframe = false
     unpack_pairs(inout e, sg)
@@ -7843,7 +7910,7 @@ private fn binds(p: lower.P, name: List[u8]) -> bool {
 /// and the glue reports copy-on-write, growth, rehash, Drop, `.copy()` and Ref events.
 fn program(p: lower.P, names: lower.Names, skip: Skip, file: List[u8], tests: bool, lib: bool, paths: List[List[u8]], dir: List[u8], debug: bool, arch: u32, what: u32, version: List[u8], fx: bool, sandbox: u32, san: u32) -> Result[Out, List[u8]] {
     let wasm = arch == abi.WASM32
-    let mut e = E(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), abi.new_lay(p, arch), List.new(), names.tys, names.fns, List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Map.new(), 0, 0, 0, false, List.new(), 0, 0, 0, List.new(), List.new(), false, abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new(), debug, false, List.new(), List.new(), List.new(), 4, 0, 0, Map.new(), Map.new(), paths, dir, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Asks(List.new(), false, false), List.new(), Map.new(), List.new(), Map.new(), what, version, false, List.new(), 0, fx, List.new(), sandbox, Map.new(),List.new(), san)
+    let mut e = E(List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), abi.new_lay(p, arch), List.new(), names.tys, names.fns, List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Map.new(), 0, 0, 0, false, List.new(), 0, 0, 0, List.new(), List.new(), false, abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new(), debug, false, List.new(), List.new(), List.new(), List.new(), 4, 0, 0, Map.new(), Map.new(), paths, dir, List.new(), List.new(), List.new(), List.new(), List.new(), List.new(), Map.new(), List.new(), Asks(List.new(), false, false), List.new(), Map.new(), List.new(), Map.new(), what, version, false, List.new(), 0, fx, List.new(), sandbox, Map.new(),List.new(), san)
     let nosig = abi.Sig(abi.Arg(0, 0, 0, 0, 0, 0, 0), List.new())
     for f in 0..p.ir.fns.len() {
         e.isigs.push(nosig.copy())

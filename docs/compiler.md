@@ -1096,7 +1096,11 @@ guarantees: scalars are `noundef` (nothing is read before it is written), an `in
 is `noalias` (C8.6: E0301 makes it exclusive, and the caller makes its path unique first)
 and `dereferenceable`, a by-reference record is `noalias nocapture readonly` (call_internal
 copies it to a temporary of its own if the same local is also an `inout` root or the
-destination), and `sret` is `noalias`. No `exact`, no flags on shifts, and none of LLVM 18's
+destination), and `sret` is `noalias`. The IR reads a record argument into a temporary first
+(`S_READ`, a bitwise borrow); when nothing can write the place between that read and the end of the
+call, the call gets the place's own address and there is no temporary (`scan`, `lent`). LLVM drops
+such a copy only when it can prove that the place has not escaped, which it mostly could not for a
+place inside an `inout` parameter: `check compiler/main.ei` took twice as long. No `exact`, no flags on shifts, and none of LLVM 18's
 newer flags while the minimum is LLVM 17. compiler/tests/run/llvm_opt*.ei trap in loops
 whose induction variables the flags describe, with the C backend's messages and lines.
 Per-type operations call the module's glue. The hot helpers are inline IR: `ei_idx`, checked
