@@ -68,11 +68,24 @@ Read line by line for descriptor ownership on every error path and for what runs
 - **Fixed: a silent failed start.** If the child could not lift its report pipe above descriptor 2 (`F_DUPFD_CLOEXEC`
   failed, for example `EMFILE`) it exited 127 without writing a report, so the parent saw end of file and returned the
   pid as a successful start. It now reports `SP_STDIO` and the errno on the pipe first.
-- **Not a bug, noted: `execvp` after `fork`.** POSIX does not list `execvp` as async-signal-safe; glibc and musl
-  implement it without `malloc` (it is what `posix_spawnp` does), and the environment is set up before it. Resolving
-  `PATH` before the fork would remove the dependency; not done.
-- The one remaining unsafe-looking write, `EC_ENVIRON = envp` in the child, only changes the child's copy of the
-  address space.
+- **`execvp` in the child** (2027-01-01, #378). The child of a start on Linux uses our memory (next section), so it looks for the program
+  itself, on the `PATH` of its own environment that was found before the start, and never sets `environ`. Only a forked child elsewhere does.
+
+### The child that shares our memory (2027-01-01, #378, decision C1031)
+
+`spawn_start` uses `clone` with `CLONE_VM | CLONE_VFORK` on Linux: the child runs on a stack of its own in our memory, and the thread that
+starts it waits until the child has become the program or ended. Other threads go on. What that asks for, in `spawn_child_main`:
+
+- It writes only its own stack, `room` (made for this start) and `errno`, which belongs to the waiting thread.
+- No handler runs in it: every signal is blocked at the start, and the mask is emptied only after each signal with a handler is back at its
+  default. The table of handlers is the child's own (no `CLONE_SIGHAND`).
+- Descriptors are its own copy (no `CLONE_FILES`), so `dup2` and close-on-exec work as after a fork.
+- It ends with `_exit` or exec, never by returning.
+- Another user: still `fork`. The C library's `setuid` signals every thread, and the kernel makes the memory of a process that changes its user
+  undumpable, which would be ours. New namespaces: still `fork`. With AddressSanitizer or ThreadSanitizer: `fork`, since their records are in
+  the shared memory; so the sanitizers do not check this path.
+
+On macOS `spawn_quick` uses `posix_spawn`, and when that fails the start is done again with `fork`, which says at which step.
 
 ## R2 audit: task stacks and the context switch (2026-11-25)
 

@@ -275,10 +275,19 @@ pub fn listen(s: i32, backlog: i32) -> Result[bool, ioerror.Error] uses net {
 /// A socket bound to `a` and listening (SO_REUSEADDR set first): the usual server start.
 pub fn listener(a: Addr, nonblock: bool) -> Result[i32, ioerror.Error] uses net {
     let s = socket(a.family, STREAM, nonblock)?
+    match serve(s, a) {
+        Ok(_) => Ok(s)
+        Err(e) => {
+            os.fd_release(s)
+            Err(e)
+        }
+    }
+}
+
+fn serve(s: i32, a: Addr) -> Result[bool, ioerror.Error] uses net {
     if a.family != UNIX && a.family != VSOCK { set_option(s, REUSE_ADDR, 1)? }
     bind(s, a)?
-    listen(s, 128)?
-    Ok(s)
+    listen(s, 128)
 }
 
 /// A stream socket connected to vsock port `port` of context `cid` (blocking; for a deadline

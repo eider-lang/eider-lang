@@ -77,7 +77,7 @@ if [ "$1" = --one ]; then # a test of tests/std, as tests/std/run.sh does it
   if [ $os != linux ]; then
     why=
     case ${f##*/} in
-      child_spawn.ei|proc_spec.ei) why='reads /proc' ;;
+      child_spawn.ei|proc_spec.ei) [ $os != windows ] || why='a test with a shell, groups and sessions' ;;
       namespace.ei|netlink.ei) why='an interface of Linux' ;;
       term.ei) [ $os != windows ] || why='a test with a shell and stty' ;;
       net_fds.ei) [ $os != windows ] || why='Windows does not pass open files over a socket' ;;

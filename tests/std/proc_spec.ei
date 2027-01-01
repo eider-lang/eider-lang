@@ -91,7 +91,7 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
     print(sl.code)
 
     // a new session: the program's own session id is its pid
-    let ss = proc.run_spec(cmd2("cat", "/proc/self/stat"), proc.captured(), proc.spec().detached())?
+    let ss = proc.run_spec(sh("[ -e /proc/self/stat ] && exec cat /proc/self/stat; ps -o pgid= -o stat= -p $$"), proc.captured(), proc.spec().detached())?
     let text = ss.out
     let mut at = text.len()
     while at > 0 && text[at - 1] != 41 { at -= 1 }
@@ -100,7 +100,8 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
     for p in parts {
         if nums.len() < 3 && p.len() > 0 && p[0] >= 48 && p[0] <= 57 { nums.push(bytes.parse_u64(p).unwrap_or(0)) }
     }
-    print(nums[1] == nums[2])   // its process group is its session: it leads both
+    // (without /proc, `ps` says with an `s` that it leads its session)
+    print(if nums.len() == 3 { nums[1] == nums[2] } else { bytes.find(text, l("s"), 0).is_some() })   // its process group is its session: it leads both
 
     // a limit on the output: a program that writes without end is stopped, both streams count, and what fits is no trouble
     let yes = proc.run_spec(cmd1("yes"), proc.captured(), proc.spec().with_max_output(100000))?

@@ -49,5 +49,10 @@ cannot run true: cannot give it a further descriptor: Bad file descriptor
 -other
 true
 false
+two x
+two here
+cannot run eider-tool: Permission denied
+true
+true
 done
 exit 0
