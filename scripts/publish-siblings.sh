@@ -4,7 +4,8 @@
 #   sh scripts/publish-siblings.sh <QUALIFICATION.txt> <new, empty directory> [--dry-run]
 #
 # The record names the commit of each one that the release was tested with. For each:
-# 0. When that commit comes after its `main`, as for a library that needs the new release, `main` moves to it.
+# 0. scripts/series.sh says that it loses nothing of another series. When that commit comes after its `main`, as for a library that
+#    needs the new release, `main` moves to it; for an older series `main` stays.
 # 1. When its VERSION has no tag yet, that commit gets the tag v<VERSION>. A tag that is there stays as it is: commits after it wait for
 #    the next version of that library.
 # 2. When the registry (https://github.com/eider-lang/registry) does not have that version of the library, it is added.
@@ -24,13 +25,17 @@ one() { # name commit: a line to say, and `add` to $W/out/<name>.add when the re
   d=$W/$1
   git clone -q --filter=blob:none "$org/$1.git" "$d" || return 1
   moved=
-  if ! git -C "$d" merge-base --is-ancestor "$2" origin/main; then
+  v=$(git -C "$d" show "$2:VERSION" | tr -d ' \n')
+  case $v in *[!0-9.]* | "") echo "FAIL $1: VERSION is \`$v\`"; return 1 ;; esac
+  # what is out already is not asked about again
+  kind=current
+  [ "$(git -C "$d" rev-parse -q --verify "refs/tags/v$v^{commit}")" = "$2" ] && git -C "$d" merge-base --is-ancestor "$2" origin/main ||
+    kind=$(sh scripts/series.sh "$d" "$2" "$v" 2>&1) || { echo "FAIL $1: $kind"; return 1; }
+  if [ "$kind" = current ] && ! git -C "$d" merge-base --is-ancestor "$2" origin/main; then
     git -C "$d" merge-base --is-ancestor origin/main "$2" 2>/dev/null || { echo "FAIL $1: main has commits that $2, the tested one, lacks"; return 1; }
     [ -n "$dry" ] || git -C "$d" push -q "$to/$1.git" "$2:refs/heads/main" || { echo "FAIL $1: could not move main to $2"; return 1; }
     moved=", main moved to it"
   fi
-  v=$(git -C "$d" show "$2:VERSION" | tr -d ' \n')
-  case $v in *[!0-9.]* | "") echo "FAIL $1: VERSION is \`$v\`"; return 1 ;; esac
   if git -C "$d" rev-parse -q --verify "refs/tags/v$v" > /dev/null; then
     if [ "$(git -C "$d" rev-parse "v$v^{commit}")" = "$2" ]; then said="v$v is out"; else said="v$v is out; there are commits after it"; fi
   else

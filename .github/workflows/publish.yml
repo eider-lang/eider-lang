@@ -2,7 +2,8 @@
 #
 # Merging a release branch into main starts it, for the version in VERSION; when that one is out already, there is nothing to do. By hand it
 # takes a version, to repeat a release or to try one. The files are the artifact `release-assets` of the newest successful run of release.yml for a commit
-# that is on main now, whatever branch it ran on, or of the run that is given. It runs in the environment `release`, which holds the
+# that is on main now, whatever branch it ran on, or of the run that is given. For a version of an older series (a security fix), the commit is
+# on the branch of that series instead (scripts/series.sh). It runs in the environment `release`, which holds the
 # secret key EIDER_RELEASE_KEY, is limited to the branch main and waits for a reviewer's approval: the approval is the decision to publish.
 # No third-party action is used: only git, gh and minisign from the runner's distribution.
 name: Publish release
@@ -17,7 +18,7 @@ on:
         required: true
         type: string
       run:
-        description: "The run of Release build that made it. Empty: the newest successful one of a commit on main"
+        description: "The run of Release build that made it. Empty: the newest successful one of a commit on main, or on the branch of an older series"
         required: false
         type: string
       dry_run:
@@ -57,12 +58,16 @@ jobs:
           fi
           case "$VERSION" in *[!0-9.]*|"") echo "not a version: $VERSION"; exit 1 ;; esac
           case "$RUN" in *[!0-9]*) echo "not a run: $RUN"; exit 1 ;; esac
-          # a commit is tested once: the branch that a run was on doesn't matter when its commit is on main
+          # the branch that the commit has to be on: main, or the one of the version's series when main is at a newer one
+          series=${VERSION%.*}
+          main=$(gh api "repos/$GH_REPO/contents/VERSION?ref=main" -H "Accept: application/vnd.github.raw" | tr -d ' \n'); main=${main%.*}
+          on=main; [ "$(printf '%s\n' "$series" "$main" | sort -V | tail -1)" = "$series" ] || on=$series
+          # a commit is tested once: the branch that a run was on doesn't matter when its commit is on that one
           usable() {
             gh api "repos/$GH_REPO/actions/runs/$1" --jq '[.path, .conclusion, .head_repository.full_name, .head_sha] | join(" ")' > run.txt || return 1
             read -r path conclusion repo sha < run.txt
             [ "$path $conclusion $repo" = ".github/workflows/release.yml success $GH_REPO" ] || { echo "$1: not a successful run of release.yml"; return 1; }
-            case $(gh api "repos/$GH_REPO/compare/main...$sha" --jq .status) in identical|behind) ;; *) echo "$1: its commit $sha is not on main"; return 1 ;; esac
+            case $(gh api "repos/$GH_REPO/compare/$on...$sha" --jq .status) in identical|behind) ;; *) echo "$1: its commit $sha is not on $on"; return 1 ;; esac
             # (a run for one system alone makes no release files)
             [ "$(gh api "repos/$GH_REPO/actions/runs/$1/artifacts?name=release-assets" --jq '[.artifacts[] | select(.expired | not)] | length')" -gt 0 ] || { echo "$1: it has no release files"; return 1; }
           }
@@ -77,12 +82,15 @@ jobs:
             done
           else
             for r in $(gh run list --workflow release.yml --status success --limit 30 --json databaseId --jq '.[].databaseId'); do if usable "$r"; then RUN=$r; break; fi; done
-            [ -n "$RUN" ] || { echo "no successful run of release.yml for a commit on main has release files"; exit 1; }
+            [ -n "$RUN" ] || { echo "no successful run of release.yml for a commit on $on has release files"; exit 1; }
           fi
+          git clone -q --filter=blob:none "https://github.com/$GH_REPO.git" src
+          sha=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .head_sha)
+          kind=$(sh src/scripts/series.sh src "$sha" "$VERSION") || exit 1
+          [ "$kind" = current ] || echo "An older series: it will not be the latest release" | tee -a "$GITHUB_STEP_SUMMARY"
           { echo "version=$VERSION"; echo "run=$RUN"; } >> "$GITHUB_OUTPUT"
           echo "To publish: v$VERSION, from run $RUN" | tee -a "$GITHUB_STEP_SUMMARY"
           # not needed for a release (scripts/check-platform.sh), but whoever approves it should know
-          sha=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .head_sha)
           mac=$(gh run list --workflow macos-27.yml --commit "$sha" --limit 1 --json status,conclusion --jq '.[] | if .status == "completed" then .conclusion else .status end') || mac=
           echo "macOS 27: ${mac:-not tested}" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$mac" != failure ] || echo "::warning::The tests on macOS 27 failed for this commit"
@@ -109,8 +117,10 @@ jobs:
           [ -n "$commit" ] || { echo "RELEASE.toml names no commit"; exit 1; }
           git init -q src && cd src
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}"
-          git fetch -q origin "+refs/heads/main:refs/remotes/origin/main" "+refs/tags/*:refs/tags/*"
+          git fetch -q origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
           git checkout -q "$commit"
+          # an older series is published by the same scripts as the newest
+          git checkout -q origin/main -- scripts/series.sh scripts/publish.sh scripts/publish-siblings.sh scripts/app-token.sh
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Install minisign

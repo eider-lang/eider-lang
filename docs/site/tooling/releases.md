@@ -204,6 +204,17 @@ merged into the newer one often, never the other way round.
 | the current one | features and fixes; when the next MINOR is out, only security fixes |
 | the ones before | nothing |
 
+A security fix for the series before the current one is released in this order, so that upgrading never loses a fix:
+
+1. Push the fix to the older branch (`0.12`) with a new patch version, and merge that branch into the current one (`0.13`).
+2. Release the current series, as always.
+3. Run the workflow "Publish release" by hand from `main` with the older version (`0.12.10`). With `dry_run` it only tries.
+
+`scripts/series.sh` checks this, for eider-lang and for each library: a release of the current series is refused while the older branch has a
+commit that it lacks, and a release of an older series while the newest release lacks it. The older version is not GitHub's "latest", so
+installers and the website stay on the newest one; `eider update` in a project on 0.12 finds it. A library that has no branch for the older
+series is tested as it was last released for it.
+
 ## Releasing
 
 Everything is built, tested, signed and published on GitHub's machines. No other machine is part of it, and none holds the release key.
