@@ -4321,7 +4321,7 @@ that differ in capabilities are two C types of one layout).
   parameter), not parsed in the result type of a `fn` declaration (`P.in_ret`). A GParam with
   `e = 1` is `uses E`.
 - **A capability parameter** is a generic parameter whose value is a `T_CAPS` type (ids
-  `CAPS0 + mask`, all 512 made by `types.new`). It is bound like a type parameter: `unify_ast`
+  `CAPS0 + mask`, one for every mask, made by `types.new`). It is bound like a type parameter: `unify_ast`
   of a TFn node with `uses` against a fn value's mask (`unify_caps`) takes what the listed
   capabilities and the bound parameters don't cover into the first unbound or bound parameter
   (the union over the arguments), an unbound one is the empty set, and `instantiate` keys the

@@ -25,6 +25,10 @@ fn both[uses E](f: fn() uses E, g: fn() uses E) uses E {
     g()
 }
 
+fn admin() -> i32 uses sysadmin { 43 }
+
+fn call[uses E](f: fn() -> i32 uses E) -> i32 uses E { f() }
+
 fn nums() -> List[i32] {
     let mut l: List[i32] = List.new()
     l.push(1)
@@ -36,7 +40,7 @@ fn pure_double(x: i32) -> i32 { x * 2 }
 
 fn call_it(h: Handler, x: i32) -> i32 uses io { h.run(x) }
 
-fn main() uses io, clock {
+fn main() uses io, clock, sysadmin {
     // E is empty: the call needs nothing, so a function without `uses` could make it
     let a = map_all(nums(), pure_double)
     print(a.len())
@@ -57,4 +61,6 @@ fn main() uses io, clock {
     g()
     let h = Handler("h", logs)
     print(call_it(h, 41))
+    // every capability can be in E, also the last one
+    print(call(|| -> i32 { admin() + now_ms() as i32 * 0 }))
 }
