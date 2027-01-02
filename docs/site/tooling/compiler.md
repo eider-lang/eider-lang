@@ -308,7 +308,7 @@ Most people need none of these.
 | `WASM_CC` | the clang for `--wasm` (default `clang`) |
 | `EIDER_CFLAGS` | more options for the C compiler and the linker, separated by spaces, such as `-L/opt/lib` |
 | `EIDER_CACHE` | another directory for the cache, or `off` |
-| `EIDER_CACHE_MAX` | its size limit, such as `10G` (default `5G`; `0`: no limit) |
+| `EIDER_CACHE_MAX` | its size limit, such as `10G` (`0`: no limit). Default: `5G`, or a quarter of the free space if that is less |
 | `EIDER_JOBS` | how many parts to compile at once (default: one per CPU). The option `-j <n>` does the same for one command |
 | `EIDER_SYSROOT` | where `--target` finds the C library of the other system ([Static executables](cross.md)) |
 | `EIDER_HOME` | where downloaded packages are (default `~/.eider`) |

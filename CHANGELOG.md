@@ -5,6 +5,20 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.14.1
+
+**To upgrade:** nothing to change: `eider = "0.14"` uses it at once. The Eider libraries stay at 0.14.0.
+
+- The build cache keeps only what your programs need as they are now (#395). A build removes the version of the program that it replaces, and
+  what belongs to deleted source files goes too. After ten edits of a small program the cache has 561 KB, where it had 3960 KB. Going back to an
+  earlier version builds again what had changed. The size limit is now a quarter of the free space when that is less than 5 GB.
+- Faster compiler: `eider check` on a large program takes about half the time (#397, #399).
+- Faster programs: sorting 500,000 Strings takes 0.42 s instead of 0.74 s, and records by a key 0.12 s instead of 0.63 s (#405). Going through a
+  text byte by byte, writing numbers into text, base64, hex and JSON are up to 40% faster (#406).
+- Fixed: a function with a capability parameter (`[uses E]`) can be called with `sysadmin` (#400). It was refused with E0203.
+- Fixed on Windows: when several processes take connections from one listener, `net.accept` of a non-blocking listener no longer waits for a
+  connection that another process took (#394). It could hang a server, and a cancelled task in it.
+
 ## 0.14.0
 
 **To upgrade:** set `eider = "0.14"` in your `eider.toml`, and ask for version 0.14.0 of the Eider libraries you use. Then change `pub`,

@@ -3414,7 +3414,7 @@ bitwise operators (C8.2, which the seed has): 4.7 ms per MB instead of 52 ms (C3
   kept/<k2>/<key>            what the next build of a program can take from this one ("C8.141: kept units")
   lto/                       lld's ThinLTO cache (release builds; lld prunes it)
   tmp/eiderc-<ms>-<n>/       one work directory per process
-  trimmed                    stamp: when the size limit was last applied
+  trimmed                    stamp: when `build.trim` last ran
 ```
 
 `<k2>` is the key's first two hex digits, so no directory grows past a few hundred entries
@@ -3494,20 +3494,29 @@ come from `lto/`. The job count and the cache flags are not part of the link key
 `EIDER_LLVM_LTO=0` or when EIDER_CFLAGS ends with -O0, a release build links native -O2
 objects. The C core stays native objects.
 
-### Eviction and size limits
+### What the cache keeps, and its size limit
 
-`EIDER_CACHE_MAX` (bytes, or with `K`, `M`, `G`, powers of 1024; default 5 GiB, `0`: no limit)
-bounds the cache. After a build that added entries, `build.maybe_trim` applies it when the
-stamp `<cache>/trimmed` is missing or older than 15 minutes (it touches the stamp first, so
-concurrent builds don't all walk the cache): the least recently used objects and programs
-(oldest `mtime`; every hit touches its entry) are removed until the cache is under 90% of the
-limit, so the next builds don't trim again at once. Work directories older than a day (left by
-a process that was killed) go too, and entries of the layout before C8.27 (`core/<key>/`)
-always. `eiderc cache size` prints each kind's files and bytes, the total and the limit;
-`eiderc cache trim` applies the limit now; `eiderc cache clean` removes every entry (work
-directories of running builds stay). A cold -O2 build of eiderc adds ~2.5 MB of objects and
-~2 MB of program with the C backend, so 5 GiB holds well over a thousand builds' distinct
-entries (phase 2 measures the LLVM units' sizes).
+The cache keeps what the programs need as they are now (C1041, #395), not what there is room for.
+
+- **A build replaces the program it made before.** The manifest of a program ("C8.118") names its linked program (`b`) and the
+  objects it is linked from (`u`, `o`). When a build makes another program for the same manifest key, `build.replace` removes the
+  earlier one. One that was used in the last 5 seconds stays, because another process may be about to start it: the new manifest
+  names it (`x`), and the next build or `trim` removes it.
+- **`build.trim` removes what no program needs** (`sweep`), at most every 15 minutes, after a build that added entries (the stamp
+  `<cache>/trimmed`; it is touched first, so concurrent builds don't all walk the cache). The manifest of a program whose source
+  file is gone goes, and after a day without use the one of a compiler that is not the last one that built the program. What only
+  they named goes with them. Objects and programs that no manifest names, such as a library's and a compile-time program's, go
+  when they were not used for a day. Nothing used in the last 10 minutes goes.
+- **The limit** is for a cache that is too large all the same: `EIDER_CACHE_MAX` (bytes, or with `K`, `M`, `G`, powers of 1024; `0`:
+  none), by default 5 GiB or a quarter of the free space and the cache itself, whichever is less. The least recently used objects,
+  programs and manifests go until the cache is under 90% of it.
+
+Ten edits of one function of a small program leave 1 program and 561 KB; before, they left 11 programs and 3960 KB. The price is that
+going back to the version before builds again what had changed.
+
+Work directories older than a day (left by a process that was killed) go too. `eiderc cache size` prints each kind's files and bytes,
+the total and the limit; `eiderc cache trim` does all of this now; `eiderc cache clean` removes every entry (work directories of
+running builds stay).
 
 ### Concurrency
 
@@ -6224,11 +6233,14 @@ whether any library is linked, which decides the sandbox mode (`f`; compared on 
 **Format** (manifest.ei; `<cache>/man/<k2>/<key>`, text, fields separated by tabs):
 
 ```
-eiderc manifest 1
+eiderc manifest 2
 k <its own key>
 q <R|E|D|K|C|L> <path> <answer>     in the order asked
 t <arch> <f0x> <sys.ARCH> <sys.OS>
 u <unit name> <unit key>            in link order
+o <object key>                      the C core's objects
+b <program key> <which program> <source>   what it is linked into ("What the cache keeps")
+x <program key>                     an earlier version that is still there
 c <hash of the units' compiler identity and command>
 l <library>                         a package's [ffi] libs, in order
 f <crypto> <any library> <sandbox mode>

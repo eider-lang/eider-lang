@@ -20,7 +20,7 @@ for how in cut empty byte text other line; do
     empty) : > "$mf" ;;
     byte) sed '2s/[0-9a-f]\([0-9a-f]*\)$/X\1/' "$work/good.manifest" > "$mf" ;;
     text) { cat "$work/good.manifest"; echo "more"; } > "$mf" ;;
-    other) cp "$work/other.manifest" "$mf" ;;
+    other) cp "$work/other.manifest" "$mf"; find "$C/bin" -type f -exec touch {} + ;; # (just used: not this program's to replace)
     line) grep -v '^c' "$work/good.manifest" > "$mf" ;;
   esac
   if [ $how != other ] && same "$mf" "$work/good.manifest"; then echo "FAIL manifest: damage ($how): the test did not change the manifest"; fail=1; fi

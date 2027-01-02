@@ -1038,15 +1038,47 @@ for i in 1 2; do
   EIDER_CACHE=$cdir $new run tests/run/comptime.ei >$tmp/o 2>&1
   ran comptime | cmp -s - $tmp/o || cfail "comptime with the cache (pass $i)"
 done
+# a changed program takes the place of the one before it (#395): ten edits leave one program, and the code they share
+# with another program stays. What a program whose source is gone needed goes, and nothing else
+edir=$tmp/edits; ecache=$cdir.edits
+mkdir -p $edir
+minute=$(date -d '1 minute ago' +%Y%m%d%H%M 2>/dev/null || date -v-1M +%Y%m%d%H%M)
+ago=$(date -d '2 hours ago' +%Y%m%d%H%M 2>/dev/null || date -v-2H +%Y%m%d%H%M)   # (GNU date, or BSD's)
+edit() { printf 'import util\nfn add(n: i64) -> i64 { n + %s }\nfn main() uses io { print(add(1) + util.twice(3)) }\n' $1 >$edir/main.ei; }
+printf 'fn twice(n: i64) -> i64 { n * 2 }\n' >$edir/util.ei
+printf 'import util\nfn main() uses io { print(util.twice(21)) }\n' >$edir/other.ei
+EIDER_CACHE=$ecache $new run $edir/other.ei >$tmp/o 2>&1
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  edit $i
+  [ ! -d $ecache/bin ] || find $ecache/bin -type f -exec touch -t "$minute" {} +
+  [ "$(EIDER_CACHE=$ecache $new run $edir/main.ei 2>&1)" = $((i + 7)) ] || cfail "edit $i ran the wrong program"
+  [ $i != 1 ] || o1=$(n obj $ecache)
+done
+[ "$(n bin $ecache)" = 2 ] && [ "$(n man $ecache)" = 2 ] || cfail "ten edits of one of two programs should leave 2 programs, not $(n bin $ecache) (and $(n man $ecache) manifests)"
+[ "$(n obj $ecache)" -le $((o1 + 9)) ] || cfail "each edit of one function should add one object at most: $o1 after the first, $(n obj $ecache) after ten"
+# edited while others build and run it: each run gives the answer of one of the versions
+for i in 1 2 3 4 5 6; do
+  (for j in 1 2 3 4 5; do EIDER_CACHE=$ecache $new run $edir/main.ei >$tmp/ed$i.$j 2>&1 || echo "exit $?" >>$tmp/ed$i.$j; done) &
+done
+for i in 20 21 22 23 24 25 26 27; do printf 'import util\nfn add(n: i64) -> i64 { n + %s }\nfn main() uses io { print(add(1) + util.twice(3)) }\n' $i >$edir/next && mv $edir/next $edir/main.ei; EIDER_CACHE=$ecache $new build $edir/main.ei -o $tmp/edited >/dev/null 2>$tmp/o || cfail "a build during others: $(head -3 $tmp/o)"; done
+wait
+bad=$(cat $tmp/ed?.? | grep -vxE '17|2[7-9]|3[0-4]' | head -3)
+[ -z "$bad" ] && [ "$(cat $tmp/ed?.? | wc -l | tr -d ' ')" = 30 ] || cfail "runs during edits: $bad"
+rm -f $edir/main.ei
+find $ecache -type f -exec touch -t "$ago" {} +
+EIDER_CACHE=$ecache $new cache trim >/dev/null || cfail "trim after a source is gone"
+[ "$(n bin $ecache)" = 1 ] && [ "$(n man $ecache)" = 1 ] || cfail "a program whose source is gone left $(n bin $ecache) programs and $(n man $ecache) manifests, not the other one's"
+n1=$(n obj $ecache)
+[ "$(EIDER_CACHE=$ecache $new run $edir/other.ei 2>&1)" = 42 ] && [ "$(n obj $ecache)" = $n1 ] && [ "$(n bin $ecache)" = 1 ] || cfail "the other program was built again"
+rm -rf $ecache $edir
 # eviction. `cache size` counts every kind
-EIDER_CACHE=$cdir $new cache size >$tmp/o 2>&1 || cfail "cache size"
+EIDER_CACHE=$cdir EIDER_CACHE_MAX=5G $new cache size >$tmp/o 2>&1 || cfail "cache size"
 grep -q "^obj  *$(n obj) files" $tmp/o && grep -q "^bin  *$(n bin) files" $tmp/o && grep -q '^total .*(limit 5.0 GiB' $tmp/o || cfail "cache size: $(cat $tmp/o)"
 # LRU: everything made two hours ago; then a build of closures.ei at -O2 uses (touches) its
 # objects and its program; a trim to a tiny limit removes every other entry, never those
 # (used within the grace period)
 # (the manifests too: a hit marks its objects used when its manifest was last marked more than
 # five minutes ago, manifest.ei)
-ago=$(date -d '2 hours ago' +%Y%m%d%H%M 2>/dev/null || date -v-2H +%Y%m%d%H%M)   # (GNU date, or BSD's)
 find $cdir/obj $cdir/bin $cdir/man -type f -exec touch -t "$ago" {} +
 EIDER_CACHE=$cdir $new build tests/run/closures.ei -o $tmp/clo2 || cfail "build before the trim"
 EIDER_CACHE=$cdir EIDER_CACHE_MAX=1 $new cache trim >$tmp/o 2>&1 || cfail "cache trim: $(cat $tmp/o)"

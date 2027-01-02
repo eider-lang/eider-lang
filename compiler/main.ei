@@ -1253,6 +1253,13 @@ fn manifest_key(a: Args, me: List[u8]) -> List[u8] uses io, fs {
     parts.push(me)
     key_text(inout parts, "root", driver.find_root())
     key_text(inout parts, "version", driver.version())
+    parts.push(program_key(a))
+    build.key(parts)
+}
+
+/// The part of `manifest_key` that says which program it is, whatever the compiler: where, which file and the options.
+fn program_key(a: Args) -> List[u8] uses io, fs {
+    let mut parts: List[List[u8]] = List.new()
     match fs.cwd() {
         Ok(x) => key_text(inout parts, "cwd", x)
         Err(_) => parts.push(sys.lit("cwd"))
@@ -1444,6 +1451,8 @@ fn main() uses io, fs, net, clock {
             if serve_cached(a, mkey, cross, inout said) { return }
             mf.on = true
             mf.key = mkey
+            mf.prog = program_key(a)
+            mf.src = fs.canonical(a.file).unwrap_or(List.new())
             mf.rec = track.new()
         }
     }
