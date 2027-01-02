@@ -7133,7 +7133,7 @@ Not for `--lib`, `--wasm`, `--object`, `-g`, `--coverage` and `--profile`, nor w
 `EIDER_KEPT=0` checks and generates everything. `EIDER_KEPT=check` builds with what is kept, then from nothing, and stops with an internal error when
 a unit differs, or a test reaches other functions (C8.142 says what else it does). What a build gives is the same in all three, byte for byte.
 
-Tests: tests/manifest/run.sh ("kept units", and each edit of "the graph").
+Tests: tests/manifest/kept.sh ("kept units", and each edit of "the graph").
 
 ## C8.142: kept checks
 
@@ -7157,7 +7157,7 @@ of checking a body has to be noted, and `EIDER_KEPT=check` finds one that isn't:
 program's own checks again, once with all units taken and once with every body checked, and compares each unit with those made from nothing. The `run` tests do this
 for every program in compiler/tests/run and tests/run.
 
-Tests: tests/manifest/run.sh ("kept units", "the graph"); scripts/test-compiler.sh, part `run`.
+Tests: tests/manifest/kept.sh ("kept units", "the graph"); scripts/test-compiler.sh, part `run`.
 
 ## C8.143: one store for what the next build can leave out
 

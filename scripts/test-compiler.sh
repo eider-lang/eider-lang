@@ -105,8 +105,8 @@
 #
 # The parts run at the same time (docs/site/tooling/releases.md, "What a test run repeats"): each is a
 # process of its own with its own scratch directory, target/runtest/<part>, and the parts that are one
-# long loop over files (front, check, run, determinism, meaning, profile-off) are split into
-# shards whose counts are added up for the summary line. The output is in the order below, whatever
+# long loop over files (front, check, run, determinism, meaning, profile-off) or groups (manifest) are
+# split into shards whose counts are added up for the summary line. The output is in the order below, whatever
 # finished first. A part never writes another part's files.
 #   TEST_JOBS=N               at most N at once (default: the CPUs); TEST_JOBS=1 is the serial run
 #   --only "run cache"        only these parts (a part's name is the one in PARTS below)
@@ -120,7 +120,7 @@ cd "$(dirname "$0")/.." || exit 1
 mkdir -p target
 PARTS="front dumps ir check lowers multi run determinism names export wasm sandbox unit ide packages coverage testopts meaning compile-fail compile-fail-checks profile frontend cache manifest doc usage"
 PROGRAMS="run export wasm sandbox unit packages coverage testopts meaning profile"
-SHARDED=" front check run determinism meaning "
+SHARDED=" front check run determinism meaning manifest "
 part= shard=1 shards=1 only= times=
 while [ $# -gt 0 ]; do
   case $1 in
@@ -1073,7 +1073,7 @@ rm -rf $cdir $cdir.*
 fi
 if part manifest; then
 # manifest: the program manifest (tests/manifest/run.sh; docs/compiler.md "C8.118")
-if out=$(sh tests/manifest/run.sh $new 2>&1); then echo "$out"; else echo "$out"; fail=1; fi
+for g in $(printf '%s\n' variables inputs options cache kept | sharded); do sh tests/manifest/run.sh "$anew" $g 2>&1 || fail=1; done
 
 fi
 if part doc; then
