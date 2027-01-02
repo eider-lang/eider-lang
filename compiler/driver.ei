@@ -1459,7 +1459,7 @@ private fn compile_plan(pl: Plan, lnames: List[List[u8]], lls: List[List[u8]], h
         if bytes.eq(path, build.link_entry(pl.ld, all, pl.post, pl.tool, cache)) {
             // and takes the place of the one before it, as the program does
             let bin = filepath.file_name(path).unwrap_or(List.new())
-            let old = build.replace(cache, fs.read(build.entry(cache, "man", mf.key, "")).unwrap_or(List.new()), bin)
+            let old = build.replace(cache, fs.read(build.entry(cache, "man", mf.key, "")).unwrap_or(List.new()), mf.prog, bin)
             let lkeys = ukeys.slice(0, lls.len())
             manifest.store(cache, mf.key, manifest.encode(mf, lnames, lkeys, units_cmd(pl), ukeys.slice(lls.len(), ukeys.len()), bin, old))
         }

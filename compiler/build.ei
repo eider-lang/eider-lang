@@ -747,14 +747,16 @@ fn needs(text: List[u8]) -> Option[Needs] {
     if out.bin.len() == 0 { None } else { Some(out) }
 }
 
-/// A program has a new version, `bin`: removes the ones before it, which the manifest `before` names, and returns those
-/// that have to stay a moment longer (START_MS), for the new manifest to name.
-fn replace(cache: List[u8], before: List[u8], bin: List[u8]) -> List[List[u8]] uses fs, clock {
+/// The program `prog` has a new version, `bin`: removes the ones before it, which the manifest `before` names, and returns
+/// those that have to stay a moment longer (START_MS), for the new manifest to name. A manifest of another program (a
+/// damaged cache) names nothing of this one.
+fn replace(cache: List[u8], before: List[u8], prog: List[u8], bin: List[u8]) -> List[List[u8]] uses fs, clock {
     let mut left: List[List[u8]] = List.new()
     let n = match needs(before) {
         Some(x) => x
         None => { return left }
     }
+    if !bytes.eq(n.prog, prog) { return left }
     let mut was = n.old.copy()
     was.push(n.bin)
     for k in was {
