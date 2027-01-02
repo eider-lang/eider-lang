@@ -44,6 +44,7 @@ import std.bytes
 import std.fs
 import std.io
 import std.env
+import pkg.download
 import pkg.manifest
 import pkg.index
 import pkg.lockfile
@@ -383,7 +384,13 @@ fn fetch(c: Cli, use_lock: bool) -> Result[bool, error.Failure] uses io, fs, net
         }
     }
     let s = sync(c, use_lock, c.offline, acc)?
+    // what the project and its packages download, so that a build needs no network
+    let home = store.home()?
+    let none: List[u8] = List.new()
+    let mut n = download.all(home, c.dir, none, c.offline)?.len()
+    for p in s.pkgs { if !p.tool { n += download.all(home, p.dir, none, c.offline)?.len() } }
     report(s.pkgs)
+    if n > 0 { io.outln("{n} download(s) ready".bytes()) }
     Ok(true)
 }
 
@@ -839,6 +846,12 @@ fn run(c: Cli) -> Result[bool, error.Failure] uses io, fs, net {
     if is(c.cmd, "fetch") || is(c.cmd, "update") { return fetch(c, is(c.cmd, "fetch")) }
     if is(c.cmd, "vendor") { return vendor(c) }
     if is(c.cmd, "tree") { return tree(c) }
+    if is(c.cmd, "download") {
+        // for the compiler, when a build needs a file that is not there (compiler/native.ei), and for scripts: the directory
+        if c.args.len() != 1 { return error.fail(usage()) }
+        for p in download.all(store.home()?, c.dir, c.args[0], c.offline)? { io.outln(p) }
+        return Ok(true)
+    }
     if is(c.cmd, "hash") {
         if c.args.len() != 1 { return error.fail(usage()) }
         // relative to -C, like every other path the tool takes

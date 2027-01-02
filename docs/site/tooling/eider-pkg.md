@@ -369,6 +369,10 @@ sources = ["c/*.c"]           # C and C++ files to compile with it
 
 [ffi.windows]                 # also [ffi.linux] and [ffi.macos]: only on that system
 libs = ["ws2_32"]
+
+[download.zlib]               # a file to fetch once; `@zlib/...` names what is in it
+url = "https://example.org/zlib-1.3.1.tar.gz"
+sha256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
 ```
 
 An unknown table or key is an error with its line, so a typing mistake is found. (`eider check`, `build` and `run` warn about it.)

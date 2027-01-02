@@ -158,6 +158,23 @@ libs = ["ws2_32"]
 `[ffi.windows]`, `[ffi.linux]` and `[ffi.macos]` add what only one system needs. Eider compiles a file again only when the
 file, a header that it includes, or the flags changed. [The reference](../reference/ffi.md#c-and-c-code-in-a-package) has all the keys.
 
+### Use C code from the internet
+
+Name the file and its checksum, and use it with `@` and the name you gave it. This package builds zlib from its source code:
+
+```toml
+[ffi]
+symbols = ["crc32", "zlibVersion"]
+sources = ["@zlib/*.c"]
+
+[download.zlib]
+url = "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
+sha256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+```
+
+The first build downloads it; later ones need no network. If the file ever changes at its source, the build stops. It works for
+libraries that are built already, too: `libs = ["@engine/lib/libengine.a"]`.
+
 ### Give a package permission to call C
 
 A package that calls C needs a grant from each project that depends on it. `eider add` writes it, and it looks like this:

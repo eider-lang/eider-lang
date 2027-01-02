@@ -625,6 +625,9 @@ private fn lib_args(libs: List[List[u8]]) -> List[List[u8]] {
             out.push(l)
         } else if l.len() > 0 && l[0] == 64 || bytes.ends_with(l, s(".o")) {
             // `@...` is only part of the link cache key (key_libs); an object of a package's C code comes earlier (add_libs)
+        } else if l.len() > 2 && (l[0] == 47 || l[1] == 58) {
+            // a file that a package's `libs` names (native.ei)
+            out.push(l)
         } else {
             let mut a = s("-l")
             bytes.append(inout a, l)
@@ -1581,7 +1584,7 @@ private fn with_c(libs: List[List[u8]], cc: List[u8], dir: List[u8], release: bo
     extra_flags(inout flags)
     let mut cxx = env.get(s("CXX")).unwrap_or(List.new())
     if cxx.len() == 0 { cxx = cxx_of(cc) }
-    match native.expand(libs, native.How(cc, cxx, flags, os, cache_dir(), dir, jobs_or_default(jobs))) {
+    match native.expand(libs, native.How(cc, cxx, flags, os, cache_dir(), dir, jobs_or_default(jobs), toolchain.eider_home(), root())) {
         Ok(l) => l
         Err(m) => {
             fail(m, 1)

@@ -1,0 +1,205 @@
+//! download: files that a package names with their checksum (`[download.<name>]` in its eider.toml: `url` and `sha256`;
+//! docs/site/reference/ffi.md, #361): prebuilt libraries, C sources, data. A file is fetched once, checked and, when it is an
+//! archive, unpacked into `$EIDER_HOME/store/downloads/<sha256>/`; after that nothing asks the network. The compiler looks there for
+//! `@<name>/...` (compiler/native.ei) and runs `eider-pkg download` when it finds nothing.
+
+import std.bytes
+import std.error
+import std.fs
+import std.proc
+import std.term
+import core.sys
+import toml
+import pkg.sha256
+import pkg.store
+
+type Download = { name: List[u8], url: List[u8], sha256: List[u8] }
+
+private fn text(b: List[u8]) -> String { sys.to_string(b) }
+
+/// Where the files of the download with this checksum are, once it is there.
+fn place(home: List[u8], sum: List[u8]) -> List[u8] { fs.join(fs.join(home, "store/downloads".bytes()), sum) }
+
+/// Fetch `d` unless it is there; its directory.
+fn get(home: List[u8], d: Download, offline: bool) -> Result[List[u8], error.Failure] uses io, fs, net {
+    let dir = place(home, d.sha256)
+    if fs.is_dir(dir) { return Ok(dir) }
+    if offline { return error.fail("the download `{text(d.name)}` ({text(d.url)}) is not here yet: run `eider fetch` with a network") }
+    let tmp = store.staging(home, "download".bytes())?
+    let r = into(tmp, d)
+    match r {
+        Ok(ready) => {
+            fs.mkdir_all(fs.dirname(dir))?
+            match fs.rename(ready, dir) {
+                Ok(_) => {}
+                // another run was first
+                Err(e) => { if !fs.is_dir(dir) { return Err(error.Failure.of(e)) } }
+            }
+            let _ = fs.remove_all(tmp)
+            Ok(dir)
+        }
+        Err(e) => {
+            let _ = fs.remove_all(tmp)
+            Err(e)
+        }
+    }
+}
+
+/// Fetch and check `d`, and lay its files out below `tmp`; the directory that has them.
+private fn into(tmp: List[u8], d: Download) -> Result[List[u8], error.Failure] uses io, fs, net {
+    let base = file_name(d.url)
+    let file = fs.join(tmp, base)
+    if bytes.starts_with(d.url, "file://".bytes()) {
+        fs.copy(fs.from_native(bytes.slice(d.url, 7, d.url.len())), file)?
+    } else { curl(d.url, file)? }
+    let got = sum(file)?
+    if got != d.sha256 {
+        return error.fail("the download `{text(d.name)}` is not the file that eider.toml names: the SHA-256 of {text(d.url)} is {text(got)}, not {text(d.sha256)}")
+    }
+    let out = fs.join(tmp, "out".bytes())
+    fs.mkdir_all(out)?
+    if !is_archive(base) {
+        fs.rename(file, fs.join(out, base))?
+        return Ok(out)
+    }
+    unpack(d, base, out)?
+    // `zlib-1.3.1/...`: an archive's one folder is left out of the paths
+    let top = fs.list(out)?
+    if top.len() == 1 && fs.is_dir(fs.join(out, top[0])) { return Ok(fs.join(out, top[0])) }
+    Ok(out)
+}
+
+private fn file_name(url: List[u8]) -> List[u8] {
+    let end = match bytes.find_byte(url, 63, 0) {
+        Some(q) => q
+        None => url.len()
+    }
+    let path = bytes.slice(url, 0, end)
+    let from = match bytes.rfind_byte(path, 47) {
+        Some(i) => i + 1
+        None => 0
+    }
+    let mut out: List[u8] = List.new()
+    for c in bytes.slice(path, from, path.len()) { out.push(if bytes.is_ident(c) || c == 45 || c == 43 || c == 46 { c } else { 95 }) }
+    if out.len() == 0 || out[0] == 46 || out == "out".bytes() { return "file".bytes() }
+    out
+}
+
+private fn is_archive(name: List[u8]) -> bool {
+    List[".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".tar.zst", ".tar", ".zip"].any(|e: str| -> bool bytes.ends_with(name, e.bytes()))
+}
+
+private fn unpack(d: Download, base: List[u8], out: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
+    let file = bytes.concat("../".bytes(), base)
+    // the tar of macOS and Windows reads zip files, GNU tar does not
+    let zip = bytes.ends_with(base, ".zip".bytes()) && sys.OS == "linux"
+    let argv = if zip { List["unzip".bytes(), "-q".bytes(), file] } else { List["tar".bytes(), "-xf".bytes(), file] }
+    let o = match proc.run_spec(argv, proc.captured(), proc.spec().with_cwd(out)) {
+        Ok(o) => o
+        Err(e) => return error.fail("cannot run {text(argv[0])}, which unpacks the download `{text(d.name)}`: {e.message}")
+    }
+    if o.code != 0 { return error.fail("cannot unpack the download `{text(d.name)}` ({text(base)}): {text(bytes.trim(o.err))}") }
+    Ok(true)
+}
+
+private fn curl(url: List[u8], dest: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
+    let show = if term.is_terminal(2) { "-#" } else { "-sS" }
+    let mut argv: List[List[u8]] = List.new()
+    for a in ["curl", show, "-fL", "--proto", "=https", "--retry", "3", "--connect-timeout", "30", "-o"] { argv.push(a.bytes()) }
+    argv.push(dest)
+    argv.push(url)
+    match proc.run_with(argv, proc.Options(false, false, 0)) {
+        Ok(o) => if o.code == 0 { Ok(true) } else { error.fail("curl could not download {text(url)} (exit {o.code})") }
+        Err(e) => error.fail("cannot run curl (needed to download {text(url)}): {e.message}")
+    }
+}
+
+/// The SHA-256 of a file, which may be large: a piece at a time.
+private fn sum(file: List[u8]) -> Result[List[u8], error.Failure] uses io, fs {
+    let f = fs.open_file(file)?
+    let mut h = sha256.start(sha256.new())
+    while true {
+        let b = f.read(1048576)?
+        if b.len() == 0 { break }
+        sha256.update(inout h, b)
+    }
+    Ok(bytes.hex(sha256.finish(h)))
+}
+
+/// The downloads of a package's eider.toml, in the order of the file.
+fn listed(src: List[u8], file: List[u8]) -> Result[List[Download], error.Failure] {
+    let mut out: List[Download] = List.new()
+    let d = match toml.parse(src) {
+        Ok(d) => d
+        Err(e) => return error.fail("{text(file)}:{e.line}:{e.col}: {text(e.msg.bytes())}")
+    }
+    for name in toml.children(d, "download".bytes()) {
+        let n = text(name)
+        let mut line: u32 = 1
+        for e in d { if line == 1 && bytes.starts_with(e.key, "download.{n}".bytes()) { line = e.line } }
+        let value = |k: str| -> List[u8] match toml.get(d, "download.{n}.{k}".bytes()) {
+            Some(e) => match e.val {
+                toml.Str(s) => s
+                _ => List.new()
+            }
+            None => List.new()
+        }
+        let url = value("url")
+        let sum = value("sha256")
+        let mut wrong: Option[String] = None
+        if !name.all(|c: u8| -> bool bytes.is_ident(c) || c == 45) {
+            wrong = Some("the name of a download is letters, digits, `_` and `-`".to_string())
+        } else if !bytes.starts_with(url, "https://".bytes()) && !bytes.starts_with(url, "file:///".bytes()) {
+            wrong = Some("the download `{n}` needs a `url` that begins with https://")
+        } else if sum.len() == 0 {
+            wrong = Some("the download `{n}` needs `sha256`, the checksum of the file (`sha256sum <file>` prints it)")
+        } else if sum.len() != 64 || !sum.all(|c: u8| -> bool c >= 48 && c <= 57 || c >= 97 && c <= 102) {
+            wrong = Some("the `sha256` of the download `{n}` must be 64 of the digits 0-9 and a-f")
+        }
+        match wrong {
+            Some(m) => return error.fail("{text(file)}:{line}:1: {m}")
+            None => out.push(Download(name, url, sum))
+        }
+    }
+    Ok(out)
+}
+
+/// Whether this system needs the download `name`: `[ffi]` or its table for this system says `@<name>`, or no such table does
+/// (then something else uses it).
+private fn needed(d: List[toml.Entry], name: List[u8]) -> bool {
+    let whole = bytes.concat("@".bytes(), name)
+    let inside = bytes.concat(whole, "/".bytes())
+    let mut elsewhere = false
+    for os in ["", "linux", "macos", "windows"] {
+        let table = if os == "" { "ffi".to_string() } else { "ffi.{os}" }
+        for k in ["sources", "include", "libs"] {
+            match toml.get(d, "{table}.{k}".bytes()) {
+                Some(e) => {
+                    let items = match e.val {
+                        toml.Strs(l) => l
+                        _ => continue
+                    }
+                    if !items.any(|s: List[u8]| -> bool s == whole || bytes.starts_with(s, inside)) { continue }
+                    if os == "" || os == sys.OS { return true }
+                    elsewhere = true
+                }
+                None => {}
+            }
+        }
+    }
+    !elsewhere
+}
+
+/// Fetch what the package in `dir` needs on this system, or only its download `name`; the directories.
+fn all(home: List[u8], dir: List[u8], name: List[u8], offline: bool) -> Result[List[List[u8]], error.Failure] uses io, fs, net {
+    let file = fs.join(dir, "eider.toml".bytes())
+    let src = fs.read(file)?
+    let d = toml.parse(src).unwrap_or(List.new())
+    let mut out: List[List[u8]] = List.new()
+    for x in listed(src, file)? {
+        let want = if name.len() > 0 { x.name == name } else { needed(d, x.name) }
+        if want { out.push(get(home, x, offline)?) }
+    }
+    if name.len() > 0 && out.len() == 0 { return error.fail("{text(file)} has no [download.{text(name)}]") }
+    Ok(out)
+}

@@ -12,6 +12,9 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - New: a package can bring C and C++ code (#291). List the files as `sources` under `[ffi]` in `eider.toml`, with `include` and `flags`, and
   `eider build`, `run` and `test` compile them, for everyone who uses the package. Only what changed is compiled again. `[ffi.linux]`, `[ffi.macos]` and
   `[ffi.windows]` say what only one system needs, also for `libs`.
+- New: files to download, each with its checksum (#361). `[download.zlib]` with `url` and `sha256` in `eider.toml` makes `@zlib/...` usable in
+  `sources`, `include` and `libs`. It is fetched once, by the first build or by `eider fetch`.
+- New: `libs` under `[ffi]` takes files (`lib/libfast.a`), and `[ffi.macos]` takes `frameworks`.
 
 ## 0.14.2
 

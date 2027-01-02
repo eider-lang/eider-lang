@@ -65,7 +65,7 @@ fn manifest(src: List[u8]) -> Result[Manifest, List[u8]] {
     let has_ffi = children(doc, "ffi".bytes()).len() > 0
     // what `[ffi.<os>]` adds: its symbols here, the rest where a program is linked (native.ei), which knows the system it is for
     let mut syms = items_at(doc, "ffi.symbols".bytes())
-    let mut native = items_at(doc, "ffi.sources".bytes()).len() > 0
+    let mut native = items_at(doc, "ffi.sources".bytes()).len() > 0 || items_at(doc, "ffi.libs".bytes()).any(|l: List[u8]| -> bool is_file(l))
     for os in systems() {
         if children(doc, "ffi.{os}".bytes()).len() > 0 { native = true }
         for x in items_at(doc, "ffi.{os}.symbols".bytes()) { syms.push(x) }
@@ -76,17 +76,20 @@ fn manifest(src: List[u8]) -> Result[Manifest, List[u8]] {
 /// The keys of eider.toml, by table (packages/pkg/manifest.ei, `known`, has the same: `eider fetch` refuses others).
 private fn keys_of(table: List[u8]) -> List[str] {
     let mut out: List[str] = List.new()
-    for (t, k) in [("package", "name"), ("package", "version"), ("package", "entry"), ("package", "main"), ("package", "description"), ("package", "eider"), ("package", "sandbox"), ("crypto", "provider"), ("ffi", "symbols"), ("ffi", "libs"), ("ffi", "sources"), ("ffi", "include"), ("ffi", "flags"), ("ffi", "linux"), ("ffi", "macos"), ("ffi", "windows"), ("build", "target"), ("policy", "deny"), ("policy", "allow"), ("deps", "path"), ("deps", "git"), ("deps", "version"), ("deps", "rev"), ("deps", "uses"), ("deps", "toolchain")] {
+    for (t, k) in [("package", "name"), ("package", "version"), ("package", "entry"), ("package", "main"), ("package", "description"), ("package", "eider"), ("package", "sandbox"), ("crypto", "provider"), ("ffi", "symbols"), ("ffi", "libs"), ("ffi", "sources"), ("ffi", "include"), ("ffi", "flags"), ("ffi", "linux"), ("ffi", "macos"), ("ffi", "windows"), ("download", "url"), ("download", "sha256"), ("build", "target"), ("policy", "deny"), ("policy", "allow"), ("deps", "path"), ("deps", "git"), ("deps", "version"), ("deps", "rev"), ("deps", "uses"), ("deps", "toolchain")] {
         if bytes.eq(table, t.bytes()) { out.push(k) }
     }
     out
 }
 
+/// Whether an item of `libs` names a file and not a library: `lib/libz.a`, `@zlib/lib/libz.a`.
+fn is_file(l: List[u8]) -> bool { bytes.find_byte(l, 47, 0).is_some() }
+
 /// The systems that `[ffi.<os>]` can name.
 fn systems() -> List[str] { List["linux", "macos", "windows"] }
 
 /// The names of the tables.
-fn tables() -> List[str] { List["package", "deps", "policy", "lints", "build", "crypto", "ffi"] }
+fn tables() -> List[str] { List["package", "deps", "policy", "lints", "build", "crypto", "ffi", "download"] }
 
 /// What `k` may have been meant as: the names at its place.
 fn names_beside(k: Unknown) -> List[List[u8]] {
@@ -107,9 +110,9 @@ private fn unknown(doc: List[Entry]) -> List[Unknown] {
             continue
         }
         // [lints] is judged by lint.ei; a table's own header, and `[deps.<name>]`
-        let at: usize = if bytes.eq(table, "deps".bytes()) { 2 } else { 1 }
+        let at: usize = if bytes.eq(table, "deps".bytes()) || bytes.eq(table, "download".bytes()) { 2 } else { 1 }
         if bytes.eq(table, "lints".bytes()) || ks.len() <= at { continue }
-        let inner = bytes.eq(table, "ffi".bytes()) && ks.len() > 2 && !List["symbols", "libs", "sources", "include", "flags"].any(|n: str| -> bool bytes.eq(ks[2], n.bytes()))
+        let inner = bytes.eq(table, "ffi".bytes()) && ks.len() > 2 && !List["symbols", "libs", "sources", "include", "flags", "frameworks"].any(|n: str| -> bool bytes.eq(ks[2], n.bytes()))
         if inner || !keys_of(table).any(|n: str| -> bool bytes.eq(ks[at], n.bytes())) { out.push(Unknown(e.key, e.line, false)) }
     }
     out

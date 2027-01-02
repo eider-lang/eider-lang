@@ -1385,28 +1385,6 @@ fn shown(s: List[u8]) -> List[u8] {
 /// key_text as programs and C interfaces show it (`shown`).
 fn key_shown(names: intern.Interner, k: u64) -> List[u8] { shown(key_text(names, k)) }
 
-private fn eider_home() -> List[u8] uses io, fs {
-    match env.get("EIDER_HOME".bytes()) {
-        Some(h) => {
-            if h.len() > 0 {
-                let a = match fs.absolute(fs.from_native(h)) {
-                    Ok(x) => x
-                    Err(_) => h
-                }
-                return a
-            }
-        }
-        None => {}
-    }
-    match env.get("HOME".bytes()) {
-        Some(h) => join(fs.from_native(h), ".eider".bytes())
-        None => match env.get("USERPROFILE".bytes()) { // Windows
-            Some(h) => join(fs.from_native(h), ".eider".bytes())
-            None => ".eider".bytes()
-        }
-    }
-}
-
 /// The lock file in `dir`, read once.
 private fn lock_at(inout p: Program, dir: List[u8]) -> u32 uses fs {
     for i in 0..p.locks.len() {
@@ -1529,7 +1507,7 @@ private fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Resu
                     if track.is_dir(inout p.rec, vendored) {
                         dir = vendored
                     } else {
-                        dir = join(join(eider_home(), "pkg".bytes()), lock.store_leaf(head, e.hash))
+                        dir = join(join(toolchain.eider_home(), "pkg".bytes()), lock.store_leaf(head, e.hash))
                     }
                 } else if e.tool {
                     // a package the toolchain ships (packages/crypto): under its root
@@ -2156,7 +2134,7 @@ fn ffi_libs(p: Program) -> List[List[u8]] {
         if pkg.err.len() > 0 { continue }
         if pkg.native { out.push(bytes.concat(native.MARK.bytes(), pkg.dir)) }
         for l in pkg.ffi_libs {
-            if !contains(out, l) { out.push(l) }
+            if !lock.is_file(l) && !contains(out, l) { out.push(l) }
         }
     }
     out

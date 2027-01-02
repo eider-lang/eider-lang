@@ -6,12 +6,16 @@
 // An object is cached like a unit of the program (build.ei). Its key holds what the files hold that it includes, system headers
 // aside. Their names come from the C compiler (`-MM`), which is asked only when the object is not in the cache: they are kept in
 // heads/, under a key of the source's path, text and command.
+//
+// `@<name>/...` is a file of the package's `[download.<name>]`, which `eider-pkg` keeps in `$EIDER_HOME/store/downloads/<sha256>/`
+// (packages/pkg/download.ei); it is asked to fetch one that is not there.
 
 import core.sys
 import std.bytes
 import std.fs
 import std.io
 import std.env
+import std.proc
 import eiderc.build
 import eiderc.lock
 
@@ -20,11 +24,18 @@ private fn s(x: str) -> List[u8] { x.bytes() }
 const MARK: str = "@c:"
 
 /// How C code is compiled for this build. `c` and `cxx`: the compilers; `flags`: what comes before the package's own; `os`: the
-/// system it is for (sys.OS's words); `cache` as in build.ei ("": none), `dir` the work directory.
-type How = { c: List[u8], cxx: List[u8], flags: List[List[u8]], os: List[u8], cache: List[u8], dir: List[u8], jobs: u64 }
+/// system it is for (sys.OS's words); `cache` as in build.ei ("": none), `dir` the work directory;
+/// `home`: $EIDER_HOME, `root` the toolchain.
+type How = { c: List[u8], cxx: List[u8], flags: List[List[u8]], os: List[u8], cache: List[u8], dir: List[u8], jobs: u64, home: List[u8], root: List[u8] }
 
 /// What a package says under `[ffi]` and `[ffi.<os>]`.
-private type Code = { sources: List[List[u8]], include: List[List[u8]], flags: List[List[u8]], libs: List[List[u8]] }
+private type Code = { sources: List[List[u8]], include: List[List[u8]], flags: List[List[u8]], libs: List[List[u8]], frameworks: List[List[u8]], doc: List[lock.Entry] }
+
+/// A path of eider.toml: `rel` below the directory `root`. `shown` is how eider.toml begins it when that is a download.
+private type Place = { root: List[u8], rel: List[u8], shown: List[u8] }
+
+/// A file to compile: its path, and its name in messages.
+private type File = { path: List[u8], name: List[u8] }
 
 /// `libs` with each `@c:<directory>` replaced by the package's objects and its libraries for this system. Err: what to tell.
 fn expand(libs: List[List[u8]], h: How) -> Result[List[List[u8]], List[u8]] uses io, fs, net, clock {
@@ -39,10 +50,26 @@ fn expand(libs: List[List[u8]], h: How) -> Result[List[List[u8]], List[u8]] uses
         let pkg = fs.normalize(fs.absolute(bytes.slice(l, 3, l.len())).unwrap_or(bytes.slice(l, 3, l.len())))
         let toml = fs.join(pkg, s("eider.toml"))
         let code = read(toml, h.os)?
-        let files = sources(pkg, toml, code)?
-        for f in files { if is_cxx(f) { cxx = true } }
+        let files = sources(pkg, toml, code, h)?
+        for f in files { if is_cxx(f.path) { cxx = true } }
         for o in objects(pkg, toml, code, files, h)? { objs.push(o) }
-        for x in code.libs { if !rest.contains(x) { rest.push(x) } }
+        for x in code.libs {
+            if !lock.is_file(x) {
+                if !rest.contains(x) { rest.push(x) }
+                continue
+            }
+            let at = place(pkg, toml, code.doc, h, "libs", x)?
+            let p = fs.join(at.root, at.rel)
+            match fs.stat(p) {
+                Ok(st) => {
+                    // a download can't change; a file of the package is in the program's key by its time and size
+                    if x[0] != 64 { rest.push("@file:{text(p)}:{st.size}:{st.mtime_ns}".bytes()) }
+                    rest.push(p)
+                }
+                Err(_) => return Err(wrong(toml, "no file `{text(x)}`, which `libs` names"))
+            }
+        }
+        for x in code.frameworks { rest.push(bytes.concat(s("-Wl,-framework,"), x)) }
     }
     // (objects first: what they need comes after them)
     for l in rest { objs.push(l) }
@@ -85,9 +112,10 @@ private fn read(toml: List[u8], os: List[u8]) -> Result[Code, List[u8]] uses fs 
         for x in lock.items_at(doc, "ffi.{text(os)}.{k}".bytes()) { all.push(x) }
         all
     }
-    let c = Code(both("sources"), both("include"), both("flags"), lock.items_at(doc, "ffi.{text(os)}.libs".bytes()))
-    for p in c.sources { inside(toml, "sources", p)? }
-    for p in c.include { inside(toml, "include", p)? }
+    // (the plain names of `[ffi] libs` are in the program's list already)
+    let mut libs = lock.items_at(doc, s("ffi.libs")).filter(|l: List[u8]| -> bool lock.is_file(l))
+    for l in lock.items_at(doc, "ffi.{text(os)}.libs".bytes()) { libs.push(l) }
+    let c = Code(both("sources"), both("include"), both("flags"), libs, if os == s("macos") { lock.items_at(doc, s("ffi.macos.frameworks")) } else { List.new() }, doc)
     for f in c.flags {
         if !allowed(f) {
             return Err(wrong(toml, "the flag `{text(f)}` is not allowed in `flags`: it takes -D, -U, -std=, -O, -g, -m, -f and -W flags that can't load or run other code. Folders with headers go in `include`; for your own build, EIDER_CFLAGS takes any flag"))
@@ -100,6 +128,39 @@ private fn inside(toml: List[u8], key: str, p: List[u8]) -> Result[bool, List[u8
     let out = p.len() == 0 || p[0] == 47 || bytes.find_byte(p, 58, 0).is_some() || bytes.find_byte(p, 92, 0).is_some() || bytes.split(p, 47).any(|x: List[u8]| -> bool x == s(".."))
     if out { return Err(wrong(toml, "`{text(p)}` in `{key}` is not a path in the package, with `/` between the names")) }
     Ok(true)
+}
+
+/// Where the path `p` of `key` is. A download that is not there yet is fetched.
+private fn place(pkg: List[u8], toml: List[u8], doc: List[lock.Entry], h: How, key: str, p: List[u8]) -> Result[Place, List[u8]] uses io, fs, net {
+    if p.len() < 2 || p[0] != 64 {
+        inside(toml, key, p)?
+        return Ok(Place(pkg, p, List.new()))
+    }
+    let (name, rel) = match bytes.find_byte(p, 47, 0) {
+        Some(i) => (bytes.slice(p, 1, i), bytes.slice(p, i + 1, p.len()))
+        None => (bytes.slice(p, 1, p.len()), List.new())
+    }
+    if rel.len() > 0 { inside(toml, key, rel)? }
+    let sum = lock.text_at(doc, "download.{text(name)}.sha256".bytes())
+    if sum.len() == 0 { return Err(wrong(toml, "`{text(p)}` in `{key}` needs a table `[download.{text(name)}]` with `url` and `sha256`")) }
+    let shown = bytes.concat(s("@"), bytes.concat(name, s("/")))
+    let dir = fs.join(fs.join(h.home, s("store/downloads")), sum)
+    if !fs.is_dir(dir) {
+        let exe = s(if sys.OS == "windows" { "eider-pkg.exe" } else { "eider-pkg" })
+        // an installed toolchain, or a checkout
+        let mut tool = fs.join(fs.join(h.root, s("bin")), exe)
+        if !fs.exists(tool) { tool = fs.join(fs.join(h.root, s("target")), exe) }
+        if !fs.exists(tool) { return Err(wrong(toml, "the download `{text(name)}` is not here yet: run `eider fetch`")) }
+        let url = lock.text_at(doc, "download.{text(name)}.url".bytes())
+        io.errln("eiderc: downloading `{text(name)}` ({text(url)})".bytes())
+        // (its error is on stderr already)
+        match proc.run_spec(List[tool, s("-C"), pkg, s("download"), name], proc.Options(true, false, 0), proc.spec().with_env(s("EIDER_ROOT"), h.root)) {
+            Ok(o) => { if o.code != 0 { return Err(wrong(toml, "could not get the download `{text(name)}` (see above)")) } }
+            Err(e) => return Err(wrong(toml, "cannot run {text(tool)}: {e.message}"))
+        }
+        if !fs.is_dir(dir) { return Err(wrong(toml, "the download `{text(name)}` is not in {text(dir)}")) }
+    }
+    Ok(Place(dir, rel, shown))
 }
 
 /// A flag that says how to compile, and can't make the compiler load a plugin, run another program or write elsewhere.
@@ -119,18 +180,21 @@ private fn ends(f: List[u8], all: List[str]) -> bool { all.any(|e: str| -> bool 
 private fn is_cxx(f: List[u8]) -> bool { ends(f, List[".cc", ".cpp", ".cxx", ".mm"]) }
 
 /// The files that `sources` names, each once, in the order of the patterns and then by name.
-private fn sources(pkg: List[u8], toml: List[u8], c: Code) -> Result[List[List[u8]], List[u8]] uses fs {
-    let mut out: List[List[u8]] = List.new()
+private fn sources(pkg: List[u8], toml: List[u8], c: Code, h: How) -> Result[List[File], List[u8]] uses io, fs, net {
+    let mut out: List[File] = List.new()
     for p in c.sources {
+        let at = place(pkg, toml, c.doc, h, "sources", p)?
         let mut found = false
-        for f in matching(pkg, List.new(), bytes.split(p, 47), 0) {
+        for f in matching(at.root, List.new(), bytes.split(at.rel, 47), 0) {
             found = true
+            let name = bytes.concat(at.shown, f)
             if !ends(f, List[".c", ".cc", ".cpp", ".cxx", ".m", ".mm", ".s", ".S"]) {
                 // a pattern such as `c/**` also meets the headers
                 if bytes.find_byte(p, 42, 0).is_some() { continue }
-                return Err(wrong(toml, "`{text(f)}` in `sources` is no C, C++, Objective-C or assembly file (.c .cc .cpp .cxx .m .mm .s .S)"))
+                return Err(wrong(toml, "`{text(name)}` in `sources` is no C, C++, Objective-C or assembly file (.c .cc .cpp .cxx .m .mm .s .S)"))
             }
-            if !out.contains(f) { out.push(f) }
+            let path = fs.join(at.root, f)
+            if !out.any(|x: File| -> bool x.path == path) { out.push(File(path, name)) }
         }
         if !found { return Err(wrong(toml, "no file matches `{text(p)}` in `sources`")) }
     }
@@ -179,32 +243,37 @@ private fn fits(w: List[u8], n: List[u8]) -> bool {
 }
 
 /// The objects of `files`, compiled when they are not in the cache.
-private fn objects(pkg: List[u8], toml: List[u8], c: Code, files: List[List[u8]], h: How) -> Result[List[List[u8]], List[u8]] uses io, fs, net, clock {
+private fn objects(pkg: List[u8], toml: List[u8], c: Code, files: List[File], h: How) -> Result[List[List[u8]], List[u8]] uses io, fs, net, clock {
     if files.len() == 0 { return Ok(List.new()) }
     let dir = fs.join(h.dir, bytes.concat(s("c-"), bytes.slice(build.key(List[pkg]), 0, 12)))
     if fs.mkdir_all(dir).is_err() { return Err(bytes.concat(s("cannot make the directory "), dir)) }
     let id = if h.cache.len() > 0 { build.tool_id(h.c) } else { List.new() }
-    let xid = if h.cache.len() > 0 && files.any(|f: List[u8]| -> bool is_cxx(f)) { build.tool_id(h.cxx) } else { List.new() }
+    let xid = if h.cache.len() > 0 && files.any(|f: File| -> bool is_cxx(f.path)) { build.tool_id(h.cxx) } else { List.new() }
     let mut units: List[build.Unit] = List.new()
     let mut lists: List[List[u8]] = List.new()
     let mut ask: List[usize] = List.new()
     let mut cmds: List[List[List[u8]]] = List.new()
+    let mut dirs: List[List[u8]] = List.new()
+    for d in c.include {
+        let at = place(pkg, toml, c.doc, h, "include", d)?
+        dirs.push(bytes.concat(s("-I"), if at.rel.len() > 0 { fs.join(at.root, at.rel) } else { at.root }))
+    }
     for f in files {
-        let cxx = is_cxx(f)
+        let cxx = is_cxx(f.path)
         let mut argv = List[if cxx { h.cxx } else { h.c }]
         for x in h.flags { argv.push(x) }
-        for d in c.include { argv.push(bytes.concat(s("-I"), fs.join(pkg, d))) }
+        for d in dirs { argv.push(d) }
         // one `flags` for a package with both: the C++ standard is for its C++ files, the C one for the others
         for x in c.flags {
             let std_cxx = bytes.starts_with(x, s("-std=")) && bytes.find(x, s("++"), 0).is_some()
             if !bytes.starts_with(x, s("-std=")) || std_cxx == cxx { argv.push(x) }
         }
-        let path = fs.join(pkg, f)
+        let path = f.path
         let src = match fs.read(path) {
             Ok(t) => t
             Err(e) => return Err("cannot read {text(path)}: {e.message}".bytes())
         }
-        let mut u = build.Unit(f, List.new(), src, path, argv, if cxx { xid } else { id }, List.new(), List.new())
+        let mut u = build.Unit(f.name, List.new(), src, path, argv, if cxx { xid } else { id }, List.new(), List.new())
         let mut parts = List[s("eiderc headers 1"), u.tool, path, src]
         for a in argv { parts.push(a) }
         let k = build.key(parts)

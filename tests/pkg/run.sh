@@ -395,6 +395,33 @@ pkg sneakyapp fetch >/dev/null
 check "fetched, it compiles" "9
 exit 0" "$(run sneakyapp late.ei)"
 
+# ---- downloads (`[download.<name>]`, packages/pkg/download.ei and compiler/native.ei, #361): a build fetches what is missing, once;
+# the checksum decides; another system's file is not asked for
+mkdir -p "$T/dl/lib" "$T/dlup/one-1.0/src" "$T/dlup/one-1.0/include"
+printf '#define ONE 1\n' > "$T/dlup/one-1.0/include/one.h"
+printf '#include <one.h>\nint dl_one(void) { return ONE; }\n' > "$T/dlup/one-1.0/src/one.c"
+(cd "$T/dlup" && tar -czf one.tar.gz one-1.0)
+dl_sum=$(sha256sum "$T/dlup/one.tar.gz" | cut -d' ' -f1)
+dl_toml() { manifest "$T/dl" dl 0.1.0; printf '\n[ffi]\nsymbols = ["dl_one"]\nsources = ["@one/src/*.c"]\ninclude = ["@one/include"]\n\n[ffi.%s]\nlibs = ["@other/x.a"]\n\n[download.one]\nurl = "file://%s/dlup/one.tar.gz"\nsha256 = "%s"\n\n[download.other]\nurl = "%s://example.invalid/x.tar.gz"\nsha256 = "%s"\n' "$dl_other" "$T" "$1" "$2" "$dl_sum" >> "$T/dl/eider.toml"; }
+case "$(uname -s)" in Linux) dl_other=macos ;; *) dl_other=linux ;; esac
+printf 'extern "c" fn dl_one() -> i32\n\nfn main() uses io, ffi { print(unsafe { dl_one() }) }\n' > "$T/dl/main.ei"
+dl_bad=$(printf '%064d' 7)
+dl_toml "$dl_bad" https
+check "a download with another checksum is refused" "is not the file that eider.toml names
+exit 1" "$(pkg dl fetch | sed 's/.*\(is not the file that eider.toml names\).*/\1/')"
+dl_toml "$dl_sum" http
+check "a download needs https" "the download \`other\` needs a \`url\` that begins with https://" "$(pkg dl fetch | grep -o 'the download.*')"
+dl_toml "$dl_sum" https
+run dl > "$T/dl1"
+check "a build fetches what is missing" "1
+exit 0" "$(tail -2 "$T/dl1")"
+rm "$T/dlup/one.tar.gz"
+check "and only once" "1
+exit 0" "$(run dl)"
+check "fetch --offline has it" "locked 0 package(s)
+1 download(s) ready
+exit 0" "$(pkg dl fetch --offline)"
+
 # ---- capability grants: eider-pkg asks the compiler what each package uses (`eiderc caps`
 # on every module of the package, docs/compiler.md "C8.5: capabilities per package") and
 # writes the grant itself: `add` grants what the package uses, fetch/update narrow a grant

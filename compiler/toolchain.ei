@@ -61,3 +61,26 @@ fn find() -> List[u8] uses io, fs {
     }
     search_up(here)
 }
+
+/// $EIDER_HOME, where eider-pkg keeps packages and downloads (its store.ei `home`).
+fn eider_home() -> List[u8] uses io, fs {
+    match env.get("EIDER_HOME".bytes()) {
+        Some(h) => {
+            if h.len() > 0 {
+                let a = match fs.absolute(fs.from_native(h)) {
+                    Ok(x) => x
+                    Err(_) => h
+                }
+                return a
+            }
+        }
+        None => {}
+    }
+    match env.get("HOME".bytes()) {
+        Some(h) => fs.join(fs.from_native(h), ".eider".bytes())
+        None => match env.get("USERPROFILE".bytes()) { // Windows
+            Some(h) => fs.join(fs.from_native(h), ".eider".bytes())
+            None => ".eider".bytes()
+        }
+    }
+}

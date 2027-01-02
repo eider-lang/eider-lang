@@ -92,6 +92,28 @@ libs = ["ws2_32"]
 - A package with C code needs the grant `ffi` from each project that uses it, whatever that project imports of it.
 - A WebAssembly module, and `eider build --object`, can't have C code: the build says so.
 
+`libs` takes the name of a library (`z`, as with `-l`), or a file when it has a `/`: `lib/libfast.a`. `[ffi.macos]` also takes
+`frameworks = ["Cocoa"]`.
+
+### Downloads
+
+```toml
+[download.zlib]
+url = "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
+sha256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+```
+
+`@zlib/...` in `sources`, `include` and `libs` is then a path in that file's contents, and `@zlib` alone its top folder.
+
+- `.tar.gz`, `.tar.xz`, `.tar.bz2`, `.tar.zst`, `.tar` and `.zip` files are unpacked. When an archive has one folder at the top, as
+  most do, the paths start inside it. Any other file keeps its name: `@header/stb_image.h`.
+- `sha256` is required. A file with another checksum is refused, so what you build is what you checked. `sha256sum <file>` prints it
+  (on macOS `shasum -a 256 <file>`).
+- A build fetches what is missing, and `eider fetch` all that the project and its packages need on this system. Files are kept in
+  `$EIDER_HOME/store/downloads`, for all projects, so later builds need no network.
+- A file that only `[ffi.windows]` names is fetched only on Windows.
+- Downloading needs `curl`, and on Linux `unzip` for `.zip` files.
+
 ## Calling C: `uses ffi` and `unsafe`
 
 A call to an extern function needs both:
