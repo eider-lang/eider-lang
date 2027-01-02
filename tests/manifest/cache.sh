@@ -59,17 +59,18 @@ C=$work/cache.off
 same_program "$d/prog" "$work/r.bin" || { echo "FAIL manifest: the program built with the cache off differs"; fail=1; }
 ok "the cache: a program that is gone is built again, objects are not needed, size counts manifests, trim and clean remove them, a hit marks its entries used, EIDER_MANIFEST=0 and EIDER_CACHE=off write none"
 
-# eight builds at once into an empty cache
+# eight builds at once into an empty cache (--no-opt: each compiles the C core, which takes four times as long optimized)
+both "$d" build --no-opt main.ei -o prog; ck any "before eight concurrent builds"
 C=$work/cache.par
 for i in 1 2 3 4 5 6 7 8; do
-  (cd "$d" && EIDER_CACHE="$C" "$eiderc" build main.ei -o "par$i" > "$work/par$i.log" 2>&1 || echo "$i: exit $?" >> "$work/par.fail") &
+  (cd "$d" && EIDER_CACHE="$C" "$eiderc" build --no-opt main.ei -o "par$i" > "$work/par$i.log" 2>&1 || echo "$i: exit $?" >> "$work/par.fail") &
 done
 wait
 [ ! -f "$work/par.fail" ] || { echo "FAIL manifest: a concurrent build failed: $(cat "$work/par.fail")"; fail=1; }
 for i in 1 2 3 4 5 6 7 8; do same_program "$d/par$i" "$work/r.bin" || { echo "FAIL manifest: concurrent build $i made another program"; fail=1; }; done
 [ "$(nman)" = 1 ] || { echo "FAIL manifest: eight builds of one program should leave 1 manifest, not $(nman)"; fail=1; }
 [ -z "$(ls "$C/tmp")" ] || { echo "FAIL manifest: concurrent builds left work directories"; fail=1; }
-both "$d" build main.ei -o prog; ck hit "after eight concurrent builds"
+both "$d" build --no-opt main.ei -o prog; ck hit "after eight concurrent builds"
 ok "eight builds at once into an empty cache: every program right, one whole manifest, then a hit"
 
 finish
