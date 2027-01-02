@@ -7,5 +7,5 @@ child err
 child exit 7
 1498500
 to stderr
-eider: runtime error: index out of bounds (compiler/tests/wasm/core/prog.ei:75)
+eider: runtime error: index out of bounds (compiler/tests/wasm/core/prog.ei:74)
 exit 101
