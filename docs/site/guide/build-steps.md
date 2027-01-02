@@ -47,7 +47,7 @@ fn main() uses io, fs, net {
 }
 ```
 
-`build.program` builds a program of your project and gives its path. Use the result like any module: `import "./gen/units"`. If your
+`build.program` builds a program of your project and gives its path. Use the result like any module: in a package named `shop`, write `import shop.gen.units`. If your
 program can compute the values while it is compiled, you don't need a step at all: see
 [code that runs while compiling](../reference/comptime.md).
 

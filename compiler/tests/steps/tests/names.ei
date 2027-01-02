@@ -1,3 +1,3 @@
-import "../gen/names"
+import site.gen.names
 
 test "names" { assert names.names().len() == 2 }

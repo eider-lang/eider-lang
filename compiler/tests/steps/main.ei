@@ -1,4 +1,4 @@
-import "./gen/names"
+import site.gen.names
 
 const PAGE: str = comptime embed("target/page.html")
 
