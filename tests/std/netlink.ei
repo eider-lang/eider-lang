@@ -135,7 +135,7 @@ fn requests() uses io {
     print(show(netlink.set_master_request(2, -1)))
     print(show(netlink.address_request(true, 2, net.ipv4(10, 0, 0, 1, 0), 33)))
     print(show(netlink.address_request(true, 2, net.ipv6_loopback(0), 129)))
-    print(show(netlink.address_request(true, 2, net.unix("x".bytes()), 8)))
+    print(show(netlink.address_request(true, 2, net.unix("x"), 8)))
     print(show(netlink.address_request(true, 0, net.ipv4(10, 0, 0, 1, 0), 24)))
     print(show(netlink.route_request(true, net.ipv4(10, 0, 0, 0, 0), 8, Some(net.ipv6_loopback(0)), 0)))
     print(show(netlink.route_request(true, net.ipv4(10, 0, 0, 0, 0), 8, None, 0)))

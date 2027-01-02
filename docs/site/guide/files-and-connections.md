@@ -126,7 +126,7 @@ fn main() uses io, net {
 }
 ```
 
-Two programs on the same machine don't need a port. Use `net.unix("app.sock".bytes())` as the address on Linux and macOS, and
+Two programs on the same machine don't need a port. Use `net.unix("app.sock")` as the address on Linux and macOS, and
 `net.named_pipe("app")` on Windows. Only your own programs can connect to a pipe that you listen on, and those of an administrator. A named
 pipe has no `shutdown_write`: agree on how a message ends, or close it.
 

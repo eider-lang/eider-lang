@@ -92,7 +92,7 @@ fn ipv6_loopback(port: i32) -> Addr {
     ipv6(ip, port)
 }
 
-fn unix(path: List[u8]) -> Addr { Addr(UNIX, 0, List.new(), 0, path) }
+fn unix[T: bytes.ToBytes](path: T) -> Addr { Addr(UNIX, 0, List.new(), 0, path.to_bytes()) }
 
 /// The named pipe `name` of Windows (`docker_engine`, or `\\.\pipe\docker_engine`), for `listen_on` and `connect_to`. Who may connect to
 /// one that you listen on: programs of the same user, of an administrator and of the system, on this machine. Elsewhere it is an error

@@ -14,3 +14,4 @@ somebody has the name: AddrInUse
 local address: true
 free again
 foreign: HELLO
+exit 0
