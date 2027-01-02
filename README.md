@@ -78,7 +78,7 @@ install what is missing (`--deps`, on Windows `-Deps`, does it without asking). 
 |---|---|
 | Linux x86-64 and arm64 | clang 17 or newer, git, OpenSSL 3 |
 | macOS 11 or newer, Apple silicon | Apple's command line tools: `xcode-select --install` |
-| Windows 10 or newer, x86-64 | LLVM-MinGW and Git: `winget install MartinStorsjo.LLVM-MinGW.UCRT Git.Git` |
+| Windows 10 or newer, x86-64 | Git: `winget install Git.Git`. Eider gets its own clang; with mise, run `eider toolchain clang` once |
 
 The Linux arm64 release is cross-compiled and less tested than the others. On macOS and Windows each task is an operating-system
 thread for now ([#179](https://github.com/eider-lang/eider-lang/issues/179)).

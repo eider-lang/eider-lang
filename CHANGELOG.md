@@ -7,7 +7,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 ## 0.14.2
 
-**To upgrade:** nothing has to change: `eider = "0.14"` uses it at once. `sys.lit("...")` now gives a warning: write `"...".bytes()`. The Eider libraries stay at 0.14.0.
+**To upgrade:** nothing has to change: `eider = "0.14"` uses it at once. `sys.lit("...")` now gives a warning: write `"...".bytes()`. The Eider libraries stay at 0.14.0,
+except eider-json and eider-toml, which have a 0.14.1 without `sys.lit`.
 
 - New: types for what a program has open, in place of plain numbers (#390). `fs.open_file`, `fs.create_file` and `fs.append_file` give an
   `fs.OpenFile`; `net.listen_on` a `net.Listener`, whose `accept` gives a `net.Stream`, as `net.connect_to` does; `net.udp_on` a `net.Udp`;
@@ -18,6 +19,9 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - New: `fd.Owned` can be read, written and closed, and is a stream.
 - New: named pipes on Windows (#381). `net.named_pipe("name")` is an address for `net.listen_on` and `net.connect_to`, and the connections work as
   others do, with deadlines and cancellation tokens. Only programs of the same user, of an administrator and of the system can connect.
+- On Windows Eider gets its own clang (#371). `eider toolchain install`, also through `install.ps1 -Toolchain`, downloads LLVM-MinGW when no
+  fitting clang is there, checks it and puts it into `.eider\llvm-mingw`, without winget or an administrator. With mise, or later:
+  `eider toolchain clang`. A clang that fits, or one that `EIDER_LLVM_CC` names, is used as before.
 - Deprecated: `sys.lit("...")`. Write `"...".bytes()`, which gives the same bytes. `sys.lit` still works, with a warning, and goes in 0.15.
 - New guide page: [Files and connections](docs/site/guide/files-and-connections.md).
 

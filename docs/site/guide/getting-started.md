@@ -45,13 +45,13 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
 $env:Path = "$env:USERPROFILE\.eider\bin;$env:Path"
 ```
 
-Eider builds programs with the clang of your system. The installer offers to get what is missing; with mise, install it yourself:
+Eider builds programs with clang. The installer offers to get what is missing; with mise, install it yourself:
 
 | System | Needs |
 |---|---|
 | Linux, x86-64 or arm64 | clang 17 or newer, git, curl and OpenSSL 3 |
 | macOS 11 or newer, Apple silicon | Apple's command line tools: `xcode-select --install` |
-| Windows 10 or newer, x86-64 | LLVM-MinGW and Git: `winget install MartinStorsjo.LLVM-MinGW.UCRT Git.Git` |
+| Windows 10 or newer, x86-64 | Git: `winget install Git.Git`. Eider gets its own clang; with mise, run `eider toolchain clang` once |
 
 [The Eider command](../tooling/eider.md) has the details: updates, several versions side by side, and one version per project. To
 change Eider itself, or for a system without a release, [build it from source](../tooling/build-from-source.md).

@@ -23,6 +23,7 @@ import std.bytes
 import std.fs
 import std.env
 import std.proc
+import std.term
 import json
 import eider.vers
 
@@ -326,4 +327,17 @@ fn fetch(src: Source, a: Asset, dest: List[u8], tmp: List[u8]) -> Result[bool, e
         return error.fail(status_error(code, a.name, src))
     }
     Ok(true)
+}
+
+/// Download `url`, a large file that anyone may have (so without the token), to `dest`, showing the progress in a terminal.
+fn download(url: List[u8], dest: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
+    let show = if term.is_terminal(2) { "-#" } else { "-sS" }
+    let mut argv: List[List[u8]] = List.new()
+    for a in ["curl", show, "-fL", "--proto", "=https", "--retry", "3", "--connect-timeout", "30", "-o"] { argv.push(a.bytes()) }
+    argv.push(dest)
+    argv.push(url)
+    match proc.run_with(argv, proc.Options(false, false, 0)) {
+        Ok(o) => if o.code == 0 { Ok(true) } else { error.fail("curl could not download {text(url)} (exit {o.code})") }
+        Err(e) => error.fail("cannot run curl (needed to download {text(url)}): {e.message}")
+    }
 }

@@ -1,0 +1,120 @@
+//! clang: the C compiler that Eider builds programs with.
+//!
+//! `EIDER_LLVM_CC` names it, else it is `clang` on the PATH: the system's, LLVM 17 or newer. Windows has none, and the
+//! usual one there, for Visual Studio, can't link Eider's programs. So on Windows eider fetches LLVM-MinGW when no fitting clang
+//! is there: one release, pinned below by its SHA-256, in `$EIDER_HOME/llvm-mingw`. From then on that one is used.
+
+import std.bytes
+import std.env
+import std.error
+import std.fs
+import std.proc
+import std.strings
+import core.sys
+import eider.home
+import eider.sig
+import eider.source
+
+// The release of LLVM-MinGW that Eider is tested with. scripts/fetch-llvm-mingw.sh, for the tests on GitHub, reads it here.
+const MINGW: str = "20261215"
+const MINGW_SHA256: str = "3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797"
+
+private fn text(m: List[u8]) -> String { String.from_bytes(m).unwrap_or(String.from("?")) }
+
+private fn named() -> List[u8] uses io { env.get("EIDER_LLVM_CC".bytes()).unwrap_or(List.new()) }
+
+private fn mingw(h: List[u8]) -> List[u8] { fs.join(h, "llvm-mingw".bytes()) }
+
+/// Whether eider has a clang to offer on this system.
+fn offered() -> bool { sys.OS == "windows" && sys.ARCH == "x86_64" }
+
+/// The clang that eider installed, when it is there and `EIDER_LLVM_CC` names no other.
+fn own(h: List[u8]) -> Option[List[u8]] uses io, fs {
+    if !offered() || named().len() > 0 { return None }
+    let p = fs.join(mingw(h), "bin/clang.exe".bytes())
+    if fs.exists(p) { Some(p) } else { None }
+}
+
+/// The clang that is used: its name or path.
+fn used(h: List[u8]) -> List[u8] uses io, fs {
+    let n = named()
+    if n.len() > 0 { return n }
+    own(h).unwrap_or("clang".bytes())
+}
+
+private fn major(said: List[u8]) -> u64 {
+    match bytes.find(said, "version ".bytes(), 0) {
+        Some(i) => {
+            let mut d: List[u8] = List.new()
+            for b in bytes.slice(said, i + 8, said.len()) {
+                if !bytes.is_digit(b) { break }
+                d.push(b)
+            }
+            bytes.parse_u64(d).unwrap_or(0)
+        }
+        None => 0
+    }
+}
+
+/// Why no program can be built with the clang that is used: None when one can.
+fn problem(h: List[u8]) -> Option[String] uses io, fs, net {
+    let cc = used(h)
+    let mut said: List[u8] = List.new()
+    match proc.run_with(List[cc, "--version".bytes()], proc.limited(15000)) {
+        Ok(o) => { if o.code == 0 { said = o.out } }
+        Err(_) => {}
+    }
+    let v = major(said)
+    if v == 0 { return Some("{text(cc)} was not found") }
+    if v < 17 { return Some("{text(cc)} is LLVM {v}") }
+    if sys.OS == "windows" && bytes.find(said, "windows-msvc".bytes(), 0).is_some() { return Some("{text(cc)} is one for Visual Studio") }
+    None
+}
+
+/// What to do about a `problem`.
+fn advice(why: String) -> String {
+    let how = if offered() { "get it with `eider toolchain clang`" } else {
+        "install it (Fedora: dnf install clang; Debian/Ubuntu: apt install clang-17 or newer; macOS: xcode-select --install)"
+    }
+    "building programs needs clang from LLVM 17 or newer ({why}): {how}, or set EIDER_LLVM_CC to one"
+}
+
+/// Download LLVM-MinGW, check it and put it in `$EIDER_HOME/llvm-mingw`. A release directory (`EIDER_RELEASES`) that holds the
+/// file is used in place of the download. Ok: its clang.
+fn install(h: List[u8], src: source.Source) -> Result[List[u8], error.Failure] uses io, fs, net {
+    let name = "llvm-mingw-{MINGW}-ucrt-x86_64"
+    let dl = fs.join(home.downloads(h), "llvm-mingw".bytes())
+    if fs.exists(dl) { fs.remove_all(dl)? }
+    fs.mkdir_all(dl)?
+    let done = unpack(h, src, name, dl)
+    let _ = fs.remove_all(dl)
+    done?
+    match own(h) {
+        Some(p) => Ok(p)
+        None => error.fail("{name}.zip holds no bin/clang.exe")
+    }
+}
+
+private fn unpack(h: List[u8], src: source.Source, name: String, dl: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
+    let file = "{name}.zip".bytes()
+    let here = fs.join(src.place, file)
+    let zip = if src.kind == "dir".bytes() && fs.exists(here) { here } else {
+        let p = fs.join(dl, file)
+        source.download("https://github.com/mstorsjo/llvm-mingw/releases/download/{MINGW}/{name}.zip".bytes(), p)?
+        p
+    }
+    let got = sig.sha256_hex(fs.read(zip)?)
+    if got != MINGW_SHA256.bytes() { return error.fail("refusing {name}.zip: its SHA-256 is {text(got)}, not {MINGW_SHA256} (a damaged or altered download)") }
+    // Windows' own tar reads zip files. Left out: what builds for other processors, and the debugger's Python
+    let root = env.get("SystemRoot".bytes()).unwrap_or("C:/Windows".bytes())
+    let mut argv = List[fs.join(fs.from_native(root), "System32/tar.exe".bytes()), "-xf".bytes(), zip, "-C".bytes(), dl]
+    for other in ["aarch64-w64-mingw32", "armv7-w64-mingw32", "i686-w64-mingw32", "python"] {
+        argv.push("--exclude".bytes())
+        argv.push("{name}/{other}".bytes())
+    }
+    let o = proc.run_with(argv, proc.captured())?
+    if o.code != 0 { return error.fail("tar could not unpack {name}.zip: {text(bytes.trim(o.err))}") }
+    let to = mingw(h)
+    if fs.exists(to) { fs.remove_all(to)? }
+    Ok(fs.rename(fs.join(dl, name.bytes()), to)?)
+}

@@ -53,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
 $env:Path = "$env:USERPROFILE\.eider\bin;$env:Path"
 ```
 
-The installer looks for what Eider needs: clang 17 or newer, git, and on Linux curl and OpenSSL 3. Without a terminal it does not
+The installer looks for what Eider needs: git, clang 17 or newer (on Windows Eider downloads its own, 180 MB), and on Linux curl and OpenSSL 3. Without a terminal it does not
 ask; it prints what is missing with the command that installs it.
 
 **3. Install what is missing**, when it printed something. That changes the system, so ask your user first. Then either run
@@ -63,7 +63,7 @@ the printed command, or run the installer again and let it do that:
 |---|---|---|
 | Linux | `sh install.sh --toolchain --deps` | uses the system's package manager (apt, dnf, zypper, pacman or apk), with `sudo` when you are not root |
 | macOS 11 or newer | `xcode-select --install` | opens a window that the user has to confirm; run the installer again after it |
-| Windows 10 or newer, x86-64 | `powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain -Deps` | uses winget; Git may ask for an administrator |
+| Windows 10 or newer, x86-64 | `powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain -Deps` | installs Git with winget, which may ask for an administrator; the clang comes with the toolchain |
 
 With another package manager, install clang, git, curl and OpenSSL 3 yourself. When the distribution's clang is older than 17,
 install a newer one beside it; `export EIDER_LLVM_CC=clang-18` names it.

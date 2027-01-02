@@ -30,17 +30,27 @@ installer() {
 }
 has() { case $2 in *"$3"*) echo "ok   install: $1" ;; *) die "$1: no \`$3\` in: $2" ;; esac; }
 
+# On Windows as a user has it: without the LLVM-MinGW that the tests use, so that eider gets its own (#371)
+if [ -n "$x" ]; then
+  P=; IFS=:; for d in $PATH; do [ -x "$d/clang.exe" ] && ! "$d/clang.exe" --version | grep -q windows-msvc || P=$P:$d; done; unset IFS
+  PATH=${P#:}; unset CC
+fi
 out=$(installer --toolchain 2>&1) || die "the installer: $out"
 has "the installer" "$out" "signature checked with"
 echo "     $(echo "$out" | grep 'signature checked with')"
 has "the toolchain" "$out" "installed eider $V in"
 E=$EIDER_HOME/bin/eider$x
 printf 'fn main() uses io {\n    print("installed")\n}\n' > "$T/p.ei"
+if [ -n "$x" ]; then
+  has "the clang on Windows" "$out" "llvm-mingw/bin/clang.exe (checksum verified)"
+  has "the clang is there already" "$("$E" toolchain clang 2>&1)" "programs are built with $EIDER_HOME/llvm-mingw"
+fi
 has "a program" "$(cd "$T" && "$E" run p.ei 2>&1)" installed
 has "a new project" "$(cd "$T" && "$E" new hello --template cli 2>&1 && cd hello && "$E" test 2>&1 || echo "exit $?")" "ok"
 has "upgrade" "$("$E" upgrade 2>&1)" "$V is the newest release"
 has "self update" "$("$E" self update --force 2>&1)" "to $V (checksum and signature verified)"
 has "and it still runs" "$("$E" --version 2>&1)" "eider $V"
+[ -z "$x" ] || export EIDER_LLVM_CC="$EIDER_HOME/llvm-mingw/bin/clang.exe"   # (one download is enough: the next ones have another EIDER_HOME)
 has "eider in a toolchain that mise unpacked" "$(cd "$T" && mkdir -p mise && cp -R "$EIDER_HOME/toolchains/$V" mise/eider && EIDER_HOME=$T/none mise/eider/bin/eider$x run p.ei 2>&1)" installed
 has "upgrade there names mise" "$(EIDER_HOME=$T/none "$T/mise/eider/bin/eider$x" upgrade 2>&1)" "mise upgrade"
 has "self update, again" "$("$E" self update --force 2>&1)" "to $V (checksum and signature verified)"

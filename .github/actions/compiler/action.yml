@@ -25,7 +25,7 @@ runs:
           target/eiderc.exe
           target/eiderc-stage0
           target/eiderc-stage0.exe
-        key: eiderc-${{ runner.os }}${{ steps.system.outputs.version }}-${{ runner.arch }}-${{ hashFiles('seed/eiderc.wasm', 'seed/wasm2c.c', 'seed/previous.txt', 'scripts/ei', 'scripts/previous.sh', 'scripts/fetch-llvm-mingw.sh', 'core/**', 'std/**', 'compiler/**', '!compiler/tests/**') }}
+        key: eiderc-${{ runner.os }}${{ steps.system.outputs.version }}-${{ runner.arch }}-${{ hashFiles('seed/eiderc.wasm', 'seed/wasm2c.c', 'seed/previous.txt', 'scripts/ei', 'scripts/previous.sh', 'scripts/fetch-llvm-mingw.sh', 'packages/eider/clang.ei', 'core/**', 'std/**', 'compiler/**', '!compiler/tests/**') }}
     - name: Use it, or build it
       shell: bash
       run: |

@@ -561,9 +561,9 @@ private fn target_flags(inout argv: List[List[u8]], tgt: List[u8], x: Cross) use
 }
 
 private fn cc_argv(core: List[u8], release: bool, tgt: List[u8], x: Cross) -> List[List[u8]] uses io {
-    // $CC, else for a cross build clang, which has --target, and on Windows the clang that builds the IR: `cc` may
-    // be any compiler there, and only LLVM-MinGW's links a program (#343)
-    let mut cc = if tgt.len() > 0 { s("clang") } else if sys.OS == "windows" { llvm_name() } else { s("cc") }
+    // $CC, else on Windows the clang that builds the IR (`cc` may be any compiler there, and only LLVM-MinGW's links a
+    // program, #343), else for a cross build clang, which has --target
+    let mut cc = if sys.OS == "windows" { llvm_name() } else if tgt.len() > 0 { s("clang") } else { s("cc") }
     match env.get(s("CC")) {
         Some(x) => { if x.len() > 0 { cc = x } }
         None => {}
@@ -1197,7 +1197,7 @@ private fn llvm_cc_of(said: Said, min: u64, tgt: List[u8]) -> List[u8] uses io {
         bytes.append(inout m, bytes.from_u64(min))
         bytes.append(inout m, s(" or newer); cannot run `"))
         bytes.append(inout m, cc)
-        bytes.append(inout m, s(if sys.OS == "windows" { "`. Install LLVM-MinGW with `winget install MartinStorsjo.LLVM-MinGW.UCRT`, or name its clang in EIDER_LLVM_CC" } else { "` (set EIDER_LLVM_CC)" }))
+        bytes.append(inout m, s(if sys.OS == "windows" { "`. `eider toolchain clang` gets one; or name one of LLVM-MinGW in EIDER_LLVM_CC" } else { "` (set EIDER_LLVM_CC)" }))
         fail(m, 3)
     }
     let out = said.out
@@ -1214,7 +1214,7 @@ private fn llvm_cc_of(said: Said, min: u64, tgt: List[u8]) -> List[u8] uses io {
     if tgt.len() == 0 && bytes.find(out, s("windows-msvc"), 0).is_some() {
         let mut m = s("building a program on Windows needs the clang of LLVM-MinGW, but `")
         bytes.append(inout m, cc)
-        bytes.append(inout m, s("` is one for Visual Studio. Install it with `winget install MartinStorsjo.LLVM-MinGW.UCRT` and put it first on the PATH, or name its clang in EIDER_LLVM_CC"))
+        bytes.append(inout m, s("` is one for Visual Studio. `eider toolchain clang` gets it; or name its clang in EIDER_LLVM_CC"))
         fail(m, 3)
     }
     cc

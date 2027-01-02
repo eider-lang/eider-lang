@@ -7,8 +7,9 @@ On Linux and macOS: install.sh.
   irm https://github.com/eider-lang/eider-lang/releases/latest/download/install.ps1 -OutFile install.ps1
   powershell -ExecutionPolicy Bypass -File install.ps1 -Toolchain
 
-First it looks for what Eider needs: LLVM-MinGW, to build programs, and git, to fetch packages. What is missing it installs
-with winget (-Deps), or offers to when a person is there to answer, or else says what to install.
+First it looks for Git, which Eider needs to fetch packages. When it is missing, the script installs it with winget (-Deps), or
+offers to when a person is there to answer, or else says what to install. The clang that builds programs comes with the
+toolchain (-Toolchain): eider downloads LLVM-MinGW when no fitting one is here.
 
 Then it downloads eider-<version>-windows-x86_64.exe from the latest release of eider-lang/eider-lang (or -Version's) with
 SHA256SUMS and SHA256SUMS.minisig, and checks before installing:
@@ -25,13 +26,13 @@ EIDER_GITHUB_API and EIDER_RELEASE_PUBKEY.
 .PARAMETER Version
 A release other than the latest.
 .PARAMETER Toolchain
-Then install the latest toolchain too, as the default: with it, everything is there.
+Then install the latest toolchain too, as the default, with a clang: then everything is there.
 .PARAMETER ToolchainVersion
 Then install this toolchain: MAJOR.MINOR.PATCH, or MAJOR.MINOR for its newest patch.
 .PARAMETER ModifyPath
 Add eider to your user PATH; without it the script only prints how.
 .PARAMETER Deps
-Install what is missing without asking.
+Install Git, when it is missing, without asking.
 #>
 [CmdletBinding()]
 param(
@@ -114,20 +115,6 @@ function Install-Eider {
   foreach ($f in 'curl.exe', 'tar.exe') {
     if (-not (Test-Path (Join-Path $env:SystemRoot "System32\$f"))) { throw "install.ps1: needs Windows 10 version 1803 or newer (it has no System32\$f)" }
   }
-  function Find-Missing {
-    $cc = if ($env:EIDER_LLVM_CC) { $env:EIDER_LLVM_CC } else { 'clang' }
-    $why = ''
-    if (-not (Get-Command $cc -CommandType Application -ErrorAction SilentlyContinue)) { $why = "$cc was not found" }
-    else {
-      $said = (& $cc --version) -join "`n"
-      if ($said -notmatch 'version (\d+)' -or [int]$Matches[1] -lt 17) { $why = "$cc is older than LLVM 17" }
-      elseif ($said -notmatch 'Target: \S*(mingw|windows-gnu)') { $why = "$cc is one for Visual Studio, not LLVM-MinGW" }
-    }
-    if ($why) { [pscustomobject]@{ Id = 'MartinStorsjo.LLVM-MinGW.UCRT'; What = 'LLVM-MinGW'; For = "to build programs ($why)"; Url = 'https://github.com/mstorsjo/llvm-mingw/releases (the ucrt-x86_64 zip; put its bin directory first on PATH)' } }
-    if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) {
-      [pscustomobject]@{ Id = 'Git.Git'; What = 'Git'; For = 'to fetch packages'; Url = 'https://git-scm.com/downloads/win' }
-    }
-  }
   # programs installed a moment ago are on the PATH of new windows only: take those directories into this one
   function Update-SessionPath {
     $have = $env:Path -split ';'
@@ -138,26 +125,24 @@ function Install-Eider {
     }
   }
   Update-SessionPath
-  $missing = @(Find-Missing)
-  if ($missing.Count) {
-    Say 'Eider needs programs that are not here:'
-    foreach ($m in $missing) { Write-Host "  $($m.What), $($m.For)" }
+  function Test-Git { [bool](Get-Command git -CommandType Application -ErrorAction SilentlyContinue) }
+  $git = Test-Git
+  if (-not $git) {
+    Say 'Eider needs Git to fetch packages, and it is not here'
     $winget = Get-Command winget -CommandType Application -ErrorAction SilentlyContinue
     $go = [bool]$Deps
     if ($winget -and -not $go -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected -and -not $env:CI -and
         -not ([Environment]::GetCommandLineArgs() -match '^-noni')) {
-      $go = (Read-Host "Install $(($missing | ForEach-Object What) -join ' and ') now, with winget? [y/N]") -match '^\s*y'
+      $go = (Read-Host 'Install Git now, with winget? [y/N]') -match '^\s*y'
     }
-    if ($go -and -not $winget) { Say 'this Windows has no winget (it is part of "App Installer" in the Microsoft Store), so install them yourself' }
+    if ($go -and -not $winget) { Say 'this Windows has no winget (it is part of "App Installer" in the Microsoft Store), so install Git yourself' }
     if ($go -and $winget) {
-      foreach ($m in $missing) {
-        Say "winget install $($m.Id)"
-        & winget install --id $m.Id --exact --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity |
-          Where-Object { $_ -match '^\s*(Found|Downloading|Successfully|An? |No |The )|fail|error|0x8' } | ForEach-Object { Write-Host "  $($_.Trim())" }
-        if ($LASTEXITCODE -ne 0) { Say "winget could not install $($m.What) (exit $LASTEXITCODE)" }
-      }
+      Say 'winget install Git.Git'
+      & winget install --id Git.Git --exact --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity |
+        Where-Object { $_ -match '^\s*(Found|Downloading|Successfully|An? |No |The )|fail|error|0x8' } | ForEach-Object { Write-Host "  $($_.Trim())" }
+      if ($LASTEXITCODE -ne 0) { Say "winget could not install Git (exit $LASTEXITCODE)" }
       Update-SessionPath
-      $missing = @(Find-Missing)
+      $git = Test-Git
     }
   }
 
@@ -290,14 +275,7 @@ function Install-Eider {
   }
   elseif (-not (Test-Path (Join-Path $eiderHome 'toolchains\*'))) { Say 'then install a toolchain: eider toolchain install' }
 
-  if ($missing.Count) {
-    Say 'still to install:'
-    foreach ($m in $missing) {
-      Write-Host "  $($m.What), $($m.For):"
-      Write-Host "    winget install $($m.Id)"
-      Write-Host "    or $($m.Url)"
-    }
-  }
+  if (-not $git) { Say 'still to install: Git, to fetch packages: winget install Git.Git, or https://git-scm.com/downloads/win' }
 }
 try { Install-Eider }
 catch {

@@ -31,6 +31,7 @@ import eider.vers
 import eider.home
 import eider.select
 import eider.source
+import eider.clang
 import eider.install
 import eider.release_key
 
@@ -86,6 +87,7 @@ fn help() -> List[u8] {
         "  eider toolchain use <version>    make an installed toolchain the default",
         "  eider toolchain remove <version> remove an installed toolchain",
         "  eider toolchain show [--json]    the toolchain a command here would use, and why",
+        "  eider toolchain clang [--force]  the clang that builds programs; on Windows, gets one when none is there",
         "  eider upgrade [--check] [--json] the newest patch release of the version used here, and the latest eider",
         "  eider self update [--force]      replace this eider ($EIDER_HOME/bin/eider) with the latest release's",
         "  eider version [--json]           eider's version and the selected toolchain's",
@@ -230,8 +232,9 @@ fn choose(c: Ctx, plus: List[u8]) -> select.Choice uses io, fs, net {
                     bytes.append(inout l, missing_head(w, why))
                     bytes.append(inout l, ": installing it (auto-install)".bytes())
                     io.errln(l)
-                    let d = ok(install.install(c.home, src(c), w, false))
-                    report_install(c, d, false)
+                    let s = src(c)
+                    let d = ok(install.install(c.home, s, w, false))
+                    report_install(c, s, d, false)
                     match select.select(plus, tc, here, c.home, c.own, c.cfg.default) {
                         Ok(ch) => ch
                         Err(_) => {
@@ -247,9 +250,9 @@ fn choose(c: Ctx, plus: List[u8]) -> select.Choice uses io, fs, net {
 
 // ------------------------------------------------------------------ running a program
 
-/// Run `prog` with `args` under the toolchain `t` (EIDER_ROOT and EIDERC point at it), and
-/// exit with its status.
-fn run_tool(t: select.Tool, prog: List[u8], args: List[List[u8]], what: str) uses io, fs, net {
+/// Run `prog` with `args` under the toolchain `t` (EIDER_ROOT and EIDERC point at it, and EIDER_LLVM_CC at the clang
+/// that eider installed, if it did), and exit with its status.
+fn run_tool(c: Ctx, t: select.Tool, prog: List[u8], args: List[List[u8]], what: str) uses io, fs, net {
     if !fs.exists(prog) {
         let mut m = String.from("the toolchain at ")
         m.append(text(t.root))
@@ -266,7 +269,11 @@ fn run_tool(t: select.Tool, prog: List[u8], args: List[List[u8]], what: str) use
     let mut argv: List[List[u8]] = List.new()
     argv.push(prog)
     for a in args { argv.push(a) }
-    let own = proc.spec().with_env("EIDER_ROOT".bytes(), t.root).with_env("EIDERC".bytes(), eiderc)
+    let mut own = proc.spec().with_env("EIDER_ROOT".bytes(), t.root).with_env("EIDERC".bytes(), eiderc)
+    match clang.own(c.home) {
+        Some(cc) => { own = own.with_env("EIDER_LLVM_CC".bytes(), cc) }
+        None => {}
+    }
     match proc.run_spec(argv, proc.Options(false, false, 0), own) {
         Ok(o) => env.exit(o.code)
         Err(m) => die(m.message)
@@ -312,18 +319,40 @@ fn check_flags(args: List[List[u8]], allowed: str) uses io {
     }
 }
 
-fn warn_clang(dir: List[u8]) uses io, fs, net {
-    match install.clang_problem(install.backend_of(dir)) {
-        Some(m) => {
-            let mut l = "eider: warning: ".bytes()
-            bytes.append(inout l, m.bytes())
-            io.errln(l)
-        }
+/// Warns when programs can't be built for want of a clang.
+fn warn_clang(c: Ctx, dir: List[u8]) uses io, fs, net {
+    if is(install.backend_of(dir), "c") { return }
+    match clang.problem(c.home) {
+        Some(why) => io.errln("eider: warning: {clang.advice(why)}".bytes())
         None => {}
     }
 }
 
-fn report_install(c: Ctx, d: install.Done, as_json: bool) uses io, fs, net {
+/// On Windows, when no fitting clang is here, gets one. Without it the toolchain is still of use, so a failure is a warning.
+fn get_clang(c: Ctx, src: source.Source, dir: List[u8]) uses io, fs, net {
+    if clang.offered() && getenv("EIDER_LLVM_CC").len() == 0 && clang.problem(c.home).is_some() {
+        io.errln("eider: getting LLVM-MinGW, the clang that builds programs on Windows (a download of 180 MB)".bytes())
+        match clang.install(c.home, src) {
+            Ok(p) => io.errln("installed {text(p)} (checksum verified)".bytes())
+            Err(e) => io.errln("eider: warning: {e.message}".bytes())
+        }
+    }
+    warn_clang(c, dir)
+}
+
+/// `eider toolchain clang`: says which clang builds programs, after getting one where eider offers it.
+fn toolchain_clang(c: Ctx, args: List[List[u8]]) uses io, fs, net {
+    check_flags(args, "--force")
+    if positional(args).len() > 0 { usage_error("eider toolchain clang [--force]") }
+    let s = ok(source.from_settings(c.cfg.releases))
+    if clang.offered() && (has_flag(args, "--force") || clang.problem(c.home).is_some()) { let _ = ok(clang.install(c.home, s)) }
+    match clang.problem(c.home) {
+        Some(why) => die(clang.advice(why))
+        None => say("programs are built with {text(clang.used(c.home))}".bytes())
+    }
+}
+
+fn report_install(c: Ctx, src: source.Source, d: install.Done, as_json: bool) uses io, fs, net {
     // the first toolchain installed becomes the default
     let mut made_default = false
     if c.cfg.default.len() == 0 || !home.is_installed(home.toolchain_dir(c.home, ok_version(c.cfg.default))) {
@@ -338,7 +367,7 @@ fn report_install(c: Ctx, d: install.Done, as_json: bool) uses io, fs, net {
         jfield(inout o, "default", jbool(made_default || bytes.eq(c.cfg.default, vers.text(d.version))))
         o.push(125)
         say(o)
-        warn_clang(d.dir)
+        get_clang(c, src, d.dir)
         return
     }
     let mut l = if d.already { "eider ".bytes() } else { "installed eider ".bytes() }
@@ -354,7 +383,7 @@ fn report_install(c: Ctx, d: install.Done, as_json: bool) uses io, fs, net {
         bytes.append(inout m, " is the default toolchain (eider toolchain use <version> changes it)".bytes())
         io.errln(m)
     }
-    warn_clang(d.dir)
+    get_clang(c, src, d.dir)
 }
 
 /// `v` as a version, or 0.0.0 (never installed) when it is not one.
@@ -381,7 +410,7 @@ fn toolchain_install(c: Ctx, args: List[List[u8]]) uses io, fs, net {
     }
     let s = okj(as_json, source.from_settings(c.cfg.releases))
     let d = okj(as_json, install.install(c.home, s, w, has_flag(args, "--force")))
-    report_install(c, d, as_json)
+    report_install(c, s, d, as_json)
 }
 
 fn toolchain_list(c: Ctx, args: List[List[u8]]) uses io, fs, net {
@@ -618,7 +647,7 @@ fn upgrade(c: Ctx, plus: List[u8], args: List[List[u8]]) uses io, fs, net {
     if !check {
         if newer {
             let d = okj(as_json, install.install(c.home, s, vers.Exact(to), false))
-            warn_clang(d.dir)
+            get_clang(c, s, d.dir)
         }
         if moves { okj(as_json, home.save_config(c.home, home.Config(vers.text(to), c.cfg.auto_install, c.cfg.releases))) }
         if c.own.len() == 0 && fs.exists(fs.join(home.bin(c.home), home.program("eider"))) {
@@ -688,7 +717,7 @@ fn show_version(c: Ctx, plus: List[u8], args: List[List[u8]]) uses io, fs, net {
             bytes.append(inout t, ch.why)
             t.push(41)
             say(t)
-            if is(ch.tool.kind, "install") { warn_clang(ch.tool.root) }
+            if is(ch.tool.kind, "install") { warn_clang(c, ch.tool.root) }
         }
         Err(miss) => {
             match miss {
@@ -747,7 +776,7 @@ fn main() uses io, fs, net {
         return
     }
     if is(cmd, "toolchain") {
-        if rest.len() == 0 { usage_error("eider toolchain install|list|use|remove|show") }
+        if rest.len() == 0 { usage_error("eider toolchain install|list|use|remove|show|clang") }
         let sub = rest[0]
         let mut args: List[List[u8]] = List.new()
         let mut k: usize = 1
@@ -760,7 +789,8 @@ fn main() uses io, fs, net {
         else if is(sub, "use") { toolchain_use(c, args) }
         else if is(sub, "remove") || is(sub, "uninstall") { toolchain_remove(c, args) }
         else if is(sub, "show") { toolchain_show(c, plus, args) }
-        else { usage_error("eider toolchain install|list|use|remove|show") }
+        else if is(sub, "clang") { toolchain_clang(c, args) }
+        else { usage_error("eider toolchain install|list|use|remove|show|clang") }
         return
     }
     if is(cmd, "upgrade") {
@@ -773,9 +803,9 @@ fn main() uses io, fs, net {
     }
     let ch = choose(c, plus)
     let t = ch.tool
-    if is(cmd, "eiderc") { run_tool(t, t.eiderc, rest, "eiderc") }
-    if is(cmd, "eider-pkg") { run_tool(t, t.pkg, rest, "eider-pkg") }
-    if is(cmd, "eider-doc") || is(cmd, "doc") { run_tool(t, t.doc, rest, "eider-doc") }
+    if is(cmd, "eiderc") { run_tool(c, t, t.eiderc, rest, "eiderc") }
+    if is(cmd, "eider-pkg") { run_tool(c, t, t.pkg, rest, "eider-pkg") }
+    if is(cmd, "eider-doc") || is(cmd, "doc") { run_tool(c, t, t.doc, rest, "eider-doc") }
     if is(cmd, "new") {
         let with_template = rest.len() == 3 && is(rest[1], "--template")
         if !(rest.len() == 1 || with_template) || (rest[0].len() > 0 && rest[0][0] == 45) { usage_error("eider new <name> [--template cli|lib|service|wasm]: a new package in the directory <name>") }
@@ -793,16 +823,16 @@ fn main() uses io, fs, net {
             args.push("--template".bytes())
             args.push(rest[2])
         }
-        run_tool(t, t.pkg, args, "eider-pkg")
+        run_tool(c, t, t.pkg, args, "eider-pkg")
     }
     if pkg_cmd(cmd) {
         let mut args: List[List[u8]] = List.new()
         args.push(cmd)
         for a in rest { args.push(a) }
-        run_tool(t, t.pkg, args, "eider-pkg")
+        run_tool(c, t, t.pkg, args, "eider-pkg")
     }
     let mut args: List[List[u8]] = List.new()
     args.push(cmd)
     for a in rest { args.push(a) }
-    run_tool(t, t.eiderc, args, "eiderc")
+    run_tool(c, t, t.eiderc, args, "eiderc")
 }

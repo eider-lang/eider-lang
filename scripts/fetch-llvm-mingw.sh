@@ -1,10 +1,10 @@
 #!/bin/sh
 # LLVM-MinGW, the C compiler Eider uses on Windows, at the release this checkout is tested with: downloaded from its GitHub
-# releases, checked against the SHA-256 below and unpacked into <directory>.
+# releases, checked against the pinned SHA-256 and unpacked into <directory>.
 #   sh scripts/fetch-llvm-mingw.sh <directory>        (then put <directory>/bin on PATH)
 set -eu
-release=20261215
-sha256=3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797
+pinned() { sed -n "s/^const $1: str = \"\(.*\)\"\$/\1/p" "$(dirname "$0")/../packages/eider/clang.ei"; }   # (also what `eider` installs)
+release=$(pinned MINGW) sha256=$(pinned MINGW_SHA256)
 name=llvm-mingw-$release-ucrt-x86_64
 [ $# = 1 ] || { sed -n '2,4s/^# \{0,1\}//p' "$0"; exit 2; }
 [ ! -e "$1" ] || { echo "fetch-llvm-mingw: $1 exists" >&2; exit 1; }

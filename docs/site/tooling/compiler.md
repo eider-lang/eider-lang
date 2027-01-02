@@ -303,7 +303,7 @@ Most people need none of these.
 
 | Variable | Meaning |
 |---|---|
-| `EIDER_LLVM_CC` | the clang that builds programs, version 17 or newer (default `clang`). Set it when yours has another name, such as `clang-19` |
+| `EIDER_LLVM_CC` | the clang that builds programs, version 17 or newer (default `clang`, on Windows the one that Eider installed, if it did). Set it when yours has another name, such as `clang-19` |
 | `CC` | the C compiler that links programs (default `cc`, on Windows `clang`) |
 | `WASM_CC` | the clang for `--wasm` (default `clang`) |
 | `EIDER_CFLAGS` | more options for the C compiler and the linker, separated by spaces, such as `-L/opt/lib` |

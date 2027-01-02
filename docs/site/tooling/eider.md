@@ -55,17 +55,22 @@ it. That step can need an administrator; everything else goes into `.eider` in y
 
 ### What your system needs
 
-Eider uses your system's clang to make programs.
+Eider makes programs with clang: your system's, or on Windows one that it gets for itself.
 
 | System | Needs |
 |---|---|
 | Linux, x86-64 or arm64 | clang 17 or newer, git, curl and OpenSSL 3 |
 | macOS 11 or newer, Apple silicon | Apple's command line tools: `xcode-select --install` |
 | macOS, Intel | the same; Eider 0.11.5 is the last release for it |
-| Windows 10 or newer, x86-64 | LLVM-MinGW and Git: `winget install MartinStorsjo.LLVM-MinGW.UCRT Git.Git` |
+| Windows 10 or newer, x86-64 | Git: `winget install Git.Git`. Eider gets its own clang; with mise, run `eider toolchain clang` once |
 
 The macOS programs are not notarized: `install.sh` and `eider` check their signature, but macOS stops one that you downloaded with a
 browser. The Windows programs are not signed for Windows, so Smart App Control may stop them, and also programs that you build.
+
+**On Windows**, `eider toolchain install` looks for a clang that fits. The one for Visual Studio does not. When there is none, Eider
+downloads [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw) (180 MB, 460 MB on the disk), checks it and puts it into
+`.eider\llvm-mingw`. It needs no administrator and changes nothing else. `eider toolchain clang` does only this step, and says which
+clang is used.
 
 If clang has another name on your system, such as `clang-19`, put it in `EIDER_LLVM_CC`. For a system without a release,
 [build Eider from source](build-from-source.md).
@@ -160,6 +165,7 @@ $ eider toolchain show
 | `eider toolchain use <version>` | set the default |
 | `eider toolchain remove <version>` | delete an installed version |
 | `eider toolchain show` | which version is used here, and why |
+| `eider toolchain clang` | which clang builds programs; on Windows it also gets one when none fits |
 | `eider self update` | update the `eider` command (with mise: `mise upgrade`) |
 | `eider version` | the version of `eider` and of the Eider it uses |
 | `eider help` | the list of commands |
