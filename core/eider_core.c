@@ -31,6 +31,7 @@
 
 #if defined(_WIN32)
 #include "platform/windows/win32.inc"
+#include "platform/windows/named_pipes.inc"
 #else
 #include "platform/posix/headers.inc"
 #endif
@@ -1461,6 +1462,17 @@ static socklen_t addr_get(const unsigned char *a, size_t n, struct sockaddr_stor
 #endif
     return (socklen_t)len;
   }
+#if defined(_WIN32)
+  if (a[0] == 3) { /* a named pipe: its name, with or without \\.\pipe\ */
+    w32_np_addr *s = (w32_np_addr *)ss;
+    size_t at = 3;
+    if (n >= 12 && (memcmp(a + 3, "\\\\.\\pipe\\", 9) == 0 || memcmp(a + 3, "//./pipe/", 9) == 0)) at = 12;
+    if (n == at || n - at >= sizeof s->name || memchr(a + at, 0, n - at)) return 0;
+    s->family = AF_W32_NPIPE;
+    memcpy(s->name, a + at, n - at);
+    return sizeof *s;
+  }
+#endif
 #if defined(EC_VSOCK)
   if (a[0] == 40 && n == 11) {
     struct ec_sockaddr_vm *s = (struct ec_sockaddr_vm *)ss;
@@ -1509,6 +1521,13 @@ static void addr_put(const struct sockaddr_storage *ss, socklen_t len) {
     out_u32(s->svm_cid);
     out_u32(s->svm_port);
 #endif
+#if defined(_WIN32)
+  } else if (ss->ss_family == AF_W32_NPIPE) {
+    const w32_np_addr *s = (const w32_np_addr *)ss;
+    h[0] = 3;
+    out_put(h, 3);
+    out_put(s->name, strlen(s->name));
+#endif
   } else {
     out_put(h, 3); /* unknown family */
   }
@@ -1540,12 +1559,14 @@ static void no_sigpipe(int fd) {
 
 static int sock_type(int32_t type) { return type == 1 ? SOCK_STREAM : type == 2 ? SOCK_DGRAM : -1; }
 
-/* family 4 IPv4, 6 IPv6, 1 Unix, 40 vsock (Linux); type 1 stream, 2 datagram. Close-on-exec, and
+/* family 4 IPv4, 6 IPv6, 1 Unix, 40 vsock (Linux), 3 a named pipe (Windows); type 1 stream, 2 datagram. Close-on-exec, and
    non-blocking when nonblock != 0. */
 EC_FN(int64_t, ec_sock_open, (int32_t family, int32_t type, int32_t nonblock)) {
   int dom = family == 4 ? AF_INET : family == 6 ? AF_INET6 : family == 1 ? AF_UNIX : -1;
 #if defined(EC_VSOCK)
   if (family == 40) dom = AF_VSOCK;
+#elif defined(_WIN32)
+  if (family == 3) dom = AF_W32_NPIPE;
 #endif
   int ty = sock_type(type);
   if (dom < 0) return -EAFNOSUPPORT;

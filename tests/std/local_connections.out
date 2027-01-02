@@ -1,0 +1,16 @@
+several clients: 20 right answers
+large: 3000000 3000000
+client closed: last words
+server closed: bye
+a write to a closed side fails: true
+accept in time: TimedOut
+read in time: TimedOut
+write in time: TimedOut
+accept called off: Interrupted
+read called off: Interrupted
+the connection still works: 5
+nobody listens: NotFound
+somebody has the name: AddrInUse
+local address: true
+free again
+foreign: HELLO

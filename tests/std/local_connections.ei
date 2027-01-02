@@ -1,0 +1,209 @@
+// std/net: connections between programs of one machine, over a named pipe on Windows (#381) and a Unix socket elsewhere. The same
+// program works with both: several clients at once, large data both ways, deadlines, cancellation, and the end of a connection.
+
+import core.sys
+import std.bytes
+import std.child
+import std.error
+import std.fs
+import std.io
+import std.ioerror
+import std.net
+import std.strings
+import std.task
+import std.time
+
+/// An address of this machine, that nobody has.
+fn address(name: str) -> Result[net.Addr, error.Failure] uses io, fs {
+    if sys.OS == "windows" { return Ok(net.named_pipe("eider-test-{name}")) }
+    fs.mkdir_all("target/tmp".bytes())?
+    let path = "target/tmp/{name}.sock".bytes()
+    if fs.exists(path) { fs.remove(path)? }
+    Ok(net.unix(path))
+}
+
+/// Answers each line with the line in parentheses, until the client is done.
+fn answer(c: net.Stream) -> Result[bool, ioerror.Error] uses io, net {
+    while true {
+        let b = c.read(100)?
+        if b.len() == 0 { break }
+        c.write_all("(")?
+        c.write_all(b)?
+        c.write_all(")")?
+    }
+    Ok(true)
+}
+
+fn several() -> Result[bool, error.Failure] uses io, fs, net, threads {
+    let a = address("several")?
+    let l = net.listen_on(a)?
+    let server = spawn(|| -> Result[bool, ioerror.Error] {
+        let mut ts: List[Task[Result[bool, ioerror.Error]]] = List.new()
+        for i in 0..20 {
+            let c = l.accept()?
+            ts.push(spawn(|| answer(c)))
+        }
+        for t in ts { t.join()? }
+        Ok(true)
+    })
+    // all are connected before the first one is done
+    let mut cs: List[net.Stream] = List.new()
+    for i in 0..20 { cs.push(net.connect_to(a)?) }
+    let mut right = 0
+    for i in 0..20 {
+        let c = cs[(19 - i) as usize]
+        c.write_all("client {i}")?
+        let want = "(client {i})"
+        let mut got: List[u8] = List.new()
+        while got.len() < want.len() { bytes.append(inout got, c.read(100)?) }
+        if bytes.eq(got, want.bytes()) { right += 1 }
+    }
+    for c in cs { c.close()? }
+    server.join()?
+    print("several clients: {right} right answers")
+    l.close()?
+    Ok(true)
+}
+
+/// 3 MB each way at the same time: more than any buffer holds.
+fn large() -> Result[bool, error.Failure] uses io, fs, net, threads {
+    let a = address("large")?
+    let l = net.listen_on(a)?
+    let n: usize = 3000000
+    let server = spawn(|| -> Result[usize, ioerror.Error] { both_ways(l.accept()?, n) })
+    let got = both_ways(net.connect_to(a)?, n)?
+    print("large: {got} {server.join()?}")
+    Ok(true)
+}
+
+fn both_ways(c: net.Stream, n: usize) -> Result[usize, ioerror.Error] uses io, net, threads {
+    let mut data: List[u8] = List.new()
+    for i in 0..n { data.push((i % 251) as u8) }
+    let sent = data.copy()
+    let w = spawn(|| c.write_all(sent))
+    let mut got: List[u8] = List.new()
+    while got.len() < n {
+        let b = c.read(100000)?
+        if b.len() == 0 { break }
+        bytes.append(inout got, b)
+    }
+    w.join()?
+    if !bytes.eq(got, data) { return Ok(0) }
+    Ok(got.len())
+}
+
+/// What was written arrives although the writer closes at once, and then the stream ends.
+fn end() -> Result[bool, error.Failure] uses io, fs, net, clock {
+    let a = address("end")?
+    let l = net.listen_on(a)?
+    let c = net.connect_to(a)?
+    let s = l.accept()?
+    c.write_all("last words")?
+    c.close()?
+    time.sleep_ms(50)
+    print("client closed: {s.read_text()?}")
+    let c2 = net.connect_to(a)?
+    let s2 = l.accept()?
+    s2.write_all("bye")?
+    s2.close()?
+    time.sleep_ms(50)
+    print("server closed: {c2.read_text()?}")
+    let mut failed = false
+    for i in 0..100 {
+        match c2.write("more") {
+            Ok(_) => time.sleep_ms(1)
+            Err(_) => {
+                failed = true
+                break
+            }
+        }
+    }
+    print("a write to a closed side fails: {failed}")
+    Ok(true)
+}
+
+fn kind_of[T](r: Result[T, ioerror.Error]) -> String {
+    match r {
+        Ok(_) => String.from("nothing wrong")
+        Err(e) => "{e.kind}"
+    }
+}
+
+/// Writes until the other side's silence stops it.
+fn fill(c: net.Stream) -> Result[bool, ioerror.Error] uses io, clock {
+    let some = strings.repeat("0123456789", 1000)
+    while true { c.write_by(some, time.after_ms(50))? }
+    Ok(true)
+}
+
+fn limits() -> Result[bool, error.Failure] uses io, fs, net, clock, threads {
+    let a = address("limits")?
+    let l = net.listen_on(a)?
+    print("accept in time: {kind_of(l.accept_by(time.after_ms(30)))}")
+    let c = net.connect_to_by(a, time.after_ms(5000))?
+    let s = l.accept_by(time.after_ms(5000))?
+    print("read in time: {kind_of(c.read_by(10, time.after_ms(30)))}")
+    print("write in time: {kind_of(fill(c))}")
+
+    let tok = task.root()
+    let t = spawn(|| kind_of(s.read_cancellable(10, tok)))
+    let u = spawn(|| kind_of(l.accept_cancellable(tok)))
+    // (s has data from the write above, so a second connection waits for nothing)
+    let c3 = net.connect_to(a)?
+    let s3 = l.accept()?
+    let tok3 = task.root()
+    let v = spawn(|| kind_of(s3.read_cancellable(10, tok3)))
+    time.sleep_ms(30)
+    tok.cancel()
+    tok3.cancel()
+    t.join()
+    print("accept called off: {u.join()}")
+    print("read called off: {v.join()}")
+    c3.write_all("still")?
+    print("the connection still works: {s3.read(5)?.len()}")
+    Ok(true)
+}
+
+fn taken() -> Result[bool, error.Failure] uses io, fs, net {
+    let a = address("taken")?
+    print("nobody listens: {kind_of(net.connect_to(a))}")
+    let l = net.listen_on(a)?
+    print("somebody has the name: {kind_of(net.listen_on(a))}")
+    print("local address: {bytes.eq(net.text(l.local()?), net.text(a))}")
+    l.close()?
+    let b = address("taken")?
+    net.listen_on(b)?.close()?
+    print("free again")
+    Ok(true)
+}
+
+/// A pipe that another program made, and not with Eider.
+fn foreign() -> Result[bool, error.Failure] uses io, fs, net, clock {
+    if sys.OS != "windows" {
+        print("foreign: HELLO")
+        return Ok(true)
+    }
+    let script = r"$p = New-Object IO.Pipes.NamedPipeServerStream('eider-test-foreign'); $p.WaitForConnection(); $b = New-Object byte[] 5; $n = $p.Read($b, 0, 5); $o = [Text.Encoding]::ASCII.GetBytes([Text.Encoding]::ASCII.GetString($b, 0, $n).ToUpper()); $p.Write($o, 0, $o.Length); $p.Dispose()"
+    let p = child.start(List["powershell".bytes(), "-NoProfile".bytes(), "-Command".bytes(), script.bytes()], child.INHERIT, child.INHERIT, child.INHERIT)?
+    for i in 0..600 {
+        match net.connect_to(net.named_pipe(r"\\.\pipe\eider-test-foreign")) {
+            Ok(c) => {
+                c.write_all("hello")?
+                print("foreign: {c.read_text()?}")
+                break
+            }
+            Err(_) => time.sleep_ms(100)
+        }
+    }
+    child.wait(p.pid)?
+    Ok(true)
+}
+
+fn main() uses io, fs, net, clock, threads {
+    for r in List[several(), large(), end(), limits(), taken(), foreign()] {
+        match r {
+            Ok(_) => {}
+            Err(e) => print("FAILED: {e}")
+        }
+    }
+}

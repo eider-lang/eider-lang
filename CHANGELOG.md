@@ -16,6 +16,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   can't reach a file that was opened since. The functions that take numbers stay as they are, and `raw()` gives the number.
   Where they take a path, a host or data to write, they take text or bytes: `f.write_all("hello")`. `read_text` gives a `String`.
 - New: `fd.Owned` can be read, written and closed, and is a stream.
+- New: named pipes on Windows (#381). `net.named_pipe("name")` is an address for `net.listen_on` and `net.connect_to`, and the connections work as
+  others do, with deadlines and cancellation tokens. Only programs of the same user, of an administrator and of the system can connect.
 - Deprecated: `sys.lit("...")`. Write `"...".bytes()`, which gives the same bytes. `sys.lit` still works, with a warning, and goes in 0.15.
 - New guide page: [Files and connections](docs/site/guide/files-and-connections.md).
 

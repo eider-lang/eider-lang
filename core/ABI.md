@@ -351,11 +351,14 @@ On Linux a fourth family, vsock (`AF_VSOCK`: sockets between a virtual machine a
 is 11 bytes: `40`, `0 0`, the context id (u32 LE), the port (u32 LE). Elsewhere it is
 `-EINVAL` like any unknown family, and `ec_sock_open` answers `-EAFNOSUPPORT`.
 
+On Windows there are named pipes instead: `3`, `0 0` and the name, at most 125 bytes, with or without `\\.\pipe\` before it.
+Everywhere else `3` is an unknown family.
+
 ## Sockets
 
 | Function | Arguments | Result |
 |---|---|---|
-| `int64_t ec_sock_open(int32_t family, int32_t type, int32_t nonblock)` | | the socket. `family` `4` IPv4, `6` IPv6, `1` Unix, `40` vsock on Linux (else `-EAFNOSUPPORT`); `type` `1` stream (TCP), `2` datagram (UDP) (else `-EINVAL`). Non-blocking when `nonblock != 0` |
+| `int64_t ec_sock_open(int32_t family, int32_t type, int32_t nonblock)` | | the socket. `family` `4` IPv4, `6` IPv6, `1` Unix, `40` vsock on Linux, `3` a named pipe on Windows (else `-EAFNOSUPPORT`); `type` `1` stream (TCP), `2` datagram (UDP) (else `-EINVAL`). Non-blocking when `nonblock != 0` |
 | `int64_t ec_sock_pair(int32_t type)` | | `0`; `out` = two connected Unix-domain sockets (u32 each) |
 | `int64_t ec_sock_bind(int32_t fd)` | `in` = address | `0`. Port `0` picks a free port (read it back with `ec_sock_name`) |
 | `int64_t ec_sock_listen(int32_t fd, int32_t backlog)` | | `0`; `backlog` is a hint, capped by the system |
@@ -820,6 +823,12 @@ holds, with these differences:
   byte that they belong to. When that process is gone or has passed its end on, they wait in the sender, and the receiver fetches them. So no
   bytes from outside can pose as a descriptor. At most 16 sends wait at once; the next one waits for room, as with bytes. A process that has
   an end can put handles into the other one: give an end only to a program that you trust as much as your own.
+- A named pipe is a descriptor that the socket calls take (platform/windows/named_pipes.inc): bind, listen, accept, connect, send, recv (with
+  peek), name and error, all also non-blocking and in a poller. `ec_sock_shutdown` is `-EOPNOTSUPP`: a pipe can't end one direction. bind
+  fails with `-EADDRINUSE` when any program has the name. Those who may connect are the user, the administrators and the system, on this
+  machine; a client lets the server see who it is and not act as it. A connect for which no instance is free waits for one
+  (`-EINPROGRESS`). One write at a time is on its way, of at most 64 KiB; the next is `-EAGAIN` until the other side made room. The end of
+  the program waits for it up to 2 seconds. It can't go to a child or over a socket.
 - Tasks are threads (as with `EIDER_TASKS=threads`). Not available: ThreadSanitizer, the `--sandbox`
   filter, network namespaces and netlink, abstract unix sockets, SIGUSR2 profile snapshots. The CPU
   profiler samples from a thread of its own (core/eider_prof.c).

@@ -126,6 +126,10 @@ fn main() uses io, net {
 }
 ```
 
+Two programs on the same machine don't need a port. Use `net.unix("app.sock".bytes())` as the address on Linux and macOS, and
+`net.named_pipe("app")` on Windows. Only your own programs can connect to a pipe that you listen on, and those of an administrator. A named
+pipe has no `shutdown_write`: agree on how a message ends, or close it.
+
 For web servers and clients use the [HTTP library](libraries.md). For UDP there is `net.udp_on`, with `send_to` and `recv_from`.
 
 ## Don't wait forever

@@ -1,7 +1,7 @@
-//! std/net: sockets (TCP, UDP, Unix domain, and vsock on Linux) and name resolution. Thin wrappers over the core
+//! std/net: sockets (TCP, UDP, Unix domain, vsock on Linux, and named pipes on Windows) and name resolution. Thin wrappers over the core
 //! (core/ABI.md "Addresses", "Sockets", "Name resolution"); a socket is a descriptor (i32), read
-//! and closed with std/fd too. Non-blocking use goes with std/poll; connection and listener
-//! types on tasks come later (layer/std, layer/runtime).
+//! and closed with std/fd too. Non-blocking use goes with std/poll. `Listener`, `Stream` and `Udp` are
+//! sockets that close themselves and wait as tasks do.
 
 import core.sys
 import core.os
@@ -15,6 +15,7 @@ import std.time
 const IPV4: i32 = 4
 const IPV6: i32 = 6
 const UNIX: i32 = 1
+const NAMED_PIPE: i32 = 3
 /// vsock (Linux `AF_VSOCK`): sockets between a virtual machine and its host, addressed by a
 /// context id and a port (`vsock`). Other systems refuse the socket ("Address family not supported").
 const VSOCK: i32 = 40
@@ -93,6 +94,11 @@ fn ipv6_loopback(port: i32) -> Addr {
 
 fn unix(path: List[u8]) -> Addr { Addr(UNIX, 0, List.new(), 0, path) }
 
+/// The named pipe `name` of Windows (`docker_engine`, or `\\.\pipe\docker_engine`), for `listen_on` and `connect_to`. Who may connect to
+/// one that you listen on: programs of the same user, of an administrator and of the system, on this machine. Elsewhere it is an error
+/// to use it: there programs have `unix` for the same purpose.
+fn named_pipe[T: bytes.ToBytes](name: T) -> Addr { Addr(NAMED_PIPE, 0, List.new(), 0, name.to_bytes()) }
+
 /// The vsock address of port `port` in context `cid` (`VSOCK_CID_HOST` from a guest, a guest's
 /// id from the host, `VSOCK_CID_ANY` to listen).
 fn vsock(cid: u32, port: u32) -> Addr {
@@ -144,7 +150,7 @@ fn encode(a: Addr) -> List[u8] {
     }
     out.push(((a.port >> 8) & 255) as u8)
     out.push((a.port & 255) as u8)
-    if a.family == UNIX {
+    if a.family == UNIX || a.family == NAMED_PIPE {
         bytes.append(inout out, a.path)
         return out
     }
@@ -165,7 +171,7 @@ fn decode(raw: List[u8], at: usize, len: usize) -> Addr {
     if len < 3 { return Addr(0, 0, List.new(), 0, none) }
     let fam = raw[at] as i32
     let port = (raw[at + 1] as i32) * 256 + (raw[at + 2] as i32)
-    if fam == UNIX { return Addr(UNIX, 0, List.new(), 0, bytes.slice(raw, at + 3, at + len)) }
+    if fam == UNIX || fam == NAMED_PIPE { return Addr(fam, 0, List.new(), 0, bytes.slice(raw, at + 3, at + len)) }
     if fam == VSOCK && len == 11 {
         let mut cid: u32 = 0
         let mut pt: u32 = 0
@@ -195,13 +201,14 @@ private fn take_addr() -> Addr {
     decode(raw, 0, raw.len())
 }
 
-/// "127.0.0.1:80", "[::1]:80" (hex groups, no zero compression), "unix:/path", "vsock:2:5000" (context id, port).
+/// "127.0.0.1:80", "[::1]:80" (hex groups, no zero compression), "unix:/path", "pipe:name", "vsock:2:5000" (context id, port).
 fn text(a: Addr) -> List[u8] {
     let mut out: List[u8] = List.new()
     if a.family == UNIX {
-        bytes.append(inout out, bytes.concat(lit_unix(), a.path))
+        bytes.append(inout out, bytes.concat("unix:".bytes(), a.path))
         return out
     }
+    if a.family == NAMED_PIPE { return bytes.concat("pipe:".bytes(), a.path) }
     if a.family == VSOCK {
         bytes.append(inout out, "vsock:".bytes())
         bytes.append(inout out, bytes.from_u64(a.scope as u64))
@@ -228,12 +235,6 @@ fn text(a: Addr) -> List[u8] {
     out.push(58)
     bytes.append(inout out, bytes.from_u64(a.port as u64))
     out
-}
-
-private fn lit_unix() -> List[u8] {
-    let mut u: List[u8] = List.new()
-    for b in [117, 110, 105, 120, 58] { u.push(b as u8) }
-    u
 }
 
 private fn hex_group(g: u64) -> List[u8] {
@@ -293,7 +294,7 @@ fn listener(a: Addr, nonblock: bool) -> Result[i32, ioerror.Error] uses net {
 }
 
 private fn serve(s: i32, a: Addr) -> Result[bool, ioerror.Error] uses net {
-    if a.family != UNIX && a.family != VSOCK { set_option(s, REUSE_ADDR, 1)? }
+    if a.family == IPV4 || a.family == IPV6 { set_option(s, REUSE_ADDR, 1)? }
     bind(s, a)?
     listen(s, 128)
 }

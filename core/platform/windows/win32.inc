@@ -317,8 +317,17 @@ static char *w32_path_out(const wchar_t *w) {
 
 // ---- the descriptor table
 
-enum { K_FILE = 1, K_PIPE, K_CHAR, K_DIR, K_SOCK, K_POLL, K_PTY };
+enum { K_FILE = 1, K_PIPE, K_CHAR, K_DIR, K_SOCK, K_POLL, K_PTY, K_NPIPE };
 struct w32_poller;
+struct w32_np;
+
+/* A named pipe's address, in the place of a sockaddr (named_pipes.inc). */
+#define AF_W32_NPIPE 126
+typedef struct {
+  ADDRESS_FAMILY family;
+  char name[126]; /* what follows \\.\pipe\, ended by NUL */
+} w32_np_addr;
+enum { NP_BIND, NP_CONNECT, NP_LISTEN, NP_ACCEPT, NP_READ, NP_PEEK, NP_WRITE, NP_NAME, NP_ERROR };
 
 /* A pseudo-console. The system keeps it when its programs have ended, so it is closed here once nobody has the programs' end any more:
    descriptors of it, and children that were started on it. Then a read of our end gets to its end. */
@@ -380,6 +389,7 @@ typedef struct w32_file {
   struct w32_poller *poll;
   HANDLE h2;           /* our end of a pseudo-console: where it is written (h: where it is read) */
   w32_pty *pty;        /* either end of one */
+  struct w32_np *np;   /* a named pipe */
   pthread_mutex_t mu;  /* the file position around a positional read or write; of a pair: one send at a time */
   struct w32_shared *sh; /* of a stream pair: what both ends know, in memory that a process with either end has too */
   HANDLE map, smu;     /* the section of that memory, and the mutex around it */
@@ -396,6 +406,10 @@ static void w32_poll_free(struct w32_poller *p);
 static void w32_forget(w32_file *f);
 static void w32_share_leave(w32_file *f);
 static w32_file *w32_get(int fd);
+static int np_socket(int type);
+static void np_free(w32_file *f);
+static short np_ready(struct w32_np *p, short ev);
+static ssize_t np_call(w32_file *f, int op, void *b, size_t n);
 
 static w32_file *w32_new(int kind, HANDLE h, SOCKET s, int fl) {
   w32_file *f = calloc(1, sizeof *f);
@@ -415,6 +429,7 @@ static void w32_unref(w32_file *f) {
   if (f->sh) w32_share_leave(f);
   if (f->kind == K_SOCK) closesocket(f->s);
   else if (f->kind == K_POLL) w32_poll_free(f->poll);
+  else if (f->kind == K_NPIPE) np_free(f);
   else if (!f->keep && f->kind != K_PTY) CloseHandle(f->h);
   if (f->h2) CloseHandle(f->h2);
   if (f->kind == K_PTY) {
@@ -499,7 +514,7 @@ static int w32_pack(int ours, HANDLE p, BOOL inherit, w32_given *g) {
   if (!f) return -1;
   int r = 0;
   *g = (w32_given){.fl = f->fl, .is_pipe = f->is_pipe, .pair = f->pair, .family = f->family, .stype = f->stype, .end = f->end};
-  if (f->pty || f->kind == K_DIR || f->kind == K_POLL) { /* (a terminal goes with `with_terminal`) */
+  if (f->pty || f->kind == K_DIR || f->kind == K_POLL || f->kind == K_NPIPE) { /* (a terminal goes with `with_terminal`) */
     errno = EINVAL;
     r = -1;
   } else {
@@ -1076,6 +1091,9 @@ static ssize_t w32_read_at(int fd, void *b, size_t n, int64_t off) {
     if (off >= 0) errno = ESPIPE;
     else if (f->is_pipe == 2) errno = EBADF;
     else r = w32_recv_f(f, b, n, 0, NULL, NULL);
+  } else if (f->kind == K_NPIPE) {
+    if (off >= 0) errno = ESPIPE;
+    else r = np_call(f, NP_READ, b, n);
   } else if (f->kind == K_DIR) {
     errno = EISDIR;
   } else if (f->kind == K_POLL || (f->fl & O_WRONLY)) {
@@ -1135,6 +1153,9 @@ static ssize_t w32_write_at(int fd, const void *b, size_t n, int64_t off) {
     if (off >= 0) errno = ESPIPE;
     else if (f->is_pipe == 1) errno = EBADF;
     else r = w32_send_f(f, b, n, NULL, 0);
+  } else if (f->kind == K_NPIPE) {
+    if (off >= 0) errno = ESPIPE;
+    else r = np_call(f, NP_WRITE, (void *)b, n);
   } else if (f->kind == K_DIR || f->kind == K_POLL || (fd != 1 && fd != 2 && !(f->fl & (O_WRONLY | O_RDWR)))) {
     errno = EBADF;
   } else if (f->kind == K_FILE) {
@@ -1278,7 +1299,7 @@ static int w32_fstat(int fd, struct w32_stat *st) {
     r = w32_stat_h(f->h, st, NULL);
   } else {
     memset(st, 0, sizeof *st);
-    st->st_mode = (uint32_t)((f->kind == K_PIPE || f->is_pipe ? S_IFIFO : f->kind == K_SOCK ? S_IFSOCK : S_IFCHR) | 0600);
+    st->st_mode = (uint32_t)((f->kind == K_PIPE || f->is_pipe ? S_IFIFO : f->kind == K_SOCK || f->kind == K_NPIPE ? S_IFSOCK : S_IFCHR) | 0600);
   }
   int e = errno;
   w32_unref(f);
@@ -2033,6 +2054,7 @@ static int w32_sock_fd(SOCKET s, int family, int stype, int fl) {
 
 static int w32_socket(int dom, int type, int proto) {
   pthread_once(&w32_once, w32_init);
+  if (dom == AF_W32_NPIPE) return np_socket(type);
   if (dom == AF_UNIX && type != SOCK_STREAM) {
     errno = EPROTONOSUPPORT;
     return -1;
@@ -2053,6 +2075,17 @@ static w32_file *w32_sock(int fd) {
   }
   return f;
 }
+/* For a named pipe, the call is op's. */
+#define W32_NP(fd, op, b, n) \
+  do { \
+    w32_file *g_ = w32_get(fd); \
+    int np_ = g_ && g_->kind == K_NPIPE; \
+    ssize_t r_ = np_ ? np_call(g_, op, b, n) : 0; \
+    int e_ = errno; \
+    w32_unref(g_); \
+    errno = e_; \
+    if (np_) return (int)r_; \
+  } while (0)
 #define W32_SOCK_RET(f, r) \
   do { \
     int r_ = (r), e_ = errno; \
@@ -2070,6 +2103,7 @@ static void w32_sun(struct sockaddr_storage *ss, char a, char b) {
 }
 
 static int w32_bind(int fd, const struct sockaddr *a, socklen_t n) {
+  W32_NP(fd, NP_BIND, (void *)a, 0);
   w32_file *f = w32_sock(fd);
   if (!f) return -1;
   struct sockaddr_storage ss;
@@ -2087,6 +2121,7 @@ static int w32_bind(int fd, const struct sockaddr *a, socklen_t n) {
   W32_SOCK_RET(f, r);
 }
 static int w32_listen(int fd, int backlog) {
+  W32_NP(fd, NP_LISTEN, NULL, 0);
   w32_file *f = w32_sock(fd);
   if (!f) return -1;
   int r = listen(f->s, backlog) == 0 ? 0 : w32_sockerr();
@@ -2128,6 +2163,7 @@ static SOCKET w32_accept_now(SOCKET l, struct sockaddr *a, socklen_t *n) {
   return INVALID_SOCKET;
 }
 static int w32_accept(int fd, struct sockaddr *a, socklen_t *n) {
+  W32_NP(fd, NP_ACCEPT, NULL, 0); /* (the client has no name: an unknown family in *a) */
   w32_file *f = w32_sock(fd);
   if (!f) return -1;
   SOCKET c = (f->fl & O_NONBLOCK) && atomic_load(&f->shared) && f->family != AF_UNIX ? w32_accept_now(f->s, a, n) : accept(f->s, a, n);
@@ -2149,6 +2185,7 @@ static int w32_loopback(const struct sockaddr *a) {
   return 0;
 }
 static int w32_connect(int fd, const struct sockaddr *a, socklen_t n) {
+  W32_NP(fd, NP_CONNECT, (void *)a, 0);
   w32_file *f = w32_sock(fd);
   if (!f) return -1;
   struct sockaddr_storage ss;
@@ -2178,11 +2215,17 @@ static int w32_connect(int fd, const struct sockaddr *a, socklen_t n) {
 }
 static int w32_shutdown(int fd, int how) {
   w32_file *f = w32_sock(fd);
-  if (!f) return -1;
+  if (!f) {
+    w32_file *g = w32_get(fd);
+    if (g && g->kind == K_NPIPE) errno = EOPNOTSUPP; /* it has no end of one direction alone */
+    w32_unref(g);
+    return -1;
+  }
   int r = shutdown(f->s, how) == 0 ? 0 : w32_sockerr();
   W32_SOCK_RET(f, r);
 }
 static int w32_name(int fd, struct sockaddr *a, socklen_t *n, int peer) {
+  W32_NP(fd, NP_NAME, a, 0);
   w32_file *f = w32_sock(fd);
   if (!f) return -1;
   int r = 0;
@@ -2224,6 +2267,15 @@ static int w32_setsockopt(int fd, int level, int name, const void *v, socklen_t 
   W32_SOCK_RET(f, r);
 }
 static int w32_getsockopt(int fd, int level, int name, void *v, socklen_t *n) {
+  if (level == SOL_SOCKET && name == SO_ERROR) {
+    w32_file *g = w32_get(fd);
+    if (g && g->kind == K_NPIPE) {
+      *(int *)v = (int)np_call(g, NP_ERROR, NULL, 0);
+      w32_unref(g);
+      return 0;
+    }
+    w32_unref(g);
+  }
   w32_file *f = w32_sock(fd);
   if (!f) return -1;
   int r = 0;
@@ -2249,6 +2301,7 @@ static int w32_getsockopt(int fd, int level, int name, void *v, socklen_t *n) {
 
 static ssize_t w32_send(int fd, const void *b, size_t n, int flags) {
   (void)flags;
+  W32_NP(fd, NP_WRITE, (void *)b, n);
   w32_file *f = w32_sock(fd);
   if (!f) return -1;
   int r = (int)w32_send_f(f, b, n, NULL, 0);
@@ -2262,6 +2315,7 @@ static ssize_t w32_sendto(int fd, const void *b, size_t n, int flags, const stru
   W32_SOCK_RET(f, r);
 }
 static ssize_t w32_recv(int fd, void *b, size_t n, int flags) {
+  W32_NP(fd, flags & MSG_PEEK ? NP_PEEK : NP_READ, b, n);
   w32_file *f = w32_sock(fd);
   if (!f) return -1;
   int r = (int)w32_recv_f(f, b, n, flags, NULL, NULL);
@@ -2634,6 +2688,7 @@ static void w32_ntq_make(void) {
 
 static short w32_ready(w32_file *f, short ev, int64_t waited) {
   short r = 0;
+  if (f->kind == K_NPIPE) return np_ready(f->np, ev);
   if (f->kind == K_PIPE) {
     if (ev & POLLIN) {
       DWORD avail = 0;
@@ -2699,8 +2754,9 @@ static int w32_wsa_ms(int64_t ns) { /* rounded up, so that a wait never ends ear
 }
 
 /* poll(2) with the timeout in nanoseconds (< 0 forever). Sockets are waited for by the system; for
-   pipes and consoles it is asked again and again, at most 100 times a second once it lasts. */
-static int w32_poll_files(w32_file **fs, struct w32_pollfd *p, nfds_t n, int64_t ns) {
+   pipes and consoles it is asked again and again, at most 100 times a second once it lasts. A poller
+   is woken for a named pipe. */
+static int w32_poll_files(w32_file **fs, struct w32_pollfd *p, nfds_t n, int64_t ns, int poller) {
   WSAPOLLFD sm[16], *ws = n <= 16 ? sm : malloc(n * sizeof *ws);
   if (!ws) { errno = ENOMEM; return -1; }
   int64_t start = w32_mono(), end = ns < 0 ? INT64_MAX : ns > INT64_MAX - start ? INT64_MAX : start + ns;
@@ -2720,7 +2776,7 @@ static int w32_poll_files(w32_file **fs, struct w32_pollfd *p, nfds_t n, int64_t
         nsock++;
       } else {
         p[i].revents = w32_ready(fs[i], p[i].events, now - start);
-        soft++;
+        soft += !(poller && fs[i]->kind == K_NPIPE);
       }
       if (p[i].revents) count++;
     }
@@ -2763,7 +2819,7 @@ static int w32_poll_ns(struct w32_pollfd *p, nfds_t n, int64_t ns) {
   w32_file *sm[16], **fs = n <= 16 ? sm : malloc(n * sizeof *fs);
   if (!fs) { errno = ENOMEM; return -1; }
   for (nfds_t i = 0; i < n; i++) fs[i] = p[i].fd < 0 ? NULL : w32_get(p[i].fd);
-  int r = w32_poll_files(fs, p, n, ns);
+  int r = w32_poll_files(fs, p, n, ns, 0);
   int e = errno;
   for (nfds_t i = 0; i < n; i++) w32_unref(fs[i]);
   if (fs != sm) free(fs);
@@ -2961,7 +3017,7 @@ static int w32_poll_wait(int pfd, w32_event *ev, int max, int64_t ns) {
     p->waiting++;
     pthread_mutex_unlock(&w32_pl_mu);
     int64_t left = ns < 0 ? -1 : end - w32_mono();
-    int r = w32_poll_files(fs, q, (nfds_t)(k + 1), ns >= 0 && left < 0 ? 0 : left);
+    int r = w32_poll_files(fs, q, (nfds_t)(k + 1), ns >= 0 && left < 0 ? 0 : left, 1);
     if (r < 0) e = errno;
     pthread_mutex_lock(&w32_pl_mu);
     p->waiting--;
