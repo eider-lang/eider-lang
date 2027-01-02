@@ -3842,7 +3842,12 @@ static void test_log_line(const char *a, const char *b) {
 /* `read <path>` and `wrote <path>`: what the test is about to open (eider_core.c's hook), so that `eiderc test` can tell which
    files it uses and does not name (compiler/passes.ei). Any thread of the test calls it. The same again is left out. */
 typedef void (*ec_opens_fn)(const char *path, int wrote);
+#if defined(__APPLE__)
+/* a weak reference there needs a definition when the program is linked: eider_core.c's replaces this one (as ec_random_fill) */
+__attribute__((weak)) _Atomic(ec_opens_fn) ec_opens_hook;
+#else
 extern _Atomic(ec_opens_fn) ec_opens_hook __attribute__((weak));
+#endif
 static _Atomic(uint64_t) test_opened[256];
 
 static void test_opens(const char *path, int wrote) {

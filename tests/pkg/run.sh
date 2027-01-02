@@ -402,7 +402,8 @@ printf '#define ONE 1\n' > "$T/dlup/one-1.0/include/one.h"
 printf '#include <one.h>\nint dl_one(void) { return ONE; }\n' > "$T/dlup/one-1.0/src/one.c"
 (cd "$T/dlup" && tar -czf one.tar.gz one-1.0)
 dl_sum=$(sha256sum "$T/dlup/one.tar.gz" | cut -d' ' -f1)
-dl_toml() { manifest "$T/dl" dl 0.1.0; printf '\n[ffi]\nsymbols = ["dl_one"]\nsources = ["@one/src/*.c"]\ninclude = ["@one/include"]\n\n[ffi.%s]\nlibs = ["@other/x.a"]\n\n[download.one]\nurl = "file://%s/dlup/one.tar.gz"\nsha256 = "%s"\n\n[download.other]\nurl = "%s://example.invalid/x.tar.gz"\nsha256 = "%s"\n' "$dl_other" "$T" "$1" "$2" "$dl_sum" >> "$T/dl/eider.toml"; }
+case $T in /*) dl_at=$T ;; *) dl_at=/$T ;; esac   # file:///D:/... on Windows
+dl_toml() { manifest "$T/dl" dl 0.1.0; printf '\n[ffi]\nsymbols = ["dl_one"]\nsources = ["@one/src/*.c"]\ninclude = ["@one/include"]\n\n[ffi.%s]\nlibs = ["@other/x.a"]\n\n[download.one]\nurl = "file://%s/dlup/one.tar.gz"\nsha256 = "%s"\n\n[download.other]\nurl = "%s://example.invalid/x.tar.gz"\nsha256 = "%s"\n' "$dl_other" "$dl_at" "$1" "$2" "$dl_sum" >> "$T/dl/eider.toml"; }
 case "$(uname -s)" in Linux) dl_other=macos ;; *) dl_other=linux ;; esac
 printf 'extern "c" fn dl_one() -> i32\n\nfn main() uses io, ffi { print(unsafe { dl_one() }) }\n' > "$T/dl/main.ei"
 dl_bad=$(printf '%064d' 7)

@@ -50,7 +50,9 @@ private fn into(tmp: List[u8], d: Download) -> Result[List[u8], error.Failure] u
     let base = file_name(d.url)
     let file = fs.join(tmp, base)
     if bytes.starts_with(d.url, "file://".bytes()) {
-        fs.copy(fs.from_native(bytes.slice(d.url, 7, d.url.len())), file)?
+        // `file:///D:/...` on Windows: the path begins after the third slash
+        let drive = sys.OS == "windows" && d.url.len() > 9 && d.url[9] == 58
+        fs.copy(fs.from_native(bytes.slice(d.url, if drive { 8 } else { 7 }, d.url.len())), file)?
     } else { curl(d.url, file)? }
     let got = sum(file)?
     if got != d.sha256 {
