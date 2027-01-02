@@ -716,7 +716,7 @@ bs() { echo "== $1"; shift; (cd "${BS_IN:-$bst}" && "$anew" "$@") >$tmp/bo 2>$tm
   echo 'q {}' >$bst/web/css/b.css; bs "a new file" run main.ei
   rm $bst/target/page.html; bs "its output is gone" run main.ei
   touch $bst/web/index.html; rm $bst/web/css/b.css; echo 'q {}' >$bst/web/css/b.css; bs "the same again" run main.ei
-  echo 'r {}' >>$bst/web/css/b.css; bs "tests" test
+  echo 'r {}' >>$bst/web/css/b.css; bs "tests" test --all
   echo 's {}' >>$bst/web/css/b.css; BS_IN=. bs "from elsewhere" build $bst/main.ei -o $bst/target/out
   sed 's#"web/\*\*"#"wep/**"#' compiler/tests/steps/build.ei >$bst/build.ei; bs "a pattern without a file" run main.ei
   echo 'fn main() { panic("not a build program") }' >$bst/build.ei; bs "another program of that name" run main.ei
