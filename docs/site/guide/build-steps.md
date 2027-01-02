@@ -70,6 +70,8 @@ Steps run in the order in which you write them.
 - All paths start at the folder of `eider.toml`, wherever you run the command.
 - Only the project that you build runs its `build.ei`. That of a dependency is never run. If others use your package, publish the files
   that your steps make with it.
+- A step can also write C code that `sources` in `eider.toml` names. `build.ei` itself can't call C functions of your project, because it
+  runs before they are compiled.
 - `eider check` and your editor don't run it. They use the files of the last build.
 - To run all steps again, delete `target/build-steps`.
 - A file named `build.ei` that doesn't import `std.build` is a module like any other.

@@ -166,6 +166,7 @@ Name the file and its checksum, and use it with `@` and the name you gave it. Th
 [ffi]
 symbols = ["crc32", "zlibVersion"]
 sources = ["@zlib/*.c"]
+flags = ["-DHAVE_UNISTD_H"]
 
 [download.zlib]
 url = "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"

@@ -2,3 +2,7 @@
 name = "site"
 version = "0.1.0"
 main = "main.ei"
+
+[ffi]
+symbols = ["three"]
+sources = ["gen/*.c"]

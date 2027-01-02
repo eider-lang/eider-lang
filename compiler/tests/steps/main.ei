@@ -1,5 +1,10 @@
 import site.gen.names
 
+extern "c" fn three() -> i32
+
 const PAGE: str = comptime embed("target/page.html")
 
-fn main() uses io { print("{names.names().len()} names, {PAGE.len()} bytes") }
+fn main() uses io, ffi {
+    let c = unsafe { three() }
+    print("{names.names().len()} names, {PAGE.len()} bytes, {c} from C")
+}

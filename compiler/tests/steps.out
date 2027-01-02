@@ -1,30 +1,31 @@
 == first
-2 names, 18 bytes
+2 names, 18 bytes, 3 from C
 -- stderr
 build: names
+build: c
 build: page
 -- exit 0
 == nothing changed
-2 names, 18 bytes
+2 names, 18 bytes, 3 from C
 -- stderr
 -- exit 0
 == a file changed
-2 names, 23 bytes
+2 names, 23 bytes, 3 from C
 -- stderr
 build: page
 -- exit 0
 == a new file
-2 names, 28 bytes
+2 names, 28 bytes, 3 from C
 -- stderr
 build: page
 -- exit 0
 == its output is gone
-2 names, 28 bytes
+2 names, 28 bytes, 3 from C
 -- stderr
 build: page
 -- exit 0
 == the same again
-2 names, 28 bytes
+2 names, 28 bytes, 3 from C
 -- stderr
 -- exit 0
 == tests
@@ -44,10 +45,11 @@ build: page
 == a pattern without a file
 -- stderr
 build: names
+build: c
 build: page: no file matches `wep/**`, which it reads
 eiderc: the build program (build.ei) failed
 -- exit 1
 == another program of that name
-2 names, 38 bytes
+2 names, 38 bytes, 3 from C
 -- stderr
 -- exit 0

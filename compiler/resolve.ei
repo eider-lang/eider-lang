@@ -2099,6 +2099,12 @@ fn externs_of(p: Program, m: u32) -> List[ExternDecl] {
     out
 }
 
+/// Whether a loaded module of package `pk` declares a C function.
+private fn binds_c(p: Program, pk: u32) -> bool {
+    for m in 0..p.mods.len() { if p.mods[m].pkg == pk && externs_of(p, m as u32).len() > 0 { return true } }
+    false
+}
+
 /// E0814 for every extern of a package with an `[ffi]` table that binds a symbol the table doesn't list.
 private fn ffi_diags(p: Program) -> List[diag.Diag] {
     let mut out: List[diag.Diag] = List.new()
@@ -2126,12 +2132,15 @@ private fn ffi_diags(p: Program) -> List[diag.Diag] {
 }
 
 /// The C libraries the loaded packages declare in `[ffi] libs`, in package order, each once: they are linked as `-l`;
-/// and `@c:<directory>` for a package with C code of its own (native.ei).
+/// and `@c:<directory>` for a package with C code of its own (native.ei). Not for the entry's own package when no module that the
+/// program loads declares a C function: a build program (build.ei) and its tools can then be what writes that C code.
 fn ffi_libs(p: Program) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
-    for pkg in p.pkgs {
+    let own = p.mods[0].pkg
+    for k in 0..p.pkgs.len() {
+        let pkg = p.pkgs[k]
         if pkg.err.len() > 0 { continue }
-        if pkg.native { out.push(bytes.concat(native.MARK.bytes(), pkg.dir)) }
+        if pkg.native && (k as u32 != own || binds_c(p, own)) { out.push(bytes.concat(native.MARK.bytes(), pkg.dir)) }
         for l in pkg.ffi_libs {
             if !lock.is_file(l) && !contains(out, l) { out.push(l) }
         }
