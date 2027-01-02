@@ -2,7 +2,6 @@
 // instead of an error, and works again once the peer has read.
 
 import std.error
-import core.sys
 import std.bytes
 import std.fd
 import std.net
@@ -21,7 +20,7 @@ fn run() -> Result[bool, error.Failure] uses io, net, clock, ffi {
     net.set_option(s, net.SEND_BUFFER, 4096)?
     let chunk: List[u8] = List.filled(120, 4096)
     // the first send fits
-    match net.try_send(s, sys.lit("hello"))? {
+    match net.try_send(s, "hello".bytes())? {
         Some(n) => print("sent {n}")
         None => print("blocked at once")
     }
@@ -47,7 +46,7 @@ fn run() -> Result[bool, error.Failure] uses io, net, clock, ffi {
         let r = net.recv(c, 65536)?
         got += r.len() as i64
         if fd.wait_ready(s, fd.READY_WRITE, time.after_ms(50))? {
-            match net.try_send(s, sys.lit("more"))? {
+            match net.try_send(s, "more".bytes())? {
                 Some(n) => { again = true }
                 None => {}
             }

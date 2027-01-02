@@ -1,9 +1,8 @@
 // helper package for e0204_*: io (granted), then fs (not granted) in a method
 import std.fs
 import std.io
-import core.sys
 
-fn say() uses io { io.outln(sys.lit("hi")) }
+fn say() uses io { io.outln("hi".bytes()) }
 
 type Dir = { path: List[u8] }
 

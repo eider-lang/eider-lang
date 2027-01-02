@@ -4,14 +4,13 @@
 // links it with core/eider_core.c and checks its output against prog.out: arguments, the
 // environment, a file written and read back, a directory, a child process with its output
 // captured, print (stdout and stderr), a Map, a trap's exit code.
-import core.sys
 import std.bytes
 import std.env
 import std.fs
 import std.io
 import std.proc
 
-fn s(x: str) -> List[u8] { sys.lit(x) }
+fn s(x: str) -> List[u8] { x.bytes() }
 
 fn main() uses io, fs, net, clock {
     let args = env.args()

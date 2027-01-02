@@ -1,6 +1,5 @@
 // Acceptance probe for `eider build --target`: std net, fs, child and threads in one program.
 import std.error
-import core.sys
 import std.bytes
 import std.child
 import std.fd
@@ -15,7 +14,7 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, threads {
     let t = spawn(|| -> bool {
         let s = net.socket(net.IPV4, net.STREAM, false).unwrap()
         net.connect(s, net.ipv4(127, 0, 0, 1, port)).unwrap()
-        net.send_all(s, sys.lit("hello over tcp")).unwrap()
+        net.send_all(s, "hello over tcp".bytes()).unwrap()
         fd.close(s).unwrap()
         true
     })
@@ -23,16 +22,16 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, threads {
     let got = net.recv(c.fd, 64)?
     t.join()
     io.out(got)
-    io.out(sys.lit("\n"))
+    io.out("\n".bytes())
     // fs
-    let path = sys.lit("/tmp/eider-cross-probe.txt")
-    fs.write(path, sys.lit("file ok\n"))?
+    let path = "/tmp/eider-cross-probe.txt".bytes()
+    fs.write(path, "file ok\n".bytes())?
     io.out(fs.read(path)?)
     fs.remove_all(path)
     // child
     let mut a: List[List[u8]] = List.new()
-    a.push(sys.lit("echo"))
-    a.push(sys.lit("child ok"))
+    a.push("echo".bytes())
+    a.push("child ok".bytes())
     let ch = child.start(a, child.INHERIT, child.INHERIT, child.INHERIT)?
     let e = child.wait(ch.pid)?
     Ok(e.code == 0)

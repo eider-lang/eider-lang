@@ -36,7 +36,6 @@
 // below reproduce that renaming's rules, so lookups hit exactly what the mangled
 // `stem__Name` strings would hit.
 
-import core.sys
 import core.version
 import std.bytes
 import std.fs
@@ -141,7 +140,7 @@ fn with_target(p: Program, arch: List[u8], os: List[u8]) -> Program {
 /// parser goes on behind it and skips nothing.
 fn note_syntax(inout p: Program, m: u32, ds: List[diag.Diag]) {
     for d in ds {
-        if !bytes.eq(sys.lit(d.code), sys.lit("E0402")) { p.syntax.push((m as u64) * 4294967296 + d.line as u64) }
+        if !bytes.eq(d.code.bytes(), "E0402".bytes()) { p.syntax.push((m as u64) * 4294967296 + d.line as u64) }
     }
 }
 
@@ -168,7 +167,7 @@ fn key_text(names: intern.Interner, k: u64) -> List[u8] {
     let mut out: List[u8] = List.new()
     if pre > 0 {
         bytes.append(inout out, intern.name(names, pre - 1))
-        bytes.append(inout out, sys.lit("__"))
+        bytes.append(inout out, "__".bytes())
     }
     bytes.append(inout out, intern.name(names, key_sym(k)))
     out
@@ -232,24 +231,24 @@ fn name_key(p: Program, m: u32, sym: u32, qual: u32, line: u32, col: u32) -> u64
 /// A lexer failure as a diagnostic.
 /// Where to find what other languages have in a module `name` of their standard library (#307), or "".
 private fn std_help(name: List[u8]) -> str {
-    if bytes.eq(name, sys.lit("json")) { return "JSON is the package eider-json: `import json`" }
-    if bytes.eq(name, sys.lit("http")) { return "HTTP is the package eider-http: `import http`" }
-    if bytes.eq(name, sys.lit("os")) || bytes.eq(name, sys.lit("sys")) { return "arguments and variables are in `std.env`, files in `std.fs`, programs in `std.proc`" }
-    if bytes.eq(name, sys.lit("process")) || bytes.eq(name, sys.lit("subprocess")) || bytes.eq(name, sys.lit("exec")) { return "programs are run with `std.proc`" }
-    if bytes.eq(name, sys.lit("regexp")) || bytes.eq(name, sys.lit("re")) { return "it is `std.regex`" }
-    if bytes.eq(name, sys.lit("string")) || bytes.eq(name, sys.lit("str")) || bytes.eq(name, sys.lit("strconv")) { return "it is `std.strings`" }
-    if bytes.eq(name, sys.lit("rand")) { return "it is `std.random`" }
-    if bytes.eq(name, sys.lit("collections")) { return "List and Map are built in; `std.set`, `std.deque`, `std.heap` and `std.btree` have others" }
-    if bytes.eq(name, sys.lit("thread")) || bytes.eq(name, sys.lit("threading")) || bytes.eq(name, sys.lit("async")) { return "`spawn` is built in, and `std.task` has groups of tasks" }
+    if bytes.eq(name, "json".bytes()) { return "JSON is the package eider-json: `import json`" }
+    if bytes.eq(name, "http".bytes()) { return "HTTP is the package eider-http: `import http`" }
+    if bytes.eq(name, "os".bytes()) || bytes.eq(name, "sys".bytes()) { return "arguments and variables are in `std.env`, files in `std.fs`, programs in `std.proc`" }
+    if bytes.eq(name, "process".bytes()) || bytes.eq(name, "subprocess".bytes()) || bytes.eq(name, "exec".bytes()) { return "programs are run with `std.proc`" }
+    if bytes.eq(name, "regexp".bytes()) || bytes.eq(name, "re".bytes()) { return "it is `std.regex`" }
+    if bytes.eq(name, "string".bytes()) || bytes.eq(name, "str".bytes()) || bytes.eq(name, "strconv".bytes()) { return "it is `std.strings`" }
+    if bytes.eq(name, "rand".bytes()) { return "it is `std.random`" }
+    if bytes.eq(name, "collections".bytes()) { return "List and Map are built in; `std.set`, `std.deque`, `std.heap` and `std.btree` have others" }
+    if bytes.eq(name, "thread".bytes()) || bytes.eq(name, "threading".bytes()) || bytes.eq(name, "async".bytes()) { return "`spawn` is built in, and `std.task` has groups of tasks" }
     ""
 }
 
 fn lex_diag(r: lex.Lex) -> Option[diag.Diag] {
     match r {
         lex.Done(_) => None
-        lex.Failed(e) => Some(diag.new("E0001", e.line, e.col, sys.lit(e.msg)))
+        lex.Failed(e) => Some(diag.new("E0001", e.line, e.col, e.msg.bytes()))
         lex.BadChar(line, col, ch) => {
-            let mut m = sys.lit("unexpected character `")
+            let mut m = "unexpected character `".bytes()
             bytes.append(inout m, ch)
             m.push(96)
             let mut d = diag.new("E0001", line, col, m)
@@ -353,9 +352,9 @@ fn contains(xs: List[List[u8]], x: List[u8]) -> bool {
 /// The OS error text for a file that can't be read (the common cases, as tests/expected records).
 fn read_error(path: List[u8]) -> List[u8] uses fs {
     match fs.kind(path) {
-        fs.Missing => sys.lit("No such file or directory (os error 2)")
-        fs.Dir => sys.lit("Is a directory (os error 21)")
-        _ => sys.lit("Permission denied (os error 13)")
+        fs.Missing => "No such file or directory (os error 2)".bytes()
+        fs.Dir => "Is a directory (os error 21)".bytes()
+        _ => "Permission denied (os error 13)".bytes()
     }
 }
 
@@ -423,7 +422,7 @@ private fn parse_file(inout p: Program, path: List[u8], src: List[u8]) -> Result
     }
     let lx = match r {
         lex.Done(l) => l
-        _ => { return Err(diag.new("E0001", 1, 1, sys.lit("internal: lexer state"))) }
+        _ => { return Err(diag.new("E0001", 1, 1, "internal: lexer state".bytes())) }
     }
     match parse.parse(lx, p.names) {
         Ok(q) => {
@@ -452,7 +451,7 @@ fn add_generated(inout p: Program, m: u32, id: u32, text: List[u8]) -> Result[u3
     }
     let lx = match r {
         lex.Done(l) => l
-        _ => { return Err(generated_diag(n, name, text, 1, sys.lit("internal: lexer state"))) }
+        _ => { return Err(generated_diag(n, name, text, 1, "internal: lexer state".bytes())) }
     }
     let mut known: List[u32] = List.new()
     for a in p.mods[m as usize].aliases { known.push(a.sym) }
@@ -464,12 +463,12 @@ fn add_generated(inout p: Program, m: u32, id: u32, text: List[u8]) -> Result[u3
     for k in 0..q.ast.items_len {
         let it = q.ast.nodes[ast.at(q.ast, q.ast.items_start, k) as usize]
         if it.kind == ast.IImport || (it.kind == ast.IConst && it.f == 1) {
-            return Err(generated_diag(n, name, text, it.line, sys.lit("a generated module can't import: it sees the imports of the module that declares it")))
+            return Err(generated_diag(n, name, text, it.line, "a generated module can't import: it sees the imports of the module that declares it".bytes()))
         }
     }
     // its prefix: the name, then (hidden in messages like a package's part) the declaring module's
     let mut mname = name.copy()
-    bytes.append(inout mname, sys.lit("__0g"))
+    bytes.append(inout mname, "__0g".bytes())
     let dpre = p.mods[m as usize].pre
     if dpre > 0 { escape(inout mname, intern.name(p.names, dpre - 1)) }
     let pre_sym = intern.intern(inout p.names, mname, 0, mname.len())
@@ -497,7 +496,7 @@ fn add_generated(inout p: Program, m: u32, id: u32, text: List[u8]) -> Result[u3
 fn is_generated(p: Program, m: u32) -> bool {
     let pre = p.mods[m as usize].pre
     if pre == 0 { return false }
-    match bytes.find(intern.name(p.names, pre - 1), sys.lit("__0g"), 0) {
+    match bytes.find(intern.name(p.names, pre - 1), "__0g".bytes(), 0) {
         Some(_) => true
         None => false
     }
@@ -517,16 +516,16 @@ fn line_of(text: List[u8], line: u32) -> List[u8] {
 }
 
 private fn generated_diag(n: ast.Node, name: List[u8], text: List[u8], line: u32, why: List[u8]) -> diag.Diag {
-    let mut msg = sys.lit("the module generated for `")
+    let mut msg = "the module generated for `".bytes()
     bytes.append(inout msg, name)
-    bytes.append(inout msg, sys.lit("` is not valid Eider: "))
+    bytes.append(inout msg, "` is not valid Eider: ".bytes())
     bytes.append(inout msg, why)
     let mut d = diag.new("E0807", n.line, n.col, msg)
-    d.help = sys.lit("line ")
+    d.help = "line ".bytes()
     bytes.append(inout d.help, bytes.from_u64(line as u64))
-    bytes.append(inout d.help, sys.lit(" of the generated text is `"))
+    bytes.append(inout d.help, " of the generated text is `".bytes())
     bytes.append(inout d.help, bytes.trim(line_of(text, line)))
-    bytes.append(inout d.help, sys.lit("`; `eiderc expand --generated` prints all of it"))
+    bytes.append(inout d.help, "`; `eiderc expand --generated` prints all of it".bytes())
     d
 }
 
@@ -610,22 +609,22 @@ private fn shown_path(p: Program, m: u32) -> List[u8] uses io, fs {
 /// The toolchain root (see the top of this file): the driver's (toolchain.find), else `.`.
 fn toolchain_root() -> List[u8] uses io, fs {
     let r = toolchain.find()
-    if r.len() == 0 { return sys.lit(".") }
+    if r.len() == 0 { return ".".bytes() }
     r
 }
 
 private fn load_prelude(inout p: Program, fp: Files) -> Result[bool, diag.Diag] uses io, fs {
-    let path = join(toolchain_root(), sys.lit("core/prelude.ei"))
+    let path = join(toolchain_root(), "core/prelude.ei".bytes())
     let pcanon = if fp.canon.len() == 0 { path.copy() } else { canon_in(inout p, path) }
     let text = match read_in(inout p, fp, path, pcanon) {
         Some(t) => t
         None => {
-            let mut msg = sys.lit("cannot read the prelude `")
+            let mut msg = "cannot read the prelude `".bytes()
             bytes.append(inout msg, path)
-            bytes.append(inout msg, sys.lit("`: "))
+            bytes.append(inout msg, "`: ".bytes())
             bytes.append(inout msg, read_error(path))
             let mut d = diag.new("E0804", 1, 1, msg)
-            d.help = sys.lit("set EIDER_ROOT to the Eider toolchain (the directory that holds core/)")
+            d.help = "set EIDER_ROOT to the Eider toolchain (the directory that holds core/)".bytes()
             return Err(d)
         }
     }
@@ -660,7 +659,7 @@ private fn load_imports(inout p: Program, m: u32, fp: Files, inout diags: List[d
         if form == parse.IMPORT_NAMESPACE {
             // no module: `std.bytes.eq` implies the import of std.bytes where it is used
             p.mods[m as usize].aliases.push(Alias(alias, 0, n.line, n.col))
-            let mut key = sys.lit("namespace ")
+            let mut key = "namespace ".bytes()
             bytes.append(inout key, rel)
             bind_alias(inout p, inout binds, alias, key, n, dots(rel), file, inout diags)
             continue
@@ -674,7 +673,7 @@ private fn load_imports(inout p: Program, m: u32, fp: Files, inout diags: List[d
                 Err(d) => {
                     // a prefix no module has, so what it qualifies is not reported as unknown
                     let mut bad = st.copy()
-                    bytes.append(inout bad, sys.lit("__0"))
+                    bytes.append(inout bad, "__0".bytes())
                     let bad_sym = intern.intern(inout p.names, bad, 0, bad.len())
                     p.mods[m as usize].aliases.push(Alias(alias, bad_sym + 1, al_line, al_col))
                     diags.push(in_file(d, file))
@@ -684,7 +683,7 @@ private fn load_imports(inout p: Program, m: u32, fp: Files, inout diags: List[d
             }
         } else {
             path = join(dir, rel)
-            if !has_ext(path) { bytes.append(inout path, sys.lit(".ei")) }
+            if !has_ext(path) { bytes.append(inout path, ".ei".bytes()) }
         }
         let canon = canon_of(inout p, path)
         let pk = package_of(inout p, canon)
@@ -723,16 +722,16 @@ private fn load_imports(inout p: Program, m: u32, fp: Files, inout diags: List[d
         match found {
             Some(t) => { text = t }
             None => {
-                let mut msg = sys.lit("cannot read module `")
+                let mut msg = "cannot read module `".bytes()
                 bytes.append(inout msg, path)
-                bytes.append(inout msg, sys.lit("`: "))
+                bytes.append(inout msg, "`: ".bytes())
                 bytes.append(inout msg, read_error(path))
                 let mut d = diag.new("E0804", n.line, n.col, msg)
                 if dotted {
                     d.msg = quoted("unknown module `", dots(rel), "`")
                     d.help = quoted("there is no file ", path, "")
                     let head = bytes.split(rel, 47)[0]
-                    let toolchain = bytes.eq(head, sys.lit("std")) || bytes.eq(head, sys.lit("core"))
+                    let toolchain = bytes.eq(head, "std".bytes()) || bytes.eq(head, "core".bytes())
                     // (the toolchain's directory depends on how eiderc was run: not named)
                     if toolchain {
                         d.help = quoted("`", head, "` has no module `")
@@ -740,23 +739,23 @@ private fn load_imports(inout p: Program, m: u32, fp: Files, inout diags: List[d
                         d.help.push(96)
                         let to = std_help(bytes.slice(rel, head.len() + 1, rel.len()))
                         if to.len() > 0 {
-                            bytes.append(inout d.help, sys.lit("; "))
-                            bytes.append(inout d.help, sys.lit(to))
+                            bytes.append(inout d.help, "; ".bytes())
+                            bytes.append(inout d.help, to.bytes())
                         }
                     }
                     if p.mods[m as usize].pkg == NOPKG && !toolchain {
                         d.help = quoted("outside a package, `import ", dots(rel), "` names the file ")
                         bytes.append(inout d.help, rel)
-                        bytes.append(inout d.help, sys.lit(".ei beside the importing file, and there is no "))
+                        bytes.append(inout d.help, ".ei beside the importing file, and there is no ".bytes())
                         bytes.append(inout d.help, path)
                     }
                     if form == parse.IMPORT_IMPLIED {
-                        bytes.append(inout d.help, sys.lit(" (the namespace names one module, then an item of it: `"))
+                        bytes.append(inout d.help, " (the namespace names one module, then an item of it: `".bytes())
                         bytes.append(inout d.help, dots(rel))
-                        bytes.append(inout d.help, sys.lit(".Name`)"))
+                        bytes.append(inout d.help, ".Name`)".bytes())
                     }
-                } else if bytes.starts_with(rel, sys.lit("deps/")) || bytes.find(rel, sys.lit("/deps/"), 0).is_some() {
-                    d.help = sys.lit("eider-pkg no longer links dependencies into deps/: import a package by name (`import json`, `import json.util`, `import std.fs`)")
+                } else if bytes.starts_with(rel, "deps/".bytes()) || bytes.find(rel, "/deps/".bytes(), 0).is_some() {
+                    d.help = "eider-pkg no longer links dependencies into deps/: import a package by name (`import json`, `import json.util`, `import std.fs`)".bytes()
                 }
                 diags.push(in_file(d, file))
                 p.broken.push(pre_sym + 1)
@@ -800,9 +799,9 @@ private fn bind_alias(inout p: Program, inout b: Binds, alias: u32, key: List[u8
             let mut msg = quoted("the alias `", name, "` already names another module (imported on line ")
             bytes.append(inout msg, bytes.from_u64(b.lines[i] as u64))
             msg.push(41)
-            let mut h = sys.lit("give one of them another name with `as`: `import ")
+            let mut h = "give one of them another name with `as`: `import ".bytes()
             bytes.append(inout h, written)
-            bytes.append(inout h, sys.lit(" as <name>`"))
+            bytes.append(inout h, " as <name>`".bytes())
             diags.push(in_file(pkg_diag("E0813", n, msg, h), file))
             return
         }
@@ -825,14 +824,14 @@ private fn dots(path: List[u8]) -> List[u8] {
 private fn locate_dotted(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Result[List[u8], diag.Diag] uses io, fs {
     let parts = bytes.split(spec, 47)
     let head = parts[0]
-    if bytes.eq(head, sys.lit("std")) || bytes.eq(head, sys.lit("core")) { return locate(inout p, m, spec, n) }
+    if bytes.eq(head, "std".bytes()) || bytes.eq(head, "core".bytes()) { return locate(inout p, m, spec, n) }
     let pk = p.mods[m as usize].pkg
     let here = dir_of(p.mods[m as usize].path)
     if pk == NOPKG || p.pkgs[pk as usize].err.len() > 0 {
         if pk != NOPKG { return locate(inout p, m, spec, n) }
         // a file in no package: the module beside it
         let mut f = spec.copy()
-        bytes.append(inout f, sys.lit(".ei"))
+        bytes.append(inout f, ".ei".bytes())
         return Ok(join(here, f))
     }
     let own = p.pkgs[pk as usize].copy()
@@ -840,21 +839,21 @@ private fn locate_dotted(inout p: Program, m: u32, spec: List[u8], n: ast.Node) 
         // a module of the importer's own package: named from the importer's directory, as the
         // relative path import of it was, so diagnostics and traps name the file as before
         let mut f = join(own.dir, bytes.slice(spec, head.len() + 1, spec.len()))
-        bytes.append(inout f, sys.lit(".ei"))
-        let base = if here.len() == 0 { canon_of(inout p, sys.lit(".")) } else { canon_of(inout p, here) }
+        bytes.append(inout f, ".ei".bytes())
+        let base = if here.len() == 0 { canon_of(inout p, ".".bytes()) } else { canon_of(inout p, here) }
         return Ok(join(here, relative(base, f)))
     }
     if bytes.eq(head, own.name) || contains(own.deps, head) { return locate(inout p, m, spec, n) }
     let mut msg = quoted("unknown module `", dots(spec), "`: `")
     bytes.append(inout msg, head)
-    bytes.append(inout msg, sys.lit("` is neither this package (`"))
+    bytes.append(inout msg, "` is neither this package (`".bytes())
     bytes.append(inout msg, own.name)
-    bytes.append(inout msg, sys.lit("`) nor one of its dependencies ("))
-    bytes.append(inout msg, join(own.dir, sys.lit("eider.toml")))
-    bytes.append(inout msg, sys.lit(")"))
+    bytes.append(inout msg, "`) nor one of its dependencies (".bytes())
+    bytes.append(inout msg, join(own.dir, "eider.toml".bytes()))
+    bytes.append(inout msg, ")".bytes())
     // a module of this package, beside the file or at the package's top?
     let mut f = spec.copy()
-    bytes.append(inout f, sys.lit(".ei"))
+    bytes.append(inout f, ".ei".bytes())
     let mut h: List[u8] = List.new()
     let mut cands: List[List[u8]] = List.new()
     cands.push(join(here, f))
@@ -863,7 +862,7 @@ private fn locate_dotted(inout p: Program, m: u32, spec: List[u8], n: ast.Node) 
         if h.len() == 0 && track.exists(inout p.rec, cand) {
             let c = canon_in(inout p, cand)
             if c.len() > own.dir.len() + 1 && bytes.starts_with(c, own.dir) {
-                h = sys.lit("this package's own modules are imported by its name: `import ")
+                h = "this package's own modules are imported by its name: `import ".bytes()
                 bytes.append(inout h, own.name)
                 h.push(46)
                 bytes.append(inout h, dots(strip_ext(bytes.slice(c, own.dir.len() + 1, c.len()))))
@@ -872,11 +871,11 @@ private fn locate_dotted(inout p: Program, m: u32, spec: List[u8], n: ast.Node) 
         }
     }
     if h.len() == 0 {
-        h = sys.lit("add it with `eider add ")
+        h = "add it with `eider add ".bytes()
         bytes.append(inout h, head)
-        bytes.append(inout h, sys.lit(" --path <dir>` or `eider add "))
+        bytes.append(inout h, " --path <dir>` or `eider add ".bytes())
         bytes.append(inout h, head)
-        bytes.append(inout h, sys.lit(" --git <url> --version <v>`: a package imports only its own dependencies"))
+        bytes.append(inout h, " --git <url> --version <v>`: a package imports only its own dependencies".bytes())
     }
     Err(pkg_diag("E0809", n, msg, h))
 }
@@ -891,7 +890,7 @@ private fn relative(from: List[u8], to: List[u8]) -> List[u8] {
     while i < a.len() && i + 1 < b.len() && bytes.eq(a[i], b[i]) { i += 1 }
     let mut out: List[u8] = List.new()
     for j in i..a.len() {
-        if a[j].len() > 0 { bytes.append(inout out, sys.lit("../")) }
+        if a[j].len() > 0 { bytes.append(inout out, "../".bytes()) }
     }
     for j in i..b.len() {
         if j > i { out.push(47) }
@@ -1027,10 +1026,10 @@ private fn floor_text(n: Need) -> List[u8] {
 private fn need_text(n: Need) -> List[u8] {
     let lo = floor_text(n)
     if n.exact { return lo }
-    if !n.capped { return bytes.concat(lo, sys.lit(" or newer")) }
-    let mut out = sys.lit("from ")
+    if !n.capped { return bytes.concat(lo, " or newer".bytes()) }
+    let mut out = "from ".bytes()
     bytes.append(inout out, lo)
-    bytes.append(inout out, sys.lit(" up to, not including, "))
+    bytes.append(inout out, " up to, not including, ".bytes())
     bytes.append(inout out, series_text(n.hi_major, n.hi_minor))
     out
 }
@@ -1043,18 +1042,18 @@ private fn check_series(inout p: Program, pk: u32, line: u32, col: u32, file: Li
     p.pkgs[pk as usize].vchecked = true
     let k = p.pkgs[pk as usize].copy()
     if k.eider.len() == 0 { return }
-    let want = sys.lit(version.SERIES)
-    let mf = join(k.dir, sys.lit("eider.toml"))
-    let mut m = sys.lit("package `")
+    let want = version.SERIES.bytes()
+    let mf = join(k.dir, "eider.toml".bytes())
+    let mut m = "package `".bytes()
     bytes.append(inout m, k.name)
     let n = match parse_need(k.eider) {
         Some(x) => x
         None => {
-            bytes.append(inout m, sys.lit("` has `eider = \""))
+            bytes.append(inout m, "` has `eider = \"".bytes())
             bytes.append(inout m, k.eider)
-            bytes.append(inout m, sys.lit("\"` ("))
+            bytes.append(inout m, "\"` (".bytes())
             bytes.append(inout m, mf)
-            bytes.append(inout m, sys.lit("), which is not a toolchain version or range"))
+            bytes.append(inout m, "), which is not a toolchain version or range".bytes())
             let mut d = diag.new("E0811", line, col, m)
             d.help = quoted("write `eider = \"", want, "\"` (that series only), `eider = \">=X.Y\"` (X.Y or any later toolchain) or `eider = \">=X.Y, <A.B\"` (from X.Y up to, not including, A.B)")
             diags.push(in_file(d, file))
@@ -1064,31 +1063,31 @@ private fn check_series(inout p: Program, pk: u32, line: u32, col: u32, file: Li
     if need_met(n, version.MAJOR, version.MINOR, version.PATCH) { return }
     // in the series of a floor that names a patch, the patch is what is missing: the
     // toolchain is named in full
-    let this = if n.patched && n.lo_major == version.MAJOR && n.lo_minor == version.MINOR { sys.lit(version.VERSION) } else { want.copy() }
-    bytes.append(inout m, sys.lit("` needs Eider "))
+    let this = if n.patched && n.lo_major == version.MAJOR && n.lo_minor == version.MINOR { version.VERSION.bytes() } else { want.copy() }
+    bytes.append(inout m, "` needs Eider ".bytes())
     bytes.append(inout m, need_text(n))
-    bytes.append(inout m, sys.lit(" (`eider = \""))
+    bytes.append(inout m, " (`eider = \"".bytes())
     bytes.append(inout m, k.eider)
-    bytes.append(inout m, sys.lit("\"` in "))
+    bytes.append(inout m, "\"` in ".bytes())
     bytes.append(inout m, mf)
-    bytes.append(inout m, sys.lit("), but this toolchain is "))
+    bytes.append(inout m, "), but this toolchain is ".bytes())
     bytes.append(inout m, this)
     let mut d = diag.new("E0811", line, col, m)
-    let mut h = sys.lit("")
+    let mut h = "".bytes()
     if n.exact {
         h = quoted("build it with an Eider ", k.eider, ".x toolchain, or port it to ")
         bytes.append(inout h, want)
-        bytes.append(inout h, sys.lit(" and set `eider = \""))
+        bytes.append(inout h, " and set `eider = \"".bytes())
         bytes.append(inout h, want)
-        bytes.append(inout h, sys.lit("\"` in "))
+        bytes.append(inout h, "\"` in ".bytes())
         bytes.append(inout h, mf)
         // an older package: a floor would have accepted this toolchain
         if series_lt(n.lo_major, n.lo_minor, version.MAJOR, version.MINOR) {
-            bytes.append(inout h, sys.lit(" (`eider = \">="))
+            bytes.append(inout h, " (`eider = \">=".bytes())
             bytes.append(inout h, k.eider)
-            bytes.append(inout h, sys.lit("\"` accepts every toolchain from "))
+            bytes.append(inout h, "\"` accepts every toolchain from ".bytes())
             bytes.append(inout h, k.eider)
-            bytes.append(inout h, sys.lit(" on)"))
+            bytes.append(inout h, " on)".bytes())
         }
     } else if below_floor(n, version.MAJOR, version.MINOR, version.PATCH) {
         h = quoted("build it with an Eider ", floor_text(n), " or newer toolchain")
@@ -1099,11 +1098,11 @@ private fn check_series(inout p: Program, pk: u32, line: u32, col: u32, file: Li
     }
     let by = toolchain.by_variable()
     if by.len() > 0 {
-        bytes.append(inout h, sys.lit("; Eider "))
-        bytes.append(inout h, sys.lit(version.VERSION))
-        bytes.append(inout h, sys.lit(" is used because of the variable EIDER_TOOLCHAIN="))
+        bytes.append(inout h, "; Eider ".bytes())
+        bytes.append(inout h, version.VERSION.bytes())
+        bytes.append(inout h, " is used because of the variable EIDER_TOOLCHAIN=".bytes())
         bytes.append(inout h, by)
-        bytes.append(inout h, sys.lit(": without it, `eider` takes the version that the project asks for"))
+        bytes.append(inout h, ": without it, `eider` takes the version that the project asks for".bytes())
     }
     d.help = h
     diags.push(in_file(d, file))
@@ -1119,7 +1118,7 @@ fn floor_notes(ds: List[diag.Diag], entry: List[u8]) -> List[diag.Diag] uses fs 
     for d0 in ds {
         let mut d = d0.copy()
         out.push(d0)
-        if bytes.eq(sys.lit(d.code), sys.lit("E0811")) { continue }
+        if bytes.eq(d.code.bytes(), "E0811".bytes()) { continue }
         let f = if d.file.len() > 0 { d.file.copy() } else { entry.copy() }
         let mf = manifest_above(canonical(f))
         if mf.len() == 0 { continue }
@@ -1142,7 +1141,7 @@ fn floor_notes(ds: List[diag.Diag], entry: List[u8]) -> List[diag.Diag] uses fs 
 private fn manifest_above(canon: List[u8]) -> List[u8] uses fs {
     let mut dir = dir_of(canon)
     while dir.len() > 0 {
-        let mf = join(dir, sys.lit("eider.toml"))
+        let mf = join(dir, "eider.toml".bytes())
         if fs.exists(mf) { return mf }
         if dir.len() == 1 && dir[0] == 47 { break }
         dir = dir_of(dir)
@@ -1165,15 +1164,15 @@ private fn floor_note(mf: List[u8]) -> List[u8] uses fs {
     }
     if n.exact || n.capped || !series_lt(n.lo_major, n.lo_minor, version.MAJOR, version.MINOR) { return none }
     let lo = floor_text(n)
-    let mut m = sys.lit("package `")
+    let mut m = "package `".bytes()
     bytes.append(inout m, x.name)
-    bytes.append(inout m, sys.lit("` declares `eider = \""))
+    bytes.append(inout m, "` declares `eider = \"".bytes())
     bytes.append(inout m, x.eider)
-    bytes.append(inout m, sys.lit("\"` and this toolchain is "))
-    bytes.append(inout m, sys.lit(version.SERIES))
-    bytes.append(inout m, sys.lit(": a change after "))
+    bytes.append(inout m, "\"` and this toolchain is ".bytes())
+    bytes.append(inout m, version.SERIES.bytes())
+    bytes.append(inout m, ": a change after ".bytes())
     bytes.append(inout m, lo)
-    bytes.append(inout m, sys.lit(" may be the cause"))
+    bytes.append(inout m, " may be the cause".bytes())
     m
 }
 
@@ -1182,24 +1181,24 @@ private fn clash_diag(p: Program, n: ast.Node, pk: u32, st: List[u8], a: List[u8
     let mut msg: List[u8] = List.new()
     let in_pkg = pk != NOPKG && p.pkgs[pk as usize].name.len() > 0
     if !in_pkg {
-        msg = sys.lit("two different modules are both named `")
+        msg = "two different modules are both named `".bytes()
         bytes.append(inout msg, st)
     } else {
-        msg = sys.lit("two different copies of package `")
+        msg = "two different copies of package `".bytes()
         bytes.append(inout msg, p.pkgs[pk as usize].name)
-        bytes.append(inout msg, sys.lit("` have module `"))
+        bytes.append(inout msg, "` have module `".bytes())
         bytes.append(inout msg, st)
     }
-    bytes.append(inout msg, sys.lit("` ("))
+    bytes.append(inout msg, "` (".bytes())
     bytes.append(inout msg, a)
-    bytes.append(inout msg, sys.lit(" and "))
+    bytes.append(inout msg, " and ".bytes())
     bytes.append(inout msg, b)
-    bytes.append(inout msg, sys.lit(")"))
+    bytes.append(inout msg, ")".bytes())
     let mut d = diag.new("E0808", n.line, n.col, msg)
     if !in_pkg {
-        d.help = sys.lit("rename one of the files, or put them in packages (an eider.toml above each): outside a package a module is named by its file name")
+        d.help = "rename one of the files, or put them in packages (an eider.toml above each): outside a package a module is named by its file name".bytes()
     } else {
-        d.help = sys.lit("a program loads each package from one directory: import the package by name (`eider fetch` locks one copy for the whole graph)")
+        d.help = "a program loads each package from one directory: import the package by name (`eider fetch` locks one copy for the whole graph)".bytes()
     }
     d
 }
@@ -1257,9 +1256,9 @@ private fn add_pkg(inout p: Program, dir: List[u8], mf: List[u8]) -> u32 uses fs
 }
 
 private fn cannot(file: List[u8], why: List[u8]) -> List[u8] {
-    let mut m = sys.lit("cannot use `")
+    let mut m = "cannot use `".bytes()
     bytes.append(inout m, file)
-    bytes.append(inout m, sys.lit("`: "))
+    bytes.append(inout m, "`: ".bytes())
     bytes.append(inout m, why)
     m
 }
@@ -1277,7 +1276,7 @@ private fn package_of(inout p: Program, canon: List[u8]) -> u32 uses fs {
             break
         }
         walked.push(dir)
-        let mf = join(dir, sys.lit("eider.toml"))
+        let mf = join(dir, "eider.toml".bytes())
         if track.exists(inout p.rec, mf) {
             found = add_pkg(inout p, dir, mf)
             break
@@ -1299,7 +1298,7 @@ private fn package_in(inout p: Program, dir: List[u8]) -> u32 uses fs {
     if c != UNSEEN {
         if c != NOPKG && bytes.eq(p.pkgs[c as usize].dir, canon) { return c }
     }
-    let mf = join(canon, sys.lit("eider.toml"))
+    let mf = join(canon, "eider.toml".bytes())
     if !track.exists(inout p.rec, mf) { return NOPKG }
     let pk = add_pkg(inout p, canon, mf)
     p.pdirs.push(canon)
@@ -1314,16 +1313,16 @@ private fn escape(inout out: List[u8], b: List[u8]) {
         if bytes.is_alpha(c) || bytes.is_digit(c) {
             out.push(c)
         } else if c == 95 {
-            bytes.append(inout out, sys.lit("_u"))
+            bytes.append(inout out, "_u".bytes())
         } else if c == 47 {
-            bytes.append(inout out, sys.lit("_s"))
+            bytes.append(inout out, "_s".bytes())
         } else if c == 45 {
-            bytes.append(inout out, sys.lit("_d"))
+            bytes.append(inout out, "_d".bytes())
         } else if c == 46 {
-            bytes.append(inout out, sys.lit("_p"))
+            bytes.append(inout out, "_p".bytes())
         } else {
-            bytes.append(inout out, sys.lit("_x"))
-            let hex = sys.lit("0123456789abcdef")
+            bytes.append(inout out, "_x".bytes())
+            let hex = "0123456789abcdef".bytes()
             out.push(hex[(c / 16) as usize])
             out.push(hex[(c % 16) as usize])
         }
@@ -1355,10 +1354,10 @@ private fn module_name(p: Program, canon: List[u8], pk: u32, st: List[u8]) -> Li
     let inner = strip_ext(rel)
     let mut out = stem(rel)
     let simple = bytes.eq(inner, out)
-    bytes.append(inout out, sys.lit("__0"))
+    bytes.append(inout out, "__0".bytes())
     escape(inout out, pkg.name)
     if !simple {
-        bytes.append(inout out, sys.lit("_s"))
+        bytes.append(inout out, "_s".bytes())
         escape(inout out, inner)
     }
     out
@@ -1385,7 +1384,7 @@ fn shown(s: List[u8]) -> List[u8] {
 fn key_shown(names: intern.Interner, k: u64) -> List[u8] { shown(key_text(names, k)) }
 
 private fn eider_home() -> List[u8] uses io, fs {
-    match env.get(sys.lit("EIDER_HOME")) {
+    match env.get("EIDER_HOME".bytes()) {
         Some(h) => {
             if h.len() > 0 {
                 let a = match fs.absolute(fs.from_native(h)) {
@@ -1397,11 +1396,11 @@ private fn eider_home() -> List[u8] uses io, fs {
         }
         None => {}
     }
-    match env.get(sys.lit("HOME")) {
-        Some(h) => join(fs.from_native(h), sys.lit(".eider"))
-        None => match env.get(sys.lit("USERPROFILE")) { // Windows
-            Some(h) => join(fs.from_native(h), sys.lit(".eider"))
-            None => sys.lit(".eider")
+    match env.get("HOME".bytes()) {
+        Some(h) => join(fs.from_native(h), ".eider".bytes())
+        None => match env.get("USERPROFILE".bytes()) { // Windows
+            Some(h) => join(fs.from_native(h), ".eider".bytes())
+            None => ".eider".bytes()
         }
     }
 }
@@ -1411,7 +1410,7 @@ private fn lock_at(inout p: Program, dir: List[u8]) -> u32 uses fs {
     for i in 0..p.locks.len() {
         if bytes.eq(p.locks[i].dir, dir) { return i as u32 }
     }
-    let file = join(dir, sys.lit("eider.lock"))
+    let file = join(dir, "eider.lock".bytes())
     let mut l = Lock(dir, false, List.new(), List.new())
     if !track.exists(inout p.rec, file) {
         l.missing = true
@@ -1437,9 +1436,9 @@ private fn pkg_diag(code: str, n: ast.Node, msg: List[u8], help: List[u8]) -> di
 }
 
 private fn quoted(a: str, x: List[u8], b: str) -> List[u8] {
-    let mut m = sys.lit(a)
+    let mut m = a.bytes()
     bytes.append(inout m, x)
-    bytes.append(inout m, sys.lit(b))
+    bytes.append(inout m, b.bytes())
     m
 }
 
@@ -1453,7 +1452,7 @@ private fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Resu
     }
     if !ok {
         return Err(pkg_diag("E0809", n, quoted("`", spec, "` is not a valid import"),
-                sys.lit("a package import is `<package>` or `<package>/<module path>` (lowercase package name, no `.`); a path import names a file with its extension, like `\"util.ei\"`")))
+                "a package import is `<package>` or `<package>/<module path>` (lowercase package name, no `.`); a path import names a file with its extension, like `\"util.ei\"`".bytes()))
     }
     let head = parts[0]
     let mut rest: List[u8] = List.new()
@@ -1461,49 +1460,49 @@ private fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Resu
         if i > 1 { rest.push(47) }
         bytes.append(inout rest, parts[i])
     }
-    if bytes.eq(head, sys.lit("std")) || bytes.eq(head, sys.lit("core")) {
+    if bytes.eq(head, "std".bytes()) || bytes.eq(head, "core".bytes()) {
         if rest.len() == 0 {
-            let mut h = sys.lit("import one of its modules, like `\"")
+            let mut h = "import one of its modules, like `\"".bytes()
             bytes.append(inout h, head)
-            if bytes.eq(head, sys.lit("std")) { bytes.append(inout h, sys.lit("/fs\"`")) } else { bytes.append(inout h, sys.lit("/sys\"`")) }
+            if bytes.eq(head, "std".bytes()) { bytes.append(inout h, "/fs\"`".bytes()) } else { bytes.append(inout h, "/sys\"`".bytes()) }
             return Err(pkg_diag("E0809", n, quoted("`", head, "` is part of the toolchain and has no entry module"), h))
         }
         let mut f = head.copy()
         f.push(47)
         bytes.append(inout f, rest)
-        bytes.append(inout f, sys.lit(".ei"))
+        bytes.append(inout f, ".ei".bytes())
         return Ok(join(toolchain_root(), f))
     }
     let pk = p.mods[m as usize].pkg
     if pk == NOPKG {
-        let mut h = sys.lit("packages are imported from inside a package: create eider.toml with `eider init`, then `eider add ")
+        let mut h = "packages are imported from inside a package: create eider.toml with `eider init`, then `eider add ".bytes()
         bytes.append(inout h, head)
-        bytes.append(inout h, sys.lit(" ...`; a path import names a file with its extension, like `\""))
+        bytes.append(inout h, " ...`; a path import names a file with its extension, like `\"".bytes())
         bytes.append(inout h, spec)
-        bytes.append(inout h, sys.lit(".ei\"`"))
+        bytes.append(inout h, ".ei\"`".bytes())
         return Err(pkg_diag("E0809", n, quoted("unknown package `", head, "`: this file is in no package (no eider.toml above it)"), h))
     }
     let own = p.pkgs[pk as usize].copy()
-    if own.err.len() > 0 { return Err(pkg_diag("E0810", n, own.err, sys.lit("fix eider.toml (`eider fetch` checks it)"))) }
+    if own.err.len() > 0 { return Err(pkg_diag("E0810", n, own.err, "fix eider.toml (`eider fetch` checks it)".bytes())) }
     let mut dir = own.dir.copy()
     if bytes.eq(head, own.name) && contains(own.deps, head) {
         let mut msg = quoted("`", head, "` is both this package and one of its dependencies (")
-        bytes.append(inout msg, join(own.dir, sys.lit("eider.toml")))
-        bytes.append(inout msg, sys.lit(")"))
-        return Err(pkg_diag("E0812", n, msg, sys.lit("an import's first segment names one package, and a package can't depend on one with its own name: rename this package (`[package] name`) or drop the dependency")))
+        bytes.append(inout msg, join(own.dir, "eider.toml".bytes()))
+        bytes.append(inout msg, ")".bytes())
+        return Err(pkg_diag("E0812", n, msg, "an import's first segment names one package, and a package can't depend on one with its own name: rename this package (`[package] name`) or drop the dependency".bytes()))
     }
     if !bytes.eq(head, own.name) {
         if !contains(own.deps, head) {
             let mut msg = quoted("package `", head, "` is not a dependency of `")
             bytes.append(inout msg, own.name)
-            bytes.append(inout msg, sys.lit("` ("))
-            bytes.append(inout msg, join(own.dir, sys.lit("eider.toml")))
-            bytes.append(inout msg, sys.lit(")"))
-            let mut h = sys.lit("add it with `eider add ")
+            bytes.append(inout msg, "` (".bytes())
+            bytes.append(inout msg, join(own.dir, "eider.toml".bytes()))
+            bytes.append(inout msg, ")".bytes())
+            let mut h = "add it with `eider add ".bytes()
             bytes.append(inout h, head)
-            bytes.append(inout h, sys.lit(" --path <dir>` or `eider add "))
+            bytes.append(inout h, " --path <dir>` or `eider add ".bytes())
             bytes.append(inout h, head)
-            bytes.append(inout h, sys.lit(" --git <url> --version <v>`: a package imports only its own dependencies"))
+            bytes.append(inout h, " --git <url> --version <v>`: a package imports only its own dependencies".bytes())
             return Err(pkg_diag("E0809", n, msg, h))
         }
         // the lock of the program's root package (the entry file's), else the importer's own
@@ -1524,11 +1523,11 @@ private fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Resu
                 found = true
                 if e.git {
                     // `eider-pkg vendor`'s copy (.vendor/<name>), else the store's
-                    let vendored = join(join(ld, sys.lit(".vendor")), head)
+                    let vendored = join(join(ld, ".vendor".bytes()), head)
                     if track.is_dir(inout p.rec, vendored) {
                         dir = vendored
                     } else {
-                        dir = join(join(eider_home(), sys.lit("pkg")), lock.store_leaf(head, e.hash))
+                        dir = join(join(eider_home(), "pkg".bytes()), lock.store_leaf(head, e.hash))
                     }
                 } else if e.tool {
                     // a package the toolchain ships (packages/crypto): under its root
@@ -1540,26 +1539,26 @@ private fn locate(inout p: Program, m: u32, spec: List[u8], n: ast.Node) -> Resu
         }
         if !found {
             let mut msg = quoted("package `", head, "` is not in ")
-            bytes.append(inout msg, join(ld, sys.lit("eider.lock")))
+            bytes.append(inout msg, join(ld, "eider.lock".bytes()))
             return Err(pkg_diag("E0810", n, msg, fetch))
         }
         if !track.is_dir(inout p.rec, dir) {
             let mut msg = quoted("package `", head, "` is locked, but its files are missing (")
             bytes.append(inout msg, dir)
-            bytes.append(inout msg, sys.lit(")"))
+            bytes.append(inout msg, ")".bytes())
             return Err(pkg_diag("E0810", n, msg, fetch))
         }
     }
     if rest.len() > 0 {
-        bytes.append(inout rest, sys.lit(".ei"))
+        bytes.append(inout rest, ".ei".bytes())
         return Ok(join(dir, rest))
     }
     // the package's entry module
     if bytes.eq(head, own.name) { return Ok(join(dir, own.entry)) }
     let dp = package_in(inout p, dir)
-    if dp == NOPKG { return Ok(join(dir, bytes.concat(head, sys.lit(".ei")))) }
+    if dp == NOPKG { return Ok(join(dir, bytes.concat(head, ".ei".bytes()))) }
     let dk = p.pkgs[dp as usize]
-    if dk.err.len() > 0 { return Err(pkg_diag("E0810", n, dk.err, sys.lit("fix eider.toml (`eider fetch` checks it)"))) }
+    if dk.err.len() > 0 { return Err(pkg_diag("E0810", n, dk.err, "fix eider.toml (`eider fetch` checks it)".bytes())) }
     Ok(join(dir, dk.entry))
 }
 
@@ -1607,7 +1606,7 @@ private fn compute_own(inout p: Program, m: u32) {
 }
 
 private fn is_main(p: Program, sym: u32) -> bool {
-    bytes.eq(intern.name(p.names, sym), sys.lit("main"))
+    bytes.eq(intern.name(p.names, sym), "main".bytes())
 }
 
 // ---- function locals: every name a body binds, unscoped
@@ -1765,7 +1764,7 @@ const NOSYM: u32 = 4294967295
 /// The capabilities a `uses` clause can name, other than `ffi` (check.ei's list).
 private fn real_cap(w: List[u8]) -> bool {
     for c in ["io", "clock", "fs", "net", "threads", "python", "js", "wasm", "sysadmin"] {
-        if bytes.eq(w, sys.lit(c)) { return true }
+        if bytes.eq(w, c.bytes()) { return true }
     }
     false
 }
@@ -1836,9 +1835,9 @@ private fn caps_of(p: Program, per_module: bool) -> List[CapUse] {
             if n.kind == ast.IFn || n.kind == ast.IConst { fname = n.a }
             if n.kind == ast.IFn {
                 if ast.has(n.b, ast.FN_EXTERN) {
-                    add_use(inout out, CapUse(pk, sys.lit("ffi"), USE_EXTERN, h.owner, n.a, m, n.line, n.col), per_module)
+                    add_use(inout out, CapUse(pk, "ffi".bytes(), USE_EXTERN, h.owner, n.a, m, n.line, n.col), per_module)
                 } else if ast.has(n.b, ast.FN_UNSAFE) {
-                    add_use(inout out, CapUse(pk, sys.lit("ffi"), USE_UNSAFE, h.owner, n.a, m, n.line, n.col), per_module)
+                    add_use(inout out, CapUse(pk, "ffi".bytes(), USE_UNSAFE, h.owner, n.a, m, n.line, n.col), per_module)
                 }
                 for i in 0..n.j {
                     let cn = a.nodes[ast.at(a, n.i, i) as usize]
@@ -1851,7 +1850,7 @@ private fn caps_of(p: Program, per_module: bool) -> List[CapUse] {
                 let mut i = lo.copy()
                 while i < h.id {
                     let u = a.nodes[i as usize]
-                    if u.kind == ast.EUnsafe { add_use(inout out, CapUse(pk, sys.lit("ffi"), USE_UNSAFE, h.owner, fname, m, u.line, u.col), per_module) }
+                    if u.kind == ast.EUnsafe { add_use(inout out, CapUse(pk, "ffi".bytes(), USE_UNSAFE, h.owner, fname, m, u.line, u.col), per_module) }
                     i += 1
                 }
             }
@@ -1895,7 +1894,7 @@ private fn module_with_pre(p: Program, pre: u32) -> u32 {
 /// can then enforce is coarser (docs/design/runtime-sandbox.md, "Unmanaged code").
 fn unmanaged_outside_core(p: Program) -> bool {
     for u in package_caps(p) {
-        if !bytes.eq(u.cap, sys.lit("ffi")) { continue }
+        if !bytes.eq(u.cap, "ffi".bytes()) { continue }
         if u.pkg == NOPKG { return true }
         if !toolchain_pkg(p, u.pkg) { return true }
     }
@@ -1912,7 +1911,7 @@ fn entry_sandbox(p: Program) -> bool {
 
 fn toolchain_pkg(p: Program, pk: u32) -> bool {
     let n = p.pkgs[pk as usize].name
-    bytes.eq(n, sys.lit("core")) || bytes.eq(n, sys.lit("std"))
+    bytes.eq(n, "core".bytes()) || bytes.eq(n, "std".bytes())
 }
 
 /// What package `pk` grants its dependency `name` (`[deps.<name>] uses`; none if absent).
@@ -1928,25 +1927,25 @@ private fn grant_diag(p: Program, u: CapUse, d: u32, grant: List[List[u8]], line
     let name = p.pkgs[u.pkg as usize].name
     let mut msg = quoted("package `", name, "` uses capability `")
     bytes.append(inout msg, u.cap)
-    bytes.append(inout msg, sys.lit("` in `"))
+    bytes.append(inout msg, "` in `".bytes())
     bytes.append(inout msg, use_name(p, u))
-    bytes.append(inout msg, sys.lit("` ("))
+    bytes.append(inout msg, "` (".bytes())
     bytes.append(inout msg, use_file(p, u))
     msg.push(58)
     bytes.append(inout msg, bytes.from_u64(u.line as u64))
-    bytes.append(inout msg, sys.lit(") but is only granted ["))
-    bytes.append(inout msg, bytes.join(grant, sys.lit(", ")))
+    bytes.append(inout msg, ") but is only granted [".bytes())
+    bytes.append(inout msg, bytes.join(grant, ", ".bytes()))
     msg.push(93)
     // the command that writes the grant (eider-pkg's `grant`), and the edit it makes
     let mut h = quoted("to allow it, run `eider grant ", name, " ")
     bytes.append(inout h, u.cap)
-    bytes.append(inout h, sys.lit("` in "))
+    bytes.append(inout h, "` in ".bytes())
     bytes.append(inout h, p.pkgs[d as usize].dir)
     bytes.append(inout h, quoted(" (it adds \"", u.cap, "\" to `uses` in [deps."))
     bytes.append(inout h, name)
-    bytes.append(inout h, sys.lit("] of its eider.toml"))
-    if u.kind == USE_EXTERN { bytes.append(inout h, sys.lit("; it declares `extern` functions: unmanaged code")) }
-    if u.kind == USE_UNSAFE { bytes.append(inout h, sys.lit("; it has `unsafe` code: unmanaged code")) }
+    bytes.append(inout h, "] of its eider.toml".bytes())
+    if u.kind == USE_EXTERN { bytes.append(inout h, "; it declares `extern` functions: unmanaged code".bytes()) }
+    if u.kind == USE_UNSAFE { bytes.append(inout h, "; it has `unsafe` code: unmanaged code".bytes()) }
     h.push(41)
     let mut dg = diag.new("E0204", line, col, msg)
     dg.help = h
@@ -2055,21 +2054,21 @@ fn caps_json(p: Program) -> List[u8] uses fs {
         let none: List[u8] = List.new()
         let name = if u.pkg == NOPKG { none } else { p.pkgs[u.pkg as usize].name }
         let dir = if u.pkg == NOPKG { none } else { p.pkgs[u.pkg as usize].dir }
-        bytes.append(inout out, sys.lit("\x7b\"package\":"))
+        bytes.append(inout out, "\x7b\"package\":".bytes())
         diag.jstr(inout out, name)
-        bytes.append(inout out, sys.lit(",\"dir\":"))
+        bytes.append(inout out, ",\"dir\":".bytes())
         diag.jstr(inout out, dir)
-        bytes.append(inout out, sys.lit(",\"cap\":"))
+        bytes.append(inout out, ",\"cap\":".bytes())
         diag.jstr(inout out, u.cap)
-        bytes.append(inout out, sys.lit(",\"kind\":"))
+        bytes.append(inout out, ",\"kind\":".bytes())
         diag.jstr(inout out, kind_text(u.kind))
-        bytes.append(inout out, sys.lit(",\"fn\":"))
+        bytes.append(inout out, ",\"fn\":".bytes())
         diag.jstr(inout out, use_name(p, u))
-        bytes.append(inout out, sys.lit(",\"file\":"))
+        bytes.append(inout out, ",\"file\":".bytes())
         diag.jstr(inout out, use_file(p, u))
-        bytes.append(inout out, sys.lit(",\"line\":"))
+        bytes.append(inout out, ",\"line\":".bytes())
         bytes.append(inout out, bytes.from_u64(u.line as u64))
-        bytes.append(inout out, sys.lit(",\"col\":"))
+        bytes.append(inout out, ",\"col\":".bytes())
         bytes.append(inout out, bytes.from_u64(u.col as u64))
         out.push(125)
         out.push(10)
@@ -2078,9 +2077,9 @@ fn caps_json(p: Program) -> List[u8] uses fs {
 }
 
 private fn kind_text(k: u32) -> List[u8] {
-    if k == USE_EXTERN { return sys.lit("extern") }
-    if k == USE_UNSAFE { return sys.lit("unsafe") }
-    sys.lit("uses")
+    if k == USE_EXTERN { return "extern".bytes() }
+    if k == USE_UNSAFE { return "unsafe".bytes() }
+    "uses".bytes()
 }
 
 // ---- the C symbols a package may bind (docs/site/reference/unsafe-contract.md, "The [ffi] table")
@@ -2121,10 +2120,10 @@ private fn ffi_diags(p: Program) -> List[diag.Diag] {
             if contains(pkg.ffi_syms, x.sym) { continue }
             let mut msg = quoted("extern function `", x.sym, "` binds a C symbol that package `")
             bytes.append(inout msg, pkg.name)
-            bytes.append(inout msg, sys.lit("` does not declare in the `[ffi]` table of its eider.toml"))
+            bytes.append(inout msg, "` does not declare in the `[ffi]` table of its eider.toml".bytes())
             let mut h = quoted("add it: `symbols = [..., \"", x.sym, "\"]` under `[ffi]` in ")
             bytes.append(inout h, pkg.dir)
-            bytes.append(inout h, sys.lit("/eider.toml (the table lists every C symbol the package's externs may bind)"))
+            bytes.append(inout h, "/eider.toml (the table lists every C symbol the package's externs may bind)".bytes())
             let mut dg = diag.new("E0814", x.line, x.col, msg)
             dg.help = h
             out.push(in_file(dg, p.mods[mi].path))

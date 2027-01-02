@@ -203,7 +203,7 @@ fn text(a: Addr) -> List[u8] {
         return out
     }
     if a.family == VSOCK {
-        bytes.append(inout out, sys.lit("vsock:"))
+        bytes.append(inout out, "vsock:".bytes())
         bytes.append(inout out, bytes.from_u64(a.scope as u64))
         out.push(58)
         bytes.append(inout out, bytes.from_u64(vsock_port(a) as u64))

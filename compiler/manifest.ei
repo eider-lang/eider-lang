@@ -31,7 +31,6 @@
 // from the compilers, the flags, the C core and the libraries as they are now: the manifest only
 // stands for the units' texts.
 
-import core.sys
 import std.bytes
 import std.fs
 import std.fd
@@ -40,7 +39,7 @@ import eiderc.build
 import eiderc.sha256
 import eiderc.track
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 const TAG: str = "eiderc manifest 2"
 

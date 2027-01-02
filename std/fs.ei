@@ -426,7 +426,7 @@ fn remove(path: List[u8]) -> Result[bool, ioerror.Error] uses fs {
 }
 
 /// Make a new directory that only this user can use, and return its path: `start` and 16 random characters, so
-/// `fs.temp_dir(sys.lit("/tmp/build-"))` makes one like `/tmp/build-k3v...`. No other program can guess the name or be there
+/// `fs.temp_dir("/tmp/build-".bytes())` makes one like `/tmp/build-k3v...`. No other program can guess the name or be there
 /// first. It stays until you remove it (`remove_all`).
 fn temp_dir(start: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
     one(start)

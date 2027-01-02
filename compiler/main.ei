@@ -128,19 +128,19 @@ type Args = {
 
 /// Comparisons go through a function so no owned temporary sits in an `else if` condition
 /// (compiler/ avoids that pattern: such temporaries were once dropped too late, LEARNINGS.md).
-fn is(a: List[u8], s: str) -> bool { bytes.eq(a, sys.lit(s)) }
+fn is(a: List[u8], s: str) -> bool { bytes.eq(a, s.bytes()) }
 
 /// `eiderc --version`: `eiderc <VERSION>` (core/version.ei; docs/site/tooling/releases.md).
 fn version_line() -> List[u8] {
-    let mut t = sys.lit("eiderc ")
-    bytes.append(inout t, sys.lit(version.VERSION))
+    let mut t = "eiderc ".bytes()
+    bytes.append(inout t, version.VERSION.bytes())
     t
 }
 
 /// `eiderc --help`: every command, option and environment variable.
 fn usage_text() -> List[u8] {
     let mut t = version_line()
-    bytes.append(inout t, sys.lit(" (the Eider compiler, written in Eider: Eider -> LLVM IR)"))
+    bytes.append(inout t, " (the Eider compiler, written in Eider: Eider -> LLVM IR)".bytes())
     t.push(10)
     for l in [
         "",
@@ -236,7 +236,7 @@ fn usage_text() -> List[u8] {
         "  EIDER_ROOT    the toolchain, the directory holding core/ (default: found above the eiderc binary)",
         "  EIDER_PROF    a --profile program's profile file (default eider.prof; `off`: none)",
     ] {
-        bytes.append(inout t, sys.lit(l))
+        bytes.append(inout t, l.bytes())
         t.push(10)
     }
     t
@@ -244,10 +244,10 @@ fn usage_text() -> List[u8] {
 
 /// A usage error: the message and a pointer to --help on stderr, exit 2.
 fn usage_error(msg: List[u8]) uses io {
-    let mut m = sys.lit("eiderc: ")
+    let mut m = "eiderc: ".bytes()
     bytes.append(inout m, msg)
     io.errln(m)
-    io.errln(sys.lit("run `eiderc --help` for the commands and options"))
+    io.errln("run `eiderc --help` for the commands and options".bytes())
     env.exit(2)
 }
 
@@ -258,7 +258,7 @@ fn usage() uses io {
 }
 
 fn quoted(pre: str, a: List[u8]) -> List[u8] {
-    let mut m = sys.lit(pre)
+    let mut m = pre.bytes()
     m.push(96)
     bytes.append(inout m, a)
     m.push(96)
@@ -274,13 +274,13 @@ fn known_cmd(c: List[u8]) -> bool {
 /// `program` its `main` (`run`, `build`). `what`: what the command does there.
 fn package_file(cmd: List[u8], what: str, program: bool) -> List[u8] uses io, fs {
     let none: List[u8] = List.new()
-    let text = match fs.read(sys.lit("eider.toml")) {
+    let text = match fs.read("eider.toml".bytes()) {
         Ok(t) => t
         Err(_) => {
             let mut msg = quoted("", cmd)
-            bytes.append(inout msg, sys.lit(" with no file "))
-            bytes.append(inout msg, sys.lit(what))
-            bytes.append(inout msg, sys.lit(" the package in this directory: there is no eider.toml here"))
+            bytes.append(inout msg, " with no file ".bytes())
+            bytes.append(inout msg, what.bytes())
+            bytes.append(inout msg, " the package in this directory: there is no eider.toml here".bytes())
             usage_error(msg)
             return none
         }
@@ -293,13 +293,13 @@ fn package_file(cmd: List[u8], what: str, program: bool) -> List[u8] uses io, fs
             }
             if m.main.len() == 0 {
                 let mut msg = quoted("eider.toml names no program for ", cmd)
-                bytes.append(inout msg, sys.lit(": add `main = \"main.ei\"` under [package], or name the file"))
+                bytes.append(inout msg, ": add `main = \"main.ei\"` under [package], or name the file".bytes())
                 usage_error(msg)
             }
             m.main
         }
         Err(e) => {
-            usage_error(bytes.concat(sys.lit("eider.toml: "), e))
+            usage_error(bytes.concat("eider.toml: ".bytes(), e))
             none
         }
     }
@@ -315,7 +315,7 @@ fn native_args() -> List[List[u8]] uses io {
     for a in argv {
         if is(a, "--") { ours = false }
         out.push(if ours { fs.from_native(a) } else { a })
-        if out.len() > 2 && is(argv[1], "run") && bytes.ends_with(a, sys.lit(".ei")) { ours = false }
+        if out.len() > 2 && is(argv[1], "run") && bytes.ends_with(a, ".ei".bytes()) { ours = false }
     }
     out
 }
@@ -398,7 +398,7 @@ fn parse_args() -> Args uses io, fs {
         } else if is(a, "--wasm") {
             wasm = true
         } else if is(a, "--target") {
-            if i >= argv.len() { usage_error(sys.lit("`--target` needs a triple (x86_64-linux-musl or aarch64-linux-musl; with `--object` also x86_64-linux-gnu or aarch64-linux-gnu)")) }
+            if i >= argv.len() { usage_error("`--target` needs a triple (x86_64-linux-musl or aarch64-linux-musl; with `--object` also x86_64-linux-gnu or aarch64-linux-gnu)".bytes()) }
             target_given = true
             // `host`: this machine, whatever eider.toml's `[build] target` says
             target = if is(argv[i], "host") { List.new() } else { driver.target_triple(argv[i]) }
@@ -409,40 +409,40 @@ fn parse_args() -> Args uses io, fs {
         } else if is(a, "--compile-fail") {
             compile_fail = true
         } else if is(a, "-o") {
-            if i >= argv.len() { usage_error(sys.lit("`-o` needs a file name")) }
+            if i >= argv.len() { usage_error("`-o` needs a file name".bytes()) }
             out = argv[i]
             i += 1
         } else if is(a, "--overlay") {
-            if i + 1 >= argv.len() { usage_error(sys.lit("`--overlay` needs a path and a file with its text")) }
+            if i + 1 >= argv.len() { usage_error("`--overlay` needs a path and a file with its text".bytes()) }
             overlay.push(argv[i])
             overlay.push(argv[i + 1])
             i += 2
         } else if is(a, "-l") {
-            if i >= argv.len() { usage_error(sys.lit("`-l` needs a library name")) }
+            if i >= argv.len() { usage_error("`-l` needs a library name".bytes()) }
             libs.push(argv[i])
             i += 1
         } else if is(a, "-j") {
-            if i >= argv.len() { usage_error(sys.lit("`-j` needs a number of jobs")) }
+            if i >= argv.len() { usage_error("`-j` needs a number of jobs".bytes()) }
             match bytes.parse_u64(argv[i]) {
                 Some(nj) => {
-                    if nj == 0 { usage_error(sys.lit("`-j` needs a number of jobs above 0")) }
+                    if nj == 0 { usage_error("`-j` needs a number of jobs above 0".bytes()) }
                     jobs = nj
                 }
                 None => usage_error(quoted("`-j` needs a number of jobs, not ", argv[i]))
             }
             i += 1
         } else if is(a, "--jobs") {
-            if i >= argv.len() { usage_error(sys.lit("`--jobs` needs a number of test files to run at once")) }
+            if i >= argv.len() { usage_error("`--jobs` needs a number of test files to run at once".bytes()) }
             match bytes.parse_u64(argv[i]) {
                 Some(nj) => {
-                    if nj == 0 { usage_error(sys.lit("`--jobs` needs a number above 0")) }
+                    if nj == 0 { usage_error("`--jobs` needs a number above 0".bytes()) }
                     test_jobs = nj
                 }
                 None => usage_error(quoted("`--jobs` needs a number, not ", argv[i]))
             }
             i += 1
         } else if is(a, "--crypto") {
-            if i >= argv.len() { usage_error(sys.lit("`--crypto` needs a backend name")) }
+            if i >= argv.len() { usage_error("`--crypto` needs a backend name".bytes()) }
             crypto = argv[i]
             i += 1
         } else if is(a, "-g") {
@@ -474,12 +474,12 @@ fn parse_args() -> Args uses io, fs {
         } else if is(a, "--coverage") {
             coverage = true
         } else if is(a, "--lcov") {
-            if i >= argv.len() { usage_error(sys.lit("`--lcov` needs a file name")) }
+            if i >= argv.len() { usage_error("`--lcov` needs a file name".bytes()) }
             lcov = argv[i]
             coverage = true
             i += 1
         } else if is(a, "--coverage-data") {
-            if i >= argv.len() { usage_error(sys.lit("`--coverage-data` needs a file name")) }
+            if i >= argv.len() { usage_error("`--coverage-data` needs a file name".bytes()) }
             cov_data = argv[i]
             coverage = true
             i += 1
@@ -487,7 +487,7 @@ fn parse_args() -> Args uses io, fs {
             cov_fns = true
             coverage = true
         } else if is(a, "--coverage-min") {
-            if i >= argv.len() { usage_error(sys.lit("`--coverage-min` needs a percentage")) }
+            if i >= argv.len() { usage_error("`--coverage-min` needs a percentage".bytes()) }
             match cover.parse_min(argv[i]) {
                 Some(t) => { cov_min = t }
                 None => usage_error(quoted("`--coverage-min` needs a percentage from 0 to 100 (at most one decimal), not ", argv[i]))
@@ -499,7 +499,7 @@ fn parse_args() -> Args uses io, fs {
         } else if is(a, "--strict") {
             strict = true
         } else if is(a, "--case") {
-            if i >= argv.len() || argv[i].len() == 0 { usage_error(sys.lit("`--case` needs a part of the file's name")) }
+            if i >= argv.len() || argv[i].len() == 0 { usage_error("`--case` needs a part of the file's name".bytes()) }
             one = argv[i]
             i += 1
         } else if is(a, "--update") {
@@ -509,21 +509,21 @@ fn parse_args() -> Args uses io, fs {
         } else if is(a, "--tree") {
             tree_only = true
         } else if is(a, "--uses") {
-            if i >= argv.len() || argv[i].len() == 0 { usage_error(sys.lit("`--uses` needs the name of a function")) }
+            if i >= argv.len() || argv[i].len() == 0 { usage_error("`--uses` needs the name of a function".bytes()) }
             uses_fn = argv[i]
             i += 1
         } else if is(a, "--fuzz") {
-            if i >= argv.len() { usage_error(sys.lit("`--fuzz` needs a number of cases")) }
+            if i >= argv.len() { usage_error("`--fuzz` needs a number of cases".bytes()) }
             match bytes.parse_u64(argv[i]) {
                 Some(nf) => { fuzz = nf }
                 None => usage_error(quoted("`--fuzz` needs a number of cases, not ", argv[i]))
             }
             i += 1
         } else if is(a, "--seed") || is(a, "--seeds") {
-            if i >= argv.len() { usage_error(sys.lit("`--seed` needs a number, and `--seeds` FROM:COUNT")) }
+            if i >= argv.len() { usage_error("`--seed` needs a number, and `--seeds` FROM:COUNT".bytes()) }
             let one = is(a, "--seed")
-            let t = if one { bytes.concat(argv[i], sys.lit(":1")) } else { argv[i].copy() }
-            let c = bytes.find(t, sys.lit(":"), 0).unwrap_or(0)
+            let t = if one { bytes.concat(argv[i], ":1".bytes()) } else { argv[i].copy() }
+            let c = bytes.find(t, ":".bytes(), 0).unwrap_or(0)
             let from = bytes.parse_u64(bytes.slice(t, 0, c))
             let count = bytes.parse_u64(bytes.slice(t, if c < t.len() { c + 1 } else { c }, t.len()))
             if from.is_none() || count.unwrap_or(0) == 0 {
@@ -532,7 +532,7 @@ fn parse_args() -> Args uses io, fs {
             rerun.seeds = t
             i += 1
         } else if is(a, "--replay") {
-            if i >= argv.len() { usage_error(sys.lit("`--replay` needs the code that a failed test printed")) }
+            if i >= argv.len() { usage_error("`--replay` needs the code that a failed test printed".bytes()) }
             if !testlog.is_code(argv[i]) { usage_error(quoted("`--replay` needs the code that a failed test printed, whole; this is none: ", argv[i])) }
             rerun.replay = argv[i]
             rerun.only = bytes.slice(argv[i], 0, 8)
@@ -541,16 +541,16 @@ fn parse_args() -> Args uses io, fs {
             rerun.failed = true
         } else if is(a, "--slowest") {
             let n = if i < argv.len() { bytes.parse_u64(argv[i]).unwrap_or(0) } else { 0 }
-            if n == 0 { usage_error(sys.lit("`--slowest` needs a number of tests")) }
+            if n == 0 { usage_error("`--slowest` needs a number of tests".bytes()) }
             rerun.slowest = n
             i += 1
         } else if is(a, "--test-data") {
             // from a package run (pkgtest.ei)
-            if i >= argv.len() { usage_error(sys.lit("`--test-data` needs a file")) }
+            if i >= argv.len() { usage_error("`--test-data` needs a file".bytes()) }
             rerun.data = argv[i]
             i += 1
         } else if is(a, "--filter") {
-            if i >= argv.len() { usage_error(sys.lit("`--filter` needs a name")) }
+            if i >= argv.len() { usage_error("`--filter` needs a name".bytes()) }
             filter = argv[i]
             i += 1
         } else if is(a, "--private") {
@@ -562,13 +562,13 @@ fn parse_args() -> Args uses io, fs {
         } else if is(a, "--no-sandbox") {
             sandbox = 2
         } else if is(a, "--max-errors") {
-            if i >= argv.len() { usage_error(sys.lit("`--max-errors` needs a number")) }
+            if i >= argv.len() { usage_error("`--max-errors` needs a number".bytes()) }
             match bytes.parse_u64(argv[i]) {
                 Some(nmax) => { max_errors = nmax }
                 None => usage_error(quoted("`--max-errors` needs a number, not ", argv[i]))
             }
             i += 1
-        } else if bytes.starts_with(a, sys.lit("--profile")) {
+        } else if bytes.starts_with(a, "--profile".bytes()) {
             profile = lower.prof_what(a)
             if profile == 0 { usage_error(quoted("`--profile=` takes cpu, mem and conc, not ", a)) }
         } else if a.len() > 1 && a[0] == 45 {
@@ -598,11 +598,11 @@ fn parse_args() -> Args uses io, fs {
     }
     if !known_cmd(cmd) { usage_error(quoted("unknown command ", cmd)) }
     if compile_fail {
-        if !is(cmd, "test") { usage_error(sys.lit("`--compile-fail` goes with `test`")) }
+        if !is(cmd, "test") { usage_error("`--compile-fail` goes with `test`".bytes()) }
         // the default suite
-        if file.len() == 0 { file = sys.lit("tests/checks") }
+        if file.len() == 0 { file = "tests/checks".bytes() }
     }
-    if is(cmd, "cache") && file.len() == 0 { usage_error(sys.lit("`cache` needs clean, size or trim")) }
+    if is(cmd, "cache") && file.len() == 0 { usage_error("`cache` needs clean, size or trim".bytes()) }
     // (`test` with no file runs the tests of the package in the current directory: pkgtest.ei)
     if file.len() == 0 && (is(cmd, "check") || (is(cmd, "lint") && !list)) {
         // the package in this directory: its entry module, or its program
@@ -613,35 +613,35 @@ fn parse_args() -> Args uses io, fs {
         file = package_file(cmd, if is(cmd, "run") { "runs" } else { "builds" }, true)
     }
     if file.len() == 0 && !is(cmd, "test") && !(is(cmd, "lint") && list) { usage_error(quoted("missing the source file for ", cmd)) }
-    if (dashes || pargs.len() > 0) && !is(cmd, "run") { usage_error(sys.lit("program arguments (and `--`) go with `run`")) }
+    if (dashes || pargs.len() > 0) && !is(cmd, "run") { usage_error("program arguments (and `--`) go with `run`".bytes()) }
     if is(cmd, "emit-header") { lib = true }
     // `test` checks the test driver, never a library (the recorded mode order)
     if is(cmd, "test") {
         lib = false
         wasm = false
     }
-    if wasm_core && !(is(cmd, "build") || is(cmd, "emit-llvm") || is(cmd, "check")) { usage_error(sys.lit("`--wasm-core` goes with build, check or emit-llvm")) }
-    if wasm_core && (wasm || lib) { usage_error(sys.lit("`--wasm-core` builds a program: not with --wasm or --lib")) }
+    if wasm_core && !(is(cmd, "build") || is(cmd, "emit-llvm") || is(cmd, "check")) { usage_error("`--wasm-core` goes with build, check or emit-llvm".bytes()) }
+    if wasm_core && (wasm || lib) { usage_error("`--wasm-core` builds a program: not with --wasm or --lib".bytes()) }
     if wasm { lib = true }
-    if profile > 0 && (lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "test") || is(cmd, "emit-llvm"))) { usage_error(sys.lit("`--profile` goes with build, run, test or emit-llvm, without --lib or --wasm")) }
-    if tree_only && !is(cmd, "graph") { usage_error(sys.lit("`--tree` goes with `graph`")) }
-    if uses_fn.len() > 0 && !is(cmd, "test") { usage_error(sys.lit("`--uses` goes with `test`")) }
-    if all && !is(cmd, "test") { usage_error(sys.lit("`--all` goes with `test`")) }
-    if strict && !is(cmd, "test") { usage_error(sys.lit("`--strict` goes with `test`")) }
-    if one.len() > 0 && !is(cmd, "test") { usage_error(sys.lit("`--case` goes with `test`")) }
-    if update && !is(cmd, "test") { usage_error(sys.lit("`--update` goes with `test`")) }
-    if test_jobs != 1 && !is(cmd, "test") { usage_error(sys.lit("`--jobs` goes with `test` (for compile jobs: `-j`)")) }
-    if (bench || fuzz > 0) && !is(cmd, "test") { usage_error(sys.lit("`--bench` and `--fuzz` go with `test`")) }
-    if (rerun.seeds.len() > 0 || rerun.replay.len() > 0 || rerun.failed || rerun.slowest > 0 || rerun.data.len() > 0) && !is(cmd, "test") { usage_error(sys.lit("`--seed`, `--seeds`, `--replay`, `--failed` and `--slowest` go with `test`")) }
-    if rerun.replay.len() > 0 && (rerun.failed || rerun.seeds.len() > 0) { usage_error(sys.lit("`--replay` runs one test on one value: not with `--failed` or `--seed`")) }
-    if filter.len() > 0 && !(is(cmd, "test") || is(cmd, "expand")) { usage_error(sys.lit("`--filter` goes with `test`")) }
-    if (lints.len() > 0 || list || lint_deps) && !is(cmd, "lint") { usage_error(sys.lit("`--deny`, `--warn`, `--allow`, `--deps` and `--list` go with `lint`")) }
-    if (write || check) && !is(cmd, "fmt") { usage_error(sys.lit("`--write` and `--check` go with `fmt`")) }
-    if ir_text && !is(cmd, "expand") { usage_error(sys.lit("`--ir` goes with `expand`")) }
-    if generated && !is(cmd, "expand") { usage_error(sys.lit("`--generated` goes with `expand`")) }
-    if watch && !(is(cmd, "run") || is(cmd, "test")) { usage_error(sys.lit("`--watch` goes with `run` and `test`")) }
-    if watch && (compile_fail || lib || wasm || wasm_core) { usage_error(sys.lit("`--watch` runs programs and tests: not with --compile-fail, --lib or --wasm")) }
-    if target_given && target.len() == 0 && !(is(cmd, "build") || is(cmd, "emit-llvm")) { usage_error(sys.lit("`--target` goes with `build` or `emit-llvm`: a cross-built program runs on another machine")) }
+    if profile > 0 && (lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "test") || is(cmd, "emit-llvm"))) { usage_error("`--profile` goes with build, run, test or emit-llvm, without --lib or --wasm".bytes()) }
+    if tree_only && !is(cmd, "graph") { usage_error("`--tree` goes with `graph`".bytes()) }
+    if uses_fn.len() > 0 && !is(cmd, "test") { usage_error("`--uses` goes with `test`".bytes()) }
+    if all && !is(cmd, "test") { usage_error("`--all` goes with `test`".bytes()) }
+    if strict && !is(cmd, "test") { usage_error("`--strict` goes with `test`".bytes()) }
+    if one.len() > 0 && !is(cmd, "test") { usage_error("`--case` goes with `test`".bytes()) }
+    if update && !is(cmd, "test") { usage_error("`--update` goes with `test`".bytes()) }
+    if test_jobs != 1 && !is(cmd, "test") { usage_error("`--jobs` goes with `test` (for compile jobs: `-j`)".bytes()) }
+    if (bench || fuzz > 0) && !is(cmd, "test") { usage_error("`--bench` and `--fuzz` go with `test`".bytes()) }
+    if (rerun.seeds.len() > 0 || rerun.replay.len() > 0 || rerun.failed || rerun.slowest > 0 || rerun.data.len() > 0) && !is(cmd, "test") { usage_error("`--seed`, `--seeds`, `--replay`, `--failed` and `--slowest` go with `test`".bytes()) }
+    if rerun.replay.len() > 0 && (rerun.failed || rerun.seeds.len() > 0) { usage_error("`--replay` runs one test on one value: not with `--failed` or `--seed`".bytes()) }
+    if filter.len() > 0 && !(is(cmd, "test") || is(cmd, "expand")) { usage_error("`--filter` goes with `test`".bytes()) }
+    if (lints.len() > 0 || list || lint_deps) && !is(cmd, "lint") { usage_error("`--deny`, `--warn`, `--allow`, `--deps` and `--list` go with `lint`".bytes()) }
+    if (write || check) && !is(cmd, "fmt") { usage_error("`--write` and `--check` go with `fmt`".bytes()) }
+    if ir_text && !is(cmd, "expand") { usage_error("`--ir` goes with `expand`".bytes()) }
+    if generated && !is(cmd, "expand") { usage_error("`--generated` goes with `expand`".bytes()) }
+    if watch && !(is(cmd, "run") || is(cmd, "test")) { usage_error("`--watch` goes with `run` and `test`".bytes()) }
+    if watch && (compile_fail || lib || wasm || wasm_core) { usage_error("`--watch` runs programs and tests: not with --compile-fail, --lib or --wasm".bytes()) }
+    if target_given && target.len() == 0 && !(is(cmd, "build") || is(cmd, "emit-llvm")) { usage_error("`--target` goes with `build` or `emit-llvm`: a cross-built program runs on another machine".bytes()) }
     // the package's default target: `[build] target` of the eider.toml nearest above the file (#226)
     if !target_given && (is(cmd, "build") || is(cmd, "emit-llvm")) && !(lib || wasm || wasm_core) {
         let mt = driver.manifest_target(file)
@@ -650,17 +650,17 @@ fn parse_args() -> Args uses io, fs {
             if target.len() == 0 { usage_error(quoted("eider.toml: unsupported `[build] target` (x86_64-linux-musl and aarch64-linux-musl are; `--target host` builds for this machine): ", mt)) }
         }
     }
-    if target.len() > 0 && !(is(cmd, "build") || is(cmd, "emit-llvm")) { usage_error(sys.lit("`--target` goes with `build` or `emit-llvm`: a cross-built program runs on another machine")) }
-    if target.len() > 0 && (lib || wasm || wasm_core) { usage_error(sys.lit("`--target` builds a program: not with --lib, --wasm or --wasm-core")) }
-    if object && !is(cmd, "build") { usage_error(sys.lit("`--object` goes with `build`")) }
-    if object && (lib || wasm || wasm_core || profile > 0) { usage_error(sys.lit("`--object` builds a program's object file: not with --lib, --wasm, --wasm-core or --profile")) }
-    if driver.target_gnu(target) && is(cmd, "build") && !object { usage_error(sys.lit("a `-linux-gnu` target is built as an object file and linked on the target machine: add `--object` (docs/site/tooling/cross.md, \"An object to link on the target\")")) }
-    if no_opt && !is(cmd, "build") { usage_error(sys.lit("`--no-opt` goes with `build`")) }
-    if coverage && !is(cmd, "test") { usage_error(sys.lit("`--coverage`, `--coverage-functions`, `--coverage-min`, `--lcov` and `--coverage-data` go with `test`")) }
-    if coverage && compile_fail { usage_error(sys.lit("`--coverage` measures `test` blocks, not a compile-fail suite")) }
-    if coverage && (profile > 0) { usage_error(sys.lit("`--coverage` and `--profile` don't go together")) }
-    if sandbox > 0 && (tests || lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "emit-llvm"))) { usage_error(sys.lit("`--sandbox` and `--no-sandbox` go with build, run or emit-llvm of a program (not a test driver, --lib or --wasm)")) }
-    if sandbox == 1 && profile > 0 { usage_error(sys.lit("`--sandbox` and `--profile` don't go together: the profiler writes its file when the program ends")) }
+    if target.len() > 0 && !(is(cmd, "build") || is(cmd, "emit-llvm")) { usage_error("`--target` goes with `build` or `emit-llvm`: a cross-built program runs on another machine".bytes()) }
+    if target.len() > 0 && (lib || wasm || wasm_core) { usage_error("`--target` builds a program: not with --lib, --wasm or --wasm-core".bytes()) }
+    if object && !is(cmd, "build") { usage_error("`--object` goes with `build`".bytes()) }
+    if object && (lib || wasm || wasm_core || profile > 0) { usage_error("`--object` builds a program's object file: not with --lib, --wasm, --wasm-core or --profile".bytes()) }
+    if driver.target_gnu(target) && is(cmd, "build") && !object { usage_error("a `-linux-gnu` target is built as an object file and linked on the target machine: add `--object` (docs/site/tooling/cross.md, \"An object to link on the target\")".bytes()) }
+    if no_opt && !is(cmd, "build") { usage_error("`--no-opt` goes with `build`".bytes()) }
+    if coverage && !is(cmd, "test") { usage_error("`--coverage`, `--coverage-functions`, `--coverage-min`, `--lcov` and `--coverage-data` go with `test`".bytes()) }
+    if coverage && compile_fail { usage_error("`--coverage` measures `test` blocks, not a compile-fail suite".bytes()) }
+    if coverage && (profile > 0) { usage_error("`--coverage` and `--profile` don't go together".bytes()) }
+    if sandbox > 0 && (tests || lib || wasm_core || !(is(cmd, "build") || is(cmd, "run") || is(cmd, "emit-llvm"))) { usage_error("`--sandbox` and `--no-sandbox` go with build, run or emit-llvm of a program (not a test driver, --lib or --wasm)".bytes()) }
+    if sandbox == 1 && profile > 0 { usage_error("`--sandbox` and `--profile` don't go together: the profiler writes its file when the program ends".bytes()) }
     Args(cmd, file, json, out, release, tests, lib, libs, wasm, wasm_core, compile_fail, overlay, max_errors, all_errors, private, profile, pargs, jobs, debug, crypto, filter, bench, strict, update, all, uses_fn, tree_only, None, fuzz, rerun, lints, list, write, check, ir_text, coverage, lcov, cov_data, cov_fns, cov_min, one, watch, no_opt, target, test_jobs, lint_deps, generated, object, sandbox)
 }
 
@@ -703,7 +703,7 @@ fn fail(ds: List[diag.Diag], a: Args, src: List[u8]) uses io, fs {
         if a.json {
             io.outln(diag.capped_json(shown, total))
         } else {
-            let mut m = sys.lit("note: ")
+            let mut m = "note: ".bytes()
             bytes.append(inout m, diag.capped_note(shown, total))
             io.errln(m)
         }
@@ -720,7 +720,7 @@ fn dump(lx: lex.Lexed, names: intern.Interner) uses io {
         out.push(45)
         bytes.append(inout out, bytes.from_u64(t.end_col as u64))
         out.push(32)
-        bytes.append(inout out, sys.lit(lex.kind_text(t.kind)))
+        bytes.append(inout out, lex.kind_text(t.kind).bytes())
         match t.kind {
             lex.Ident => {
                 out.push(32)
@@ -729,7 +729,7 @@ fn dump(lx: lex.Lexed, names: intern.Interner) uses io {
             lex.Int => {
                 out.push(32)
                 bytes.append(inout out, bytes.from_u64(t.val))
-                if t.big { bytes.append(inout out, sys.lit(" (big)")) }
+                if t.big { bytes.append(inout out, " (big)".bytes()) }
             }
             lex.Float => {
                 out.push(32)
@@ -785,14 +785,14 @@ fn run_doc(a: Args) uses io, fs {
     match doc.api(a.file, a.private) {
         Ok(api) => {
             for d in api.warnings {
-                let mut m = sys.lit("eiderc doc: warning: ")
+                let mut m = "eiderc doc: warning: ".bytes()
                 bytes.append(inout m, d.file)
                 m.push(58)
                 bytes.append(inout m, bytes.from_u64(d.line as u64))
                 m.push(58)
                 bytes.append(inout m, bytes.from_u64(d.col as u64))
-                bytes.append(inout m, sys.lit(": "))
-                bytes.append(inout m, sys.lit(d.code))
+                bytes.append(inout m, ": ".bytes())
+                bytes.append(inout m, d.code.bytes())
                 m.push(32)
                 bytes.append(inout m, diag.demangle(d.msg))
                 io.errln(m)
@@ -800,7 +800,7 @@ fn run_doc(a: Args) uses io, fs {
             if a.json { io.out(doc.json(api)) } else { io.out(doc.text(api)) }
         }
         Err(m) => {
-            let mut msg = sys.lit("eiderc doc: ")
+            let mut msg = "eiderc doc: ".bytes()
             bytes.append(inout msg, m)
             io.errln(msg)
             env.exit(2)
@@ -814,19 +814,19 @@ fn run_doc(a: Args) uses io, fs {
 fn test_env(a: Args) -> List[List[u8]] uses io, fs {
     let mut out: List[List[u8]] = List.new()
     if !is(a.cmd, "test") { return out }
-    if a.filter.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_FILTER="), a.filter)) }
-    if a.bench { out.push(sys.lit("EIDER_TEST_BENCH=1")) }
-    if a.strict { out.push(sys.lit("EIDER_TEST_STRICT=1")) }
-    if a.update { out.push(sys.lit("EIDER_TEST_UPDATE=1")) }
-    if a.one.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_CASE="), a.one)) }
+    if a.filter.len() > 0 { out.push(bytes.concat("EIDER_TEST_FILTER=".bytes(), a.filter)) }
+    if a.bench { out.push("EIDER_TEST_BENCH=1".bytes()) }
+    if a.strict { out.push("EIDER_TEST_STRICT=1".bytes()) }
+    if a.update { out.push("EIDER_TEST_UPDATE=1".bytes()) }
+    if a.one.len() > 0 { out.push(bytes.concat("EIDER_TEST_CASE=".bytes(), a.one)) }
     // (how many of a test's cases run at the same time)
-    out.push(bytes.concat(sys.lit("EIDER_TEST_JOBS="), bytes.from_u64(if a.jobs > 0 { a.jobs } else { build.cpus() })))
-    if a.fuzz > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_FUZZ="), bytes.from_u64(a.fuzz))) }
-    if a.rerun.seeds.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_SEEDS="), a.rerun.seeds)) }
-    if a.rerun.replay.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_REPLAY="), a.rerun.replay)) }
-    if a.rerun.only.len() > 0 { out.push(bytes.concat(sys.lit("EIDER_TEST_ONLY="), a.rerun.only)) }
+    out.push(bytes.concat("EIDER_TEST_JOBS=".bytes(), bytes.from_u64(if a.jobs > 0 { a.jobs } else { build.cpus() })))
+    if a.fuzz > 0 { out.push(bytes.concat("EIDER_TEST_FUZZ=".bytes(), bytes.from_u64(a.fuzz))) }
+    if a.rerun.seeds.len() > 0 { out.push(bytes.concat("EIDER_TEST_SEEDS=".bytes(), a.rerun.seeds)) }
+    if a.rerun.replay.len() > 0 { out.push(bytes.concat("EIDER_TEST_REPLAY=".bytes(), a.rerun.replay)) }
+    if a.rerun.only.len() > 0 { out.push(bytes.concat("EIDER_TEST_ONLY=".bytes(), a.rerun.only)) }
     // (the driver names the file: run_exe)
-    out.push(sys.lit("EIDER_TEST_LOG="))
+    out.push("EIDER_TEST_LOG=".bytes())
     out
 }
 
@@ -835,8 +835,8 @@ fn test_env(a: Args) -> List[List[u8]] uses io, fs {
 fn only_changed(a: Args) -> bool uses io {
     if !is(a.cmd, "test") || a.all || a.bench || a.one.len() > 0 || a.fuzz > 0 || a.coverage || a.profile > 0 || a.pargs.len() > 0 { return false }
     if a.rerun.only.len() > 0 || a.rerun.seeds.len() > 0 || a.rerun.replay.len() > 0 || a.rerun.slowest > 0 { return false }
-    match env.get(sys.lit("EIDER_TEST_ALL")) {
-        Some(v) => v.len() == 0 || bytes.eq(v, sys.lit("0"))
+    match env.get("EIDER_TEST_ALL".bytes()) {
+        Some(v) => v.len() == 0 || bytes.eq(v, "0".bytes())
         None => true
     }
 }
@@ -881,33 +881,33 @@ fn before(a: Args, p: resolve.Program, key: List[u8], me: List[u8], inout said: 
 fn all_unchanged(a: Args, names: List[List[u8]]) uses io {
     let mut m: List[u8] = List.new()
     for n in names {
-        bytes.append(inout m, sys.lit("test "))
+        bytes.append(inout m, "test ".bytes())
         bytes.append(inout m, n)
-        bytes.append(inout m, sys.lit(" ... ok (unchanged)\n"))
+        bytes.append(inout m, " ... ok (unchanged)\n".bytes())
     }
     let n = bytes.from_u64(names.len() as u64)
     m.push(10)
     bytes.append(inout m, n)
-    bytes.append(inout m, sys.lit(" tests, 0 failed, "))
+    bytes.append(inout m, " tests, 0 failed, ".bytes())
     bytes.append(inout m, n)
-    bytes.append(inout m, sys.lit(" unchanged\n"))
+    bytes.append(inout m, " unchanged\n".bytes())
     io.out(m)
 }
 
 /// `test --uses`: the tests of the module `out` that can reach the function, one per line. Ends with 4 when it has no such function.
 fn name_tests(a: Args, out: llvm.Out) uses io {
-    let file = if bytes.starts_with(a.file, sys.lit("./")) { bytes.slice(a.file, 2, a.file.len()) } else { a.file.copy() }
+    let file = if bytes.starts_with(a.file, "./".bytes()) { bytes.slice(a.file, 2, a.file.len()) } else { a.file.copy() }
     let found = match graph.using(out, a.uses_fn, driver.stem(file)) {
         Some(x) => x
         None => {
-            io.errln(pkgtest.no_function(a.uses_fn, sys.lit("the program of this file")))
+            io.errln(pkgtest.no_function(a.uses_fn, "the program of this file".bytes()))
             env.exit(pkgtest.UNKNOWN)
             return
         }
     }
     for t in found {
         let mut m = file.copy()
-        bytes.append(inout m, sys.lit(": "))
+        bytes.append(inout m, ": ".bytes())
         match a.prog {
             Some(p) => bytes.append(inout m, p.name)
             None => bytes.append(inout m, out.tests[t].name)
@@ -936,31 +936,31 @@ fn whole_program(file: List[u8]) -> Option[driver.Program] uses fs {
 fn test_flags(a: Args) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     if a.filter.len() > 0 {
-        out.push(sys.lit("--filter"))
+        out.push("--filter".bytes())
         out.push(a.filter)
     }
-    if a.bench { out.push(sys.lit("--bench")) }
-    if a.strict { out.push(sys.lit("--strict")) }
-    if a.update { out.push(sys.lit("--update")) }
+    if a.bench { out.push("--bench".bytes()) }
+    if a.strict { out.push("--strict".bytes()) }
+    if a.update { out.push("--update".bytes()) }
     if a.one.len() > 0 {
-        out.push(sys.lit("--case"))
+        out.push("--case".bytes())
         out.push(a.one)
     }
     // (times are asked for: every test has to have one)
-    if a.all || a.rerun.slowest > 0 { out.push(sys.lit("--all")) }
+    if a.all || a.rerun.slowest > 0 { out.push("--all".bytes()) }
     if a.fuzz > 0 {
-        out.push(sys.lit("--fuzz"))
+        out.push("--fuzz".bytes())
         out.push(bytes.from_u64(a.fuzz))
     }
     if a.rerun.seeds.len() > 0 {
-        out.push(sys.lit("--seeds"))
+        out.push("--seeds".bytes())
         out.push(a.rerun.seeds)
     }
     if a.rerun.replay.len() > 0 {
-        out.push(sys.lit("--replay"))
+        out.push("--replay".bytes())
         out.push(a.rerun.replay)
     }
-    if a.rerun.failed { out.push(sys.lit("--failed")) }
+    if a.rerun.failed { out.push("--failed".bytes()) }
     out
 }
 
@@ -977,7 +977,7 @@ fn finish_coverage(a: Args, plan: cover.Plan, counts: List[u8]) -> bool uses io,
     if a.cov_data.len() > 0 {
         match fs.write(a.cov_data, d) {
             Ok(_) => {}
-            Err(e) => io.errln(bytes.concat(sys.lit("eiderc: coverage: "), e.message.bytes()))
+            Err(e) => io.errln(bytes.concat("eiderc: coverage: ".bytes(), e.message.bytes()))
         }
         return true
     }
@@ -1011,7 +1011,7 @@ fn run_expand(c: check.C, a: Args) uses io {
         }
     }
     if want.len() == 0 {
-        io.errln(sys.lit("eiderc: nothing to expand: no function uses comptime reflection, or none is named like that"))
+        io.errln("eiderc: nothing to expand: no function uses comptime reflection, or none is named like that".bytes())
         env.exit(1)
         return
     }
@@ -1029,10 +1029,10 @@ fn run_interpreted(c: check.C) uses io {
     let lp = lower.P(c.ir, c.t, c.p.names)
     let mut f: u32 = 4294967295
     for i in 0..c.ir.fns.len() {
-        if c.ir.fns[i].body > 0 && bytes.eq(c.ir.fns[i].name, sys.lit("main")) { f = i as u32 }
+        if c.ir.fns[i].body > 0 && bytes.eq(c.ir.fns[i].name, "main".bytes()) { f = i as u32 }
     }
     if f == 4294967295 {
-        io.errln(sys.lit("eiderc: interpret: the program has no `main`"))
+        io.errln("eiderc: interpret: the program has no `main`".bytes())
         env.exit(2)
         return
     }
@@ -1043,7 +1043,7 @@ fn run_interpreted(c: check.C) uses io {
         Ok(v) => {
             // Result[(), E]: variant 1 is Err
             if v.k == interp.K_ENUM && v.n == 1 {
-                io.errln(sys.lit("eider: main returned an error"))
+                io.errln("eider: main returned an error".bytes())
                 env.exit(1)
             }
         }
@@ -1070,9 +1070,9 @@ fn show_findings(found: List[lint.Finding], a: Args) -> u64 uses io {
 /// The eider.toml of the entry file's package, from the current directory when it is in or below that.
 fn manifest_name(p: resolve.Program) -> List[u8] uses fs {
     if p.mods[0].pkg == resolve.NOPKG { return List.new() }
-    let f = fs.join(p.pkgs[p.mods[0].pkg as usize].dir, sys.lit("eider.toml"))
+    let f = fs.join(p.pkgs[p.mods[0].pkg as usize].dir, "eider.toml".bytes())
     match fs.cwd() {
-        Ok(d) => if bytes.starts_with(f, bytes.concat(d, sys.lit("/"))) { bytes.slice(f, d.len() + 1, f.len()) } else { f }
+        Ok(d) => if bytes.starts_with(f, bytes.concat(d, "/".bytes())) { bytes.slice(f, d.len() + 1, f.len()) } else { f }
         Err(_) => f
     }
 }
@@ -1112,7 +1112,7 @@ fn run_lint(c: check.C, a: Args) uses io, fs {
     }
     if errs.len() > 0 {
         for e in errs {
-            io.errln(bytes.concat(sys.lit("eiderc: "), e))
+            io.errln(bytes.concat("eiderc: ".bytes(), e))
         }
         env.exit(2)
         return
@@ -1120,9 +1120,9 @@ fn run_lint(c: check.C, a: Args) uses io, fs {
     let denied = show_findings(fs2, a)
     if !a.json {
         let mut m = bytes.from_u64(denied)
-        bytes.append(inout m, sys.lit(" denied, "))
+        bytes.append(inout m, " denied, ".bytes())
         bytes.append(inout m, bytes.from_u64(fs2.len() as u64 - denied))
-        bytes.append(inout m, sys.lit(" warnings"))
+        bytes.append(inout m, " warnings".bytes())
         io.errln(m)
     }
     if denied > 0 { env.exit(1) }
@@ -1133,7 +1133,7 @@ fn run_lint(c: check.C, a: Args) uses io, fs {
 fn run_cache(a: Args) uses io, fs, clock {
     let c = driver.cache_dir()
     if c.len() == 0 {
-        io.errln(sys.lit("eiderc: the cache is off (EIDER_CACHE=off)"))
+        io.errln("eiderc: the cache is off (EIDER_CACHE=off)".bytes())
         env.exit(2)
     }
     if is(a.file, "size") {
@@ -1146,18 +1146,18 @@ fn run_cache(a: Args) uses io, fs, clock {
     } else if is(a.file, "trim") {
         match build.max_size() {
             Some(m) => { t = build.trim(c, m) }
-            None => usage_error(sys.lit("EIDER_CACHE_MAX is not a size (bytes, or with K, M or G)"))
+            None => usage_error("EIDER_CACHE_MAX is not a size (bytes, or with K, M or G)".bytes())
         }
     } else {
         usage_error(quoted("`cache` takes clean, size or trim, not ", a.file))
     }
-    let mut m = sys.lit("removed ")
+    let mut m = "removed ".bytes()
     bytes.append(inout m, bytes.from_u64(t.files))
-    bytes.append(inout m, sys.lit(" files ("))
+    bytes.append(inout m, " files (".bytes())
     bytes.append(inout m, build.human(t.bytes))
-    bytes.append(inout m, sys.lit("); "))
+    bytes.append(inout m, "); ".bytes())
     bytes.append(inout m, build.human(t.left))
-    bytes.append(inout m, sys.lit(" left in "))
+    bytes.append(inout m, " left in ".bytes())
     bytes.append(inout m, c)
     io.outln(m)
 }
@@ -1168,35 +1168,35 @@ fn run_watch(a: Args) -> i32 uses io, fs, net, clock {
     let me = env.args()[0]
     let mut fl: List[List[u8]] = List.new()
     for l in a.libs {
-        fl.push(sys.lit("-l"))
+        fl.push("-l".bytes())
         fl.push(l.copy())
     }
     if a.crypto.len() > 0 {
-        fl.push(sys.lit("--crypto"))
+        fl.push("--crypto".bytes())
         fl.push(a.crypto.copy())
     }
     if a.jobs > 0 {
-        fl.push(sys.lit("-j"))
+        fl.push("-j".bytes())
         fl.push(bytes.from_u64(a.jobs))
     }
     if is(a.cmd, "run") {
-        if a.debug { fl.push(sys.lit("-g")) }
-        if a.sandbox == 1 { fl.push(sys.lit("--sandbox")) }
-        if a.sandbox == 2 { fl.push(sys.lit("--no-sandbox")) }
+        if a.debug { fl.push("-g".bytes()) }
+        if a.sandbox == 1 { fl.push("--sandbox".bytes()) }
+        if a.sandbox == 2 { fl.push("--no-sandbox".bytes()) }
         return watch.run_program(me, a.file, a.release, fl, a.pargs)
     }
     let mut args: List[List[u8]] = List.new()
     for x in fl { args.push(x) }
-    if a.release { args.push(sys.lit("--release")) }
+    if a.release { args.push("--release".bytes()) }
     for x in test_flags(a) { args.push(x) }
-    if a.coverage { args.push(sys.lit("--coverage")) }
+    if a.coverage { args.push("--coverage".bytes()) }
     if a.lcov.len() > 0 {
-        args.push(sys.lit("--lcov"))
+        args.push("--lcov".bytes())
         args.push(a.lcov.copy())
     }
-    if a.cov_fns { args.push(sys.lit("--coverage-functions")) }
+    if a.cov_fns { args.push("--coverage-functions".bytes()) }
     if a.cov_min > 0 {
-        args.push(sys.lit("--coverage-min"))
+        args.push("--coverage-min".bytes())
         args.push(cover.min_text(a.cov_min))
     }
     if a.file.len() > 0 { args.push(a.file.copy()) }
@@ -1211,14 +1211,14 @@ fn manifest_cmd(a: Args) -> bool {
 }
 
 fn key_flag(inout parts: List[List[u8]], name: str, on: bool) {
-    let mut t = sys.lit(name)
+    let mut t = name.bytes()
     t.push(61)
     t.push(if on { 49 } else { 48 })
     parts.push(t)
 }
 
 fn key_text(inout parts: List[List[u8]], name: str, v: List[u8]) {
-    let mut t = sys.lit(name)
+    let mut t = name.bytes()
     t.push(61)
     bytes.append(inout t, v)
     parts.push(t)
@@ -1226,9 +1226,9 @@ fn key_text(inout parts: List[List[u8]], name: str, v: List[u8]) {
 
 /// A variable as a key part: its value, or that it is not set.
 fn key_env(inout parts: List[List[u8]], name: str) uses io {
-    match env.get(sys.lit(name)) {
+    match env.get(name.bytes()) {
         Some(v) => key_text(inout parts, name, v)
-        None => parts.push(sys.lit(name))
+        None => parts.push(name.bytes())
     }
 }
 
@@ -1248,8 +1248,8 @@ fn key_env(inout parts: List[List[u8]], name: str) uses io {
 fn manifest_key(a: Args, me: List[u8]) -> List[u8] uses io, fs {
     if me.len() == 0 { return List.new() }
     let mut parts: List[List[u8]] = List.new()
-    parts.push(sys.lit(manifest.TAG))
-    parts.push(sys.lit(version.VERSION))
+    parts.push(manifest.TAG.bytes())
+    parts.push(version.VERSION.bytes())
     parts.push(me)
     key_text(inout parts, "root", driver.find_root())
     key_text(inout parts, "version", driver.version())
@@ -1262,7 +1262,7 @@ fn program_key(a: Args) -> List[u8] uses io, fs {
     let mut parts: List[List[u8]] = List.new()
     match fs.cwd() {
         Ok(x) => key_text(inout parts, "cwd", x)
-        Err(_) => parts.push(sys.lit("cwd"))
+        Err(_) => parts.push("cwd".bytes())
     }
     key_env(inout parts, "EIDER_HOME")
     key_env(inout parts, "HOME")
@@ -1287,15 +1287,15 @@ fn program_key(a: Args) -> List[u8] uses io, fs {
 
 /// Stops with an error of the compiler itself.
 fn internal[T](m: List[u8]) -> T uses io {
-    io.errln(bytes.concat(sys.lit("eiderc: internal error: "), m))
+    io.errln(bytes.concat("eiderc: internal error: ".bytes(), m))
     env.exit(3)
     panic("exit")
 }
 
 /// Whether EIDER_KEPT is `v` (kept.ei).
 fn kept_is(v: str) -> bool uses io {
-    match env.get(sys.lit("EIDER_KEPT")) {
-        Some(x) => bytes.eq(x, sys.lit(v))
+    match env.get("EIDER_KEPT".bytes()) {
+        Some(x) => bytes.eq(x, v.bytes())
         None => false
     }
 }
@@ -1320,17 +1320,17 @@ fn done_again(c: check.C, p: resolve.Program, seen: kept.Seen, out: llvm.Out, te
         Some(k) => {
             let skip = kept.take(k, keys, lp1, cn1.fns, false)
             let m = kept.unlike(llvm_units.split(gen(lp1, cn1, skip).unwrap(), lp1, llvm_units.Taken(skip.on, k.hashes, k.shared)), full)
-            if m.len() > 0 && !tests { internal[()](bytes.concat(sys.lit("with no body checked, "), m)) }
+            if m.len() > 0 && !tests { internal[()](bytes.concat("with no body checked, ".bytes(), m)) }
         }
-        None => internal[()](sys.lit("what is kept can't be read"))
+        None => internal[()]("what is kept can't be read".bytes())
     }
     // and with every body checked after all
     let mut all: List[bool] = List.new()
     for _ in c3.ir.fns { all.push(true) }
-    if misfit || left == 0 && x.dids.len() > 0 || !check.fill(inout c3, all) { internal[()](sys.lit("what the checks did can't be done again")) }
+    if misfit || left == 0 && x.dids.len() > 0 || !check.fill(inout c3, all) { internal[()]("what the checks did can't be done again".bytes()) }
     let lp = lower.P(c3.ir, c3.t, c3.p.names)
     let m = kept.unlike(llvm_units.split(gen(lp, lower.c_names(lp).unwrap(), llvm.skip_none()).unwrap(), lp, llvm_units.taken_none()), full)
-    if m.len() > 0 { internal[()](bytes.concat(sys.lit("with kept checks, "), m)) }
+    if m.len() > 0 { internal[()](bytes.concat("with kept checks, ".bytes(), m)) }
 }
 
 /// Checks the bodies that check.ei left out and whose code isn't taken from the last build (check.fill).
@@ -1383,7 +1383,7 @@ fn main() uses io, fs, net, clock {
     if a.compile_fail { env.exit(suite.run(a.file)) }
     // `test` with no file, or with a directory: every test of the package there (pkgtest.ei)
     if is(a.cmd, "test") && (a.file.len() == 0 || fs.is_dir(a.file)) {
-        let pdir = if a.file.len() == 0 { sys.lit(".") } else { a.file.copy() }
+        let pdir = if a.file.len() == 0 { ".".bytes() } else { a.file.copy() }
         if a.uses_fn.len() > 0 { env.exit(pkgtest.name_tests(env.args()[0], a.uses_fn, pdir)) }
         env.exit(pkgtest.run(env.args()[0], test_flags(a), a.rerun, a.coverage, a.lcov, pdir, a.test_jobs, a.cov_fns, a.cov_min))
         return
@@ -1402,13 +1402,13 @@ fn main() uses io, fs, net, clock {
     }
     if is(a.cmd, "test") {
         // the program prints its name in a trap: the same in a package run
-        let f = if bytes.starts_with(a.file, sys.lit("./")) { bytes.slice(a.file, 2, a.file.len()) } else { a.file.copy() }
+        let f = if bytes.starts_with(a.file, "./".bytes()) { bytes.slice(a.file, 2, a.file.len()) } else { a.file.copy() }
         a.prog = whole_program(f)
         match a.prog {
             Some(p) => {
                 a.file = f
                 if a.rerun.replay.len() > 0 || a.filter.len() > 0 && bytes.find(p.name, a.filter, 0).is_none() {
-                    io.outln(sys.lit("\n0 tests, 0 failed, 1 filtered out"))
+                    io.outln("\n0 tests, 0 failed, 1 filtered out".bytes())
                     ran(a, driver.Ran(0, List.new(), List.new()))
                 }
             }
@@ -1578,14 +1578,14 @@ fn main() uses io, fs, net, clock {
         let mut any = false
         for i in 0..k.c.p.mods.len() {
             if !resolve.is_generated(k.c.p, i as u32) { continue }
-            if any { io.outln(sys.lit("")) }
+            if any { io.outln("".bytes()) }
             any = true
-            io.outln(bytes.concat(sys.lit("// "), k.c.p.mods[i].path))
+            io.outln(bytes.concat("// ".bytes(), k.c.p.mods[i].path))
             io.out(k.c.p.mods[i].src)
             let t = k.c.p.mods[i].src
-            if t.len() > 0 && t[t.len() - 1] != 10 { io.outln(sys.lit("")) }
+            if t.len() > 0 && t[t.len() - 1] != 10 { io.outln("".bytes()) }
         }
-        if !any { io.errln(sys.lit("eiderc: no module of this program is generated (`import name = comptime ...`)")) }
+        if !any { io.errln("eiderc: no module of this program is generated (`import name = comptime ...`)".bytes()) }
         return
     }
     if is(a.cmd, "expand") {
@@ -1603,7 +1603,7 @@ fn main() uses io, fs, net, clock {
         if a.coverage {
             let mut covered: List[bool] = List.new()
             let mut cpaths: List[List[u8]] = List.new()
-            let here = fs.from_native(fs.cwd().unwrap_or(sys.lit(".")))
+            let here = fs.from_native(fs.cwd().unwrap_or(".".bytes()))
             for mi in 0..c.p.mods.len() {
                 covered.push((mi as u32) != c.p.prelude && c.p.mods[mi].pkg == c.p.mods[0].pkg)
                 cpaths.push(cover.path_from(here, c.p.mods[mi].path))
@@ -1618,7 +1618,7 @@ fn main() uses io, fs, net, clock {
         for m in c.p.mods { paths.push(m.path) }
         let here: List[u8] = match fs.cwd() {
             Ok(x) => x
-            Err(_) => sys.lit(".")
+            Err(_) => ".".bytes()
         }
         let wt = a.wasm || a.wasm_core
         // a program that imports core/crypto links the crypto backend (driver.crypto_libs)
@@ -1682,7 +1682,7 @@ fn main() uses io, fs, net, clock {
         // the bodies that weren't checked, of functions whose code is generated
         let (_, misfit) = check.left_out(c)
         if keep && (misfit && kept_is("check") || !filled(inout c, skip, lp)) {
-            if kept_is("check") { internal[()](sys.lit("the steps of the last build's checks aren't those of this program")) }
+            if kept_is("check") { internal[()]("the steps of the last build's checks aren't those of this program".bytes()) }
             c = check.check_all(ev.p, false, false).c
             lp = lower.P(c.ir, c.t, c.p.names)
             cn = lower.c_names(lp).unwrap()
@@ -1723,7 +1723,7 @@ fn main() uses io, fs, net, clock {
             let mut lls: List[List[u8]] = List.new()
             // in pieces, so that an edit compiles what it changed; `--release`: as one, which the optimizer sees whole
             if a.debug || a.release || !driver.lib_units_on() {
-                lnames.push(sys.lit("prog"))
+                lnames.push("prog".bytes())
                 lls.push(llvm.whole(out))
             } else {
                 for u in llvm_units.split(out, lp, llvm_units.taken_none()) {
@@ -1741,7 +1741,7 @@ fn main() uses io, fs, net, clock {
             // for a test program: what each test reaches
             let mut runs: List[graph.Runs] = List.new()
             if a.debug || !driver.llvm_units_on() {
-                lnames.push(sys.lit("prog"))
+                lnames.push("prog".bytes())
                 lls.push(llvm.whole(out))
                 if is(a.cmd, "test") && !a.coverage { runs = graph.runs(out, a.prog.is_some(), Map.new()).0 }
             } else {
@@ -1756,7 +1756,7 @@ fn main() uses io, fs, net, clock {
                     }
                 }
                 if again {
-                    if !filled(inout c, skip, lp) { internal[()](sys.lit("a kept function can't be checked")) }
+                    if !filled(inout c, skip, lp) { internal[()]("a kept function can't be checked".bytes()) }
                     lp.ir = c.ir
                     lp.t = c.t
                     out = match gen(lp, cn, skip) {
@@ -1783,7 +1783,7 @@ fn main() uses io, fs, net, clock {
                         if m.len() > 0 { internal[()](m) }
                         if is(a.cmd, "test") {
                             let (runs2, _) = graph.runs(out2, a.prog.is_some(), Map.new())
-                            if !graph.same(runs, cn.fns, runs2, cn2.fns) { internal[()](sys.lit("a test doesn't reach what it does without kept code")) }
+                            if !graph.same(runs, cn.fns, runs2, cn2.fns) { internal[()]("a test doesn't reach what it does without kept code".bytes()) }
                         }
                         done_again(c2, ev.p, seen, out2, tests, gen)
                     }
@@ -1837,6 +1837,6 @@ fn main() uses io, fs, net, clock {
     } else if is(a.cmd, "interpret") {
         run_interpreted(c)
     } else if !a.json {
-        io.outln(sys.lit("ok"))
+        io.outln("ok".bytes())
     }
 }

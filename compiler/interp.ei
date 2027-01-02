@@ -29,7 +29,6 @@
 // A function that uses a comptime constant whose evaluation failed is not run either
 // (POISONED): the constant being evaluated fails with it, silently.
 
-import core.sys
 import std.bytes
 import eiderc.ast
 import eiderc.intern
@@ -105,7 +104,7 @@ private const FLOATS: str = "use floating point (f32, f64); it evaluates integer
 private const MAX_DEPTH: u32 = 1000
 private const MAX_STEPS: u64 = 1000000000
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 fn new() -> St { St(List.new(), List.new(), List.new(), List.new(), 0, 0, Map.new(), List.new()) }
 

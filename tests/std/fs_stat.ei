@@ -12,7 +12,7 @@ import std.ioerror
 import std.net
 import std.proc
 
-fn l(s: str) -> List[u8] { sys.lit(s) }
+fn l(s: str) -> List[u8] { s.bytes() }
 
 fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi {
     let dir = l("target/tmp/std_fs_stat")

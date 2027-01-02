@@ -1,16 +1,15 @@
-import core.sys
 import std.io
 import pkg.semver
 
 fn show(s: str) uses io {
-    match semver.parse(sys.lit(s)) {
+    match semver.parse(s.bytes()) {
         Some(v) => io.outln(semver.text(v))
         None => print("invalid")
     }
 }
 
 fn cmp(a: str, b: str) uses io {
-    match (semver.parse(sys.lit(a)), semver.parse(sys.lit(b))) {
+    match (semver.parse(a.bytes()), semver.parse(b.bytes())) {
         (Some(x), Some(y)) => print(semver.compare(x, y))
         _ => print("invalid")
     }

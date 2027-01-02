@@ -4,7 +4,6 @@
 // contained after a park, locks and groups on tasks.
 
 import std.error
-import core.sys
 import std.chan
 import std.event
 import std.fd
@@ -71,7 +70,7 @@ fn pipe_wait() -> String uses io, threads, clock {
     })
     let writer = spawn(|| -> i64 {
         time.sleep_ms(100)
-        match fd.write_all(w, sys.lit("hello")) {
+        match fd.write_all(w, "hello".bytes()) {
             Ok(b) => 0
             Err(e) => 1
         }
@@ -97,7 +96,7 @@ fn two_descriptors() -> String uses io, threads, clock {
     })
     let writer = spawn(|| -> i64 {
         time.sleep_ms(100)
-        match fd.write_all(bw, sys.lit("x")) {
+        match fd.write_all(bw, "x".bytes()) {
             Ok(w) => 0
             Err(e) => 1
         }

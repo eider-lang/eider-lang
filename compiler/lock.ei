@@ -7,7 +7,6 @@
 // the prefix `a.<n>`). eider-pkg validates both files when it writes or fetches; here a
 // file that doesn't parse is reported, and a key nothing reads is noted (the lint `unknown_setting`).
 
-import core.sys
 import std.bytes
 
 /// What the compiler needs of eider.toml: the package name, its entry module (`entry`,
@@ -45,32 +44,32 @@ fn valid_name(n: List[u8]) -> bool {
 /// eider.toml text; Err is a message (`line N: ...`).
 fn manifest(src: List[u8]) -> Result[Manifest, List[u8]] {
     let doc = parse(src)?
-    let name = text_at(doc, sys.lit("package.name"))
-    if name.len() == 0 { return Err(sys.lit("no `name` in [package]")) }
-    if !valid_name(name) { return Err(sys.lit("the package name must be lowercase letters, digits and `_`, starting with a letter")) }
-    let mut entry = text_at(doc, sys.lit("package.entry"))
-    if entry.len() == 0 { entry = bytes.concat(name, sys.lit(".ei")) }
-    let deps = children(doc, sys.lit("deps"))
+    let name = text_at(doc, "package.name".bytes())
+    if name.len() == 0 { return Err("no `name` in [package]".bytes()) }
+    if !valid_name(name) { return Err("the package name must be lowercase letters, digits and `_`, starting with a letter".bytes()) }
+    let mut entry = text_at(doc, "package.entry".bytes())
+    if entry.len() == 0 { entry = bytes.concat(name, ".ei".bytes()) }
+    let deps = children(doc, "deps".bytes())
     let mut grants: List[List[List[u8]]] = List.new()
     for d in deps {
-        let mut k = sys.lit("deps.")
+        let mut k = "deps.".bytes()
         bytes.append(inout k, d)
-        bytes.append(inout k, sys.lit(".uses"))
+        bytes.append(inout k, ".uses".bytes())
         grants.push(items_at(doc, k))
     }
     // [lints]: `name = "level"` in file order (compiler/lint.ei)
-    let lints = children(doc, sys.lit("lints"))
+    let lints = children(doc, "lints".bytes())
     let mut levels: List[List[u8]] = List.new()
-    for l in lints { levels.push(text_at(doc, bytes.concat(sys.lit("lints."), l))) }
-    let has_ffi = children(doc, sys.lit("ffi")).len() > 0
-    Ok(Manifest(name, entry, text_at(doc, sys.lit("package.main")), deps, grants, text_at(doc, sys.lit("package.eider")), lints, levels, has_ffi, items_at(doc, sys.lit("ffi.symbols")), items_at(doc, sys.lit("ffi.libs")), bytes.eq(text_at(doc, sys.lit("package.sandbox")), sys.lit("true")), unknown(doc)))
+    for l in lints { levels.push(text_at(doc, bytes.concat("lints.".bytes(), l))) }
+    let has_ffi = children(doc, "ffi".bytes()).len() > 0
+    Ok(Manifest(name, entry, text_at(doc, "package.main".bytes()), deps, grants, text_at(doc, "package.eider".bytes()), lints, levels, has_ffi, items_at(doc, "ffi.symbols".bytes()), items_at(doc, "ffi.libs".bytes()), bytes.eq(text_at(doc, "package.sandbox".bytes()), "true".bytes()), unknown(doc)))
 }
 
 /// The keys of eider.toml, by table (packages/pkg/manifest.ei, `known`, has the same: `eider fetch` refuses others).
 private fn keys_of(table: List[u8]) -> List[str] {
     let mut out: List[str] = List.new()
     for (t, k) in [("package", "name"), ("package", "version"), ("package", "entry"), ("package", "main"), ("package", "description"), ("package", "eider"), ("package", "sandbox"), ("crypto", "provider"), ("ffi", "symbols"), ("ffi", "libs"), ("build", "target"), ("policy", "deny"), ("policy", "allow"), ("deps", "path"), ("deps", "git"), ("deps", "version"), ("deps", "rev"), ("deps", "uses"), ("deps", "toolchain")] {
-        if bytes.eq(table, sys.lit(t)) { out.push(k) }
+        if bytes.eq(table, t.bytes()) { out.push(k) }
     }
     out
 }
@@ -81,7 +80,7 @@ fn tables() -> List[str] { List["package", "deps", "policy", "lints", "build", "
 /// What `k` may have been meant as: the names at its place.
 fn names_beside(k: Unknown) -> List[List[u8]] {
     let names = if k.table { tables() } else { keys_of(bytes.split(k.key, 46)[0]) }
-    names.map(|n: str| -> List[u8] sys.lit(n))
+    names.map(|n: str| -> List[u8] n.bytes())
 }
 
 private fn unknown(doc: List[Entry]) -> List[Unknown] {
@@ -90,16 +89,16 @@ private fn unknown(doc: List[Entry]) -> List[Unknown] {
         let ks = bytes.split(e.key, 46)
         let table = ks[0]
         let mut known = false
-        for t in tables() { if bytes.eq(table, sys.lit(t)) { known = true } }
+        for t in tables() { if bytes.eq(table, t.bytes()) { known = true } }
         if !known {
             // the table once, not each of its keys
             if !out.any(|u: Unknown| -> bool u.table && bytes.eq(u.key, table)) { out.push(Unknown(table, e.line, true)) }
             continue
         }
         // [lints] is judged by lint.ei; a table's own header, and `[deps.<name>]`
-        let at: usize = if bytes.eq(table, sys.lit("deps")) { 2 } else { 1 }
-        if bytes.eq(table, sys.lit("lints")) || ks.len() <= at { continue }
-        if !keys_of(table).any(|n: str| -> bool bytes.eq(ks[at], sys.lit(n))) { out.push(Unknown(e.key, e.line, false)) }
+        let at: usize = if bytes.eq(table, "deps".bytes()) { 2 } else { 1 }
+        if bytes.eq(table, "lints".bytes()) || ks.len() <= at { continue }
+        if !keys_of(table).any(|n: str| -> bool bytes.eq(ks[at], n.bytes())) { out.push(Unknown(e.key, e.line, false)) }
     }
     out
 }
@@ -111,23 +110,23 @@ fn lockfile(src: List[u8]) -> Result[List[Locked], List[u8]] {
     let mut out: List[Locked] = List.new()
     let mut n: u64 = 0
     while true {
-        let mut pre = sys.lit("package.")
+        let mut pre = "package.".bytes()
         bytes.append(inout pre, bytes.from_u64(n))
         pre.push(46)
-        let name = text_at(doc, bytes.concat(pre, sys.lit("name")))
+        let name = text_at(doc, bytes.concat(pre, "name".bytes()))
         if name.len() == 0 { break }
-        let source = text_at(doc, bytes.concat(pre, sys.lit("source")))
+        let source = text_at(doc, bytes.concat(pre, "source".bytes()))
         let none: List[u8] = List.new()
-        if bytes.starts_with(source, sys.lit("path+")) {
+        if bytes.starts_with(source, "path+".bytes()) {
             out.push(Locked(name, false, false, bytes.slice(source, 5, source.len()), none))
-        } else if bytes.starts_with(source, sys.lit("toolchain+")) {
+        } else if bytes.starts_with(source, "toolchain+".bytes()) {
             out.push(Locked(name, false, true, bytes.slice(source, 10, source.len()), none))
-        } else if bytes.starts_with(source, sys.lit("git+")) {
-            out.push(Locked(name, true, false, none, text_at(doc, bytes.concat(pre, sys.lit("hash")))))
+        } else if bytes.starts_with(source, "git+".bytes()) {
+            out.push(Locked(name, true, false, none, text_at(doc, bytes.concat(pre, "hash".bytes()))))
         } else {
-            let mut m = sys.lit("package `")
+            let mut m = "package `".bytes()
             bytes.append(inout m, name)
-            bytes.append(inout m, sys.lit("` has no `path+`, `git+` or `toolchain+` source"))
+            bytes.append(inout m, "` has no `path+`, `git+` or `toolchain+` source".bytes())
             return Err(m)
         }
         n += 1
@@ -155,10 +154,10 @@ private type P = { src: List[u8], i: usize, line: u32 }
 private type Count = { name: List[u8], n: u64 }
 
 private fn fail(p: P, m: str) -> List[u8] {
-    let mut out = sys.lit("line ")
+    let mut out = "line ".bytes()
     bytes.append(inout out, bytes.from_u64(p.line as u64))
-    bytes.append(inout out, sys.lit(": "))
-    bytes.append(inout out, sys.lit(m))
+    bytes.append(inout out, ": ".bytes())
+    bytes.append(inout out, m.bytes())
     out
 }
 
@@ -327,7 +326,7 @@ private fn value(inout p: P, k: List[u8], inout out: List[Entry]) -> Result[bool
     }
     if !any { return Err(fail(p, "expected a value")) }
     // the one boolean the compiler reads: `sandbox` under [package]
-    if !bytes.eq(k, sys.lit("package.sandbox")) { word = List.new() }
+    if !bytes.eq(k, "package.sandbox".bytes()) { word = List.new() }
     out.push(Entry(k, word, none, p.line))
     Ok(true)
 }

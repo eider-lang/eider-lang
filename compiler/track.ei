@@ -17,7 +17,6 @@
 //
 // A recorder that is off records nothing and the functions are std/fs's.
 
-import core.sys
 import std.ioerror
 import std.bytes
 import std.fs
@@ -61,26 +60,26 @@ private fn names_sig(names: List[List[u8]]) -> List[u8] {
     v
 }
 
-private fn flag(b: bool) -> List[u8] { if b { sys.lit("1") } else { sys.lit("0") } }
+private fn flag(b: bool) -> List[u8] { if b { "1".bytes() } else { "0".bytes() } }
 
 private fn kind_val(k: fs.Kind) -> List[u8] {
     match k {
-        fs.Missing => sys.lit("0")
-        fs.File => sys.lit("1")
-        fs.Dir => sys.lit("2")
-        fs.Link => sys.lit("4")
-        _ => sys.lit("9")
+        fs.Missing => "0".bytes()
+        fs.File => "1".bytes()
+        fs.Dir => "2".bytes()
+        fs.Link => "4".bytes()
+        _ => "9".bytes()
     }
 }
 
 private fn canon_val(r: Result[List[u8], ioerror.Error]) -> List[u8] {
     match r {
         Ok(c) => {
-            let mut v = sys.lit("=")
+            let mut v = "=".bytes()
             bytes.append(inout v, c)
             v
         }
-        Err(_) => sys.lit("!")
+        Err(_) => "!".bytes()
     }
 }
 
@@ -121,7 +120,7 @@ fn read(inout r: Rec, path: List[u8]) -> Result[List[u8], ioerror.Error] uses fs
     if r.on {
         match got {
             Ok(t) => note(inout r, READ, path, sig(t))
-            Err(_) => note(inout r, READ, path, sys.lit("!"))
+            Err(_) => note(inout r, READ, path, "!".bytes())
         }
     }
     got
@@ -156,7 +155,7 @@ fn list(inout r: Rec, path: List[u8]) -> Result[List[List[u8]], ioerror.Error] u
     if r.on {
         match l {
             Ok(names) => note(inout r, LIST, path, names_sig(names))
-            Err(_) => note(inout r, LIST, path, sys.lit("!"))
+            Err(_) => note(inout r, LIST, path, "!".bytes())
         }
     }
     l
@@ -184,7 +183,7 @@ fn holds(kind: u8, path: List[u8], val: List[u8]) -> bool uses fs {
     if kind == LIST {
         return match fs.list(path) {
             Ok(names) => bytes.eq(names_sig(names), val)
-            Err(_) => bytes.eq(val, sys.lit("!"))
+            Err(_) => bytes.eq(val, "!".bytes())
         }
     }
     if kind == READ {
@@ -195,7 +194,7 @@ fn holds(kind: u8, path: List[u8], val: List[u8]) -> bool uses fs {
                 pre.push(58)
                 bytes.starts_with(val, pre) && bytes.eq(sig(t), val)
             }
-            Err(_) => bytes.eq(val, sys.lit("!"))
+            Err(_) => bytes.eq(val, "!".bytes())
         }
     }
     false

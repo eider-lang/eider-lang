@@ -141,7 +141,6 @@
 //   (S_BINARY's == and <, S_PRINT and Map keys go through the same glue; a type in
 //   Ir.impls uses its own function there)
 
-import core.sys
 import std.bytes
 import eiderc.ast
 import eiderc.intern
@@ -649,7 +648,7 @@ fn add_export(inout ir: Ir, f: u32, name: List[u8]) {
 
 private type Out = { b: List[u8] }
 
-private fn put(inout o: Out, s: str) { bytes.append(inout o.b, sys.lit(s)) }
+private fn put(inout o: Out, s: str) { bytes.append(inout o.b, s.bytes()) }
 private fn putb(inout o: Out, s: List[u8]) { bytes.append(inout o.b, s) }
 private fn putn(inout o: Out, n: u64) { bytes.append(inout o.b, bytes.from_u64(n)) }
 private fn putty(inout o: Out, t: types.Types, names: intern.Interner, ty: u32) { types.show_into(inout o.b, t, names, ty) }

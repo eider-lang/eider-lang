@@ -66,7 +66,7 @@ fn same(a: List[List[u8]], b: List[List[u8]]) -> bool { minus(a, b).len() == 0 &
 /// `a, b, c`, or `nothing` for none.
 fn list(xs: List[List[u8]]) -> String {
     if xs.len() == 0 { return String.from("nothing") }
-    text(bytes.join(xs, sys.lit(", ")))
+    text(bytes.join(xs, ", ".bytes()))
 }
 
 /// Comma-separated capability names from the command line (`net,io` or `net, io`).
@@ -138,13 +138,13 @@ private fn quote(s: List[u8]) -> List[u8] {
 fn quoted_list(xs: List[List[u8]]) -> List[u8] {
     let mut q: List[List[u8]] = List.new()
     for x in xs { q.push(quote(x)) }
-    bytes.join(q, sys.lit(", "))
+    bytes.join(q, ", ".bytes())
 }
 
 /// The line `uses = ["a", "b"]`, with `indent` before it.
 private fn uses_line(indent: List[u8], caps: List[List[u8]]) -> List[u8] {
     let mut l = indent.copy()
-    bytes.append(inout l, sys.lit("uses = ["))
+    bytes.append(inout l, "uses = [".bytes())
     bytes.append(inout l, quoted_list(caps))
     l.push(93)
     l
@@ -187,7 +187,7 @@ private fn indent_of(line: List[u8]) -> List[u8] {
 
 /// Is `code` the key `k` followed by `=`?
 private fn is_key(code: List[u8], k: str) -> bool {
-    let key = sys.lit(k)
+    let key = k.bytes()
     if !bytes.starts_with(code, key) { return false }
     let rest = bytes.trim(bytes.slice(code, key.len(), code.len()))
     rest.len() > 0 && rest[0] == 61
@@ -228,7 +228,7 @@ private fn array_end(lines: List[List[u8]], from: usize) -> Option[(usize, usize
 /// is kept byte for byte. Err when there is no `[deps.<name>]` table.
 fn set_uses(src: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[List[u8], error.Failure] {
     let lines = bytes.split(src, 10)
-    let mut header = sys.lit("[deps.")
+    let mut header = "[deps.".bytes()
     bytes.append(inout header, name)
     header.push(93)
     let mut h: Option[usize] = None
@@ -284,7 +284,7 @@ fn set_uses(src: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[List[
                 out.push(lines[j])
                 j += 1
             }
-            return Ok(bytes.join(out, sys.lit("\n")))
+            return Ok(bytes.join(out, "\n".bytes()))
         }
         u += 1
     }
@@ -307,5 +307,5 @@ fn set_uses(src: List[u8], name: List[u8], caps: List[List[u8]]) -> Result[List[
         out.push(lines[j])
         j += 1
     }
-    Ok(bytes.join(out, sys.lit("\n")))
+    Ok(bytes.join(out, "\n".bytes()))
 }

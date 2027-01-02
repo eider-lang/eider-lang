@@ -2,9 +2,8 @@
 //!
 //! A deterministic PRNG, a tokenizer for Eider source over bytes, and the two mutation
 //! strategies: `semantic` (type names, literals, identifiers, operators, let/mut) and
-//! `wild` (any token replaced, deleted, extended or prefixed). Pure apart from `sys.lit`.
+//! `wild` (any token replaced, deleted, extended or prefixed). Pure.
 
-import core.sys
 import std.bytes
 
 // ---- PRNG: a 64-bit LCG (Knuth's MMIX constants), wrapping arithmetic only
@@ -47,7 +46,7 @@ type Tables = {
 }
 
 /// `~`-separated words (no entry contains `~`).
-private fn words(s: str) -> List[List[u8]] { bytes.split(sys.lit(s), 126) }
+private fn words(s: str) -> List[List[u8]] { bytes.split(s.bytes(), 126) }
 
 fn tables() -> Tables {
     Tables(

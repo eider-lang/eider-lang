@@ -2,7 +2,6 @@
 // first, in a thread and in a task (a task's wait is one registration with the poller; an unpark
 // from another thread ends it at once, and one left before the wait is taken by it).
 
-import core.sys
 import std.fd
 import std.sync
 import std.task
@@ -30,7 +29,7 @@ fn in_thread() uses io, clock {
     pk.unpark()
     print("permit left before: {once(p, pk, 1000)}")
     print("permit taken: {once(p, pk, 20)}")
-    let z = fd.write_all(p.w, sys.lit("x"))
+    let z = fd.write_all(p.w, "x".bytes())
     print("readable: {once(p, pk, 1000)}")
     let r = fd.read(p.r, 10)
     pk.close()
@@ -59,7 +58,7 @@ fn in_task() uses io, threads, clock {
     let waiter2 = spawn(|| -> String { String.from(once(pr, pk, 10000)) })
     let writer = spawn(|| -> i64 {
         time.sleep_ms(100)
-        match fd.write_all(pr.w, sys.lit("y")) {
+        match fd.write_all(pr.w, "y".bytes()) {
             Ok(n) => 0
             Err(e) => 1
         }

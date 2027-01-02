@@ -6,7 +6,6 @@
 // EIDER_HOME=compiler/tests/pkgs/home); the toolchain's std and core. Variant names print
 // with the module's stem.
 import std.io
-import core.sys
 import geo
 import geo.util as gu
 import shapes
@@ -16,7 +15,7 @@ import net
 import "cache"
 
 fn main() uses io {
-    io.outln(sys.lit(util.name()))
+    io.outln(util.name().bytes())
     print(gu.name())
     print(su.name())
     print(geo.area(6, 7))

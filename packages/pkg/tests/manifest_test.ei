@@ -2,13 +2,12 @@
 // std/serialization, #174): what a manifest gives, the errors with their lines, the order in
 // which they are found, what is not valid TOML, and what is outside the TOML the compiler's reader takes.
 
-import core.sys
 import std.bytes
 import std.io
 import pkg.manifest
 
 fn put(inout l: List[u8], label: str, v: List[u8]) {
-    bytes.append(inout l, sys.lit(label))
+    bytes.append(inout l, label.bytes())
     bytes.append(inout l, v)
 }
 
@@ -18,8 +17,8 @@ fn show(label: str, text: str) uses io { show_text(label, text.bytes()) }
 fn showp(label: str, rest: str) uses io { show_text(label, bytes.concat(P.bytes(), rest.bytes())) }
 
 fn show_text(label: str, text: List[u8]) uses io {
-    io.outln(bytes.concat(sys.lit("-- "), sys.lit(label)))
-    match manifest.parse(text, sys.lit("eider.toml"), sys.lit("/p")) {
+    io.outln(bytes.concat("-- ".bytes(), label.bytes()))
+    match manifest.parse(text, "eider.toml".bytes(), "/p".bytes()) {
         Err(e) => io.outln(e.to_string().bytes())
         Ok(m) => {
             let mut l = m.name.copy()
@@ -28,7 +27,7 @@ fn show_text(label: str, text: List[u8]) uses io {
             put(inout l, " main=", m.main)
             io.outln(l)
             for d in m.deps {
-                let mut x = sys.lit("  dep ")
+                let mut x = "  dep ".bytes()
                 bytes.append(inout x, d.name)
                 match d.source {
                     manifest.Path(p) => put(inout x, " path=", p)
@@ -39,20 +38,20 @@ fn show_text(label: str, text: List[u8]) uses io {
                     }
                     manifest.Toolchain => put(inout x, " toolchain", List.new())
                 }
-                put(inout x, " uses=", bytes.join(d.grants, sys.lit(",")))
+                put(inout x, " uses=", bytes.join(d.grants, ",".bytes()))
                 put(inout x, " line=", bytes.from_u64(d.line as u64))
                 io.outln(x)
             }
             if m.policy.deny.len() > 0 {
-                let mut x = sys.lit("  deny ")
-                bytes.append(inout x, bytes.join(m.policy.deny, sys.lit(",")))
+                let mut x = "  deny ".bytes()
+                bytes.append(inout x, bytes.join(m.policy.deny, ",".bytes()))
                 put(inout x, " line=", bytes.from_u64(m.policy.deny_line as u64))
                 io.outln(x)
             }
             for a in m.policy.allow {
-                let mut x = sys.lit("  allow ")
+                let mut x = "  allow ".bytes()
                 bytes.append(inout x, a.cap)
-                put(inout x, ": ", bytes.join(a.pkgs, sys.lit(",")))
+                put(inout x, ": ", bytes.join(a.pkgs, ",".bytes()))
                 put(inout x, " line=", bytes.from_u64(a.line as u64))
                 io.outln(x)
             }
@@ -69,7 +68,7 @@ fn main() uses io {
     show("tables in any order; dependencies in the order of the file", "[deps.b]\npath = \"b\"\n[policy.allow]\nnet = [\"b\"]\n[package]\nname = \"app\"\nversion = \"0.1.0\"\n[deps.a]\npath = \"a\"\n")
     showp("a table with nothing in it declares nothing", "[deps.later]\n[workspace]\n[deps]\nx = {{}}\n")
 
-    io.outln(sys.lit("== errors: the first in this order"))
+    io.outln("== errors: the first in this order".bytes())
     showp("a key that is not known, wherever it is", "verison = \"1\"\n")
     show("the first unknown key in the order of the file, before anything else", "[deps.x]\npath = 5\nbogus = 1\n[package]\nname = 7\nother = 2\n")
     showp("in an inline table", "[deps]\nx = {{ path = \"x\", branch = \"main\" }}\n")
@@ -128,7 +127,7 @@ fn main() uses io {
     showp("[build] target is a string", "[build]\ntarget = [\"a\"]\n")
     showp("[build] has no other key", "[build]\nstatic = true\n")
 
-    io.outln(sys.lit("== syntax: what is not TOML, or not the TOML the compiler's reader takes, with line and column"))
+    io.outln("== syntax: what is not TOML, or not the TOML the compiler's reader takes, with line and column".bytes())
     showp("a key twice", "name = \"b\"\n")
     showp("a table twice", "[deps.x]\npath = \"x\"\n[package]\nentry = \"e.ei\"\n")
     show("a string that does not end", "[package]\nname = \"app\nversion = \"0.1.0\"\n")

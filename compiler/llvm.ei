@@ -178,7 +178,7 @@ private type E = {
 
 // ---- text
 
-/// The bytes of a literal (one copy, where sys.lit reads them one by one).
+/// The bytes of a literal.
 private fn lit(s: str) -> List[u8] { s.bytes() }
 
 private fn w(inout e: E, s: str) { bytes.append(inout e.o, lit(s)) }

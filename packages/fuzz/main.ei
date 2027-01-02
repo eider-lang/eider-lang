@@ -52,10 +52,10 @@ type Res = { code: i32, out: List[u8], err: List[u8] }
 /// The counters of a campaign.
 type Stats = { ok: u64, unsup: u64, failed: u64, foreign: u64, built: u64, warned: u64, ran: u64, segv: u64, slow: u64 }
 
-fn is(a: List[u8], s: str) -> bool { bytes.eq(a, sys.lit(s)) }
+fn is(a: List[u8], s: str) -> bool { bytes.eq(a, s.bytes()) }
 
 fn has(hay: List[u8], s: str) -> bool {
-    match bytes.find(hay, sys.lit(s), 0) {
+    match bytes.find(hay, s.bytes(), 0) {
         Some(_) => true
         None => false
     }
@@ -72,9 +72,9 @@ fn int(n: i32) -> List[u8] { bytes.from_i64(n as i64) }
 
 /// The `.ei` files directly in `dir` (leftover fuzz_*.ei mutants excluded), as paths.
 fn ei_files(dir: str, inout out: List[List[u8]]) -> Result[bool, error.Failure] uses fs {
-    let d = sys.lit(dir)
+    let d = dir.bytes()
     for n in fs.list(d)? {
-        if bytes.ends_with(n, sys.lit(".ei")) && !bytes.starts_with(n, sys.lit("fuzz_")) {
+        if bytes.ends_with(n, ".ei".bytes()) && !bytes.starts_with(n, "fuzz_".bytes()) {
             out.push(fs.join(d, n))
         }
     }
@@ -87,17 +87,17 @@ fn default_seeds() -> Result[List[List[u8]], error.Failure] uses fs {
     ei_files("compiler/tests/check/fail", inout s)?
     ei_files("compiler/tests/check/multi", inout s)?
     ei_files("compiler/tests/ir", inout s)?
-    s.push(sys.lit("tests/run/order.ei"))
-    s.push(sys.lit("tests/run/warehouse.ei"))
-    s.push(sys.lit("tests/run/modules.ei"))
-    s.push(sys.lit("examples/warehouse.ei"))
+    s.push("tests/run/order.ei".bytes())
+    s.push("tests/run/warehouse.ei".bytes())
+    s.push("tests/run/modules.ei".bytes())
+    s.push("examples/warehouse.ei".bytes())
     Ok(fs.sort(s))
 }
 
 fn env_or(name: str, dflt: str) -> List[u8] uses io {
-    match env.get(sys.lit(name)) {
+    match env.get(name.bytes()) {
         Some(v) => v
-        None => sys.lit(dflt)
+        None => dflt.bytes()
     }
 }
 
@@ -144,11 +144,11 @@ fn exec(argv: List[List[u8]], ms: i64) -> Result[Res, error.Failure] uses io, fs
 fn compile(compiler: List[u8], cmd: str, json: bool, path: List[u8], out: List[u8]) -> Result[Res, error.Failure] uses io, fs, net {
     let mut a: List[List[u8]] = List.new()
     a.push(compiler)
-    a.push(sys.lit(cmd))
-    if json { a.push(sys.lit("--json")) }
+    a.push(cmd.bytes())
+    if json { a.push("--json".bytes()) }
     a.push(path)
     if out.len() > 0 {
-        a.push(sys.lit("-o"))
+        a.push("-o".bytes())
         a.push(out)
     }
     exec(a, 30000)
@@ -169,7 +169,7 @@ fn well_formed(out: List[u8]) -> bool {
     for i in 0..ls.len() {
         let l = ls[i]
         if json_code(l).len() == 0 {
-            if i + 1 < ls.len() || !bytes.starts_with(l, sys.lit("{{\"note\":")) { return false }
+            if i + 1 < ls.len() || !bytes.starts_with(l, "{{\"note\":".bytes()) { return false }
         }
         for j in 0..i {
             if bytes.eq(ls[j], l) { return false }
@@ -181,7 +181,7 @@ fn well_formed(out: List[u8]) -> bool {
 /// The code of a `check --json` diagnostic (`{"error":"E0101",...}`), or "" if `out` isn't one.
 fn json_code(out: List[u8]) -> List[u8] {
     let none: List[u8] = List.new()
-    if !bytes.starts_with(out, sys.lit("{{\"error\":\"")) { return none }
+    if !bytes.starts_with(out, "{{\"error\":\"".bytes()) { return none }
     match bytes.find_byte(out, 34, 10) {
         Some(e) => bytes.slice(out, 10, e)
         None => none
@@ -190,7 +190,7 @@ fn json_code(out: List[u8]) -> List[u8] {
 
 /// Whether `err` (human-readable diagnostics) reports `error[<code>]`.
 fn reports(err: List[u8], code: List[u8]) -> bool {
-    let mut want = sys.lit("error[")
+    let mut want = "error[".bytes()
     bytes.append(inout want, code)
     want.push(93)
     match bytes.find(err, want, 0) {
@@ -224,22 +224,22 @@ fn tally(inout keys: List[List[u8]], inout counts: List[u64], code: List[u8]) {
 /// `FAIL <what> <kept mutant>` and the evidence, one line each.
 fn report(what: List[u8], keep: List[u8], r: Res, detail: List[u8]) uses io {
     let mut l1: List[List[u8]] = List.new()
-    l1.push(sys.lit("FAIL "))
+    l1.push("FAIL ".bytes())
     l1.push(what)
-    l1.push(sys.lit(" "))
+    l1.push(" ".bytes())
     l1.push(keep)
     line(l1)
     let mut l2: List[List[u8]] = List.new()
-    l2.push(sys.lit("  exit "))
+    l2.push("  exit ".bytes())
     l2.push(int(r.code))
-    l2.push(sys.lit(": "))
+    l2.push(": ".bytes())
     l2.push(bytes.slice(r.out, 0, 300))
-    l2.push(sys.lit(" "))
+    l2.push(" ".bytes())
     l2.push(bytes.slice(r.err, 0, 300))
     line(l2)
     if detail.len() > 0 {
         let mut l3: List[List[u8]] = List.new()
-        l3.push(sys.lit("  "))
+        l3.push("  ".bytes())
         l3.push(bytes.slice(detail, 0, 300))
         line(l3)
     }
@@ -251,7 +251,7 @@ type Verdict = { what: List[u8], res: Res, detail: List[u8], code: List[u8] }
 
 fn verdict(what: str, r: Res, detail: List[u8]) -> Verdict {
     let none: List[u8] = List.new()
-    Verdict(sys.lit(what), r, detail, none)
+    Verdict(what.bytes(), r, detail, none)
 }
 
 /// Hold mutant `path` to the invariants (top of file); counts what it built and ran in `st`.
@@ -272,7 +272,7 @@ fn judge(o: Opts, path: List[u8], src: List[u8], bin: List[u8], inout st: Stats)
     if o.reference.len() > 0 {
         let w = compile(o.reference, "check", true, path, none)?
         if !bytes.eq(first_line(w.out), first_line(c.out)) || w.code != c.code {
-            let mut d = sys.lit("REF: ")
+            let mut d = "REF: ".bytes()
             bytes.append(inout d, w.out)
             return Ok(verdict("ref (check --json differs)", c, d))
         }
@@ -280,10 +280,10 @@ fn judge(o: Opts, path: List[u8], src: List[u8], bin: List[u8], inout st: Stats)
     let e = compile(o.eiderc, "emit-llvm", false, path, none)?
     if c.code == 0 {
         // a module with no `main` (`// mode: test`, a library) is accepted by `check` since 0.4.0 (#140); emit-llvm of it is E0112
-        if e.code != 0 && !reports(e.err, sys.lit("E0112")) { return Ok(verdict("emit-llvm (fails where check succeeds)", e, none)) }
+        if e.code != 0 && !reports(e.err, "E0112".bytes()) { return Ok(verdict("emit-llvm (fails where check succeeds)", e, none)) }
     } else {
         if e.code != 1 || !reports(e.err, code) {
-            let mut d = sys.lit("check: ")
+            let mut d = "check: ".bytes()
             bytes.append(inout d, c.out)
             return Ok(verdict("emit-llvm (does not fail like check)", e, d))
         }
@@ -291,7 +291,7 @@ fn judge(o: Opts, path: List[u8], src: List[u8], bin: List[u8], inout st: Stats)
     // an `extern "c"` fn may name a symbol nothing defines, and calling one is unmanaged code
     if c.code == 0 && has(src, "extern") { st.foreign += 1 }
     // (nor is a module with no `main` built or run: emit-llvm said E0112 above)
-    let library = e.code != 0 && reports(e.err, sys.lit("E0112"))
+    let library = e.code != 0 && reports(e.err, "E0112".bytes())
     if c.code == 0 && !has(src, "extern") && !library {
         let b = compile(o.eiderc, "build", false, path, bin)?
         if b.code != 0 { return Ok(verdict("build (a checked program does not build)", b, none)) }
@@ -302,7 +302,7 @@ fn judge(o: Opts, path: List[u8], src: List[u8], bin: List[u8], inout st: Stats)
         let r = exec(a, 10000)?
         if r.code == -1 {
             st.slow += 1
-        } else if r.code == 77 && bytes.find(r.err, sys.lit("stack-overflow"), 0).is_some() {
+        } else if r.code == 77 && bytes.find(r.err, "stack-overflow".bytes(), 0).is_some() {
             // unbounded recursion: a defined crash (core/RUNTIME.md "Stack overflow"), counted with the SIGSEGVs
             st.segv += 1
         } else if r.code == 77 {
@@ -318,7 +318,7 @@ fn judge(o: Opts, path: List[u8], src: List[u8], bin: List[u8], inout st: Stats)
         }
     }
     let mut v = verdict("", c, none)
-    v.code = if code.len() == 0 { sys.lit("ok") } else { code }
+    v.code = if code.len() == 0 { "ok".bytes() } else { code }
     Ok(v)
 }
 
@@ -328,21 +328,21 @@ fn campaign(o: Opts) -> Result[bool, error.Failure] uses io, fs, net {
     let mut st = Stats(0, 0, 0, 0, 0, 0, 0, 0, 0)
     let mut keys: List[List[u8]] = List.new()
     let mut counts: List[u64] = List.new()
-    fs.mkdir_all(sys.lit("target/fuzz"))?
-    let bin = sys.lit("target/fuzz/prog")
+    fs.mkdir_all("target/fuzz".bytes())?
+    let bin = "target/fuzz/prog".bytes()
     let mut k: u64 = 0
     while k < o.count {
         let seed = fuzz.pick(inout r, o.seeds)
         let mutant = fuzz.mutate(t, fs.read(seed)?, inout r, o.wild)
         let dir = fs.dirname(seed)
-        let path = fs.join(dir, sys.lit("fuzz_tmp.ei"))
+        let path = fs.join(dir, "fuzz_tmp.ei".bytes())
         fs.write(path, mutant)?
         let v = judge(o, path, mutant, bin, inout st)?
         if v.what.len() > 0 {
             st.failed += 1
-            let mut name = sys.lit("fuzz_")
+            let mut name = "fuzz_".bytes()
             bytes.append(inout name, num(k))
-            bytes.append(inout name, sys.lit(".ei"))
+            bytes.append(inout name, ".ei".bytes())
             let keep = fs.join(dir, name)
             fs.write(keep, mutant)?
             report(v.what, keep, v.res, v.detail)
@@ -356,25 +356,25 @@ fn campaign(o: Opts) -> Result[bool, error.Failure] uses io, fs, net {
         k += 1
     }
     let mut s: List[List[u8]] = List.new()
-    s.push(sys.lit(r"{'ok': "))
+    s.push((r"{'ok': ").bytes())
     s.push(num(st.ok))
-    s.push(sys.lit(", 'unsupported': "))
+    s.push(", 'unsupported': ".bytes())
     s.push(num(st.unsup))
-    s.push(sys.lit(", 'failed': "))
+    s.push(", 'failed': ".bytes())
     s.push(num(st.failed))
-    s.push(sys.lit(", 'not built (extern)': "))
+    s.push(", 'not built (extern)': ".bytes())
     s.push(num(st.foreign))
-    s.push(sys.lit(", 'built': "))
+    s.push(", 'built': ".bytes())
     s.push(num(st.built))
-    s.push(sys.lit(", 'C warnings': "))
+    s.push(", 'C warnings': ".bytes())
     s.push(num(st.warned))
-    s.push(sys.lit(", 'ran': "))
+    s.push(", 'ran': ".bytes())
     s.push(num(st.ran))
-    s.push(sys.lit(", 'SIGSEGV': "))
+    s.push(", 'SIGSEGV': ".bytes())
     s.push(num(st.segv))
-    s.push(sys.lit(", 'run timeouts': "))
+    s.push(", 'run timeouts': ".bytes())
     s.push(num(st.slow))
-    s.push(sys.lit(r"}"))
+    s.push((r"}").bytes())
     line(s)
     let mut c: List[List[u8]] = List.new()
     for i in 0..keys.len() {
@@ -383,8 +383,8 @@ fn campaign(o: Opts) -> Result[bool, error.Failure] uses io, fs, net {
         bytes.append(inout kv, num(counts[i]))
         c.push(kv)
     }
-    io.outln(bytes.join(c, sys.lit(" ")))
-    fs.remove_all(sys.lit("target/fuzz"))?
+    io.outln(bytes.join(c, " ".bytes()))
+    fs.remove_all("target/fuzz".bytes())?
     Ok(st.failed == 0)
 }
 

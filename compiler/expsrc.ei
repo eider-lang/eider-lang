@@ -16,7 +16,6 @@
 // It is for reading: the text is meant to be understood, not compiled again (the IR is what
 // the backends use, `eiderc expand --ir` prints that).
 
-import core.sys
 import std.bytes
 import eiderc.ast
 import eiderc.intern
@@ -47,10 +46,10 @@ private type St = {
     out: List[u8],
 }
 
-private fn put(inout st: St, x: str) { bytes.append(inout st.out, sys.lit(x)) }
+private fn put(inout st: St, x: str) { bytes.append(inout st.out, x.bytes()) }
 private fn putb(inout st: St, x: List[u8]) { bytes.append(inout st.out, x) }
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 private fn cat(a: List[u8], b: List[u8]) -> List[u8] { bytes.concat(a, b) }
 

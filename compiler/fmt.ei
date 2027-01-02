@@ -19,12 +19,11 @@
 // string table, Newline tokens apart from the ones at the ends) and formatting it again
 // must change nothing; otherwise `format` reports a failure instead of text.
 
-import core.sys
 import std.bytes
 import eiderc.intern
 import eiderc.lex
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 /// The result of `format`: the text, or why there is none.
 private type Fmt = { ok: bool, text: List[u8], why: List[u8] }

@@ -2,7 +2,6 @@
 // when the last one goes (#300). To 0.10.7 `.copy()` made a second owner of the same number:
 // the first to go closed it under the other, and the second closed whatever had the number by then.
 
-import core.sys
 import std.fd
 import std.fs
 
@@ -11,10 +10,10 @@ fn is_open(n: i32) -> bool uses fs { fd.stat(n).is_ok() }
 type Conn = { f: fd.Owned, name: String }
 
 fn main() uses io, fs, threads {
-    let dir = sys.lit("target/tmp/std_fd_copies")
+    let dir = "target/tmp/std_fd_copies".bytes()
     fs.remove_all(dir).unwrap()
     fs.mkdir_all(dir).unwrap()
-    let path = sys.lit("target/tmp/std_fd_copies/data")
+    let path = "target/tmp/std_fd_copies/data".bytes()
     fs.write(path, b"x").unwrap()
 
     // .copy(): open until the last goes, whichever that is
@@ -69,7 +68,7 @@ fn main() uses io, fs, threads {
     print("thread: open at the end {is_open(n)}")
 
     // a lock is held until its last copy goes
-    let file = sys.lit("target/tmp/std_fd_copies/lock")
+    let file = "target/tmp/std_fd_copies/lock".bytes()
     {
         let a = fs.lock(file, true).unwrap()
         {

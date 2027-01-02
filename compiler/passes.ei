@@ -13,13 +13,12 @@
 // leak check comes after the last test, and only then), never a skip; and only of tests that can use nothing that
 // changes from run to run (graph.repeatable), or that said what they depend on: then what those inputs are is part of the name.
 
-import core.sys
 import std.bytes
 import std.fd
 import eiderc.build
 import eiderc.inputs
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 /// The tests of a program whose result can be kept: the runtime's hash of the name (EIDER_TEST_SAME, the log), the key, and whether
 /// it can use something outside its code (`open`), so that it is kept only with its inputs.

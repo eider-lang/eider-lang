@@ -19,7 +19,7 @@ import std.io
 import std.env
 import std.proc
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 private fn is(a: List[u8], x: str) -> bool { bytes.eq(a, s(x)) }
 

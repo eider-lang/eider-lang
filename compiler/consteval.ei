@@ -28,7 +28,6 @@
 // `comptime` is a keyword, so no module path can name a comptime.ei: the module is
 // consteval.ei (`import eiderc.consteval`; docs/compiler.md, "C8.26").
 
-import core.sys
 import std.bytes
 import std.encoding
 import std.fs
@@ -44,10 +43,10 @@ import eiderc.check
 import eiderc.lower
 import eiderc.interp
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 private fn sym(inout p: resolve.Program, w: str) -> u32 {
-    let b = sys.lit(w)
+    let b = w.bytes()
     intern.intern(inout p.names, b, 0, b.len())
 }
 

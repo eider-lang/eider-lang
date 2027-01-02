@@ -3,7 +3,6 @@
 // value) and must end at exactly 200 with it. The parent starts the children with its own path.
 
 import std.error
-import core.sys
 import std.bytes
 import std.child
 import std.env
@@ -19,17 +18,17 @@ fn work(counter: List[u8], lockfile: List[u8]) uses io, fs {
 }
 
 fn parent(me: List[u8]) -> Result[bool, error.Failure] uses io, fs, net, ffi {
-    let dir = sys.lit("target/tmp/std_fs_lock_procs")
+    let dir = "target/tmp/std_fs_lock_procs".bytes()
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?
-    let counter = fs.join(dir, sys.lit("counter"))
-    let lockfile = fs.join(dir, sys.lit("counter.lock"))
-    fs.write(counter, sys.lit("0"))?
+    let counter = fs.join(dir, "counter".bytes())
+    let lockfile = fs.join(dir, "counter.lock".bytes())
+    fs.write(counter, "0".bytes())?
     let mut kids: List[child.Child] = List.new()
     for i in 0..4 {
         let mut argv: List[List[u8]] = List.new()
         argv.push(me)
-        argv.push(sys.lit("work"))
+        argv.push("work".bytes())
         argv.push(counter)
         argv.push(lockfile)
         kids.push(child.start(argv, child.NULL, child.NULL, child.INHERIT)?)
@@ -39,7 +38,7 @@ fn parent(me: List[u8]) -> Result[bool, error.Failure] uses io, fs, net, ffi {
         if e.code != 0 { return error.fail("a child failed") }
     }
     io.out(fs.read(counter)?)
-    io.out(sys.lit("\n"))
+    io.out("\n".bytes())
     fs.remove_all(dir)?
     Ok(true)
 }

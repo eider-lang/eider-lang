@@ -8,7 +8,6 @@
 // the file) is kept as a qualified name in the tree instead of being mangled here. The
 // resolver decides what it refers to, so a local variable named like an alias works.
 
-import core.sys
 import std.bytes
 import eiderc.intern
 import eiderc.lex
@@ -119,16 +118,16 @@ private fn err_at(line: u32, col: u32, m: List[u8]) -> diag.Diag { diag.new("E00
 
 private fn err(p: P, m: str) -> diag.Diag {
     let t = cur(p)
-    let mut d = err_at(t.line, t.col, sys.lit(m))
+    let mut d = err_at(t.line, t.col, m.bytes())
     // (a `|` that is reached here belongs to a pattern or a type: closures take theirs)
     if t.kind != lex.Pipe { d.help = lex.line_help(p.toks, p.i) }
     d
 }
 
 private fn quoted(pre: str, mid: List[u8], post: str) -> List[u8] {
-    let mut m = sys.lit(pre)
+    let mut m = pre.bytes()
     bytes.append(inout m, mid)
-    bytes.append(inout m, sys.lit(post))
+    bytes.append(inout m, post.bytes())
     m
 }
 
@@ -141,7 +140,7 @@ private fn habit(p: P, s0: usize, arm: bool, d: diag.Diag) -> diag.Diag {
     let h = habit_help(p, s0, arm)
     if h.len() == 0 { return d }
     let mut d2 = d.copy()
-    d2.help = sys.lit(h)
+    d2.help = h.bytes()
     d2
 }
 
@@ -200,7 +199,7 @@ private fn habit_item(p: P, s0: usize, d: diag.Diag) -> diag.Diag {
     let h = item_habit(p, s0)
     if h.len() == 0 { return d }
     let mut d2 = d.copy()
-    d2.help = sys.lit(h)
+    d2.help = h.bytes()
     d2
 }
 
@@ -221,7 +220,7 @@ private fn item_habit(p: P, s0: usize) -> str {
 private fn expect(inout p: P, k: lex.Kind) -> Result[Name, diag.Diag] {
     let t = cur(p)
     if eat(inout p, k) { return Ok(Name(0, t.line, t.col)) }
-    let mut d = err_at(t.line, t.col, quoted("expected `", sys.lit(lex.kind_text(k)), "`"))
+    let mut d = err_at(t.line, t.col, quoted("expected `", lex.kind_text(k).bytes(), "`"))
     if t.kind != lex.Pipe { d.help = lex.line_help(p.toks, p.i) }
     Err(d)
 }
@@ -588,7 +587,7 @@ const IMPORT_NAMESPACE: u32 = 2
 const IMPORT_IMPLIED: u32 = 3
 
 private fn import_help() -> List[u8] {
-    sys.lit(r"name each module, or group them: `import std.{bytes, fs}`; or import the package namespace, `import std`, and write `std.bytes.eq(...)`")
+    (r"name each module, or group them: `import std.{bytes, fs}`; or import the package namespace, `import std`, and write `std.bytes.eq(...)`").bytes()
 }
 
 private fn import_err(p: P, m: str) -> diag.Diag {
@@ -617,7 +616,7 @@ private fn import_path(inout p: P, inout path: List[u8]) -> Result[Name, diag.Di
 /// `from` after an import path (`import bytes from std`) is not Eider.
 private fn no_from(p: P) -> Result[bool, diag.Diag] {
     let t = cur(p)
-    if t.kind == lex.Ident && bytes.eq(intern.name(p.names, t.val as u32), sys.lit("from")) {
+    if t.kind == lex.Ident && bytes.eq(intern.name(p.names, t.val as u32), "from".bytes()) {
         return Err(import_err(p, "`from` imports are not supported: an import names a module by its path, like `import std.bytes`"))
     }
     Ok(true)
@@ -665,7 +664,7 @@ private fn dotted_import(inout p: P, t: lex.Tok, inout items: List[u32]) -> Resu
     n.c = IMPORT_DOTTED
     n.d = s0.line
     n.e = s0.col
-    let ns = bytes.eq(prefix, sys.lit("std")) || bytes.eq(prefix, sys.lit("core"))
+    let ns = bytes.eq(prefix, "std".bytes()) || bytes.eq(prefix, "core".bytes())
     if ns { n.c = IMPORT_NAMESPACE }
     import_alias(inout p, inout n, last)?
     no_from(p)?
@@ -813,7 +812,7 @@ private fn attach(inout p: P, owner: u32, attrs: List[u32]) {
 /// Whether the tokens start `attr name {`: `attr` is a word only there.
 private fn at_attr_decl(p: P) -> bool {
     if !is(p, lex.Ident) || !name_at(p, p.i + 1) || kind_at(p, p.i + 2) != lex.LBrace { return false }
-    bytes.eq(intern.name(p.names, cur(p).val as u32), sys.lit("attr"))
+    bytes.eq(intern.name(p.names, cur(p).val as u32), "attr".bytes())
 }
 
 /// `attr name { key: Type = default, ... }`: an attribute's declaration, a record type
@@ -878,12 +877,12 @@ private fn visibility(inout p: P) -> Result[u32, diag.Diag] {
             end = cur(p).end_col
             expect(inout p, lex.RParen)?
         }
-        let mut d = err_at(t.line, t.col, sys.lit(if pkg { "`pub(pkg)` is written `internal` since 0.14" } else { "`pub` is not needed since 0.14: everything is public unless it says `private` or `internal`" }))
-        d.help = sys.lit(if pkg { "write `internal`" } else { "remove `pub`, and write `private` before what had no `pub`" })
+        let mut d = err_at(t.line, t.col, if pkg { "`pub(pkg)` is written `internal` since 0.14".bytes() } else { "`pub` is not needed since 0.14: everything is public unless it says `private` or `internal`".bytes() })
+        d.help = if pkg { "write `internal`".bytes() } else { "remove `pub`, and write `private` before what had no `pub`".bytes() }
         // (the space after `pub` goes too)
         let mut n = (end - t.col) as u64
         let mut w: List[u8] = List.new()
-        if pkg { w = sys.lit("internal") } else { n += 1 }
+        if pkg { w = "internal".bytes() } else { n += 1 }
         d.fix = Some(diag.Fix(t.line, t.col, n, w))
         note(inout p, d)
         return Ok(if pkg { ast.PKG_ONLY } else { 1 })
@@ -967,10 +966,10 @@ private fn item_body(inout p: P, inout items: List[u32]) -> Result[bool, diag.Di
         adv(inout p)
         let id = fn_decl(inout p, true, ff + ast.FN_EXTERN + ast.FN_UNSAFE)?
         let f = p.ast.nodes[id as usize]
-        if f.h != 0 { return Err(err_at(f.line, f.col, sys.lit("an `extern \"c\"` function is only declared here; it has no body"))) }
+        if f.h != 0 { return Err(err_at(f.line, f.col, "an `extern \"c\"` function is only declared here; it has no body".bytes())) }
         items.push(id)
     } else if is_kw(p, intern.K_EXPORT) {
-        if said { note(inout p, err_at(vt.line, vt.col, sys.lit("an `export` function is always public"))) }
+        if said { note(inout p, err_at(vt.line, vt.col, "an `export` function is always public".bytes())) }
         adv(inout p)
         items.push(fn_decl(inout p, false, ast.FN_EXPORT + ast.FN_PUBLIC)?)
     } else if is_kw(p, intern.K_UNSAFE) {
@@ -984,12 +983,12 @@ private fn item_body(inout p: P, inout items: List[u32]) -> Result[bool, diag.Di
     } else if is_kw(p, intern.K_CONST) {
         items.push(const_decl(inout p, pf)?)
     } else if is_kw(p, intern.K_TEST) {
-        if said { note(inout p, err_at(vt.line, vt.col, sys.lit("a test has no visibility: nothing can call it"))) }
+        if said { note(inout p, err_at(vt.line, vt.col, "a test has no visibility: nothing can call it".bytes())) }
         items.push(test_decl(inout p)?)
     } else if is_kw(p, intern.K_TRAIT) {
         items.push(trait_decl(inout p, pf)?)
     } else if is_kw(p, intern.K_IMPL) {
-        if said { note(inout p, err_at(vt.line, vt.col, sys.lit("an `impl` has no visibility: write it before its methods and constants"))) }
+        if said { note(inout p, err_at(vt.line, vt.col, "an `impl` has no visibility: write it before its methods and constants".bytes())) }
         let id = impl_decl(inout p, inout items)?
         // the type's constants are items as the module's own are ("C8.127")
         let im = p.ast.nodes[id as usize].copy()
@@ -1049,7 +1048,7 @@ private fn type_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
     for g in gs {
         let gn = p.ast.nodes[g as usize]
         if gn.d > 0 {
-            return Err(err_at(gn.line, gn.col, sys.lit("type parameters can't have bounds on a type declaration; put them on impls and functions")))
+            return Err(err_at(gn.line, gn.col, "type parameters can't have bounds on a type declaration; put them on impls and functions".bytes()))
         }
     }
     expect(inout p, lex.Eq)?
@@ -1060,7 +1059,7 @@ private fn type_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
         let at = cur(p)
         // `type Metres = distinct i64` ("C8.102"): `distinct` is a word only here, before a type name
         let mut distinct: u32 = 0
-        if at.kind == lex.Ident && at.val > intern.LAST_KEYWORD as u64 && name_at(p, p.i + 1) && p.toks[p.i + 1].line == at.line && bytes.eq(intern.name(p.names, at.val as u32), sys.lit("distinct")) {
+        if at.kind == lex.Ident && at.val > intern.LAST_KEYWORD as u64 && name_at(p, p.i + 1) && p.toks[p.i + 1].line == at.line && bytes.eq(intern.name(p.names, at.val as u32), "distinct".bytes()) {
             adv(inout p)
             distinct = 1
         }
@@ -1070,7 +1069,7 @@ private fn type_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
         let mut rlo: u32 = 0
         let mut rhi: u32 = 0
         let rw = cur(p)
-        if distinct == 1 && rw.kind == lex.Ident && rw.line == at.line && rw.val > intern.LAST_KEYWORD as u64 && bytes.eq(intern.name(p.names, rw.val as u32), sys.lit("range")) {
+        if distinct == 1 && rw.kind == lex.Ident && rw.line == at.line && rw.val > intern.LAST_KEYWORD as u64 && bytes.eq(intern.name(p.names, rw.val as u32), "range".bytes()) {
             adv(inout p)
             let mut neg: u32 = 0
             if eat(inout p, lex.Minus) { neg = 1 }
@@ -1086,11 +1085,11 @@ private fn type_decl(inout p: P, public: u32) -> Result[u32, diag.Diag] {
             rhi = (p.i as u32 + 1) * 2 + neg
             adv(inout p)
         }
-        if distinct == 0 && rw.kind == lex.Ident && rw.line == at.line && rw.val > intern.LAST_KEYWORD as u64 && bytes.eq(intern.name(p.names, rw.val as u32), sys.lit("range")) && kind_at(p, p.i + 1) == lex.Int {
+        if distinct == 0 && rw.kind == lex.Ident && rw.line == at.line && rw.val > intern.LAST_KEYWORD as u64 && bytes.eq(intern.name(p.names, rw.val as u32), "range".bytes()) && kind_at(p, p.i + 1) == lex.Int {
             return Err(err(p, "a `range` belongs to a `distinct` type: `type Port = distinct u16 range 1..=65535`"))
         }
         // `type A = X | Y` is an enum missing its leading `|`, as before aliases
-        if is(p, lex.Pipe) && p.ast.nodes[target as usize].kind == ast.TName { return Err(err_at(at.line, at.col, sys.lit("expected `|`"))) }
+        if is(p, lex.Pipe) && p.ast.nodes[target as usize].kind == ast.TName { return Err(err_at(at.line, at.col, "expected `|`".bytes())) }
         let mut n = mk(ast.IType, name.line, name.col)
         n.a = name.sym
         n.b = public
@@ -1193,8 +1192,8 @@ private fn ty(inout p: P) -> Result[u32, diag.Diag] {
     let in_ret = p.in_ret
     p.in_ret = false
     if is_kw(p, intern.K_INOUT) {
-        let mut d = diag.new("E0302", t.line, t.col, sys.lit("`inout` is only valid on function parameters; types can't hold references"))
-        d.help = sys.lit("store the value itself, or an index into a List, or a Ref[T] or Mutex[T] to share")
+        let mut d = diag.new("E0302", t.line, t.col, "`inout` is only valid on function parameters; types can't hold references".bytes())
+        d.help = "store the value itself, or an index into a List, or a Ref[T] or Mutex[T] to share".bytes()
         return Err(d)
     }
     if is_kw(p, intern.K_FN) {
@@ -1272,7 +1271,7 @@ private fn ty(inout p: P) -> Result[u32, diag.Diag] {
         return Ok(add(inout p, n))
     }
     // `dyn Trait`: `dyn` is a word only before a trait name (docs/compiler.md, "C8.47")
-    if t.kind == lex.Ident && t.val > intern.LAST_KEYWORD as u64 && p.i + 1 < p.toks.len() && name_at(p, p.i + 1) && bytes.eq(intern.name(p.names, t.val as u32), sys.lit("dyn")) {
+    if t.kind == lex.Ident && t.val > intern.LAST_KEYWORD as u64 && p.i + 1 < p.toks.len() && name_at(p, p.i + 1) && bytes.eq(intern.name(p.names, t.val as u32), "dyn".bytes()) {
         adv(inout p)
         let nt = cur(p)
         adv(inout p)
@@ -1350,7 +1349,7 @@ private fn fn_decl(inout p: P, allow_no_body: bool, flags: u32) -> Result[u32, d
         let inout_flag = eat_kw(inout p, intern.K_INOUT)
         if is(p, lex.Amp) || (at_mut(p) && name_at(p, p.i + 1)) {
             let mut d = err(p, "expected a parameter's name")
-            d.help = sys.lit("a parameter is only read, without a copy: `x: T` or `self`; one that the function changes for its caller is `inout x: T` or `inout self`")
+            d.help = "a parameter is only read, without a copy: `x: T` or `self`; one that the function changes for its caller is `inout x: T` or `inout self`".bytes()
             return Err(d)
         }
         let n = ident(inout p)?
@@ -1421,11 +1420,11 @@ private fn fn_decl(inout p: P, allow_no_body: bool, flags: u32) -> Result[u32, d
 private fn word_at(p: P, i: usize, w: str) -> bool {
     if i >= p.toks.len() { return false }
     let t = p.toks[i]
-    t.kind == lex.Ident && t.val > intern.LAST_KEYWORD as u64 && bytes.eq(intern.name(p.names, t.val as u32), sys.lit(w))
+    t.kind == lex.Ident && t.val > intern.LAST_KEYWORD as u64 && bytes.eq(intern.name(p.names, t.val as u32), w.bytes())
 }
 
 private fn sym_of(inout p: P, w: str) -> u32 {
-    let b = sys.lit(w)
+    let b = w.bytes()
     intern.intern(inout p.names, b, 0, b.len())
 }
 
@@ -1445,26 +1444,26 @@ private fn gen_decl(inout p: P, pf: u32, ff: u32, inout items: List[u32]) -> Res
     let fid = r?
     let f = p.ast.nodes[fid as usize].copy()
     if f.g == 0 {
-        let mut d = err_at(f.end_line, f.end_col, sys.lit("a generator says what it yields: `gen fn name(...) -> T`"))
-        d.help = sys.lit("the type after `->` is the type of each `yield`ed value, not of the call (which is the generator)")
+        let mut d = err_at(f.end_line, f.end_col, "a generator says what it yields: `gen fn name(...) -> T`".bytes())
+        d.help = "the type after `->` is the type of each `yield`ed value, not of the call (which is the generator)".bytes()
         return Err(d)
     }
     for i in 0..f.f {
         let pn = p.ast.nodes[p.ast.extra[(f.e + i) as usize] as usize]
-        if pn.c == 1 { return Err(err_at(pn.line, pn.col, sys.lit("a generator can't take an `inout` parameter: it runs after the call has returned"))) }
-        if pn.a == intern.S_SELF { return Err(err_at(pn.line, pn.col, sys.lit("a generator is a function, not a method: pass the value as an ordinary parameter"))) }
-        if pn.d != 0 { return Err(err_at(pn.line, pn.col, sys.lit("a generator's parameters have no defaults"))) }
+        if pn.c == 1 { return Err(err_at(pn.line, pn.col, "a generator can't take an `inout` parameter: it runs after the call has returned".bytes())) }
+        if pn.a == intern.S_SELF { return Err(err_at(pn.line, pn.col, "a generator is a function, not a method: pass the value as an ordinary parameter".bytes())) }
+        if pn.d != 0 { return Err(err_at(pn.line, pn.col, "a generator's parameters have no defaults".bytes())) }
     }
     let item_ty = f.g - 1
     // the type: `name__gen[G] = { st: u32 }` (type parameters without their bounds)
     let mut tn = intern.name(p.names, f.a)
-    bytes.append(inout tn, sys.lit("__gen"))
+    bytes.append(inout tn, "__gen".bytes())
     let tsym = intern.intern(inout p.names, tn, 0, tn.len())
     let mut tgs: List[u32] = List.new()
     let mut targs: List[u32] = List.new()
     for i in 0..f.d {
         let g = p.ast.nodes[p.ast.extra[(f.c + i) as usize] as usize].copy()
-        if g.e == 1 { return Err(err_at(g.line, g.col, sys.lit("a generator can't have a `uses` parameter"))) }
+        if g.e == 1 { return Err(err_at(g.line, g.col, "a generator can't have a `uses` parameter".bytes())) }
         let mut g2 = mk(ast.GParam, g.line, g.col)
         g2.a = g.a
         tgs.push(add(inout p, g2))
@@ -1544,7 +1543,7 @@ private fn gen_decl(inout p: P, pf: u32, ff: u32, inout items: List[u32]) -> Res
         let al = sym_of(inout p, "std.iter")
         if !p.implied_syms.contains(al) {
             p.implied_syms.push(al)
-            p.strs.push(sys.lit("std/iter"))
+            p.strs.push("std/iter".bytes())
             // (in effect from the top of the file)
             let mut imp = mk(ast.IImport, 1, 1)
             imp.a = (p.strs.len() - 1) as u32
@@ -1690,11 +1689,11 @@ private fn impl_decl(inout p: P, inout items: List[u32]) -> Result[u32, diag.Dia
             let cid = type_const(inout p, n.b, start)?
             attach(inout p, cid, mats)
             if n.a > 0 {
-                note(inout p, err_at(at.line, at.col, sys.lit("a trait impl can't have constants; put the `const` in an `impl` of the type itself")))
+                note(inout p, err_at(at.line, at.col, "a trait impl can't have constants; put the `const` in an `impl` of the type itself".bytes()))
             } else if p.ast.nodes[n.b as usize].kind == ast.TAssoc {
-                note(inout p, err_at(at.line, at.col, sys.lit("the constant's type is not known: import its module before the `impl`")))
+                note(inout p, err_at(at.line, at.col, "the constant's type is not known: import its module before the `impl`".bytes()))
             } else if gs.len() > 0 || p.ast.nodes[n.b as usize].kind != ast.TName {
-                note(inout p, err_at(at.line, at.col, sys.lit("only a named type without type parameters can have constants; use a module `const`")))
+                note(inout p, err_at(at.line, at.col, "only a named type without type parameters can have constants; use a module `const`".bytes()))
             } else {
                 consts.push(cid)
             }
@@ -1846,7 +1845,7 @@ private fn block(inout p: P) -> Result[u32, diag.Diag] {
                 stmts.push(st)
                 if !(is_nl(p) || is(p, lex.Semi) || is(p, lex.RBrace)) {
                     let mut d = err(p, "expected a newline or `;` after statement")
-                    if is(p, lex.LBrace) && field_colon(p, p.i + 1) { d.help = sys.lit(RECORD_HELP) }
+                    if is(p, lex.LBrace) && field_colon(p, p.i + 1) { d.help = RECORD_HELP.bytes() }
                     let h = habit(p, s0, false, d)
                     note(inout p, h)
                     let s1 = p.i.copy()
@@ -1963,7 +1962,7 @@ private fn at_mut(p: P) -> bool {
     if !is(p, lex.Ident) || kind_at(p, p.i + 1) != lex.Ident { return false }
     let t = cur(p)
     if t.val <= intern.LAST_KEYWORD as u64 { return false }
-    bytes.eq(intern.name(p.names, t.val as u32), sys.lit("mut"))
+    bytes.eq(intern.name(p.names, t.val as u32), "mut".bytes())
 }
 
 /// Whether a `let` is followed by a pattern that is not a plain name: `Some(x)`, `Point { x, y }`,
@@ -2007,8 +2006,8 @@ private fn stmt(inout p: P) -> Result[u32, diag.Diag] {
         return Ok(add(inout p, n))
     }
     if !p.in_gen && word_at(p, p.i, "yield") && p.i + 1 < p.toks.len() && p.toks[p.i + 1].line == t.line && (kind_at(p, p.i + 1) == lex.Ident || kind_at(p, p.i + 1) == lex.Int || kind_at(p, p.i + 1) == lex.Str) {
-        let mut d = err_at(t.line, t.col, sys.lit("`yield` belongs in a generator"))
-        d.help = sys.lit("declare the function with `gen fn name(...) -> T`: each `yield` gives one T")
+        let mut d = err_at(t.line, t.col, "`yield` belongs in a generator".bytes())
+        d.help = "declare the function with `gen fn name(...) -> T`: each `yield` gives one T".bytes()
         return Err(d)
     }
     if at_label(p) {
@@ -2023,8 +2022,8 @@ private fn stmt(inout p: P) -> Result[u32, diag.Diag] {
     }
     if at_removed_var(p, p.i) {
         // docs/compiler.md, "C8.6" (decision C897): `var` is gone, with no warning stage
-        let mut d = err_at(t.line, t.col, sys.lit("`var` was removed: write `let mut`"))
-        d.help = sys.lit("`var x = e` made a mutable variable that owned a copy of `e`: write `let mut x = e` for a fresh value, `let mut x = e.copy()` for a copy of a place (a `let mut` of a place is an alias of it) and `let (mut a, mut b) = e` for a pattern")
+        let mut d = err_at(t.line, t.col, "`var` was removed: write `let mut`".bytes())
+        d.help = "`var x = e` made a mutable variable that owned a copy of `e`: write `let mut x = e` for a fresh value, `let mut x = e.copy()` for a copy of a place (a `let mut` of a place is an alias of it) and `let (mut a, mut b) = e` for a pattern".bytes()
         return Err(d)
     }
     if is_kw(p, intern.K_LET) {
@@ -2250,14 +2249,14 @@ private fn term(p: P, node: u32, cls: u32, t0: usize) -> Term {
 /// E0002 at operator token `t`: operand x (an operation of another group) needs parentheses.
 private fn mixed(inout p: P, t: lex.Tok, x: Term) {
     let inner = ast.op_text(p.ast.nodes[x.node as usize].a)
-    let mut m = quoted("`", sys.lit(lex.kind_text(t.kind)), "` and `")
-    bytes.append(inout m, sys.lit(inner))
-    bytes.append(inout m, sys.lit("` can't be mixed without parentheses"))
+    let mut m = quoted("`", lex.kind_text(t.kind).bytes(), "` and `")
+    bytes.append(inout m, inner.bytes())
+    bytes.append(inout m, "` can't be mixed without parentheses".bytes())
     let mut d = diag.new("E0002", t.line, t.col, m)
-    d.help = sys.lit("Eider doesn't rank bitwise operators against comparisons, arithmetic or each other; parenthesize the operation that comes first")
+    d.help = "Eider doesn't rank bitwise operators against comparisons, arithmetic or each other; parenthesize the operation that comes first".bytes()
     let a = p.toks[x.t0]
     let b = p.toks[x.t1]
-    let mut ins = sys.lit("(")
+    let mut ins = "(".bytes()
     bytes.append(inout ins, bytes.slice(p.src, a.start as usize, b.end as usize))
     ins.push(41)
     d.fix = Some(diag.Fix(a.line, a.col, (b.end - a.start) as u64, ins))
@@ -2409,7 +2408,7 @@ private fn args(inout p: P) -> Result[List[u32], diag.Diag] {
         skip_nl(inout p)
         if !eat(inout p, lex.Comma) && !is(p, lex.RParen) {
             let mut d = err(p, "expected `,` or `)`")
-            if is(p, lex.Colon) && name == 0 && p.i > 0 && p.toks[p.i - 1].kind == lex.Ident { d.help = sys.lit("a named argument or field is written with `=`: `f(x = 1)`") }
+            if is(p, lex.Colon) && name == 0 && p.i > 0 && p.toks[p.i - 1].kind == lex.Ident { d.help = "a named argument or field is written with `=`: `f(x = 1)`".bytes() }
             return Err(d)
         }
     }
@@ -2583,8 +2582,8 @@ private fn primary(inout p: P) -> Result[u32, diag.Diag] {
     if is_kw(p, intern.K_COMPTIME) && kw_at(p, p.i + 1, intern.K_IF) { return ct_if(inout p) }
     if t.kind == lex.Ident && kind_at(p, p.i + 1) == lex.LBracket {
         let w = intern.name(p.names, t.val as u32)
-        if bytes.eq(w, sys.lit("attr")) || bytes.eq(w, sys.lit("has_attr")) { return attr_of(inout p) }
-        if bytes.eq(w, sys.lit("is_enum_type")) { return is_enum_of(inout p) }
+        if bytes.eq(w, "attr".bytes()) || bytes.eq(w, "has_attr".bytes()) { return attr_of(inout p) }
+        if bytes.eq(w, "is_enum_type".bytes()) { return is_enum_of(inout p) }
     }
     if t.kind == lex.Int {
         let mut n = mk(ast.EInt, t.line, t.col)
@@ -2725,7 +2724,7 @@ private fn primary(inout p: P) -> Result[u32, diag.Diag] {
         }
         if t.val == intern.K_NULL as u64 {
             // recorded, and an error value: the rest of the statement is still checked
-            note(inout p, diag.new("E0402", t.line, t.col, sys.lit("`null` does not exist in Eider; absence is modelled with Option[T]")))
+            note(inout p, diag.new("E0402", t.line, t.col, "`null` does not exist in Eider; absence is modelled with Option[T]".bytes()))
             let s0 = p.i.copy()
             adv(inout p)
             return Ok(err_node(inout p, ast.EError, s0))
@@ -2734,7 +2733,7 @@ private fn primary(inout p: P) -> Result[u32, diag.Diag] {
         if t.val == intern.K_MATCH as u64 { return match_expr(inout p) }
         let n = ident(inout p)?
         // `List[a, b]`: a List literal (docs/compiler.md, "C8.73"); `List` is a type, never a value
-        if is(p, lex.LBracket) && bytes.eq(intern.name(p.names, n.sym), sys.lit("List")) {
+        if is(p, lex.LBracket) && bytes.eq(intern.name(p.names, n.sym), "List".bytes()) {
             adv(inout p)
             let es = list_elems(inout p)?
             let mut ln = mk(ast.EArray, n.line, n.col)
@@ -2771,9 +2770,9 @@ private fn ct_for(inout p: P) -> Result[u32, diag.Diag] {
     let it = cur(p)
     let mut w: List[u8] = List.new()
     if it.kind == lex.Ident { w = intern.name(p.names, it.val as u32) }
-    let fields = bytes.eq(w, sys.lit("fields"))
-    let meths = bytes.eq(w, sys.lit("methods"))
-    if !(fields || meths || bytes.eq(w, sys.lit("variants"))) || kind_at(p, p.i + 1) != lex.LParen {
+    let fields = bytes.eq(w, "fields".bytes())
+    let meths = bytes.eq(w, "methods".bytes())
+    if !(fields || meths || bytes.eq(w, "variants".bytes())) || kind_at(p, p.i + 1) != lex.LParen {
         return Err(err(p, "`comptime for` goes over `fields(T)`, `variants(T)` or `methods(T)`"))
     }
     adv(inout p)
@@ -2797,7 +2796,7 @@ private fn ct_for(inout p: P) -> Result[u32, diag.Diag] {
 private fn ct_if(inout p: P) -> Result[u32, diag.Diag] {
     adv(inout p)
     let at = cur(p)
-    if kw_at(p, p.i + 1, intern.K_LET) { return Err(err_at(at.line, at.col, sys.lit("`comptime if let` isn't supported; test a comptime condition"))) }
+    if kw_at(p, p.i + 1, intern.K_LET) { return Err(err_at(at.line, at.col, "`comptime if let` isn't supported; test a comptime condition".bytes())) }
     let e = if_expr(inout p)?
     let mut x = e.copy()
     while p.ast.nodes[x as usize].kind == ast.EIf {
@@ -2812,7 +2811,7 @@ private fn ct_if(inout p: P) -> Result[u32, diag.Diag] {
 /// `attr[A](x)`, `has_attr[A](x)`: x a type or a `comptime for` variable.
 private fn attr_of(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
-    let has = bytes.eq(intern.name(p.names, t.val as u32), sys.lit("has_attr"))
+    let has = bytes.eq(intern.name(p.names, t.val as u32), "has_attr".bytes())
     adv(inout p)
     expect(inout p, lex.LBracket)?
     let a = ty(inout p)?
@@ -3218,14 +3217,14 @@ private fn at_defer(p: P) -> bool {
     let k = kind_at(p, p.i + 1)
     if k != lex.Ident && k != lex.LBrace { return false }
     let w = intern.name(p.names, p.toks[p.i].val as u32)
-    bytes.eq(w, sys.lit("defer")) || bytes.eq(w, sys.lit("errdefer"))
+    bytes.eq(w, "defer".bytes()) || bytes.eq(w, "errdefer".bytes())
 }
 
 /// `defer stmt` / `errdefer stmt`: SDefer.
 private fn defer_stmt(inout p: P) -> Result[u32, diag.Diag] {
     let t = cur(p)
     let mut n = mk(ast.SDefer, t.line, t.col)
-    if bytes.eq(intern.name(p.names, t.val as u32), sys.lit("errdefer")) { n.b = 1 }
+    if bytes.eq(intern.name(p.names, t.val as u32), "errdefer".bytes()) { n.b = 1 }
     adv(inout p)
     n.a = stmt(inout p)?
     Ok(add(inout p, n))
@@ -3304,7 +3303,7 @@ private fn fmt_spec(sp: List[u8], line: u32, col: u32, inout h: ast.Node) -> Res
     let mut w: u32 = 0
     let mut digits = false
     while i < n && sp[i] >= 48 && sp[i] <= 57 {
-        if w > 100000 { return Err(err_at(line, col + i as u32, sys.lit("a format width is at most 100000"))) }
+        if w > 100000 { return Err(err_at(line, col + i as u32, "a format width is at most 100000".bytes())) }
         w = w * 10 + (sp[i] - 48) as u32
         digits = true
         i += 1
@@ -3315,13 +3314,13 @@ private fn fmt_spec(sp: List[u8], line: u32, col: u32, inout h: ast.Node) -> Res
         let mut pr: u32 = 0
         let mut pd = false
         while i < n && sp[i] >= 48 && sp[i] <= 57 {
-            if pr > 400 { return Err(err_at(line, col + i as u32, sys.lit("a format precision is at most 400"))) }
+            if pr > 400 { return Err(err_at(line, col + i as u32, "a format precision is at most 400".bytes())) }
             pr = pr * 10 + (sp[i] - 48) as u32
             pd = true
             i += 1
         }
-        if !pd { return Err(err_at(line, col + i as u32, sys.lit("expected the number of digits after `.` in a format spec, like `.2`"))) }
-        if pr > 400 { return Err(err_at(line, col + i as u32 - 1, sys.lit("a format precision is at most 400"))) }
+        if !pd { return Err(err_at(line, col + i as u32, "expected the number of digits after `.` in a format spec, like `.2`".bytes())) }
+        if pr > 400 { return Err(err_at(line, col + i as u32 - 1, "a format precision is at most 400".bytes())) }
         h.i = pr + 1
     }
     if i < n && (sp[i] == 120 || sp[i] == 88 || sp[i] == 98 || sp[i] == 111) {
@@ -3329,8 +3328,8 @@ private fn fmt_spec(sp: List[u8], line: u32, col: u32, inout h: ast.Node) -> Res
         i += 1
     }
     if i < n {
-        let mut m = if sp[i] < 128 { quoted("unexpected `", bytes.slice(sp, i, i + 1), "` in a format spec: ") } else { sys.lit("unexpected non-ASCII text in a format spec: ") }
-        bytes.append(inout m, sys.lit(shape))
+        let mut m = if sp[i] < 128 { quoted("unexpected `", bytes.slice(sp, i, i + 1), "` in a format spec: ") } else { "unexpected non-ASCII text in a format spec: ".bytes() }
+        bytes.append(inout m, shape.bytes())
         return Err(err_at(line, col + i as u32, m))
     }
     Ok(true)

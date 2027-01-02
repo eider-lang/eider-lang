@@ -613,7 +613,7 @@ fn add_veth_request(name: String, peer: String, peer_ns: i32) -> Result[Message,
     link_header(inout m, 0, 0, 0)
     m.attr_strz(IFLA_IFNAME, name_bytes(name)?)
     let info = m.begin(IFLA_LINKINFO)
-    m.attr(IFLA_INFO_KIND, sys.lit("veth"))
+    m.attr(IFLA_INFO_KIND, "veth".bytes())
     let data = m.begin(IFLA_INFO_DATA)
     // the peer is described by a link message of its own inside the attribute
     let p = m.begin(VETH_INFO_PEER)

@@ -15,47 +15,47 @@ fn failed(r: Result[bool, ioerror.Error]) -> Option[ioerror.Kind] {
 }
 
 fn files() -> Result[bool, error.Failure] uses io, fs {
-    let root = sys.lit("target/tmp/std_test")
+    let root = "target/tmp/std_test".bytes()
     fs.remove_all(root)?
-    let d = fs.join(root, sys.lit("a/b"))
+    let d = fs.join(root, "a/b".bytes())
     fs.mkdir_all(d)?
-    fs.write(fs.join(d, sys.lit("x.txt")), sys.lit("one\ntwo\n"))?
-    fs.append(fs.join(d, sys.lit("x.txt")), sys.lit("three"))?
-    fs.write(fs.join(root, sys.lit("top.txt")), sys.lit(""))?
-    for l in bytes.lines(fs.read(fs.join(d, sys.lit("x.txt")))?) { show(l) }
+    fs.write(fs.join(d, "x.txt".bytes()), "one\ntwo\n".bytes())?
+    fs.append(fs.join(d, "x.txt".bytes()), "three".bytes())?
+    fs.write(fs.join(root, "top.txt".bytes()), "".bytes())?
+    for l in bytes.lines(fs.read(fs.join(d, "x.txt".bytes()))?) { show(l) }
     let mut skip: List[List[u8]] = List.new()
     for f in fs.walk(root, skip)? { show(f) }
-    let copy = sys.lit("target/tmp/std_test_copy")
+    let copy = "target/tmp/std_test_copy".bytes()
     fs.remove_all(copy)?
-    skip.push(sys.lit("top.txt"))
+    skip.push("top.txt".bytes())
     fs.copy_all(root, copy, skip)?
-    print(fs.exists(fs.join(copy, sys.lit("a/b/x.txt"))))
-    print(fs.exists(fs.join(copy, sys.lit("top.txt"))))
-    fs.rename(copy, fs.join(root, sys.lit("moved")))?
-    print(fs.is_dir(fs.join(root, sys.lit("moved/a"))))
-    fs.symlink(sys.lit("moved"), fs.join(root, sys.lit("link")))?
-    let via_link = fs.canonical(fs.join(root, sys.lit("link/a/../a")))?
-    print(bytes.eq(via_link, fs.canonical(fs.join(root, sys.lit("moved/a")))?))
-    print(bytes.ends_with(via_link, sys.lit("/moved/a")))
+    print(fs.exists(fs.join(copy, "a/b/x.txt".bytes())))
+    print(fs.exists(fs.join(copy, "top.txt".bytes())))
+    fs.rename(copy, fs.join(root, "moved".bytes()))?
+    print(fs.is_dir(fs.join(root, "moved/a".bytes())))
+    fs.symlink("moved".bytes(), fs.join(root, "link".bytes()))?
+    let via_link = fs.canonical(fs.join(root, "link/a/../a".bytes()))?
+    print(bytes.eq(via_link, fs.canonical(fs.join(root, "moved/a".bytes()))?))
+    print(bytes.ends_with(via_link, "/moved/a".bytes()))
     // links back to a folder the walk is in are left out, others are followed
-    fs.symlink(sys.lit(".."), fs.join(root, sys.lit("a/up")))?
-    fs.symlink(sys.lit("../.."), fs.join(root, sys.lit("moved/a/up")))?
+    fs.symlink("..".bytes(), fs.join(root, "a/up".bytes()))?
+    fs.symlink("../..".bytes(), fs.join(root, "moved/a/up".bytes()))?
     let none: List[List[u8]] = List.new()
     for f in fs.walk(root, none)? { show(f) }
     // one directory, file or copy at a time, and what each entry is (#352)
-    let one = fs.join(root, sys.lit("one"))
+    let one = fs.join(root, "one".bytes())
     fs.mkdir(one, 448)?
     if sys.OS != "windows" { assert(fs.stat(one)?.mode == 448) }
     print(failed(fs.mkdir(one, 448)) == Some(ioerror.AlreadyExists))
-    let first = fs.join(one, sys.lit("first"))
-    fs.copy(fs.join(root, sys.lit("a/b/x.txt")), first)?
+    let first = fs.join(one, "first".bytes())
+    fs.copy(fs.join(root, "a/b/x.txt".bytes()), first)?
     match fs.copy_new(first, first) {
         Ok(_) => print("unexpected")
         Err(e) => print(e)
     }
-    fs.copy_new(first, fs.join(one, sys.lit("second")))?
-    fs.symlink(sys.lit("first"), fs.join(one, sys.lit("to_first")))?
-    fs.mkdir(fs.join(one, sys.lit("sub")), 511)?
+    fs.copy_new(first, fs.join(one, "second".bytes()))?
+    fs.symlink("first".bytes(), fs.join(one, "to_first".bytes()))?
+    fs.mkdir(fs.join(one, "sub".bytes()), 511)?
     for e in fs.list_kinds(one)? {
         let k = match e.kind { fs.File => "file", fs.Dir => "directory", fs.Link => "link", _ => "?" }
         print("{String.from_bytes(e.name).unwrap()}: {k}")
@@ -64,14 +64,14 @@ fn files() -> Result[bool, error.Failure] uses io, fs {
     for e in fs.list_kinds(one)? { fs.remove(fs.join(one, e.name))? }
     fs.remove(one)?
     print(failed(fs.remove(one)) == Some(ioerror.NotFound))
-    print(fs.exists(fs.join(root, sys.lit("a/b/x.txt"))))
+    print(fs.exists(fs.join(root, "a/b/x.txt".bytes())))
     fs.remove_all(root)?
     print(fs.exists(root))
-    match fs.read(sys.lit("target/tmp/definitely-missing")) {
+    match fs.read("target/tmp/definitely-missing".bytes()) {
         Ok(_) => print("unexpected")
         Err(e) => print(e)
     }
-    match fs.canonical(sys.lit("target/tmp/definitely-missing")) {
+    match fs.canonical("target/tmp/definitely-missing".bytes()) {
         Ok(_) => print("unexpected")
         Err(e) => print(e)
     }
@@ -79,31 +79,31 @@ fn files() -> Result[bool, error.Failure] uses io, fs {
 }
 
 fn text() uses io {
-    show(bytes.trim(sys.lit("  padded \t")))
-    show(bytes.join(bytes.split(sys.lit("a,b,,c"), 44), sys.lit("|")))
+    show(bytes.trim("  padded \t".bytes()))
+    show(bytes.join(bytes.split("a,b,,c".bytes(), 44), "|".bytes()))
     show(bytes.from_i64(-9223372036854775807 - 1))
     show(bytes.from_u64(18446744073709551615))
-    match bytes.parse_u64(sys.lit("18446744073709551616")) {
+    match bytes.parse_u64("18446744073709551616".bytes()) {
         Some(_) => print("overflow not caught")
         None => print("overflow caught")
     }
-    match bytes.find(sys.lit("hello world"), sys.lit("o w"), 0) {
+    match bytes.find("hello world".bytes(), "o w".bytes(), 0) {
         Some(i) => print(i)
         None => print("not found")
     }
-    print(bytes.compare(sys.lit("abc"), sys.lit("abd")))
-    print(bytes.starts_with(sys.lit("eider.toml"), sys.lit("eider")))
-    print(bytes.ends_with(sys.lit("eider.toml"), sys.lit(".lock")))
-    show(bytes.hex(sys.lit("Ei")))
-    show(fs.dirname(sys.lit("pkg/src/main.ei")))
-    show(fs.dirname(sys.lit("main.ei")))
+    print(bytes.compare("abc".bytes(), "abd".bytes()))
+    print(bytes.starts_with("eider.toml".bytes(), "eider".bytes()))
+    print(bytes.ends_with("eider.toml".bytes(), ".lock".bytes()))
+    show(bytes.hex("Ei".bytes()))
+    show(fs.dirname("pkg/src/main.ei".bytes()))
+    show(fs.dirname("main.ei".bytes()))
 }
 
 fn procs() uses io, fs, net {
     let mut argv: List[List[u8]] = List.new()
-    argv.push(sys.lit("sh"))
-    argv.push(sys.lit("-c"))
-    argv.push(sys.lit("printf captured; exit 3"))
+    argv.push("sh".bytes())
+    argv.push("-c".bytes())
+    argv.push("printf captured; exit 3".bytes())
     match proc.output(argv) {
         Ok(o) => {
             print(o.code)
@@ -116,7 +116,7 @@ fn procs() uses io, fs, net {
         Err(e) => print(e)
     }
     let mut bad: List[List[u8]] = List.new()
-    bad.push(sys.lit("eider-no-such-program"))
+    bad.push("eider-no-such-program".bytes())
     match proc.run(bad) {
         Ok(_) => print("unexpected")
         Err(e) => print(e)
@@ -147,9 +147,9 @@ fn procs() uses io, fs, net {
 
 fn sh(script: str) -> List[List[u8]] {
     let mut a: List[List[u8]] = List.new()
-    a.push(sys.lit("sh"))
-    a.push(sys.lit("-c"))
-    a.push(sys.lit(script))
+    a.push("sh".bytes())
+    a.push("-c".bytes())
+    a.push(script.bytes())
     a
 }
 
@@ -160,9 +160,9 @@ fn show_output(r: Result[proc.Output, ioerror.Error]) uses io {
             l.push(bytes.from_i64(o.code as i64))
             l.push(o.out)
             l.push(o.err)
-            let state = if o.timed_out { sys.lit("timed out") } else { sys.lit("finished") }
+            let state = if o.timed_out { "timed out".bytes() } else { "finished".bytes() }
             l.push(state)
-            show(bytes.join(l, sys.lit(" | ")))
+            show(bytes.join(l, " | ".bytes()))
         }
         Err(e) => print(e)
     }
@@ -176,7 +176,7 @@ fn main() uses io, fs, net {
     }
     procs()
     print(env.args().len() > 0)
-    match env.get(sys.lit("EIDER_STD_TEST")) {
+    match env.get("EIDER_STD_TEST".bytes()) {
         Some(v) => show(v)
         None => print("unset")
     }

@@ -2,7 +2,6 @@
 // connected socket, which that one uses, also when they were sent before it started; and a descriptor that nobody takes
 // does not stay open. Two processes that take connections from one listener never wait for one that the other took (#394).
 
-import core.sys
 import std.bytes
 import std.child
 import std.env
@@ -18,7 +17,7 @@ fn other() -> Result[bool, error.Failure] uses io, net {
     match net.recv_fds(3, 100)? {
         Some(m) => {
             let text = fd.read(m.fds[0].raw(), 100)?
-            fd.write_all(m.fds[1].raw(), bytes.concat(bytes.concat(m.data, sys.lit(" ")), text))?
+            fd.write_all(m.fds[1].raw(), bytes.concat(bytes.concat(m.data, " ".bytes()), text))?
         }
         None => {}
     }
@@ -37,19 +36,19 @@ fn count(s: i32) -> Result[bool, error.Failure] uses io, net {
 /// Start the other process and send it a file and a socket; `early`: send them before it runs.
 fn ask(early: bool) -> Result[bool, error.Failure] uses io, fs, net {
     let link = net.pair(net.STREAM)?
-    let argv = List[env.args()[0], sys.lit("other")]
+    let argv = List[env.args()[0], "other".bytes()]
     let o = child.options().with_fd(3, link.w)
     let mut pid: i32 = 0
     if !early {
         pid = child.start_with(argv, o)?.pid
         fd.close(link.w)?
     }
-    let path = sys.lit("target/tmp/std_net_fds.txt")
-    fs.mkdir_all(sys.lit("target/tmp"))?
-    fs.write(path, sys.lit("the file's text"))?
+    let path = "target/tmp/std_net_fds.txt".bytes()
+    fs.mkdir_all("target/tmp".bytes())?
+    fs.write(path, "the file's text".bytes())?
     let file = fd.open(path, fd.READ, 0)?
     let talk = net.pair(net.STREAM)?
-    print(net.send_fds(link.r, sys.lit("hello"), List[file, talk.w])?)
+    print(net.send_fds(link.r, "hello".bytes(), List[file, talk.w])?)
     fd.close(file)?
     fd.close(talk.w)?
     if early {
@@ -76,9 +75,9 @@ fn in_turn() -> Result[bool, error.Failure] uses io, net {
     let a = net.pair(net.STREAM)?
     let b = net.pair(net.STREAM)?
     let p = fd.pipe()?
-    net.send(a.r, sys.lit("first "))?
-    net.send_fds(a.r, sys.lit("one"), List[b.w])?
-    net.send_fds(a.r, sys.lit("two"), List[p.r, p.w])?
+    net.send(a.r, "first ".bytes())?
+    net.send_fds(a.r, "one".bytes(), List[b.w])?
+    net.send_fds(a.r, "two".bytes(), List[p.r, p.w])?
     fd.close(b.w)?
     let mut text: List[u8] = List.new()
     let mut got: List[fd.Owned] = List.new()
@@ -93,7 +92,7 @@ fn in_turn() -> Result[bool, error.Failure] uses io, net {
         }
     }
     io.outln(text)
-    net.send_fds(b.r, sys.lit("through it"), List[p.w])?
+    net.send_fds(b.r, "through it".bytes(), List[p.w])?
     fd.close(p.w)?
     count(got[0].raw())?
     print(fd.read(p.r, 10)?.len())
@@ -107,11 +106,11 @@ fn in_turn() -> Result[bool, error.Failure] uses io, net {
 /// One of two processes with the same non-blocking listener, its descriptor 3: a byte to each connection, until none
 /// comes for a second. One that `accept` keeps waiting never gets there.
 fn serve() -> Result[bool, error.Failure] uses io, net, clock {
-    fd.write_all(4, sys.lit("."))?
+    fd.write_all(4, ".".bytes())?
     while fd.wait_ready(3, fd.READY_READ, time.after_ms(1000))? {
         match net.accept(3, false)? {
             Some(c) => {
-                fd.write_all(c.fd, sys.lit("."))?
+                fd.write_all(c.fd, ".".bytes())?
                 fd.close(c.fd)?
             }
             None => {}
@@ -123,7 +122,7 @@ fn serve() -> Result[bool, error.Failure] uses io, net, clock {
 fn two_servers() -> Result[bool, error.Failure] uses io, fs, net {
     let l = net.listener(net.ipv4(127, 0, 0, 1, 0), true)?
     let up = fd.pipe()?
-    let argv = List[env.args()[0], sys.lit("serve")]
+    let argv = List[env.args()[0], "serve".bytes()]
     let o = child.options().with_fd(3, l).with_fd(4, up.w)
     let pids = List[child.start_with(argv, o)?.pid, child.start_with(argv, o)?.pid]
     let to = net.local_addr(l)?
@@ -152,28 +151,28 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net {
     // received and dropped: the last end of the pipe closes, so its reader sees the end
     let p = net.pair(net.STREAM)?
     let q = fd.pipe()?
-    net.send_fds(p.r, sys.lit("x"), List[q.w])?
+    net.send_fds(p.r, "x".bytes(), List[q.w])?
     fd.close(q.w)?
     count(p.w)?
     print(fd.read(q.r, 10)?.len())
     fd.close(q.r)?
 
     // plain data, nothing there yet, the end; and what is refused
-    net.send(p.r, sys.lit("plain"))?
+    net.send(p.r, "plain".bytes())?
     count(p.w)?
     fd.set_nonblocking(p.w, true)?
     print(net.recv_fds(p.w, 10)?.is_none())
     fd.close(p.r)?
     count(p.w)?
     print(net.send_fds(p.w, List.new(), List[0]).is_err())
-    print(net.send_fds(p.w, sys.lit("x"), List.new()).is_err())
+    print(net.send_fds(p.w, "x".bytes(), List.new()).is_err())
     fd.close(p.w)?
     Ok(true)
 }
 
 fn main() uses io, fs, net, clock {
     let a = env.args()
-    let r = if a.len() == 1 { run() } else if bytes.eq(a[1], sys.lit("serve")) { serve() } else { other() }
+    let r = if a.len() == 1 { run() } else if bytes.eq(a[1], "serve".bytes()) { serve() } else { other() }
     match r {
         Ok(_) => {}
         Err(e) => print(e)

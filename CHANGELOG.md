@@ -7,14 +7,16 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 
 ## 0.14.2
 
-**To upgrade:** nothing to change: `eider = "0.14"` uses it at once. The Eider libraries stay at 0.14.0.
+**To upgrade:** nothing has to change: `eider = "0.14"` uses it at once. `sys.lit("...")` now gives a warning: write `"...".bytes()`. The Eider libraries stay at 0.14.0.
 
 - New: types for what a program has open, in place of plain numbers (#390). `fs.open_file`, `fs.create_file` and `fs.append_file` give an
   `fs.OpenFile`; `net.listen_on` a `net.Listener`, whose `accept` gives a `net.Stream`, as `net.connect_to` does; `net.udp_on` a `net.Udp`;
   `stream.pipe_ends` and `stream.child_pipes` a `stream.PipeReader` and a `stream.PipeWriter`. Each closes itself when nothing holds it any
   more, has only the functions that make sense for it, and works with deadlines and cancellation tokens. A use after `close` is an error and
   can't reach a file that was opened since. The functions that take numbers stay as they are, and `raw()` gives the number.
+  Where they take a path, a host or data to write, they take text or bytes: `f.write_all("hello")`. `read_text` gives a `String`.
 - New: `fd.Owned` can be read, written and closed, and is a stream.
+- Deprecated: `sys.lit("...")`. Write `"...".bytes()`, which gives the same bytes. `sys.lit` still works, with a warning, and goes in 0.15.
 - New guide page: [Files and connections](docs/site/guide/files-and-connections.md).
 
 ## 0.14.1

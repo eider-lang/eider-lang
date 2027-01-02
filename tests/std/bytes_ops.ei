@@ -1,4 +1,4 @@
-// std/bytes: slice (clamped), append, concat, split and join, and sys.lit: the operations the
+// std/bytes: slice (clamped), append, concat, split and join: the operations the
 // HTTP code builds every message from.
 
 import core.sys
@@ -19,7 +19,7 @@ fn parts(ps: List[List[u8]]) -> String uses ffi {
 }
 
 fn main() uses io, ffi {
-    let a = sys.lit("hello world")
+    let a = "hello world".bytes()
     show(bytes.slice(a, 0, 5))
     show(bytes.slice(a, 6, 11))
     show(bytes.slice(a, 6, 99))
@@ -27,24 +27,24 @@ fn main() uses io, ffi {
     print(bytes.slice(a, 20, 30).len())
     print(bytes.slice(a, 5, 5).len())
     print(bytes.slice(a, 7, 3).len())
-    print(bytes.slice(sys.lit(""), 0, 0).len())
-    let mut d = sys.lit("ab")
-    bytes.append(inout d, sys.lit("cd"))
-    bytes.append(inout d, sys.lit(""))
+    print(bytes.slice("".bytes(), 0, 0).len())
+    let mut d = "ab".bytes()
+    bytes.append(inout d, "cd".bytes())
+    bytes.append(inout d, "".bytes())
     show(d)
     let e = d.copy()
     bytes.append(inout d, e)
     show(d)
     show(e)
-    show(bytes.concat(sys.lit("x"), sys.lit("yz")))
-    show(bytes.concat(sys.lit(""), sys.lit("")))
-    print(parts(bytes.split(sys.lit("a,b,,c"), 44)))
-    print(parts(bytes.split(sys.lit(""), 44)))
-    print(parts(bytes.split(sys.lit(","), 44)))
-    print(parts(bytes.split(sys.lit("abc"), 44)))
-    print(parts(bytes.split(sys.lit("a,b,"), 44)))
-    show(bytes.join(bytes.split(sys.lit("1.2.3"), 46), sys.lit(", ")))
-    print(sys.lit("").len())
-    print(sys.lit("héllo").len())
-    print(bytes.eq(sys.lit("abc"), sys.lit("abc")))
+    show(bytes.concat("x".bytes(), "yz".bytes()))
+    show(bytes.concat("".bytes(), "".bytes()))
+    print(parts(bytes.split("a,b,,c".bytes(), 44)))
+    print(parts(bytes.split("".bytes(), 44)))
+    print(parts(bytes.split(",".bytes(), 44)))
+    print(parts(bytes.split("abc".bytes(), 44)))
+    print(parts(bytes.split("a,b,".bytes(), 44)))
+    show(bytes.join(bytes.split("1.2.3".bytes(), 46), ", ".bytes()))
+    print("".bytes().len())
+    print("héllo".bytes().len())
+    print(bytes.eq("abc".bytes(), "abc".bytes()))
 }

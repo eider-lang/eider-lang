@@ -54,7 +54,6 @@
 // zero initializer, so no path reads an uninitialized variable (and gcc -O2 has nothing to
 // report).
 //
-import core.sys
 import std.bytes
 import eiderc.intern
 import eiderc.types
@@ -151,15 +150,15 @@ private const PROF_CONC: u32 = 4
 /// What `--profile[=cpu,mem,conc]` asks for (PROF_CPU | PROF_MEM | PROF_CONC); a bare
 /// `--profile` is all three. 0: not a valid selection.
 fn prof_what(arg: List[u8]) -> u32 {
-    if bytes.eq(arg, sys.lit("--profile")) { return PROF_CPU + PROF_MEM + PROF_CONC }
-    if !bytes.starts_with(arg, sys.lit("--profile=")) { return 0 }
+    if bytes.eq(arg, "--profile".bytes()) { return PROF_CPU + PROF_MEM + PROF_CONC }
+    if !bytes.starts_with(arg, "--profile=".bytes()) { return 0 }
     let mut what: u32 = 0
     for part in bytes.split(bytes.slice(arg, 10, arg.len()), 44) {
-        if bytes.eq(part, sys.lit("cpu")) {
+        if bytes.eq(part, "cpu".bytes()) {
             if what % 2 == 0 { what += PROF_CPU }
-        } else if bytes.eq(part, sys.lit("mem")) {
+        } else if bytes.eq(part, "mem".bytes()) {
             if (what / 2) % 2 == 0 { what += PROF_MEM }
-        } else if bytes.eq(part, sys.lit("conc")) {
+        } else if bytes.eq(part, "conc".bytes()) {
             if (what / 4) % 2 == 0 { what += PROF_CONC }
         } else {
             return 0
@@ -248,17 +247,17 @@ private fn register(inout g: G, name: List[u8], from: List[u8]) -> bool {
 
 private fn clash(inout g: G, name: List[u8], from: List[u8]) {
     if g.err.len() > 0 { return }
-    let mut m = sys.lit("C name clash: `")
+    let mut m = "C name clash: `".bytes()
     bytes.append(inout m, name)
-    bytes.append(inout m, sys.lit("` names both `"))
+    bytes.append(inout m, "` names both `".bytes())
     let k = h64(name)
     match g.reg.get(k) {
         Some(i) => bytes.append(inout m, g.reg_from[i as usize])
         None => {}
     }
-    bytes.append(inout m, sys.lit("` and `"))
+    bytes.append(inout m, "` and `".bytes())
     bytes.append(inout m, from)
-    bytes.append(inout m, sys.lit("`"))
+    bytes.append(inout m, "`".bytes())
     g.err = m
 }
 
@@ -298,7 +297,7 @@ private fn type_name(p: P, ty: u32) -> List[u8] {
     let shown = types.show_caps(p.t, p.names, ty)
     if k == types.T_ENUM || k == types.T_RECORD {
         let d = types.def_of(p.t, ty)
-        bytes.append(inout out, sys.lit("t_"))
+        bytes.append(inout out, "t_".bytes())
         ident_into(inout out, resolve.key_text(p.names, d.key))
         if d.args != types.NOTY && types.list_len(p.t, d.args) > 0 {
             out.push(95)
@@ -306,17 +305,17 @@ private fn type_name(p: P, ty: u32) -> List[u8] {
         }
         return out
     }
-    if k == types.T_ARRAY { bytes.append(inout out, sys.lit("ta_")) }
-    if k == types.T_TUPLE { bytes.append(inout out, sys.lit("tt_")) }
-    if k == types.T_LIST { bytes.append(inout out, sys.lit("tl_")) }
-    if k == types.T_MAP { bytes.append(inout out, sys.lit("tm_")) }
-    if k == types.T_BOX { bytes.append(inout out, sys.lit("tb_")) }
-    if k == types.T_FN { bytes.append(inout out, sys.lit("tf_")) }
-    if k == types.T_DYN { bytes.append(inout out, sys.lit("td_")) }
-    if k == types.T_TASK { bytes.append(inout out, sys.lit("tk_")) }
-    if k == types.T_MUTEX { bytes.append(inout out, sys.lit("tx_")) }
-    if k == types.T_CHAN { bytes.append(inout out, sys.lit("tc_")) }
-    if k == types.T_REF { bytes.append(inout out, sys.lit("tr_")) }
+    if k == types.T_ARRAY { bytes.append(inout out, "ta_".bytes()) }
+    if k == types.T_TUPLE { bytes.append(inout out, "tt_".bytes()) }
+    if k == types.T_LIST { bytes.append(inout out, "tl_".bytes()) }
+    if k == types.T_MAP { bytes.append(inout out, "tm_".bytes()) }
+    if k == types.T_BOX { bytes.append(inout out, "tb_".bytes()) }
+    if k == types.T_FN { bytes.append(inout out, "tf_".bytes()) }
+    if k == types.T_DYN { bytes.append(inout out, "td_".bytes()) }
+    if k == types.T_TASK { bytes.append(inout out, "tk_".bytes()) }
+    if k == types.T_MUTEX { bytes.append(inout out, "tx_".bytes()) }
+    if k == types.T_CHAN { bytes.append(inout out, "tc_".bytes()) }
+    if k == types.T_REF { bytes.append(inout out, "tr_".bytes()) }
     hex8(inout out, h64(shown))
     out
 }
@@ -327,7 +326,7 @@ private fn closure_at(s: List[u8]) -> Option[usize] {
     while i > 0 && bytes.is_digit(s[i - 1]) { i -= 1 }
     if i == s.len() || i < 8 { return None }
     let tail = bytes.slice(s, i - 8, i)
-    if bytes.eq(tail, sys.lit(".closure")) { return Some(i - 8) }
+    if bytes.eq(tail, ".closure".bytes()) { return Some(i - 8) }
     None
 }
 
@@ -357,7 +356,7 @@ private fn renumber(p: P) -> List[List[u8]] {
                     }
                     count.insert(ck, n)
                     nt = np
-                    bytes.append(inout nt, sys.lit(".closure"))
+                    bytes.append(inout nt, ".closure".bytes())
                     bytes.append(inout nt, bytes.from_u64(n as u64))
                 }
                 None => {}
@@ -371,7 +370,7 @@ private fn renumber(p: P) -> List[List[u8]] {
 
 /// `f_<name>[_<h>]` for a function named `text` (see the top of the file).
 private fn fn_cname(text: List[u8]) -> List[u8] {
-    let mut out = sys.lit("f_")
+    let mut out = "f_".bytes()
     let mut depth: u32 = 0
     let mut args = false
     for b in text {
@@ -400,7 +399,7 @@ private fn fn_cname(text: List[u8]) -> List[u8] {
 
 /// `x_<name>_<h>` for a test block named `text`.
 private fn test_cname(text: List[u8]) -> List[u8] {
-    let mut out = sys.lit("x_")
+    let mut out = "x_".bytes()
     let mut n: usize = 0
     for b in text {
         if n == 24 { break }
@@ -447,18 +446,18 @@ private fn name_all(inout g: G, p: P) {
     // `extern "c"` functions (no body): `xc_<name>`, bound to their symbol by extern_protos
     for x in p.ir.externs {
         let name = p.ir.fns[x.f as usize].name
-        let mut n = sys.lit("xc_")
+        let mut n = "xc_".bytes()
         ident_into(inout n, name)
-        let mut from = sys.lit("extern ")
+        let mut from = "extern ".bytes()
         bytes.append(inout from, name)
         if !register(inout g, n, from) { clash(inout g, n, from) }
         g.fnn[x.f as usize] = n
     }
     // a library's entry points `eider_<name>` (export_wrappers)
     for x in p.ir.exports {
-        let mut n = sys.lit("eider_")
+        let mut n = "eider_".bytes()
         ident_into(inout n, x.name)
-        let mut from = sys.lit("export ")
+        let mut from = "export ".bytes()
         bytes.append(inout from, x.name)
         if !register(inout g, n, from) { clash(inout g, n, from) }
     }
@@ -617,21 +616,21 @@ private fn mangle(inout out: List[u8], s: List[u8]) {
         if bytes.is_ident(b) {
             out.push(b)
         } else if b == 91 {
-            bytes.append(inout out, sys.lit("_L"))
+            bytes.append(inout out, "_L".bytes())
         } else if b == 93 {
-            bytes.append(inout out, sys.lit("_R"))
+            bytes.append(inout out, "_R".bytes())
         } else if b == 44 {
-            bytes.append(inout out, sys.lit("_C"))
+            bytes.append(inout out, "_C".bytes())
         } else if b == 59 {
-            bytes.append(inout out, sys.lit("_S"))
+            bytes.append(inout out, "_S".bytes())
         } else if b == 40 {
-            bytes.append(inout out, sys.lit("_P"))
+            bytes.append(inout out, "_P".bytes())
         } else if b == 41 {
-            bytes.append(inout out, sys.lit("_Q"))
+            bytes.append(inout out, "_Q".bytes())
         } else if b == 45 {
-            bytes.append(inout out, sys.lit("_m"))
+            bytes.append(inout out, "_m".bytes())
         } else if b == 62 {
-            bytes.append(inout out, sys.lit("_g"))
+            bytes.append(inout out, "_g".bytes())
         } else if b != 32 {
             out.push(95)
         }
@@ -642,27 +641,27 @@ private fn mangle(inout out: List[u8], s: List[u8]) {
 private fn h_ty(inout out: List[u8], p: P, ty: u32) {
     let k = ty_kind(p, ty)
     if k == types.T_INT {
-        bytes.append(inout out, sys.lit(int_cty(types.ik(p.t, ty))))
+        bytes.append(inout out, (int_cty(types.ik(p.t, ty))).bytes())
     } else if k == types.T_FLOAT {
         let fname = if types.get(p.t, ty).a == 0 { "float" } else { "double" }
-        bytes.append(inout out, sys.lit(fname))
+        bytes.append(inout out, fname.bytes())
     } else if k == types.T_BOOL {
-        bytes.append(inout out, sys.lit("bool"))
+        bytes.append(inout out, "bool".bytes())
     } else if k == types.T_STR {
-        bytes.append(inout out, sys.lit("const char*"))
+        bytes.append(inout out, "const char*".bytes())
     } else if k == types.T_STRING {
-        bytes.append(inout out, sys.lit("eider_string"))
+        bytes.append(inout out, "eider_string".bytes())
     } else if k == types.T_LIST {
-        bytes.append(inout out, sys.lit("eider_bytes"))
+        bytes.append(inout out, "eider_bytes".bytes())
     } else if k == types.T_MUTEX {
-        bytes.append(inout out, sys.lit("eider_"))
+        bytes.append(inout out, "eider_".bytes())
         bytes.append(inout out, handle_name(p.t, p.names, ty))
-        bytes.append(inout out, sys.lit(" *"))
+        bytes.append(inout out, " *".bytes())
     } else if k == types.T_RECORD {
-        bytes.append(inout out, sys.lit("R_"))
+        bytes.append(inout out, "R_".bytes())
         mangle(inout out, resolve.shown(types.show(p.t, p.names, ty)))
     } else {
-        bytes.append(inout out, sys.lit("void"))
+        bytes.append(inout out, "void".bytes())
     }
 }
 
@@ -675,25 +674,25 @@ private fn h_def(inout out: List[u8], p: P, ty: u32, inout done: Map[u32, bool],
     let mut name: List[u8] = List.new()
     h_ty(inout name, p, ty)
     names.push(name.copy())
-    bytes.append(inout out, sys.lit("typedef struct "))
+    bytes.append(inout out, "typedef struct ".bytes())
     bytes.append(inout out, name)
     out.push(32)
     bytes.append(inout out, name)
-    bytes.append(inout out, sys.lit(";\n"))
+    bytes.append(inout out, ";\n".bytes())
     let d = types.def_of(p.t, ty)
     for i in 0..d.len { h_def(inout out, p, types.field(p.t, d.start, i).ty, inout done, inout names) }
-    bytes.append(inout out, sys.lit("struct "))
+    bytes.append(inout out, "struct ".bytes())
     bytes.append(inout out, name)
-    bytes.append(inout out, sys.lit(r" {"))
+    bytes.append(inout out, (r" {").bytes())
     for i in 0..d.len {
         let fl = types.field(p.t, d.start, i)
         out.push(32)
         h_ty(inout out, p, fl.ty)
-        bytes.append(inout out, sys.lit(" f_"))
+        bytes.append(inout out, " f_".bytes())
         bytes.append(inout out, intern.name(p.names, fl.name))
         out.push(59)
     }
-    bytes.append(inout out, sys.lit(" \x7d;\n"))
+    bytes.append(inout out, " \x7d;\n".bytes())
 }
 
 /// How ty crosses an export for C other than as itself (docs/compiler.md, "C8.134"):
@@ -721,7 +720,7 @@ private fn handle_name(t: types.Types, names: intern.Interner, ty: u32) -> List[
 /// The release function of a handle type, without `eider_`.
 fn release_name(t: types.Types, names: intern.Interner, ty: u32) -> List[u8] {
     let mut o = handle_name(t, names, ty)
-    bytes.append(inout o, sys.lit("_release"))
+    bytes.append(inout o, "_release".bytes())
     o
 }
 
@@ -731,7 +730,7 @@ fn export_extras(t: types.Types, names: intern.Interner, x: ir.Ir, f: u32) -> Li
     let fd = x.fns[f as usize]
     let mut out: List[List[u8]] = List.new()
     let r = export_cross(t, fd.ret)
-    if r == X_STR || r == X_BYTES { out.push(sys.lit("free")) }
+    if r == X_STR || r == X_BYTES { out.push("free".bytes()) }
     if r == X_HANDLE { out.push(release_name(t, names, fd.ret)) }
     for i in 0..fd.nparams {
         let ty = x.locals[(fd.lstart + i) as usize].ty
@@ -744,7 +743,7 @@ fn export_extras(t: types.Types, names: intern.Interner, x: ir.Ir, f: u32) -> Li
 /// with every byte that isn't a letter or digit as `_` (`geo-utils` -> `EIDER_GEO_UTILS_H`),
 /// so the headers of two libraries can be included in one C file.
 private fn header_guard(name: List[u8]) -> List[u8] {
-    let mut g = sys.lit("EIDER_")
+    let mut g = "EIDER_".bytes()
     for b in name {
         if b >= 97 && b <= 122 {
             g.push(b - 32)
@@ -754,7 +753,7 @@ private fn header_guard(name: List[u8]) -> List[u8] {
             g.push(95)
         }
     }
-    bytes.append(inout g, sys.lit("_H"))
+    bytes.append(inout g, "_H".bytes())
     g
 }
 
@@ -764,17 +763,17 @@ private fn header_guard(name: List[u8]) -> List[u8] {
 private fn h_prefix(inout out: List[u8], name: List[u8], names: List[List[u8]], define: bool) {
     if names.len() == 0 { return }
     let guard = header_guard(name)
-    bytes.append(inout out, sys.lit("#ifdef "))
+    bytes.append(inout out, "#ifdef ".bytes())
     bytes.append(inout out, guard.slice(0, guard.len() - 2))
-    bytes.append(inout out, sys.lit("_PREFIXED\n"))
+    bytes.append(inout out, "_PREFIXED\n".bytes())
     for n in names {
         if !define {
-            bytes.append(inout out, sys.lit("#undef "))
+            bytes.append(inout out, "#undef ".bytes())
             bytes.append(inout out, n)
             out.push(10)
             continue
         }
-        bytes.append(inout out, sys.lit("#define "))
+        bytes.append(inout out, "#define ".bytes())
         bytes.append(inout out, n)
         out.push(32)
         for b in name {
@@ -784,14 +783,14 @@ private fn h_prefix(inout out: List[u8], name: List[u8], names: List[List[u8]], 
         bytes.append(inout out, n)
         out.push(10)
     }
-    bytes.append(inout out, sys.lit("#endif\n"))
+    bytes.append(inout out, "#endif\n".bytes())
 }
 
 /// The C name of the length that goes with parameter `name` of fd: `<name>_len`, with more `_`
 /// while another parameter has that name.
 private fn len_name(p: P, fd: ir.Fn, name: List[u8]) -> List[u8] {
     let mut o = name.copy()
-    bytes.append(inout o, sys.lit("_len"))
+    bytes.append(inout o, "_len".bytes())
     let mut i: u32 = 0
     while i < fd.nparams {
         if bytes.eq(intern.name(p.names, p.ir.locals[(fd.lstart + i) as usize].name), o) {
@@ -829,27 +828,27 @@ private fn h_values(p: P) -> List[u8] {
         }
     }
     if args {
-        bytes.append(inout o, sys.lit("/* Text and bytes go in as a pointer and a length and are copied. Text must be UTF-8 without\n   NUL bytes: anything else ends the process. */\n"))
+        bytes.append(inout o, "/* Text and bytes go in as a pointer and a length and are copied. Text must be UTF-8 without\n   NUL bytes: anything else ends the process. */\n".bytes())
     }
     if texts || byts {
-        bytes.append(inout o, sys.lit("/* A returned ptr is the caller's: free it once, with eider_free. A string also ends in a NUL\n   that len doesn't count. */\n"))
-        if texts { bytes.append(inout o, sys.lit("#ifndef EIDER_STRING_TYPE\n#define EIDER_STRING_TYPE\ntypedef struct \x7b char *ptr; size_t len; \x7d eider_string;\n#endif\n")) }
-        if byts { bytes.append(inout o, sys.lit("#ifndef EIDER_BYTES_TYPE\n#define EIDER_BYTES_TYPE\ntypedef struct \x7b uint8_t *ptr; size_t len; \x7d eider_bytes;\n#endif\n")) }
-        bytes.append(inout o, sys.lit("void eider_free(void *ptr);\n"))
+        bytes.append(inout o, "/* A returned ptr is the caller's: free it once, with eider_free. A string also ends in a NUL\n   that len doesn't count. */\n".bytes())
+        if texts { bytes.append(inout o, "#ifndef EIDER_STRING_TYPE\n#define EIDER_STRING_TYPE\ntypedef struct \x7b char *ptr; size_t len; \x7d eider_string;\n#endif\n".bytes()) }
+        if byts { bytes.append(inout o, "#ifndef EIDER_BYTES_TYPE\n#define EIDER_BYTES_TYPE\ntypedef struct \x7b uint8_t *ptr; size_t len; \x7d eider_bytes;\n#endif\n".bytes()) }
+        bytes.append(inout o, "void eider_free(void *ptr);\n".bytes())
     }
     if hs.len() > 0 {
-        bytes.append(inout o, sys.lit("/* Handles. A returned one is the caller's until it calls the release function, once, after every\n   call that uses the handle has returned. Calls may come from several threads at the same time. */\n"))
+        bytes.append(inout o, "/* Handles. A returned one is the caller's until it calls the release function, once, after every\n   call that uses the handle has returned. Calls may come from several threads at the same time. */\n".bytes())
         for ty in hs {
             let n = handle_name(p.t, p.names, ty)
-            bytes.append(inout o, sys.lit("typedef struct eider_"))
+            bytes.append(inout o, "typedef struct eider_".bytes())
             bytes.append(inout o, n.copy())
-            bytes.append(inout o, sys.lit(" eider_"))
+            bytes.append(inout o, " eider_".bytes())
             bytes.append(inout o, n.copy())
-            bytes.append(inout o, sys.lit(";\nvoid eider_"))
+            bytes.append(inout o, ";\nvoid eider_".bytes())
             bytes.append(inout o, release_name(p.t, p.names, ty))
-            bytes.append(inout o, sys.lit("(eider_"))
+            bytes.append(inout o, "(eider_".bytes())
             bytes.append(inout o, n)
-            bytes.append(inout o, sys.lit(" *handle);\n"))
+            bytes.append(inout o, " *handle);\n".bytes())
         }
     }
     o
@@ -868,14 +867,14 @@ private fn has_u32(xs: List[u32], v: u32) -> bool {
 /// defines `EIDER_<NAME>_PREFIXED` before the include (h_prefix).
 fn header(p: P, name: List[u8]) -> List[u8] {
     let guard = header_guard(name)
-    let mut head = sys.lit("/* generated by eider: C interface */\n#ifndef ")
+    let mut head = "/* generated by eider: C interface */\n#ifndef ".bytes()
     bytes.append(inout head, guard)
-    bytes.append(inout head, sys.lit("\n#define "))
+    bytes.append(inout head, "\n#define ".bytes())
     bytes.append(inout head, guard)
-    bytes.append(inout head, sys.lit("\n#include <stdint.h>\n#include <stdbool.h>\n"))
+    bytes.append(inout head, "\n#include <stdint.h>\n#include <stdbool.h>\n".bytes())
     let vals = h_values(p)
-    if vals.len() > 0 { bytes.append(inout head, sys.lit("#include <stddef.h>\n")) }
-    let mut out: List[u8] = sys.lit("#ifdef __cplusplus\nextern \"C\" \x7b\n#endif\n")
+    if vals.len() > 0 { bytes.append(inout head, "#include <stddef.h>\n".bytes()) }
+    let mut out: List[u8] = "#ifdef __cplusplus\nextern \"C\" \x7b\n#endif\n".bytes()
     bytes.append(inout out, vals)
     let mut names: List[List[u8]] = List.new()
     let mut done: Map[u32, bool] = Map.new()
@@ -886,19 +885,19 @@ fn header(p: P, name: List[u8]) -> List[u8] {
         for i in 0..fd.nparams { h_def(inout out, p, p.ir.locals[ls + i as usize].ty, inout done, inout names) }
         h_def(inout out, p, fd.ret, inout done, inout names)
         h_ty(inout protos, p, fd.ret)
-        bytes.append(inout protos, sys.lit(if export_cross(p.t, fd.ret) == X_HANDLE { "eider_" } else { " eider_" }))
+        bytes.append(inout protos, if export_cross(p.t, fd.ret) == X_HANDLE { "eider_".bytes() } else { " eider_".bytes() })
         bytes.append(inout protos, x.name)
         protos.push(40)
-        if fd.nparams == 0 { bytes.append(inout protos, sys.lit("void")) }
+        if fd.nparams == 0 { bytes.append(inout protos, "void".bytes()) }
         for i in 0..fd.nparams {
-            if i > 0 { bytes.append(inout protos, sys.lit(", ")) }
+            if i > 0 { bytes.append(inout protos, ", ".bytes()) }
             let l = p.ir.locals[ls + i as usize]
             let xk = export_cross(p.t, l.ty)
             let pn = intern.name(p.names, l.name)
             if xk == X_STR || xk == X_BYTES {
-                bytes.append(inout protos, sys.lit(if xk == X_STR { "const char *" } else { "const uint8_t *" }))
+                bytes.append(inout protos, if xk == X_STR { "const char *".bytes() } else { "const uint8_t *".bytes() })
                 bytes.append(inout protos, pn.copy())
-                bytes.append(inout protos, sys.lit(", size_t "))
+                bytes.append(inout protos, ", size_t ".bytes())
                 bytes.append(inout protos, len_name(p, fd, pn))
                 continue
             }
@@ -906,14 +905,14 @@ fn header(p: P, name: List[u8]) -> List[u8] {
             if xk != X_HANDLE { protos.push(32) }
             bytes.append(inout protos, pn)
         }
-        bytes.append(inout protos, sys.lit(");\n"))
+        bytes.append(inout protos, ");\n".bytes())
     }
     bytes.append(inout out, protos)
-    bytes.append(inout out, sys.lit("#ifdef __cplusplus\n\x7d\n#endif\n"))
+    bytes.append(inout out, "#ifdef __cplusplus\n\x7d\n#endif\n".bytes())
     h_prefix(inout head, name, names, true)
     bytes.append(inout head, out)
     h_prefix(inout head, name, names, false)
-    bytes.append(inout head, sys.lit("#endif\n"))
+    bytes.append(inout head, "#endif\n".bytes())
     head
 }
 

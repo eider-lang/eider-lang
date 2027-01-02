@@ -2,7 +2,6 @@
 // (lex.lex_all, parse.parse_all). `analyze` returns the tree and the diagnostics; `report`
 // prints them as compiler/tests/recover's goldens record them.
 
-import core.sys
 import std.bytes
 import eiderc.intern
 import eiderc.lex
@@ -36,7 +35,7 @@ fn merge(lexd: List[diag.Diag], parsed: List[diag.Diag]) -> List[diag.Diag] {
 /// lexer error, at or after it (the skipped character, or the literal that lexed as 0), or
 /// anywhere after an unterminated block comment (which runs to the end of the file).
 private fn explained(lexd: List[diag.Diag], d: diag.Diag) -> bool {
-    let comment = sys.lit("unterminated block comment")
+    let comment = "unterminated block comment".bytes()
     for e in lexd {
         let after = d.line > e.line || (d.line == e.line && d.col >= e.col)
         if d.line == e.line && d.col >= e.col { return true }

@@ -9,7 +9,6 @@
 // one, and between two of the same kind the later wins (eider.toml, then the command line).
 // `@[allow(name, ...)]` before a fn, an impl or a trait silences those lints in its body.
 
-import core.sys
 import std.bytes
 import eiderc.ast
 import eiderc.diag
@@ -50,16 +49,16 @@ fn groups() -> List[str] {
 }
 
 private fn is_group(w: List[u8]) -> bool {
-    if bytes.eq(w, sys.lit("all")) { return true }
+    if bytes.eq(w, "all".bytes()) { return true }
     for g in groups() {
-        if bytes.eq(w, sys.lit(g)) { return true }
+        if bytes.eq(w, g.bytes()) { return true }
     }
     false
 }
 
 private fn find_def(w: List[u8]) -> Option[Def] {
     for d in defs() {
-        if bytes.eq(w, sys.lit(d.name)) { return Some(d) }
+        if bytes.eq(w, d.name.bytes()) { return Some(d) }
     }
     None
 }
@@ -69,9 +68,9 @@ fn known(w: List[u8]) -> bool { is_group(w) || find_def(w).is_some() }
 
 /// The level a word names (`allow`, `warn`, `deny`), else None.
 private fn level_named(w: List[u8]) -> Option[u32] {
-    if bytes.eq(w, sys.lit("allow")) { return Some(ALLOW) }
-    if bytes.eq(w, sys.lit("warn")) { return Some(WARN) }
-    if bytes.eq(w, sys.lit("deny")) { return Some(DENY) }
+    if bytes.eq(w, "allow".bytes()) { return Some(ALLOW) }
+    if bytes.eq(w, "warn".bytes()) { return Some(WARN) }
+    if bytes.eq(w, "deny".bytes()) { return Some(DENY) }
     None
 }
 
@@ -103,7 +102,7 @@ fn new_collected() -> Collected { Collected(0, 4294967295, List.new(), List.new(
 /// Record a hit (once per place: a generic body is checked once per instance).
 fn note(inout c: Collected, lint: str, m: u32, d: diag.Diag) {
     for h in c.hits {
-        if h.m == m && h.d.line == d.line && h.d.col == d.col && bytes.eq(sys.lit(h.lint), sys.lit(lint)) { return }
+        if h.m == m && h.d.line == d.line && h.d.col == d.col && bytes.eq(h.lint.bytes(), lint.bytes()) { return }
     }
     c.hits.push(Hit(lint, m, c.cur, d))
 }
@@ -115,7 +114,7 @@ type Setting = { name: List[u8], level: u32 }
 
 /// How specific a setting is: `all` 1, a group 2, a lint 3.
 private fn rank(w: List[u8]) -> u32 {
-    if bytes.eq(w, sys.lit("all")) { return 1 }
+    if bytes.eq(w, "all".bytes()) { return 1 }
     if is_group(w) { return 2 }
     3
 }
@@ -127,7 +126,7 @@ private fn level_of(d: Def, settings: List[Setting]) -> u32 {
     let mut best: u32 = 0
     for s in settings {
         let r = rank(s.name)
-        let applies = if r == 3 { bytes.eq(s.name, sys.lit(d.name)) } else if r == 2 { bytes.eq(s.name, sys.lit(d.group)) } else { true }
+        let applies = if r == 3 { bytes.eq(s.name, d.name.bytes()) } else if r == 2 { bytes.eq(s.name, d.group.bytes()) } else { true }
         if applies && r >= best {
             level = s.level
             best = r
@@ -141,14 +140,14 @@ private fn package_settings(pk: resolve.Pkg, inout errs: List[List[u8]]) -> List
     let mut out: List[Setting] = List.new()
     for i in 0..pk.lints.len() {
         let name = pk.lints[i]
-        let lv = if i < pk.lint_levels.len() { pk.lint_levels[i] } else { sys.lit("") }
+        let lv = if i < pk.lint_levels.len() { pk.lint_levels[i] } else { "".bytes() }
         if !known(name) {
-            errs.push(bytes.concat(bytes.concat(sys.lit("eider.toml: [lints] names no lint or group `"), name), sys.lit("`")))
+            errs.push(bytes.concat(bytes.concat("eider.toml: [lints] names no lint or group `".bytes(), name), "`".bytes()))
             continue
         }
         match level_named(lv) {
             Some(l) => out.push(Setting(name, l))
-            None => errs.push(bytes.concat(bytes.concat(bytes.concat(sys.lit("eider.toml: [lints] `"), name), sys.lit("`: the level must be \"allow\", \"warn\" or \"deny\", not \"")), bytes.concat(lv, sys.lit("\""))))
+            None => errs.push(bytes.concat(bytes.concat(bytes.concat("eider.toml: [lints] `".bytes(), name), "`: the level must be \"allow\", \"warn\" or \"deny\", not \"".bytes()), bytes.concat(lv, "\"".bytes())))
         }
     }
     out
@@ -181,11 +180,11 @@ private fn allows(p: resolve.Program, m: u32, id: u32, d: Def) -> bool {
     let a = p.mods[m as usize].ast
     for at in ast.attrs_of(a, id) {
         let an = a.nodes[at as usize]
-        if !bytes.eq(intern.name(p.names, an.a), sys.lit("allow")) { continue }
+        if !bytes.eq(intern.name(p.names, an.a), "allow".bytes()) { continue }
         for j in 0..an.d {
             let k = a.nodes[ast.at(a, an.c, j) as usize]
             let w = intern.name(p.names, k.a)
-            if bytes.eq(w, sys.lit(d.name)) || bytes.eq(w, sys.lit(d.group)) || bytes.eq(w, sys.lit("all")) { return true }
+            if bytes.eq(w, d.name.bytes()) || bytes.eq(w, d.group.bytes()) || bytes.eq(w, "all".bytes()) { return true }
         }
     }
     false
@@ -213,7 +212,7 @@ private fn capabilities() -> List[str] {
 private fn bit_of(name: List[u8]) -> Option[u32] {
     for i in 0..types.NCAPS {
         let b = i as u32
-        if bytes.eq(name, sys.lit(types.cap_name(b))) { return Some(b) }
+        if bytes.eq(name, types.cap_name(b).bytes()) { return Some(b) }
     }
     None
 }
@@ -237,7 +236,7 @@ private fn clause_fix(p: resolve.Program, m: u32, n: ast.Node, gone: List[u32]) 
     let mut kept = 0
     for k in 0..n.j {
         if gone.contains(k) { continue }
-        if kept > 0 { bytes.append(inout keep, sys.lit(", ")) }
+        if kept > 0 { bytes.append(inout keep, ", ".bytes()) }
         bytes.append(inout keep, intern.name(p.names, a.nodes[ast.at(a, n.i, k) as usize].a))
         kept += 1
     }
@@ -245,7 +244,7 @@ private fn clause_fix(p: resolve.Program, m: u32, n: ast.Node, gone: List[u32]) 
     // none remain: the blanks before `uses`, the keyword, the blanks, the names
     let mut b = from.copy()
     while b > 0 && (src[b - 1] == 32 || src[b - 1] == 9) { b -= 1 }
-    if b < 4 || !bytes.eq(bytes.slice(src, b - 4, b), sys.lit("uses")) { return None }
+    if b < 4 || !bytes.eq(bytes.slice(src, b - 4, b), "uses".bytes()) { return None }
     b -= 4
     while b > 0 && (src[b - 1] == 32 || src[b - 1] == 9) { b -= 1 }
     if b < start { return None }
@@ -312,13 +311,13 @@ private fn unused_uses(p: resolve.Program, col: Collected) -> List[Hit] {
         if gone.len() > 0 { fix = clause_fix(p, r.m, n, gone) }
         for k in gone {
             let cn = a.nodes[ast.at(a, n.i, k) as usize]
-            let mut msg = sys.lit("`")
+            let mut msg = "`".bytes()
             bytes.append(inout msg, fn_label(p, r.m, r.node))
-            bytes.append(inout msg, sys.lit("` declares capability `"))
+            bytes.append(inout msg, "` declares capability `".bytes())
             bytes.append(inout msg, intern.name(p.names, cn.a))
-            bytes.append(inout msg, sys.lit("` in `uses` but its body never needs it"))
+            bytes.append(inout msg, "` in `uses` but its body never needs it".bytes())
             let mut d = diag.new("unused_uses", cn.line, cn.col, msg)
-            d.help = sys.lit("remove it from `uses` (least privilege), or silence this with `@[allow(unused_uses)]` on the function")
+            d.help = "remove it from `uses` (least privilege), or silence this with `@[allow(unused_uses)]` on the function".bytes()
             d.fix = fix
             out.push(Hit("unused_uses", r.m, r.node, d))
         }
@@ -338,11 +337,11 @@ private fn undeclared_ffi(p: resolve.Program) -> List[Hit] {
         let pkg = p.pkgs[pk as usize]
         if pkg.ffi || pkg.err.len() > 0 { continue }
         for x in resolve.externs_of(p, m) {
-            let mut msg = sys.lit("extern function `")
+            let mut msg = "extern function `".bytes()
             bytes.append(inout msg, x.sym)
-            bytes.append(inout msg, sys.lit("` is not declared in an `[ffi]` table of eider.toml"))
+            bytes.append(inout msg, "` is not declared in an `[ffi]` table of eider.toml".bytes())
             let mut d = diag.new("undeclared_ffi", x.line, x.col, msg)
-            d.help = sys.lit("add `[ffi]` with `symbols = [...]` listing the C symbols this package binds (and `libs = [...]` for the libraries it links); the compiler then rejects any other symbol (E0814). Silence this with `@[allow(undeclared_ffi)]`")
+            d.help = "add `[ffi]` with `symbols = [...]` listing the C symbols this package binds (and `libs = [...]` for the libraries it links); the compiler then rejects any other symbol (E0814). Silence this with `@[allow(undeclared_ffi)]`".bytes()
             out.push(Hit("undeclared_ffi", m, x.node, d))
         }
     }
@@ -351,7 +350,7 @@ private fn undeclared_ffi(p: resolve.Program) -> List[Hit] {
 
 private fn contained(xs: List[str], w: List[u8]) -> bool {
     for x in xs {
-        if bytes.eq(sys.lit(x), w) { return true }
+        if bytes.eq(x.bytes(), w) { return true }
     }
     false
 }
@@ -405,14 +404,14 @@ fn unread_settings(p: resolve.Program, pkg: u32, file: List[u8], cli: List[Setti
     let mut errs: List[List[u8]] = List.new()
     let mut settings = package_settings(pk, inout errs)
     for s in cli { settings.push(s) }
-    let level = level_of(find_def(sys.lit("unknown_setting")).unwrap(), settings)
+    let level = level_of(find_def("unknown_setting".bytes()).unwrap(), settings)
     if level == ALLOW { return out }
     for u in pk.unknown {
         let what = if u.table { "eider.toml has a table that nothing reads: `[" } else { "eider.toml has a key that nothing reads: `" }
-        let mut d = diag.new("unknown_setting", u.line, 1, bytes.concat(bytes.concat(sys.lit(what), u.key), sys.lit(if u.table { "]`" } else { "`" })))
+        let mut d = diag.new("unknown_setting", u.line, 1, bytes.concat(bytes.concat(what.bytes(), u.key), if u.table { "]`".bytes() } else { "`".bytes() }))
         let best = diag.closest(bytes.split(u.key, 46)[bytes.split(u.key, 46).len() - 1], lock.names_beside(u))
-        if u.table && bytes.starts_with(u.key, sys.lit("dep")) { d.help = sys.lit("each dependency has a table of its own: `[deps.<name>]`") }
-        else if best.len() > 0 { d.help = bytes.concat(bytes.concat(sys.lit("did you mean `"), best), sys.lit("`?")) }
+        if u.table && bytes.starts_with(u.key, "dep".bytes()) { d.help = "each dependency has a table of its own: `[deps.<name>]`".bytes() }
+        else if best.len() > 0 { d.help = bytes.concat(bytes.concat("did you mean `".bytes(), best), "`?".bytes()) }
         out.push(Finding("unknown_setting", level, d, file, pk.toml))
     }
     out
@@ -430,7 +429,7 @@ private fn graded(p: resolve.Program, all: List[Hit], pkg: u32, settings: List[S
     let mut out: List[Finding] = List.new()
     for h in ordered {
         if p.mods[h.m as usize].pkg != pkg || h.m == p.prelude { continue }
-        let d = match find_def(sys.lit(h.lint)) {
+        let d = match find_def(h.lint.bytes()) {
             Some(x) => x
             None => { continue }
         }
@@ -451,7 +450,7 @@ private fn graded(p: resolve.Program, all: List[Hit], pkg: u32, settings: List[S
 fn render(f: Finding) -> List[u8] {
     let r = diag.render(f.d, f.file, f.src)
     let body = bytes.slice(r, 5, r.len())
-    let mut out = if f.level == DENY { sys.lit("error") } else { sys.lit("warning") }
+    let mut out = if f.level == DENY { "error".bytes() } else { "warning".bytes() }
     bytes.append(inout out, body)
     out
 }
@@ -461,10 +460,10 @@ fn json(f: Finding) -> List[u8] {
     let j = diag.json(f.d, f.file)
     // {"error":"<code>",...} -> {"lint":"<code>","level":"warn",...}
     let cut = 11 + f.d.code.len()
-    let mut out = sys.lit("\x7b\"lint\":\"")
-    bytes.append(inout out, sys.lit(f.lint))
-    bytes.append(inout out, sys.lit("\",\"level\":\""))
-    bytes.append(inout out, sys.lit(level_text(f.level)))
+    let mut out = "\x7b\"lint\":\"".bytes()
+    bytes.append(inout out, f.lint.bytes())
+    bytes.append(inout out, "\",\"level\":\"".bytes())
+    bytes.append(inout out, level_text(f.level).bytes())
     out.push(34)
     bytes.append(inout out, bytes.slice(j, cut, j.len()))
     out
@@ -474,13 +473,13 @@ fn json(f: Finding) -> List[u8] {
 fn list() -> List[u8] {
     let mut out: List[u8] = List.new()
     for d in defs() {
-        bytes.append(inout out, sys.lit(d.name))
-        bytes.append(inout out, sys.lit("  ["))
-        bytes.append(inout out, sys.lit(d.group))
-        bytes.append(inout out, sys.lit(", "))
-        bytes.append(inout out, sys.lit(level_text(d.level)))
-        bytes.append(inout out, sys.lit("]  "))
-        bytes.append(inout out, sys.lit(d.doc))
+        bytes.append(inout out, d.name.bytes())
+        bytes.append(inout out, "  [".bytes())
+        bytes.append(inout out, d.group.bytes())
+        bytes.append(inout out, ", ".bytes())
+        bytes.append(inout out, level_text(d.level).bytes())
+        bytes.append(inout out, "]  ".bytes())
+        bytes.append(inout out, d.doc.bytes())
         out.push(10)
     }
     out

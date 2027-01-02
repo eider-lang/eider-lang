@@ -6,7 +6,6 @@
 // Skipped, like a dependency's modules are (decision C547): target/, deps/, hidden directories,
 // examples/, bench/, benches/, scripts/, docs/, node_modules/ and nested packages.
 
-import core.sys
 import std.ioerror
 import std.bytes
 import std.fs
@@ -19,7 +18,7 @@ import eiderc.cover
 import eiderc.driver
 import eiderc.testlog
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 private fn skipped_dir(name: List[u8]) -> bool {
     if name.len() > 0 && name[0] == 46 { return true }

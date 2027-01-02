@@ -54,7 +54,7 @@ type Policy = { deny: List[List[u8]], deny_line: u32, allow: List[Allow] }
 
 type Manifest = { name: List[u8], version: List[u8], entry: List[u8], main: List[u8], deps: List[Dep], dir: List[u8], policy: Policy }
 
-fn file_in(dir: List[u8]) -> List[u8] { fs.join(dir, sys.lit("eider.toml")) }
+fn file_in(dir: List[u8]) -> List[u8] { fs.join(dir, "eider.toml".bytes()) }
 
 fn at(file: List[u8], line: u32, col: u32, m: String) -> String {
     let mut s = sys.to_string(file)
@@ -72,14 +72,14 @@ private fn bad(file: List[u8], line: u32, m: str) -> String { at(file, line, 1, 
 /// `core` and `std`: the toolchain's packages, which every file imports by name
 /// (`import "std/fs"`) and no manifest declares (their eider.toml files are the compiler's,
 /// never loaded here).
-fn toolchain_name(n: List[u8]) -> bool { bytes.eq(n, sys.lit("core")) || bytes.eq(n, sys.lit("std")) }
+fn toolchain_name(n: List[u8]) -> bool { bytes.eq(n, "core".bytes()) || bytes.eq(n, "std".bytes()) }
 
 /// The packages a toolchain ships besides `core` and `std`, under its `packages/`, which a
 /// manifest names with `[deps.<name>] toolchain = true` (resolve.ei): their code and the
 /// library they link (crypto's backend) are the toolchain's, versioned with it.
 fn shipped_names() -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
-    out.push(sys.lit("crypto"))
+    out.push("crypto".bytes())
     out
 }
 
@@ -164,7 +164,7 @@ fn valid_need(v0: List[u8]) -> bool {
 fn known_cap(c: List[u8]) -> bool {
     let caps = ["io", "clock", "fs", "net", "threads", "ffi", "sysadmin"]
     for i in 0..7 {
-        if bytes.eq(c, sys.lit(caps[i as usize])) { return true }
+        if bytes.eq(c, caps[i as usize].bytes()) { return true }
     }
     false
 }
@@ -275,9 +275,9 @@ private fn str_at(d: doc.Doc, file: List[u8], k: List[u8], s: Slot[String]) -> R
 }
 
 private fn key(a: str, b: List[u8], c: str) -> List[u8] {
-    let mut k = sys.lit(a)
+    let mut k = a.bytes()
     bytes.append(inout k, b)
-    bytes.append(inout k, sys.lit(c))
+    bytes.append(inout k, c.bytes())
     k
 }
 
@@ -317,7 +317,7 @@ private fn leaves_of(d: doc.Doc, id: u32, key: List[u8], shown: List[u8], inout 
             let name = doc.key_at(d, id, i)
             let mut seg = name.copy()
             if bytes.find_byte(name, 46, 0).is_some() {
-                seg = sys.lit("\"")
+                seg = "\"".bytes()
                 bytes.append(inout seg, name)
                 seg.push(34)
             }
@@ -371,12 +371,12 @@ private fn known(d: doc.Doc, file: List[u8], all: List[Leaf]) -> Result[bool, er
         // a quoted key with a `.` in it only looks like one of these
         let plain = bytes.eq(e.key, e.shown)
         for i in 0..11 {
-            if bytes.eq(e.key, sys.lit(top_ok[i as usize])) { ok = plain }
+            if bytes.eq(e.key, top_ok[i as usize].bytes()) { ok = plain }
         }
-        if bytes.eq(e.key, sys.lit("policy.deny")) { ok = plain }
-        if bytes.starts_with(e.key, sys.lit("policy.allow.")) { ok = true }
+        if bytes.eq(e.key, "policy.deny".bytes()) { ok = plain }
+        if bytes.starts_with(e.key, "policy.allow.".bytes()) { ok = true }
         // [lints]: `name = "allow" | "warn" | "deny"` (eiderc lint; compiler/lint.ei, which judges the names)
-        if bytes.starts_with(e.key, sys.lit("lints.")) {
+        if bytes.starts_with(e.key, "lints.".bytes()) {
             if doc.kind(d, e.node) == doc.STR {
                 ok = true
             } else {
@@ -386,13 +386,13 @@ private fn known(d: doc.Doc, file: List[u8], all: List[Leaf]) -> Result[bool, er
                 return error.fail(at(file, line, 1, m))
             }
         }
-        if !ok && plain && bytes.starts_with(e.key, sys.lit("deps.")) {
+        if !ok && plain && bytes.starts_with(e.key, "deps.".bytes()) {
             let rest = bytes.slice(e.key, 5, e.key.len())
             match bytes.find_byte(rest, 46, 0) {
                 Some(dot) => {
                     let field = bytes.slice(rest, dot + 1, rest.len())
                     for i in 0..6 {
-                        if bytes.eq(field, sys.lit(dep_ok[i as usize])) { ok = true }
+                        if bytes.eq(field, dep_ok[i as usize].bytes()) { ok = true }
                     }
                 }
                 None => {}
@@ -413,7 +413,7 @@ private fn known(d: doc.Doc, file: List[u8], all: List[Leaf]) -> Result[bool, er
 private fn check_ffi(d: doc.Doc, file: List[u8], ffi: FfiT) -> Result[bool, error.Failure] {
     for k in ["ffi.symbols", "ffi.libs"] {
         let slot = if k == "ffi.symbols" { ffi.symbols } else { ffi.libs }
-        let line = line_of(d, sys.lit(k), 1)
+        let line = line_of(d, k.bytes(), 1)
         match slot {
             Has(items) => {
                 for w in byte_lists(items) {
@@ -449,7 +449,7 @@ private fn check_ffi(d: doc.Doc, file: List[u8], ffi: FfiT) -> Result[bool, erro
 /// A syntax error, as the TOML parser gives it. A key written twice keeps the words and the
 /// place (the start of its line) it had before the parser was eider-toml's document parser.
 fn syntax(file: List[u8], e: doc.ParseError) -> String {
-    if bytes.eq(e.msg.bytes(), sys.lit("the key is defined twice")) { return at(file, e.line, 1, String.from("duplicate key")) }
+    if bytes.eq(e.msg.bytes(), "the key is defined twice".bytes()) { return at(file, e.line, 1, String.from("duplicate key")) }
     at(file, e.line, e.col, e.msg)
 }
 
@@ -490,37 +490,37 @@ fn parse(src: List[u8], file: List[u8], dir: List[u8]) -> Result[Manifest, error
         Has(t) => { check_ffi(d, file, t)? }
         _ => {}
     }
-    let name = match str_at(d, file, sys.lit("package.name"), pkg.name)? {
+    let name = match str_at(d, file, "package.name".bytes(), pkg.name)? {
         Some(n) => n
         None => { return error.fail(bad(file, 1, "missing `name` in [package]")) }
     }
     if !valid_name(name) {
-        return error.fail(bad(file, line_of(d, sys.lit("package.name"), 1), "package names are lowercase letters, digits and `_`, starting with a letter"))
+        return error.fail(bad(file, line_of(d, "package.name".bytes(), 1), "package names are lowercase letters, digits and `_`, starting with a letter"))
     }
     if toolchain_name(name) {
-        return error.fail(bad(file, line_of(d, sys.lit("package.name"), 1), "`core` and `std` are the toolchain's packages; pick another name"))
+        return error.fail(bad(file, line_of(d, "package.name".bytes(), 1), "`core` and `std` are the toolchain's packages; pick another name"))
     }
-    let version = match str_at(d, file, sys.lit("package.version"), pkg.version)? {
+    let version = match str_at(d, file, "package.version".bytes(), pkg.version)? {
         Some(v) => v
         None => { return error.fail(bad(file, 1, "missing `version` in [package]")) }
     }
     if semver.parse(version).is_none() {
-        return error.fail(bad(file, line_of(d, sys.lit("package.version"), 1), "`version` must be MAJOR.MINOR.PATCH, e.g. \"0.1.0\""))
+        return error.fail(bad(file, line_of(d, "package.version".bytes(), 1), "`version` must be MAJOR.MINOR.PATCH, e.g. \"0.1.0\""))
     }
-    match str_at(d, file, sys.lit("package.eider"), pkg.eider)? {
+    match str_at(d, file, "package.eider".bytes(), pkg.eider)? {
         Some(v) => {
             if !valid_need(v) {
-                return error.fail(bad(file, line_of(d, sys.lit("package.eider"), 1), "`eider` is the toolchain the package needs: \"X.Y\" (that series only), \">=X.Y\" (X.Y or any later toolchain) or \">=X.Y, <A.B\" (from X.Y up to, not including, A.B)"))
+                return error.fail(bad(file, line_of(d, "package.eider".bytes(), 1), "`eider` is the toolchain the package needs: \"X.Y\" (that series only), \">=X.Y\" (X.Y or any later toolchain) or \">=X.Y, <A.B\" (from X.Y up to, not including, A.B)"))
             }
         }
         None => {}
     }
-    let entry = match str_at(d, file, sys.lit("package.entry"), pkg.entry)? {
+    let entry = match str_at(d, file, "package.entry".bytes(), pkg.entry)? {
         Some(e) => e
-        None => bytes.concat(name, sys.lit(".ei"))
+        None => bytes.concat(name, ".ei".bytes())
     }
     let none: List[u8] = List.new()
-    let main = match str_at(d, file, sys.lit("package.main"), pkg.main)? {
+    let main = match str_at(d, file, "package.main".bytes(), pkg.main)? {
         Some(m) => m
         None => none
     }
@@ -577,7 +577,7 @@ fn parse(src: List[u8], file: List[u8], dir: List[u8]) -> Result[Manifest, error
                 let mut m = String.from("`")
                 m.append(sys.to_string(dn))
                 m.push_str("` is not a package this toolchain ships (")
-                m.append(sys.to_string(bytes.join(shipped_names(), sys.lit(", "))))
+                m.append(sys.to_string(bytes.join(shipped_names(), ", ".bytes())))
                 m.push_str(")")
                 return error.fail(at(file, line, 1, m))
             }
@@ -605,17 +605,17 @@ fn parse(src: List[u8], file: List[u8], dir: List[u8]) -> Result[Manifest, error
     }
     let policy = policy_of(d, file, f.policy, all)?
     // what eider-pkg only passes on: the compiler reads these, as strings and a boolean
-    str_at(d, file, sys.lit("package.description"), pkg.description)?
+    str_at(d, file, "package.description".bytes(), pkg.description)?
     match pkg.sandbox {
-        Wrong => { return error.fail(bad(file, line_of(d, sys.lit("package.sandbox"), 1), "`package.sandbox` must be true or false")) }
+        Wrong => { return error.fail(bad(file, line_of(d, "package.sandbox".bytes(), 1), "`package.sandbox` must be true or false")) }
         _ => {}
     }
     match f.crypto {
-        Has(t) => { str_at(d, file, sys.lit("crypto.provider"), t.provider)? }
+        Has(t) => { str_at(d, file, "crypto.provider".bytes(), t.provider)? }
         _ => {}
     }
     match f.build {
-        Has(t) => { str_at(d, file, sys.lit("build.target"), t.target)? }
+        Has(t) => { str_at(d, file, "build.target".bytes(), t.target)? }
         _ => {}
     }
     Ok(Manifest(name, version, entry, main, deps, dir, policy))
@@ -628,7 +628,7 @@ private fn policy_of(d: doc.Doc, file: List[u8], policy: Slot[PolicyT], all: Lis
         Has(t) => t.deny
         _ => Absent
     }
-    let deny_line = line_of(d, sys.lit("policy.deny"), 1)
+    let deny_line = line_of(d, "policy.deny".bytes(), 1)
     match deny {
         Has(items) => {
             let caps = byte_lists(items)
@@ -648,7 +648,7 @@ private fn policy_of(d: doc.Doc, file: List[u8], policy: Slot[PolicyT], all: Lis
     }
     // [policy.allow] is a table of capabilities: its members, in the order of the file
     for e in all {
-        if !bytes.starts_with(e.key, sys.lit("policy.allow.")) { continue }
+        if !bytes.starts_with(e.key, "policy.allow.".bytes()) { continue }
         let line = doc.line(d, e.node)
         let cap = bytes.slice(e.key, 13, e.key.len())
         if !known_cap(cap) {

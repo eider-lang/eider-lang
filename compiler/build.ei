@@ -49,7 +49,7 @@ import std.proc
 import std.sort
 import eiderc.sha256
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 /// One unit: `text` compiled by `argv` (compiler and flags; `-c -o <obj> <source>` are
 /// added) into one object. The source is `file` when it is non-empty (a file on disk whose

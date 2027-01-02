@@ -79,7 +79,7 @@ for f in "fakecc ${CC:-cc}" "fakeclang ${EIDER_LLVM_CC:-clang}"; do
   printf '#!/bin/sh\nn=$#\nwhile [ $n -gt 0 ]; do a=$1; shift; n=$((n - 1))\n  case $a in --target=*|--sysroot=*|-static|-fuse-ld=lld) ;; *) set -- "$@" "$a" ;; esac\ndone\nexec %s -DEI_CROSS_PROBE_ANY_LIBC "$@"\n' "${f#* }" > "$work/${f%% *}"
   chmod +x "$work/${f%% *}"
 done
-printf 'import core.sys\nimport std.io\n\nfn main() uses io {\n    io.outln(sys.lit("hello, static world"))\n}\n' > "$app/src/hello.ei"
+printf 'import std.io\n\nfn main() uses io {\n    io.outln("hello, static world".bytes())\n}\n' > "$app/src/hello.ei"
 echo "hello, static world" > "$work/hello.out"
 rm -f "$app/eider.toml"
 cache=$work/cache

@@ -6,7 +6,6 @@
 // comptime code and branches for another platform all count, and a finding is certain; the price
 // is that a dead item whose name is also used for something else is not found.
 
-import core.sys
 import std.bytes
 import eiderc.ast
 import eiderc.diag
@@ -113,9 +112,9 @@ private fn node_at(spans: List[Span], line: u32, col: u32) -> u32 {
 }
 
 private fn say(a: str, name: List[u8], b: str) -> List[u8] {
-    let mut out = sys.lit(a)
+    let mut out = a.bytes()
     bytes.append(inout out, name)
-    bytes.append(inout out, sys.lit(b))
+    bytes.append(inout out, b.bytes())
     out
 }
 
@@ -127,10 +126,10 @@ private fn say(a: str, name: List[u8], b: str) -> List[u8] {
 private fn open_item(p: resolve.Program, a: ast.Ast, id: u32, n: ast.Node, program: bool) -> bool {
     if n.kind == ast.IFn {
         if ast.has(n.b, ast.FN_EXPORT) || !program && (ast.has(n.b, ast.FN_PUBLIC) || ast.has(n.b, ast.FN_PKG)) { return true }
-        if bytes.eq(intern.name(p.names, n.a), sys.lit("main")) { return true }
+        if bytes.eq(intern.name(p.names, n.a), "main".bytes()) { return true }
         for at in ast.attrs_of(a, id) {
             let w = intern.name(p.names, a.nodes[at as usize].a)
-            if !bytes.eq(w, sys.lit("allow")) && !bytes.eq(w, sys.lit("deprecated")) { return true }
+            if !bytes.eq(w, "allow".bytes()) && !bytes.eq(w, "deprecated".bytes()) { return true }
         }
         return false
     }
@@ -148,7 +147,7 @@ private fn items(p: resolve.Program, m: u32, inout out: List[Found]) {
     let mut program = false
     for sp in spans {
         let n = a.nodes[sp.node as usize]
-        if n.kind == ast.IFn && bytes.eq(intern.name(p.names, n.a), sys.lit("main")) { program = true }
+        if n.kind == ast.IFn && bytes.eq(intern.name(p.names, n.a), "main".bytes()) { program = true }
     }
     // the items that may be unused, by name
     let mut by_name: Map[u32, u32] = Map.new()
@@ -228,7 +227,7 @@ private fn items(p: resolve.Program, m: u32, inout out: List[Found]) {
         let mut dead_use = false
         for j in 0..to.len() { if to[j] == i as u32 && of_type[from[j] as usize] != i as u32 { dead_use = true } }
         if dead_use { d.msg = say(what, intern.name(p.names, n.a), "` is used only by code that is itself never used") }
-        d.help = sys.lit(if program { "remove it, or start its name with `_` to keep it" } else { "remove it, remove `private` if other modules should use it, or start its name with `_` to keep it" })
+        d.help = if program { "remove it, or start its name with `_` to keep it".bytes() } else { "remove it, remove `private` if other modules should use it, or start its name with `_` to keep it".bytes() }
         out.push(Found("unused_item", m, spans[i].node, d))
     }
 }
@@ -279,7 +278,7 @@ private fn variables(p: resolve.Program, m: u32, members: List[Span], inout out:
             let t = toks[at]
             let mut d = diag.new("unused_variable", t.line, t.col, say("variable `", name, if wrote { "` is written but never read" } else { "` is never used" }))
             d.help = say("remove it, or name it `_", name, "` if its value is meant to be unused")
-            if !wrote { d.fix = Some(diag.Fix(t.line, t.col, 0, sys.lit("_"))) }
+            if !wrote { d.fix = Some(diag.Fix(t.line, t.col, 0, "_".bytes())) }
             out.push(Found("unused_variable", m, node_at(members, t.line, t.col), d))
         }
     }
@@ -349,7 +348,7 @@ private fn imports(p: resolve.Program, m: u32, inout out: List[Found]) {
         }
         if effect || quiet_name(p, sym) { continue }
         let mut d = diag.new("unused_import", n.line, n.col, say("module `", intern.name(p.names, sym), "` is imported but never used"))
-        d.help = sys.lit("remove the import")
+        d.help = "remove the import".bytes()
         // an import alone on its line goes with its line
         if first > 0 && toks[first - 1].line == n.line && toks[first - 1].col == 1 && end + 1 < toks.len() && toks[end + 1].kind == lex.Newline {
             let from = toks[first - 1].start as u64
@@ -378,13 +377,13 @@ fn mark(p: resolve.Program, m: u32, an: ast.Node) -> Result[Mark, diag.Diag] {
     let mut given: List[List[u8]] = List.new()
     for j in 0..an.d {
         let x = md.ast.nodes[ast.at(md.ast, an.c, j) as usize]
-        let key = if x.c == 1 { sys.lit("the text") } else { intern.name(p.names, x.a) }
+        let key = if x.c == 1 { "the text".bytes() } else { intern.name(p.names, x.a) }
         if given.contains(key) { return Err(diag.new("E0822", x.line, x.col, say("`deprecated` has ", if x.c == 1 { key } else { say("`", key, "`") }, " twice"))) }
         given.push(key)
-        let flag = x.c == 0 && bytes.eq(key, sys.lit("error"))
-        if x.c == 0 && !flag && !bytes.eq(key, sys.lit("since")) {
+        let flag = x.c == 0 && bytes.eq(key, "error".bytes())
+        if x.c == 0 && !flag && !bytes.eq(key, "since".bytes()) {
             let mut d = diag.new("E0821", x.line, x.col, say("attribute `deprecated` has no key `", key, "`"))
-            d.help = sys.lit("it takes the text, and the keys `since` and `error`: `@[deprecated(\"use `sum`\", since = \"0.12\", error = true)]`")
+            d.help = "it takes the text, and the keys `since` and `error`: `@[deprecated(\"use `sum`\", since = \"0.12\", error = true)]`".bytes()
             return Err(d)
         }
         if flag && x.b == 0 {
@@ -399,8 +398,8 @@ fn mark(p: resolve.Program, m: u32, an: ast.Node) -> Result[Mark, diag.Diag] {
         if flag { out.error = v.a == 1 } else if x.c == 1 { out.text = bytes.trim(md.strs[v.a as usize]) } else { out.since = bytes.trim(md.strs[v.a as usize]) }
     }
     if out.text.len() == 0 {
-        let mut d = diag.new("E0822", an.line, an.col, sys.lit("`deprecated` needs a text that tells what to do instead"))
-        d.help = sys.lit("write `@[deprecated(\"use `sum`\")]`")
+        let mut d = diag.new("E0822", an.line, an.col, "`deprecated` needs a text that tells what to do instead".bytes())
+        d.help = "write `@[deprecated(\"use `sum`\")]`".bytes()
         return Err(d)
     }
     Ok(out)
@@ -411,7 +410,7 @@ fn mark_on(p: resolve.Program, m: u32, id: u32) -> Option[Mark] {
     let a = p.mods[m as usize].ast
     for at in ast.attrs_of(a, id) {
         let an = a.nodes[at as usize]
-        if an.b == 0 && bytes.eq(intern.name(p.names, an.a), sys.lit("deprecated")) { return mark(p, m, an).ok() }
+        if an.b == 0 && bytes.eq(intern.name(p.names, an.a), "deprecated".bytes()) { return mark(p, m, an).ok() }
     }
     None
 }
@@ -426,14 +425,14 @@ fn any_marks(p: resolve.Program) -> bool {
 
 /// `is deprecated since 0.12: use `sum``
 fn says(k: Mark) -> List[u8] {
-    let mut out = sys.lit("deprecated")
+    let mut out = "deprecated".bytes()
     if k.since.len() > 0 { out = bytes.concat(out, say(" since ", k.since, "")) }
     bytes.concat(out, say(": ", k.text, ""))
 }
 
 /// The name in a text that is only `use name` or ``use `name` `` (and perhaps a period).
 private fn replacement(text: List[u8]) -> Option[List[u8]] {
-    if !bytes.starts_with(text, sys.lit("use ")) { return None }
+    if !bytes.starts_with(text, "use ".bytes()) { return None }
     let mut t = bytes.trim(bytes.slice(text, 4, text.len()))
     if t.len() > 0 && t[t.len() - 1] == 46 { t = bytes.slice(t, 0, t.len() - 1) }
     if t.len() > 2 && t[0] == 96 && t[t.len() - 1] == 96 { t = bytes.slice(t, 1, t.len() - 1) }
@@ -593,7 +592,7 @@ private fn deprecated(p: resolve.Program, recorded: List[Use], pkg: u32, errors:
         if in_marked(p, u, here, toks[i]) { continue }
         let name = bytes.slice(p.mods[u.m as usize].src, toks[i].start as usize, toks[i].end as usize)
         let mut d = diag.new(if errors { "E0823" } else { "deprecated" }, toks[i].line, toks[i].col, bytes.concat(say("`", name, "` is "), says(mk)))
-        d.help = sys.lit(if errors { "its author ended the support for it; the next version may not have it at all" } else { "it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function" })
+        d.help = if errors { "its author ended the support for it; the next version may not have it at all".bytes() } else { "it still works, but a later version may remove it; silence this with `@[allow(deprecated)]` on the function".bytes() }
         d.fix = rename(p, u, k, mk.text)
         out.push(Found("deprecated", u.m, here, d))
     }

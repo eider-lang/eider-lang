@@ -28,12 +28,12 @@ import pkg.sha256
 type Export = { dir: List[u8], hash: List[u8] }
 
 fn home() -> Result[List[u8], error.Failure] uses io, fs {
-    match env.get(sys.lit("EIDER_HOME")) {
+    match env.get("EIDER_HOME".bytes()) {
         Some(h) => { return Ok(fs.absolute(fs.from_native(h))?) }
         None => {}
     }
-    match env.get(sys.lit("HOME")) {
-        Some(h) => Ok(fs.join(fs.from_native(h), sys.lit(".eider")))
+    match env.get("HOME".bytes()) {
+        Some(h) => Ok(fs.join(fs.from_native(h), ".eider".bytes()))
         None => match env.get("USERPROFILE".bytes()) { // Windows
             Some(h) => Ok(fs.join(fs.from_native(h), ".eider".bytes()))
             None => error.fail("set EIDER_HOME or HOME")
@@ -44,9 +44,9 @@ fn home() -> Result[List[u8], error.Failure] uses io, fs {
 /// Names that never belong to a package's content.
 fn skipped() -> List[List[u8]] {
     let mut s: List[List[u8]] = List.new()
-    s.push(sys.lit(".git"))
-    s.push(sys.lit("deps"))
-    s.push(sys.lit(".vendor"))
+    s.push(".git".bytes())
+    s.push("deps".bytes())
+    s.push(".vendor".bytes())
     s
 }
 
@@ -61,7 +61,7 @@ fn tree_hash(dir: List[u8]) -> Result[List[u8], error.Failure] uses fs {
         bytes.append(inout manifest, bytes.hex(sha256.digest(s, fs.read(fs.join(dir, rel))?)))
         manifest.push(10)
     }
-    let mut out = sys.lit("sha256-")
+    let mut out = "sha256-".bytes()
     bytes.append(inout out, bytes.hex(sha256.digest(s, manifest)))
     Ok(out)
 }
@@ -72,7 +72,7 @@ fn staging(home: List[u8], leaf: List[u8]) -> Result[List[u8], error.Failure] us
     let mut name = leaf.copy()
     name.push(45)
     bytes.append(inout name, bytes.hex(random.bytes(8)?))
-    let dir = fs.join(fs.join(home, sys.lit("tmp")), name)
+    let dir = fs.join(fs.join(home, "tmp".bytes()), name)
     fs.mkdir_all(dir)?
     Ok(dir)
 }
@@ -80,7 +80,7 @@ fn staging(home: List[u8], leaf: List[u8]) -> Result[List[u8], error.Failure] us
 /// Remove what runs that were killed left in tmp/: whatever is a day older than `mine`, a directory `staging`
 /// just made. What can't be looked at or removed stays.
 fn sweep(home: List[u8], mine: List[u8]) uses fs {
-    let tmp = fs.join(home, sys.lit("tmp"))
+    let tmp = fs.join(home, "tmp".bytes())
     let now = match fs.stat(mine) {
         Ok(st) => st.mtime_ns
         Err(_) => { return }
@@ -115,15 +115,15 @@ fn put(tmp: List[u8], dir: List[u8], h: List[u8]) -> Result[bool, error.Failure]
 
 /// Write a file so that a reader sees all of it or none.
 fn write_whole(home: List[u8], path: List[u8], data: List[u8]) -> Result[bool, error.Failure] uses io, fs {
-    let tmp = staging(home, sys.lit("file"))?
-    let f = fs.join(tmp, sys.lit("f"))
+    let tmp = staging(home, "file".bytes())?
+    let f = fs.join(tmp, "f".bytes())
     fs.write(f, data)?
     fs.mkdir_all(fs.dirname(path))?
     fs.rename(f, path)?
     Ok(fs.remove_all(tmp)?)
 }
 
-private fn mirror_dir(home: List[u8], url: List[u8]) -> List[u8] { fs.join(fs.join(home, sys.lit("git")), url_name(url)) }
+private fn mirror_dir(home: List[u8], url: List[u8]) -> List[u8] { fs.join(fs.join(home, "git".bytes()), url_name(url)) }
 
 /// `url` as a file name.
 fn url_name(url: List[u8]) -> List[u8] {
@@ -136,7 +136,7 @@ fn url_name(url: List[u8]) -> List[u8] {
 
 private fn git(args: List[List[u8]]) -> Result[List[u8], error.Failure] uses io, fs, net {
     let mut argv: List[List[u8]] = List.new()
-    argv.push(sys.lit("git"))
+    argv.push("git".bytes())
     for a in args { argv.push(a) }
     Ok(proc.check(argv)?)
 }
@@ -151,15 +151,15 @@ private fn a2(a: List[u8], b: List[u8]) -> List[List[u8]] {
 /// The commit `ref` names in the mirror, if any.
 private fn rev_parse(m: List[u8], r: List[u8]) -> Option[List[u8]] uses io, fs, net {
     if !fs.exists(m) { return None }
-    let mut args = a2(sys.lit("-C"), m)
-    args.push(sys.lit("rev-parse"))
-    args.push(sys.lit("--verify"))
-    args.push(sys.lit("--quiet"))
+    let mut args = a2("-C".bytes(), m)
+    args.push("rev-parse".bytes())
+    args.push("--verify".bytes())
+    args.push("--quiet".bytes())
     let mut spec = r.copy()
-    bytes.append(inout spec, sys.lit(r"^{commit}"))
+    bytes.append(inout spec, (r"^{commit}").bytes())
     args.push(spec)
     let mut argv: List[List[u8]] = List.new()
-    argv.push(sys.lit("git"))
+    argv.push("git".bytes())
     for a in args { argv.push(a) }
     match proc.output(argv) {
         Ok(o) => {
@@ -176,10 +176,10 @@ private fn candidates(want: List[u8], is_rev: bool) -> List[List[u8]] {
         c.push(want)
         return c
     }
-    let mut v = sys.lit("refs/tags/v")
+    let mut v = "refs/tags/v".bytes()
     bytes.append(inout v, want)
     c.push(v)
-    let mut plain = sys.lit("refs/tags/")
+    let mut plain = "refs/tags/".bytes()
     bytes.append(inout plain, want)
     c.push(plain)
     c
@@ -204,7 +204,7 @@ private fn offline_error(url: List[u8], want: List[u8]) -> String {
 }
 
 private fn has_env(k: str) -> bool uses io {
-    match env.get(sys.lit(k)) {
+    match env.get(k.bytes()) {
         Some(v) => v.len() > 0
         None => false
     }
@@ -218,23 +218,23 @@ private fn has_env(k: str) -> bool uses io {
 /// user's credential setup is; with no token git keeps its own.
 private fn auth_args(url: List[u8]) -> List[List[u8]] uses io, fs, net {
     let mut out: List[List[u8]] = List.new()
-    if !bytes.starts_with(url, sys.lit("https://github.com/")) { return out }
+    if !bytes.starts_with(url, "https://github.com/".bytes()) { return out }
     let mut have = has_env("GH_TOKEN") || has_env("GITHUB_TOKEN")
     if !have {
         let mut argv: List[List[u8]] = List.new()
-        argv.push(sys.lit("gh"))
-        argv.push(sys.lit("auth"))
-        argv.push(sys.lit("token"))
+        argv.push("gh".bytes())
+        argv.push("auth".bytes())
+        argv.push("token".bytes())
         have = match proc.output(argv) {
             Ok(o) => o.code == 0 && bytes.trim(o.out).len() > 0
             Err(_) => false
         }
     }
     if !have { return out }
-    out.push(sys.lit("-c"))
-    out.push(sys.lit("credential.https://github.com.helper="))
-    out.push(sys.lit("-c"))
-    out.push(sys.lit("credential.https://github.com.helper=!f() {{ test \"$1\" = get || exit 0; t=\"${{GH_TOKEN:-$GITHUB_TOKEN}}\"; test -n \"$t\" || t=$(gh auth token 2>/dev/null); test -n \"$t\" || exit 0; echo username=x-access-token; echo \"password=$t\"; }}; f"))
+    out.push("-c".bytes())
+    out.push("credential.https://github.com.helper=".bytes())
+    out.push("-c".bytes())
+    out.push("credential.https://github.com.helper=!f() {{ test \"$1\" = get || exit 0; t=\"${{GH_TOKEN:-$GITHUB_TOKEN}}\"; test -n \"$t\" || t=$(gh auth token 2>/dev/null); test -n \"$t\" || exit 0; echo username=x-access-token; echo \"password=$t\"; }}; f".bytes())
     out
 }
 
@@ -245,27 +245,27 @@ private fn auth_args(url: List[u8]) -> List[List[u8]] uses io, fs, net {
 private fn sync_mirror(home: List[u8], url: List[u8]) -> Result[bool, error.Failure] uses io, fs, net {
     let m = mirror_dir(home, url)
     let auth = auth_args(url)
-    let locks = fs.join(home, sys.lit("lock"))
+    let locks = fs.join(home, "lock".bytes())
     fs.mkdir_all(locks)?
     // a file system without locks: go on without (then only the renames protect the store)
     let held = fs.lock(fs.join(locks, url_name(url)), true)
     if fs.exists(m) {
         let mut args = auth.copy()
-        args.push(sys.lit("-C"))
+        args.push("-C".bytes())
         args.push(m)
-        args.push(sys.lit("fetch"))
-        args.push(sys.lit("--quiet"))
-        args.push(sys.lit("--prune"))
-        args.push(sys.lit("--force"))
-        args.push(sys.lit("origin"))
+        args.push("fetch".bytes())
+        args.push("--quiet".bytes())
+        args.push("--prune".bytes())
+        args.push("--force".bytes())
+        args.push("origin".bytes())
         git(args)?
     } else {
         fs.mkdir_all(fs.dirname(m))?
-        let tmp = staging(home, sys.lit("clone"))?
+        let tmp = staging(home, "clone".bytes())?
         let mut args = auth.copy()
-        args.push(sys.lit("clone"))
-        args.push(sys.lit("--mirror"))
-        args.push(sys.lit("--quiet"))
+        args.push("clone".bytes())
+        args.push("--mirror".bytes())
+        args.push("--quiet".bytes())
         args.push(url)
         args.push(tmp)
         match git(args) {
@@ -321,7 +321,7 @@ fn resolve_commit(home: List[u8], url: List[u8], want: List[u8], is_rev: bool, o
 /// that no longer matches the hash recorded when it was exported is an error, never reused.
 /// `want` (the version or rev asked for) is only for messages.
 fn checkout(home: List[u8], url: List[u8], commit: List[u8], name: List[u8], want: List[u8], offline: bool) -> Result[Export, error.Failure] uses io, fs, net {
-    let index = fs.join(fs.join(home, sys.lit("index")), commit)
+    let index = fs.join(fs.join(home, "index".bytes()), commit)
     if fs.exists(index) {
         let h = bytes.trim(fs.read(index)?)
         let dir = store_dir(home, name, h)
@@ -360,22 +360,22 @@ fn checkout(home: List[u8], url: List[u8], commit: List[u8], name: List[u8], wan
     }
     let tmp = staging(home, commit)?
     let mut tar = tmp.copy()
-    bytes.append(inout tar, sys.lit(".tar"))
-    let mut args = a2(sys.lit("-C"), mirror_dir(home, url))
+    bytes.append(inout tar, ".tar".bytes())
+    let mut args = a2("-C".bytes(), mirror_dir(home, url))
     // the files as they are in the commit (Git for Windows is set up to give them CR LF)
-    args.push(sys.lit("-c"))
-    args.push(sys.lit("core.autocrlf=false"))
-    args.push(sys.lit("archive"))
-    args.push(sys.lit("--format=tar"))
-    args.push(sys.lit("-o"))
+    args.push("-c".bytes())
+    args.push("core.autocrlf=false".bytes())
+    args.push("archive".bytes())
+    args.push("--format=tar".bytes())
+    args.push("-o".bytes())
     args.push(tar)
     args.push(commit)
     git(args)?
     let mut untar: List[List[u8]] = List.new()
-    untar.push(sys.lit("tar"))
-    untar.push(sys.lit("-xf"))
+    untar.push("tar".bytes())
+    untar.push("-xf".bytes())
     // by its name, in the directory: GNU tar takes the `C:` of a Windows path for a host
-    untar.push(bytes.concat(sys.lit("../"), bytes.slice(tar, fs.dirname(tar).len() + 1, tar.len())))
+    untar.push(bytes.concat("../".bytes(), bytes.slice(tar, fs.dirname(tar).len() + 1, tar.len())))
     let o = proc.run_spec(untar, proc.captured(), proc.spec().with_cwd(tmp))?
     if o.code != 0 {
         let mut e = String.from("cannot unpack ")
@@ -397,5 +397,5 @@ fn store_dir(home: List[u8], name: List[u8], hash: List[u8]) -> List[u8] {
     leaf.push(45)
     // "sha256-" is 7 bytes; keep 16 hex digits
     bytes.append(inout leaf, bytes.slice(hash, 7, 23))
-    fs.join(fs.join(home, sys.lit("pkg")), leaf)
+    fs.join(fs.join(home, "pkg".bytes()), leaf)
 }

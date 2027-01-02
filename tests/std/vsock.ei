@@ -34,7 +34,7 @@ fn loopback() -> Result[bool, error.Failure] uses net, io, clock {
         Err(e) => { return error.fail(e.message) }
     }
     if conn.peer.family != net.VSOCK { return error.fail("the peer's address is not a vsock address".to_string()) }
-    match stream.write_all_by(inout cc, sys.lit("ping"), dl) {
+    match stream.write_all_by(inout cc, "ping".bytes(), dl) {
         Ok(_) => {}
         Err(e) => { return error.fail(e.message) }
     }
@@ -42,7 +42,7 @@ fn loopback() -> Result[bool, error.Failure] uses net, io, clock {
         Ok(b) => b
         Err(e) => { return error.fail(e.message) }
     }
-    if !bytes.eq(got, sys.lit("ping")) { return error.fail("wrong bytes over vsock".to_string()) }
+    if !bytes.eq(got, "ping".bytes()) { return error.fail("wrong bytes over vsock".to_string()) }
     let a = cc.close()
     let b = conn.fd.close()
     let c = fd.close(l)

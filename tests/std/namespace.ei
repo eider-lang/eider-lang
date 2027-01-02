@@ -70,7 +70,7 @@ fn has_route(list: List[netlink.Route], dst: str, prefix: i32, via: str, index: 
 fn self_argv(mode: str) -> List[List[u8]] uses io {
     let mut argv: List[List[u8]] = List.new()
     argv.push(env.args()[0])
-    argv.push(sys.lit(mode))
+    argv.push(mode.bytes())
     argv
 }
 
@@ -259,10 +259,10 @@ fn other_namespace(inout nl: netlink.Socket) -> Result[(), ioerror.Error] uses s
     // and the two namespaces reach each other over the bridge and the veth pair
     let bound = net.local_addr(s)?
     net.bind(here, net.ipv4(10, 9, 0, 1, 0))?
-    net.send_to(here, sys.lit("over the veth"), bound)?
+    net.send_to(here, "over the veth".bytes(), bound)?
     need(fd.wait_ready(s, fd.READY_READ, time.after_ms(5000))?, "a datagram crosses from the bridge to the other namespace")?
     let got = net.recv_from(s, 100)?
-    need(bytes.eq(got.data, sys.lit("over the veth")) && netlink.ip_text(got.from) == String.from("10.9.0.1"), "the datagram and its sender")?
+    need(bytes.eq(got.data, "over the veth".bytes()) && netlink.ip_text(got.from) == String.from("10.9.0.1"), "the datagram and its sender")?
     fd.close(s)?
     fd.close(here)?
 
@@ -440,7 +440,7 @@ fn main() uses io, fs, net, clock, threads, sysadmin {
         Err(e) => {
             // a system that does not let this user create namespaces: nothing to test
             let m = e.message.bytes()
-            let refused = bytes.find(m, sys.lit("cannot create the namespaces"), 0).is_some() || bytes.find(m, sys.lit("cannot write the id maps"), 0).is_some()
+            let refused = bytes.find(m, "cannot create the namespaces".bytes(), 0).is_some() || bytes.find(m, "cannot write the id maps".bytes(), 0).is_some()
             if !refused {
                 print("rootless network setup: {e}")
                 env.exit(1)

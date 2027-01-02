@@ -56,7 +56,7 @@ private fn peek(p: P) -> u8 {
 }
 
 private fn word(inout p: P, w: str) -> bool {
-    let b = sys.lit(w)
+    let b = w.bytes()
     if p.pos + b.len() > p.src.len() { return false }
     for i in 0..b.len() {
         if p.src[p.pos + i] != b[i] { return false }
@@ -253,7 +253,7 @@ fn member(v: Json, k: str) -> Json {
     match v {
         Obj(keys, vals) => {
             for i in 0..keys.len() {
-                if bytes.eq(keys[i], sys.lit(k)) { return vals[i] }
+                if bytes.eq(keys[i], k.bytes()) { return vals[i] }
             }
             Null
         }
@@ -279,7 +279,7 @@ fn items_of(v: Json) -> List[Json] {
 
 /// `s` as a JSON string, quoted and escaped.
 fn quote(s: List[u8]) -> List[u8] {
-    let hex = sys.lit("0123456789abcdef")
+    let hex = "0123456789abcdef".bytes()
     let mut out: List[u8] = List.new()
     out.push(34)
     for c in s {
@@ -287,13 +287,13 @@ fn quote(s: List[u8]) -> List[u8] {
             out.push(92)
             out.push(c)
         } else if c == 10 {
-            bytes.append(inout out, sys.lit("\\n"))
+            bytes.append(inout out, "\\n".bytes())
         } else if c == 13 {
-            bytes.append(inout out, sys.lit("\\r"))
+            bytes.append(inout out, "\\r".bytes())
         } else if c == 9 {
-            bytes.append(inout out, sys.lit("\\t"))
+            bytes.append(inout out, "\\t".bytes())
         } else if c < 32 {
-            bytes.append(inout out, sys.lit("\\u00"))
+            bytes.append(inout out, "\\u00".bytes())
             out.push(hex[(c / 16) as usize])
             out.push(hex[(c % 16) as usize])
         } else {
@@ -334,7 +334,7 @@ private fn event(e: Json) -> Result[Option[Event], error.Failure] {
             Str(s) => s
             _ => { continue }
         }
-        if k == 0 && bytes.eq(t, sys.lit("0")) { return Ok(Some(Event(INTRODUCED, semver.Version(0, 0, 0)))) }
+        if k == 0 && bytes.eq(t, "0".bytes()) { return Ok(Some(Event(INTRODUCED, semver.Version(0, 0, 0)))) }
         match semver.parse(t) {
             Some(at) => { return Ok(Some(Event(k as u32, at))) }
             None => { return error.fail(bad("a SEMVER event needs a MAJOR.MINOR.PATCH version, not", t)) }
@@ -366,12 +366,12 @@ private fn sort_events(evs: List[Event]) -> List[Event] {
 
 private fn affected(a: Json) -> Result[Option[Affected], error.Failure] {
     let pkg = member(a, "package")
-    if !bytes.eq(text_of(member(pkg, "ecosystem")), sys.lit("Eider")) { return Ok(None) }
+    if !bytes.eq(text_of(member(pkg, "ecosystem")), "Eider".bytes()) { return Ok(None) }
     let name = text_of(member(pkg, "name"))
     if name.len() == 0 { return error.fail("an affected entry has no package.name") }
     let mut ranges: List[List[Event]] = List.new()
     for r in items_of(member(a, "ranges")) {
-        if !bytes.eq(text_of(member(r, "type")), sys.lit("SEMVER")) { continue }
+        if !bytes.eq(text_of(member(r, "type")), "SEMVER".bytes()) { continue }
         let mut evs: List[Event] = List.new()
         for e in items_of(member(r, "events")) {
             match event(e)? {

@@ -1,12 +1,11 @@
 // comptime embed_dir: a directory tree packed into a `List[u8]` constant; std/embed finds and lists its files
-import core.sys
 import std.bytes
 import std.embed
 import std.io
 
 const SITE: List[u8] = comptime embed_dir("embed/site")
 
-fn p(x: str) -> List[u8] { sys.lit(x) }
+fn p(x: str) -> List[u8] { x.bytes() }
 
 fn show(label: str, data: Option[List[u8]]) uses io, ffi {
     match data {

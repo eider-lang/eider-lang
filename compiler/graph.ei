@@ -19,7 +19,6 @@
 //
 //   <cache>/graph/<k2>/<key>           the last graph of a file; the key is the SHA-256 of its path and mode
 
-import core.sys
 import std.bytes
 import std.fs
 import eiderc.build
@@ -27,7 +26,7 @@ import eiderc.llvm
 import eiderc.llvm_units
 import eiderc.reach
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 /// The named things of the module, by name: their texts, and for constants and types the hash each stands as
 /// ("" until asked for) with the functions a constant names.

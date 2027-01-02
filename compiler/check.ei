@@ -475,26 +475,26 @@ private fn note_ty(inout c: C, n: ast.Node, ty: u32) {
 
 // ---- messages
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 private fn q(pre: str, x: List[u8], post: str) -> List[u8] {
-    let mut m = sys.lit(pre)
+    let mut m = pre.bytes()
     bytes.append(inout m, x)
-    bytes.append(inout m, sys.lit(post))
+    bytes.append(inout m, post.bytes())
     m
 }
 
 private fn q2(pre: str, x: List[u8], mid: str, y: List[u8], post: str) -> List[u8] {
     let mut m = q(pre, x, mid)
     bytes.append(inout m, y)
-    bytes.append(inout m, sys.lit(post))
+    bytes.append(inout m, post.bytes())
     m
 }
 
 private fn q3(pre: str, x: List[u8], m1: str, y: List[u8], m2: str, z: List[u8], post: str) -> List[u8] {
     let mut m = q2(pre, x, m1, y, m2)
     bytes.append(inout m, z)
-    bytes.append(inout m, sys.lit(post))
+    bytes.append(inout m, post.bytes())
     m
 }
 
@@ -504,12 +504,12 @@ private fn err(code: str, line: u32, col: u32, msg: List[u8]) -> diag.Diag { dia
 
 private fn errh(code: str, line: u32, col: u32, msg: List[u8], help: str) -> diag.Diag {
     let mut d = diag.new(code, line, col, msg)
-    d.help = sys.lit(help)
+    d.help = help.bytes()
     d
 }
 
 private fn unsup(line: u32, col: u32, what: str) -> diag.Diag {
-    diag.new("unsupported", line, col, q("not yet supported by eiderc: ", sys.lit(what), ""))
+    diag.new("unsupported", line, col, q("not yet supported by eiderc: ", what.bytes(), ""))
 }
 
 private fn ts(c: C, ty: u32) -> List[u8] { types.show(c.t, c.p.names, ty) }
@@ -915,7 +915,7 @@ private fn restore(inout c: C, sp: Snap) {
     c.lam = no_hint()
 }
 
-fn is_code(d: diag.Diag, code: str) -> bool { bytes.eq(sys.lit(d.code), sys.lit(code)) }
+fn is_code(d: diag.Diag, code: str) -> bool { bytes.eq(d.code.bytes(), code.bytes()) }
 
 /// A diagnostic that ends checking even with recovery.
 private fn fatal(d: diag.Diag) -> bool { is_code(d, "unsupported") }
@@ -1011,7 +1011,7 @@ private fn entry_skipped(c: C) -> bool {
 /// name, and the fix of a missing capability (one per capability). Empty for the others.
 private fn once_key(d: diag.Diag) -> List[u8] {
     if bytes.starts_with(d.msg, s("unknown ")) {
-        let mut k = sys.lit(d.code)
+        let mut k = d.code.bytes()
         bytes.append(inout k, d.msg)
         return k
     }
@@ -1019,7 +1019,7 @@ private fn once_key(d: diag.Diag) -> List[u8] {
     if is_code(d, "E0201") || is_code(d, "E0605") {
         match d.fix {
             Some(f) => {
-                let mut k = sys.lit(d.code)
+                let mut k = d.code.bytes()
                 k.push(32)
                 bytes.append(inout k, num(f.line as u64))
                 k.push(58)
@@ -5902,7 +5902,7 @@ private fn well_known(inout names: intern.Interner) -> W {
 }
 
 private fn sym(inout names: intern.Interner, w: str) -> u32 {
-    let b = sys.lit(w)
+    let b = w.bytes()
     intern.intern(inout names, b, 0, b.len())
 }
 
@@ -7095,7 +7095,7 @@ private fn check_ffi_sig(c: C, m: u32, n: ast.Node, ps: List[u32], ret: u32) -> 
         // "Buffers", docs/compiler.md "C8.50"); an export does not
         if !is_export && types.kind(c.t, ps[i as usize]) == types.T_LIST && types.get(c.t, ps[i as usize]).a == types.U8 { continue }
         if pn.c == 1 {
-            return Err(err("E0803", pn.line, pn.col, q2("`", nm(c, pn.a), "` is `inout`; ", sys.lit(what), " functions can't take `inout` parameters")))
+            return Err(err("E0803", pn.line, pn.col, q2("`", nm(c, pn.a), "` is `inout`; ", what.bytes(), " functions can't take `inout` parameters")))
         }
         if is_export && (wasm_memory_ty(c, ps[i as usize]) || ffi_handle(c, ps[i as usize])) { continue }
         if is_export && has_ranged(c, ps[i as usize]) {
@@ -14783,7 +14783,7 @@ private fn check_attr_use(inout c: C, m: u32, owner: u32, an: ast.Node, inout se
             if have != 0 && have != want {
                 let what = if want == 1 { "numbers" } else { "text" }
                 let is = if have == 1 { "a number" } else { "text" }
-                let msg = q3("key `", kn, "` of `", name, "` is for ", sys.lit(what), "; this field holds ")
+                let msg = q3("key `", kn, "` of `", name, "` is for ", what.bytes(), "; this field holds ")
                 return Err(errh("E0822", x.line, x.col, q("", msg, is), "remove the key, or change the field's type"))
             }
         }

@@ -134,8 +134,7 @@ name = "app"
 version = "0.1.0"
 main = "main.ei"
 eider = "0.14"' "$(cat "$T/app/eider.toml")"
-check "init writes a program with package imports" 'import core.sys
-import std.io' "$(head -2 "$T/app/main.ei")"
+check "init writes a program with package imports" 'import std.io' "$(head -2 "$T/app/main.ei")"
 check "init twice" "eider-pkg: eider.toml already exists
 exit 1" "$(pkg app init)"
 # templates (#116): each kind of project, written, built and tested with the compiler
@@ -328,7 +327,6 @@ check "fetch removes the link farm of an earlier eider-pkg" "no deps/" "$(ls -A 
 # ---- build and run: imports by package name, through eider.lock
 
 cat > "$T/app/main.ei" <<'EOF'
-import core.sys
 import std.io
 import geom
 import alpha
@@ -336,7 +334,7 @@ import beta
 import gamma
 
 fn main() uses io {
-    io.outln(sys.lit("app"))
+    io.outln("app".bytes())
     print(geom.area(6, 7))
     print(alpha.value())
     print(beta.value())
@@ -418,9 +416,9 @@ printf 'fn start() uses threads {\n}\n' > "$T/ffidep/extra/side.ei"
 mkdir -p "$T/ffidep/tests"
 printf 'fn f() uses fs {\n}\nfn g() uses telepathy {\n}\n' > "$T/ffidep/tests/bad.ei"
 # `uses ffi` with no unmanaged code means nothing outside the package, and core (whose
-# externs back sys.lit) is the toolchain's: plain needs no grant
+# externs back sys.to_string) is the toolchain's: plain needs no grant
 manifest "$T/plain" plain 0.1.0
-printf 'import core.sys\n\nfn hello() -> u64 uses ffi { sys.lit("hi").len() as u64 }\n' > "$T/plain/plain.ei"
+printf 'import core.sys\n\nfn hello() -> u64 uses ffi { sys.to_string("hi".bytes()).len() as u64 }\n' > "$T/plain/plain.ei"
 manifest "$T/clockdep" clockdep 0.1.0
 printf 'fn now() uses clock {\n}\n' > "$T/clockdep/clockdep.ei"
 check "init (caps)" "created package \`capsapp\`

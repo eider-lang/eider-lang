@@ -54,7 +54,7 @@ import eiderc.manifest
 import eiderc.passes
 import eiderc.toolchain
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 fn fail(msg: List[u8], code: i32) uses io {
     let mut m = s("eiderc: ")
@@ -1814,7 +1814,7 @@ private fn called(exe: List[u8], dir: List[u8], file: List[u8]) -> List[u8] uses
         }
         Err(_) => {}
     }
-    let at = fs.join(dir, sys.lit("run"))
+    let at = fs.join(dir, "run".bytes())
     let link = fs.join(at, if sys.OS == "windows" { bytes.concat(name, s(".exe")) } else { name })
     if fs.mkdir_all(at).is_err() { return exe }
     // the folder's full path, not the program's: another process may put the same program in place at this moment, and Windows

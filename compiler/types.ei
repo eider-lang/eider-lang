@@ -28,7 +28,6 @@
 // Type lists (tuple elements, fn parameters, instance arguments) are interned too: equal
 // lists have equal ids, so composite types are compared as integers as well.
 
-import core.sys
 import std.bytes
 import eiderc.intern
 import eiderc.resolve
@@ -553,9 +552,9 @@ private fn caps_text(inout out: List[u8], mask: u32) {
     let mut first = true
     for i in 0..NCAPS {
         if has_bit(mask, i as u32) {
-            if !first { bytes.append(inout out, sys.lit(" + ")) }
+            if !first { bytes.append(inout out, " + ".bytes()) }
             first = false
-            bytes.append(inout out, sys.lit(cap_name(i as u32)))
+            bytes.append(inout out, cap_name(i as u32).bytes())
         }
     }
 }
@@ -564,20 +563,20 @@ private fn show_e(inout out: List[u8], t: Types, names: intern.Interner, id: u32
     let ty = t.tys[id as usize]
     match ty.kind {
         0 => {
-            if ty.b > 0 { bytes.append(inout out, resolve.key_text(names, t.dist[(ty.b - 1) as usize])) } else { bytes.append(inout out, sys.lit(int_name(ty.a))) }
+            if ty.b > 0 { bytes.append(inout out, resolve.key_text(names, t.dist[(ty.b - 1) as usize])) } else { bytes.append(inout out, int_name(ty.a).bytes()) }
         }
         23 => {
             let fname = if ty.a == 0 { "f32" } else { "f64" }
-            if ty.b > 0 { bytes.append(inout out, resolve.key_text(names, t.dist[(ty.b - 1) as usize])) } else { bytes.append(inout out, sys.lit(fname)) }
+            if ty.b > 0 { bytes.append(inout out, resolve.key_text(names, t.dist[(ty.b - 1) as usize])) } else { bytes.append(inout out, fname.bytes()) }
         }
-        1 => bytes.append(inout out, sys.lit("bool"))
-        2 => bytes.append(inout out, sys.lit("str"))
-        3 => bytes.append(inout out, sys.lit("()"))
+        1 => bytes.append(inout out, "bool".bytes())
+        2 => bytes.append(inout out, "str".bytes())
+        3 => bytes.append(inout out, "()".bytes())
         4 => out.push(33)
         7 => {
             out.push(91)
             show_e(inout out, t, names, ty.a, caps)
-            bytes.append(inout out, sys.lit("; "))
+            bytes.append(inout out, "; ".bytes())
             bytes.append(inout out, bytes.from_u64(ty.b as u64))
             out.push(93)
         }
@@ -586,68 +585,68 @@ private fn show_e(inout out: List[u8], t: Types, names: intern.Interner, id: u32
             show_list(inout out, t, names, ty.a, caps)
             out.push(41)
         }
-        9 => bytes.append(inout out, sys.lit("String"))
+        9 => bytes.append(inout out, "String".bytes())
         10 => {
-            bytes.append(inout out, sys.lit("List["))
+            bytes.append(inout out, "List[".bytes())
             show_e(inout out, t, names, ty.a, caps)
             out.push(93)
         }
         11 => {
-            bytes.append(inout out, sys.lit("Map["))
+            bytes.append(inout out, "Map[".bytes())
             show_e(inout out, t, names, ty.a, caps)
-            bytes.append(inout out, sys.lit(", "))
+            bytes.append(inout out, ", ".bytes())
             show_e(inout out, t, names, ty.b, caps)
             out.push(93)
         }
         12 => {
-            bytes.append(inout out, sys.lit("Box["))
+            bytes.append(inout out, "Box[".bytes())
             show_e(inout out, t, names, ty.a, caps)
             out.push(93)
         }
         14 => {
-            bytes.append(inout out, sys.lit("Task["))
+            bytes.append(inout out, "Task[".bytes())
             show_e(inout out, t, names, ty.a, caps)
             out.push(93)
         }
         15 => {
-            bytes.append(inout out, sys.lit("Mutex["))
+            bytes.append(inout out, "Mutex[".bytes())
             show_e(inout out, t, names, ty.a, caps)
             out.push(93)
         }
         16 => {
-            bytes.append(inout out, sys.lit("Chan["))
+            bytes.append(inout out, "Chan[".bytes())
             show_e(inout out, t, names, ty.a, caps)
             out.push(93)
         }
-        17 => bytes.append(inout out, sys.lit(r"{error}"))
+        17 => bytes.append(inout out, (r"{error}").bytes())
         19 => {
-            bytes.append(inout out, sys.lit("inout "))
+            bytes.append(inout out, "inout ".bytes())
             show_e(inout out, t, names, ty.a, caps)
         }
         20 => {
-            bytes.append(inout out, sys.lit("Ref["))
+            bytes.append(inout out, "Ref[".bytes())
             show_e(inout out, t, names, ty.a, caps)
             out.push(93)
         }
         18 => bytes.append(inout out, intern.name(names, ty.a))
         21 => {
-            bytes.append(inout out, sys.lit("uses "))
+            bytes.append(inout out, "uses ".bytes())
             caps_text(inout out, ty.a)
         }
         22 => {
-            bytes.append(inout out, sys.lit("dyn "))
+            bytes.append(inout out, "dyn ".bytes())
             bytes.append(inout out, resolve.key_text(names, resolve.key(ty.a, ty.b)))
         }
         13 => {
-            bytes.append(inout out, sys.lit("fn("))
+            bytes.append(inout out, "fn(".bytes())
             show_list(inout out, t, names, ty.a, caps)
             out.push(41)
             if ty.b != UNIT {
-                bytes.append(inout out, sys.lit(" -> "))
+                bytes.append(inout out, " -> ".bytes())
                 show_e(inout out, t, names, ty.b, caps)
             }
             if caps && ty.c != 0 {
-                bytes.append(inout out, sys.lit(" uses "))
+                bytes.append(inout out, " uses ".bytes())
                 caps_text(inout out, ty.c)
             }
         }
@@ -665,7 +664,7 @@ private fn show_e(inout out: List[u8], t: Types, names: intern.Interner, id: u32
 
 private fn show_list(inout out: List[u8], t: Types, names: intern.Interner, l: u32, caps: bool) {
     for i in 0..list_len(t, l) {
-        if i > 0 { bytes.append(inout out, sys.lit(", ")) }
+        if i > 0 { bytes.append(inout out, ", ".bytes()) }
         show_e(inout out, t, names, list_at(t, l, i), caps)
     }
 }

@@ -373,7 +373,7 @@ can't ...", and the message names it and the file and line of the call
 | `==`, `<`, `compare`, `hash`, `to_string`, `show`, `copy`, `Default`, derived or your own | yes |
 | `panic`, `assert`, `unwrap` | yes: the trap is the constant's E0807 |
 | `skip(reason)` | yes: outside a test it is a trap, `skip() outside a test` |
-| the buffer helpers of `core.sys` (`sys.lit`, `sys.to_string`, `sys.send`, `sys.send_all`, `sys.take`) | yes |
+| the buffer helpers of `core.sys` (`sys.to_string`, `sys.send`, `sys.send_all`, `sys.take`) | yes |
 | floats: an `f32` or `f64` value, float arithmetic, float formatting (`"{x}"`, `"{x:.2}"`, `to_string`) | no: a function that has a float value is not run, and neither is a float literal |
 | `Task.catch` | no |
 | `spawn`, `Task.join` | no: there are no threads at compile time |

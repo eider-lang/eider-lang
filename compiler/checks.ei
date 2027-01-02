@@ -5,7 +5,6 @@
 // `Saved` holds these steps for each function of a build that had no errors. Types and functions are named by their module
 // and their text, since their numbers are the program's.
 
-import core.sys
 import std.bytes
 import eiderc.resolve
 import eiderc.types
@@ -35,7 +34,7 @@ const IMPL: u64 = 3
 /// locals follow (what it captures, and the parameters); for each its kind, type and line
 const CLOSURE: u64 = 4
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 private fn put(inout out: List[u8], tag: u8, n: List[u64]) {
     out.push(tag)

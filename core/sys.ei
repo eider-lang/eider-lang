@@ -50,7 +50,8 @@ const ARCH: str = "unknown"
 /// Filled in by the compiler, as `ARCH` is.
 const OS: str = "unknown"
 
-/// The bytes of a string literal (one native copy: a program builds many of them per request).
+/// The bytes of a text: what `"...".bytes()` gives.
+@[deprecated("write `\"...\".bytes()`", since = "0.14.2")]
 fn lit(s: str) -> List[u8] {
     s.bytes()
 }

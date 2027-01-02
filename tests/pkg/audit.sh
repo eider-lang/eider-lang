@@ -57,7 +57,7 @@ git -C "$T/repos/jsonx" tag v1.2.0
 mkdir -p "$T/httpx"
 printf '[package]\nname = "httpx"\nversion = "0.3.1"\n' > "$T/httpx/eider.toml"
 printf 'fn version() -> i64 { 3 }\n' > "$T/httpx/httpx.ei"
-printf 'import core.sys\nimport std.io\n\nfn listen() uses io { io.outln(sys.lit("listening")) }\n\nfn port() -> i64 { 8080 }\n' > "$T/httpx/server.ei"
+printf 'import std.io\n\nfn listen() uses io { io.outln("listening".bytes()) }\n\nfn port() -> i64 { 8080 }\n' > "$T/httpx/server.ei"
 
 mkdir -p "$T/app"
 printf '[package]\nname = "app"\nversion = "0.1.0"\nmain = "main.ei"\n' > "$T/app/eider.toml"

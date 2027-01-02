@@ -3,7 +3,6 @@
 // session and group, kill_group reaching a grandchild, and the legacy `start` unchanged.
 
 import std.error
-import core.sys
 import std.bytes
 import std.child
 import std.env
@@ -14,7 +13,7 @@ import std.signal
 import std.task
 import std.time
 
-fn l(s: str) -> List[u8] { sys.lit(s) }
+fn l(s: str) -> List[u8] { s.bytes() }
 
 fn argv2(a: str, b: str) -> List[List[u8]] {
     let mut v: List[List[u8]] = List.new()

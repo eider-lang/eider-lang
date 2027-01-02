@@ -41,9 +41,9 @@ type Finding = {
     reached: List[List[u8]],
 }
 
-private fn is(a: List[u8], s: str) -> bool { bytes.eq(a, sys.lit(s)) }
+private fn is(a: List[u8], s: str) -> bool { bytes.eq(a, s.bytes()) }
 
-private fn add(inout l: List[u8], s: str) { bytes.append(inout l, sys.lit(s)) }
+private fn add(inout l: List[u8], s: str) { bytes.append(inout l, s.bytes()) }
 
 private fn err2(a: str, b: List[u8], c: str) -> String {
     let mut m = String.from(a)
@@ -61,7 +61,7 @@ private fn database(dir: List[u8], flag: List[u8]) -> Result[List[u8], error.Fai
         if !fs.is_dir(d) { return error.fail(err2("no advisory database at ", d, " (--db names a directory of OSV .json files)")) }
         return Ok(d)
     }
-    match env.get(sys.lit("EIDER_ADVISORIES")) {
+    match env.get("EIDER_ADVISORIES".bytes()) {
         Some(e) => {
             if e.len() > 0 {
                 let d = fs.absolute(e)?
@@ -71,7 +71,7 @@ private fn database(dir: List[u8], flag: List[u8]) -> Result[List[u8], error.Fai
         }
         None => {}
     }
-    let d = fs.join(store.home()?, sys.lit("advisories"))
+    let d = fs.join(store.home()?, "advisories".bytes())
     if !fs.is_dir(d) {
         return error.fail(err2("no advisory database at ", d, " (put OSV .json files there, or pass --db <dir>, or set EIDER_ADVISORIES; nothing is downloaded)"))
     }
@@ -83,7 +83,7 @@ fn load(db: List[u8]) -> Result[List[osv.Advisory], error.Failure] uses fs {
     let mut out: List[osv.Advisory] = List.new()
     let none: List[List[u8]] = List.new()
     for rel in fs.sort(fs.walk(db, none)?) {
-        if !bytes.ends_with(rel, sys.lit(".json")) { continue }
+        if !bytes.ends_with(rel, ".json".bytes()) { continue }
         let file = fs.join(db, rel)
         match osv.parse(fs.read(file)?) {
             Ok(a) => { if !a.withdrawn { out.push(a) } }
@@ -120,14 +120,14 @@ private fn reach(dir: List[u8]) -> Result[List[List[u8]], error.Failure] uses io
     let rel = if m.main.len() > 0 { m.main } else { m.entry }
     let file = fs.join(dir, rel)
     if !fs.exists(file) { return error.fail(err2("the package has no ", rel, "")) }
-    let tc = match env.get(sys.lit("EIDER_ROOT")) {
+    let tc = match env.get("EIDER_ROOT".bytes()) {
         Some(r) => fs.absolute(r)?
         None => List.new()
     }
     let eiderc = caps.compiler(tc)
     let mut argv: List[List[u8]] = List.new()
     argv.push(eiderc)
-    argv.push(sys.lit("reach"))
+    argv.push("reach".bytes())
     argv.push(file)
     let r = proc.run_with(argv, proc.captured())?
     if r.code != 0 {
@@ -202,10 +202,10 @@ private fn human(f: Finding) -> List[u8] {
     if f.fixed.len() > 0 { bytes.append(inout l, f.fixed) } else { add(inout l, "no fixed version listed") }
     if f.reached.len() > 0 {
         add(inout l, "\n  the program reaches: ")
-        bytes.append(inout l, bytes.join(f.reached, sys.lit(", ")))
+        bytes.append(inout l, bytes.join(f.reached, ", ".bytes()))
     } else if f.functions.len() > 0 {
         add(inout l, if f.reachable { "\n  affected functions: " } else { "\n  the program does not reach: " })
-        bytes.append(inout l, bytes.join(f.functions, sys.lit(", ")))
+        bytes.append(inout l, bytes.join(f.functions, ", ".bytes()))
     } else {
         add(inout l, "\n  the advisory names no functions, so it counts as reachable")
     }
@@ -213,7 +213,7 @@ private fn human(f: Finding) -> List[u8] {
 }
 
 private fn strings(xs: List[List[u8]]) -> List[u8] {
-    let mut l = sys.lit("[")
+    let mut l = "[".bytes()
     for i in 0..xs.len() {
         if i > 0 { l.push(44) }
         bytes.append(inout l, osv.quote(xs[i]))
@@ -223,7 +223,7 @@ private fn strings(xs: List[List[u8]]) -> List[u8] {
 }
 
 private fn json(f: Finding) -> List[u8] {
-    let mut l = sys.lit("\x7b\"id\":")
+    let mut l = "\x7b\"id\":".bytes()
     bytes.append(inout l, osv.quote(f.id))
     add(inout l, ",\"package\":")
     bytes.append(inout l, osv.quote(f.package))
@@ -296,7 +296,7 @@ fn run(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Failure] uses i
         io.outln(if as_json { json(f) } else { human(f) })
     }
     if !as_json {
-        let mut l = sys.lit("audited ")
+        let mut l = "audited ".bytes()
         bytes.append(inout l, bytes.from_u64(pkgs.len() as u64))
         add(inout l, " package(s) against ")
         bytes.append(inout l, bytes.from_u64(advisories.len() as u64))

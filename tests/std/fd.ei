@@ -2,7 +2,6 @@
 // pipes and non-blocking reads; touch.
 
 import std.error
-import core.sys
 import std.fs
 import std.fd
 import std.io
@@ -11,18 +10,18 @@ import std.time
 fn show(b: List[u8]) uses io, ffi { io.outln(b) }
 
 fn run() -> Result[bool, error.Failure] uses io, fs, ffi, clock {
-    let dir = sys.lit("target/tmp/std_fd")
+    let dir = "target/tmp/std_fd".bytes()
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?
-    let path = fs.join(dir, sys.lit("data.txt"))
+    let path = fs.join(dir, "data.txt".bytes())
     let f = fd.open(path, fd.READ_WRITE | fd.CREATE | fd.TRUNCATE, 416)?
-    fd.write_all(f, sys.lit("hello world"))?
+    fd.write_all(f, "hello world".bytes())?
     print(fd.seek(f, 0, fd.FROM_CURRENT)?)
     fd.seek(f, 0, fd.FROM_START)?
     show(fd.read(f, 5)?)
     // positioned I/O leaves the offset alone
     show(fd.read_at(f, 100, 6)?)
-    print(fd.write_at(f, sys.lit("W"), 6)?)
+    print(fd.write_at(f, "W".bytes(), 6)?)
     print(fd.seek(f, 0, fd.FROM_CURRENT)?)
     show(fd.read_at(f, 100, 0)?)
     let st = fd.stat(f)?
@@ -41,7 +40,7 @@ fn run() -> Result[bool, error.Failure] uses io, fs, ffi, clock {
     let before = fd.stat_path(path, true)?.mtime_ns
     print(fd.touch(path)?)
     print(fd.stat_path(path, true)?.mtime_ns >= before)
-    print(fd.touch(fs.join(dir, sys.lit("missing"))).is_err())
+    print(fd.touch(fs.join(dir, "missing".bytes())).is_err())
     // flock belongs to the open file: a second open of the same file conflicts
     let g = fd.open(path, fd.READ, 0)?
     print(fd.lock(f, true, true)?)
@@ -63,14 +62,14 @@ fn run() -> Result[bool, error.Failure] uses io, fs, ffi, clock {
     }
     // append, exclusive create
     let a = fd.open(path, fd.WRITE | fd.APPEND, 0)?
-    fd.write_all(a, sys.lit("++"))?
+    fd.write_all(a, "++".bytes())?
     fd.close(a)?
     show(fs.read(path)?)
     match fd.open(path, fd.WRITE | fd.CREATE | fd.EXCLUSIVE, 384) {
         Ok(_) => print("unexpected")
         Err(e) => print(e)
     }
-    match fd.stat_path(fs.join(dir, sys.lit("missing")), true) {
+    match fd.stat_path(fs.join(dir, "missing".bytes()), true) {
         Ok(_) => print("unexpected")
         Err(e) => print(e)
     }
@@ -81,7 +80,7 @@ fn run() -> Result[bool, error.Failure] uses io, fs, ffi, clock {
         Some(_) => print("unexpected data")
         None => print("would block")
     }
-    fd.write_all(p.w, sys.lit("through the pipe"))?
+    fd.write_all(p.w, "through the pipe".bytes())?
     match fd.try_read(p.r, 100)? {
         Some(b) => show(b)
         None => print("unexpected block")
@@ -94,7 +93,7 @@ fn run() -> Result[bool, error.Failure] uses io, fs, ffi, clock {
     let b2 = fd.pipe()?
     let none = fd.wait_ready2(a2.r, fd.READY_READ, b2.r, fd.READY_READ, time.after_ms(20))?
     print("nothing: {none.first} {none.second}")
-    fd.write_all(b2.w, sys.lit("x"))?
+    fd.write_all(b2.w, "x".bytes())?
     let second = fd.wait_ready2(a2.r, fd.READY_READ, b2.r, fd.READY_READ, time.after_ms(1000))?
     print("second: {second.first} {second.second}")
     let both = fd.wait_ready2(a2.w, fd.READY_WRITE, b2.r, fd.READY_READ, time.never())?

@@ -18,7 +18,6 @@
 // the lines run per function (`--coverage-functions`) and `lcov` writes `FN`/`FNDA` records.
 // `--coverage-min PERCENT` is a gate on the total (`below`).
 
-import core.sys
 import std.bytes
 import std.fs
 import std.io
@@ -63,10 +62,10 @@ private fn owner(g: ir.Ir, f: u32) -> u32 {
 /// names) call the runtime's counter. Returns the probes.
 fn instrument(inout g: ir.Ir, covered: List[bool], paths: List[List[u8]]) -> Plan {
     let n = g.fns.len()
-    let hit = ir.declare_fn(inout g, sys.lit("ei_cov_hit"), false)
+    let hit = ir.declare_fn(inout g, "ei_cov_hit".bytes(), false)
     let mut ps: List[u32] = List.new()
     ps.push(types.U32)
-    ir.add_extern(inout g, hit, sys.lit("ei_cov_hit"), ps, types.UNIT, false)
+    ir.add_extern(inout g, hit, "ei_cov_hit".bytes(), ps, types.UNIT, false)
     let mut st = Cv(List.new(), List.new(), hit, 0, List.new(), ir.NONE, ir.NONE)
     for i in 0..g.blocks.len() { st.seen.push(false) }
     // the plan function of an IR function, made when its first body (its own or a closure's) is walked
@@ -183,7 +182,7 @@ private fn key_of(path: List[u8], line: u64) -> List[u8] {
 /// A module's path as a report names it: from the working directory when it is below that. `import <package>` finds the package's main
 /// module by its full path, and the same file must have one name in all runs that are merged.
 fn path_from(cwd: List[u8], path: List[u8]) -> List[u8] {
-    let dir = bytes.concat(cwd, sys.lit("/"))
+    let dir = bytes.concat(cwd, "/".bytes())
     if bytes.starts_with(path, dir) { bytes.slice(path, dir.len(), path.len()) } else { path }
 }
 
@@ -264,7 +263,7 @@ fn data(plan: Plan, counts: List[u8]) -> List[u8] {
         // calls: the hits of the probe at the start of the body, else of the segment run most
         let calls = if fd.entry == ir.NONE { fmax[fi] } else { by_id.get(fd.entry as u64).unwrap_or(0) }
         bytes.append(inout out, fs.normalize(plan.paths[fd.file as usize].copy()))
-        bytes.append(inout out, sys.lit("\tfn\t"))
+        bytes.append(inout out, "\tfn\t".bytes())
         bytes.append(inout out, bytes.from_u64(line as u64))
         out.push(9)
         bytes.append(inout out, bytes.from_u64(calls))
@@ -296,9 +295,9 @@ private fn shown_name(name: List[u8]) -> List[u8] {
             flat.push(b)
         }
     }
-    match bytes.find(flat, sys.lit("__0"), 0) {
+    match bytes.find(flat, "__0".bytes(), 0) {
         Some(i) => {
-            match bytes.find(flat, sys.lit("__"), i + 3) {
+            match bytes.find(flat, "__".bytes(), i + 3) {
                 Some(j) => { flat = bytes.slice(flat, j + 2, flat.len()) }
                 None => {}
             }
@@ -331,7 +330,7 @@ private fn merge(texts: List[List[u8]]) -> List[Cov] {
     for t in texts {
         for l in bytes.lines(t) {
             let parts = bytes.split(l, 9)
-            if parts.len() == 6 && bytes.eq(parts[1], sys.lit("fn")) {
+            if parts.len() == 6 && bytes.eq(parts[1], "fn".bytes()) {
                 let mut fk = key_of(parts[0].copy(), bytes.parse_u64(parts[2]).unwrap_or(0))
                 fk.push(0)
                 bytes.append(inout fk, parts[4].copy())
@@ -437,7 +436,7 @@ private fn missed(c: Cov) -> List[u8] {
             b = c.lines[j].copy()
             j += 1
         }
-        if o.len() > 0 { bytes.append(inout o, sys.lit(", ")) }
+        if o.len() > 0 { bytes.append(inout o, ", ".bytes()) }
         bytes.append(inout o, bytes.from_u64(a as u64))
         if b > a {
             o.push(45)
@@ -454,7 +453,7 @@ private fn report(files: List[Cov]) -> List[u8] {
     for c in files {
         if c.path.len() > width { width = c.path.len() }
     }
-    let mut o = sys.lit("coverage (lines of the package's modules that the tests ran):\n")
+    let mut o = "coverage (lines of the package's modules that the tests ran):\n".bytes()
     let mut all_c: u64 = 0
     let mut all_t: u64 = 0
     for c in files {
@@ -465,24 +464,24 @@ private fn report(files: List[Cov]) -> List[u8] {
         let total = c.lines.len() as u64
         all_c += hit
         all_t += total
-        let mut row = sys.lit("  ")
+        let mut row = "  ".bytes()
         bytes.append(inout row, c.path.copy())
         pad_to(inout row, width + 4)
-        let frac = bytes.concat(bytes.from_u64(hit), bytes.concat(sys.lit("/"), bytes.from_u64(total)))
+        let frac = bytes.concat(bytes.from_u64(hit), bytes.concat("/".bytes(), bytes.from_u64(total)))
         bytes.append(inout row, frac)
         pad_to(inout row, width + 13)
         bytes.append(inout row, tenths(hit, total))
         let m = missed(c.copy())
         if m.len() > 0 {
-            bytes.append(inout row, sys.lit("  not run: "))
+            bytes.append(inout row, "  not run: ".bytes())
             bytes.append(inout row, m)
         }
         bytes.append(inout o, row)
         o.push(10)
     }
-    let mut row = sys.lit("  total")
+    let mut row = "  total".bytes()
     pad_to(inout row, width + 4)
-    bytes.append(inout row, bytes.concat(bytes.from_u64(all_c), bytes.concat(sys.lit("/"), bytes.from_u64(all_t))))
+    bytes.append(inout row, bytes.concat(bytes.from_u64(all_c), bytes.concat("/".bytes(), bytes.from_u64(all_t))))
     pad_to(inout row, width + 13)
     bytes.append(inout row, tenths(all_c, all_t))
     bytes.append(inout o, row)
@@ -502,20 +501,20 @@ private fn report_fns(files: List[Cov]) -> List[u8] {
             if f.name.len() > wname { wname = f.name.len() }
         }
     }
-    let mut o = sys.lit("coverage by function (lines of each function that the tests ran):\n")
+    let mut o = "coverage by function (lines of each function that the tests ran):\n".bytes()
     for c in files {
         for f in c.fns {
-            let mut row = sys.lit("  ")
+            let mut row = "  ".bytes()
             bytes.append(inout row, c.path.copy())
             row.push(58)
             bytes.append(inout row, bytes.from_u64(f.line as u64))
             pad_to(inout row, wpos + 4)
             bytes.append(inout row, f.name.copy())
             pad_to(inout row, wpos + wname + 6)
-            bytes.append(inout row, bytes.concat(bytes.from_u64(f.ran), bytes.concat(sys.lit("/"), bytes.from_u64(f.total))))
+            bytes.append(inout row, bytes.concat(bytes.from_u64(f.ran), bytes.concat("/".bytes(), bytes.from_u64(f.total))))
             pad_to(inout row, wpos + wname + 15)
             bytes.append(inout row, tenths(f.ran, f.total))
-            if f.calls == 0 { bytes.append(inout row, sys.lit("  never called")) }
+            if f.calls == 0 { bytes.append(inout row, "  never called".bytes()) }
             bytes.append(inout o, row)
             o.push(10)
         }
@@ -577,20 +576,20 @@ fn output(texts: List[List[u8]], lcov_file: List[u8], by_fn: bool, min: u64) -> 
     if lcov_file.len() > 0 {
         let cwd = match fs.cwd() {
             Ok(x) => x
-            Err(_) => sys.lit(".")
+            Err(_) => ".".bytes()
         }
         match fs.write(lcov_file, lcov(files, cwd)) {
             Ok(_) => {}
-            Err(e) => io.errln(bytes.concat(sys.lit("eiderc: coverage: "), e.message.bytes()))
+            Err(e) => io.errln(bytes.concat("eiderc: coverage: ".bytes(), e.message.bytes()))
         }
     }
     let got = total_tenths(files)
     if got < min {
-        let mut m = sys.lit("eiderc: coverage ")
+        let mut m = "eiderc: coverage ".bytes()
         bytes.append(inout m, tenths_text(got))
-        bytes.append(inout m, sys.lit(" is below the minimum "))
+        bytes.append(inout m, " is below the minimum ".bytes())
         bytes.append(inout m, tenths_text(min))
-        bytes.append(inout m, sys.lit(" (--coverage-min)"))
+        bytes.append(inout m, " (--coverage-min)".bytes())
         io.errln(m)
         return false
     }
@@ -604,7 +603,7 @@ fn output(texts: List[List[u8]], lcov_file: List[u8], by_fn: bool, min: u64) -> 
 private fn lcov(files: List[Cov], cwd: List[u8]) -> List[u8] {
     let mut o: List[u8] = List.new()
     for c in files {
-        bytes.append(inout o, sys.lit("TN:\nSF:"))
+        bytes.append(inout o, "TN:\nSF:".bytes())
         if fs.is_absolute(c.path) {
             bytes.append(inout o, c.path.copy())
         } else {
@@ -626,39 +625,39 @@ private fn lcov(files: List[Cov], cwd: List[u8]) -> List[u8] {
         }
         let mut fhit: u64 = 0
         for i in 0..c.fns.len() {
-            bytes.append(inout o, sys.lit("FN:"))
+            bytes.append(inout o, "FN:".bytes())
             bytes.append(inout o, bytes.from_u64(c.fns[i].line as u64))
             o.push(44)
             bytes.append(inout o, names[i].copy())
             o.push(10)
         }
         for i in 0..c.fns.len() {
-            bytes.append(inout o, sys.lit("FNDA:"))
+            bytes.append(inout o, "FNDA:".bytes())
             bytes.append(inout o, bytes.from_u64(c.fns[i].calls))
             o.push(44)
             bytes.append(inout o, names[i].copy())
             o.push(10)
             if c.fns[i].calls > 0 { fhit += 1 }
         }
-        bytes.append(inout o, sys.lit("FNF:"))
+        bytes.append(inout o, "FNF:".bytes())
         bytes.append(inout o, bytes.from_u64(c.fns.len() as u64))
-        bytes.append(inout o, sys.lit("\nFNH:"))
+        bytes.append(inout o, "\nFNH:".bytes())
         bytes.append(inout o, bytes.from_u64(fhit))
         o.push(10)
         let mut hit: u64 = 0
         for i in 0..c.lines.len() {
-            bytes.append(inout o, sys.lit("DA:"))
+            bytes.append(inout o, "DA:".bytes())
             bytes.append(inout o, bytes.from_u64(c.lines[i] as u64))
             o.push(44)
             bytes.append(inout o, bytes.from_u64(c.counts[i]))
             o.push(10)
             if c.counts[i] > 0 { hit += 1 }
         }
-        bytes.append(inout o, sys.lit("LF:"))
+        bytes.append(inout o, "LF:".bytes())
         bytes.append(inout o, bytes.from_u64(c.lines.len() as u64))
-        bytes.append(inout o, sys.lit("\nLH:"))
+        bytes.append(inout o, "\nLH:".bytes())
         bytes.append(inout o, bytes.from_u64(hit))
-        bytes.append(inout o, sys.lit("\nend_of_record\n"))
+        bytes.append(inout o, "\nend_of_record\n".bytes())
     }
     o
 }

@@ -13,7 +13,6 @@
 // EIDER_KEPT=0 checks and generates everything; EIDER_KEPT=check also does so after the build, and stops when a unit differs
 // (the tests run with it).
 
-import core.sys
 import std.bytes
 import std.fs
 import eiderc.ast
@@ -29,7 +28,7 @@ import eiderc.track
 import eiderc.tree
 import eiderc.types
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 /// The units of a program in a build: for unit u (llvm_units.unit_of) its key, the hash of its text ("": the program has no
 /// such unit) and the names it shares with other units (llvm_units.Shared), and for each function what it asked for (llvm.Asks).

@@ -1,5 +1,4 @@
 // helper package for e0204_ungranted_fs.ei: uses fs (through std, without `uses ffi`)
 import std.fs
-import core.sys
 
-fn here() -> bool uses fs { fs.exists(sys.lit(".")) }
+fn here() -> bool uses fs { fs.exists(".".bytes()) }

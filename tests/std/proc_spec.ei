@@ -3,12 +3,11 @@
 // feeding, the error for each failing start, a new session, and run_with unchanged.
 
 import std.error
-import core.sys
 import std.bytes
 import std.io
 import std.proc
 
-fn l(s: str) -> List[u8] { sys.lit(s) }
+fn l(s: str) -> List[u8] { s.bytes() }
 
 fn cmd1(a: str) -> List[List[u8]] {
     let mut v: List[List[u8]] = List.new()

@@ -57,7 +57,7 @@ fn tcp_echo() -> Result[bool, error.Failure] uses io, net, ffi {
                 }
             } else if e.token == CLIENT && e.writable {
                 net.connect_result(cs)?
-                net.send_all(cs, sys.lit("hello over tcp"))?
+                net.send_all(cs, "hello over tcp".bytes())?
                 poll.modify(p, cs, poll.READ, CLIENT)?
             } else if e.token == SERVER && e.readable {
                 match net.try_recv(conn, 100)? {
@@ -102,7 +102,7 @@ fn tcp_echo() -> Result[bool, error.Failure] uses io, net, ffi {
     let c2 = net.socket(net.IPV4, net.STREAM, false)?
     match net.connect(c2, net.ipv4(127, 0, 0, 1, closed_port)) {
         Ok(_) => print("unexpected connect")
-        Err(e) => print(bytes.ends_with(e.message.bytes(), sys.lit("Connection refused")))
+        Err(e) => print(bytes.ends_with(e.message.bytes(), "Connection refused".bytes()))
     }
     fd.close(c2)?
     Ok(true)
@@ -115,11 +115,11 @@ fn udp() -> Result[bool, error.Failure] uses io, net, ffi {
     net.bind(b, net.ipv4(127, 0, 0, 1, 0))?
     let aa = net.local_addr(a)?
     let ba = net.local_addr(b)?
-    net.send_to(a, sys.lit("ping"), ba)?
+    net.send_to(a, "ping".bytes(), ba)?
     let d = net.recv_from(b, 100)?
     show(d.data)
     print(d.from.port == aa.port)
-    net.send_to(b, sys.lit("pong, truncated"), d.from)?
+    net.send_to(b, "pong, truncated".bytes(), d.from)?
     let r = net.recv_from(a, 4)?
     show(r.data)
     fd.close(a)?
@@ -142,11 +142,11 @@ fn group(any: net.Addr, group: net.Addr, on: u32) -> Result[bool, error.Failure]
     let options = net.get_option(a, net.MULTICAST_TTL)? == 0 && net.get_option(a, net.TTL)? == 9 && net.get_option(a, net.MULTICAST_LOOP)? == 1
     let empty = net.try_recv_from(b, 100)?.is_none()
     net.join_group(b, group, on)?
-    let sent = net.try_send_to(a, sys.lit("to all"), to)?.is_some()
+    let sent = net.try_send_to(a, "to all".bytes(), to)?.is_some()
     let came = fd.wait_ready(b, fd.READY_READ, time.after_ms(10000))?
     let same = came && net.try_recv_from(b, 100)?.unwrap().data == "to all".bytes()
     net.leave_group(b, group, on)?
-    net.send_to(a, sys.lit("nobody hears this"), to)?
+    net.send_to(a, "nobody hears this".bytes(), to)?
     let left = !fd.wait_ready(b, fd.READY_READ, time.after_ms(50))?
     fd.close(a)?
     fd.close(b)?
@@ -197,7 +197,7 @@ fn multicast() -> Result[bool, error.Failure] uses io, net, ffi, clock {
     net.leave_source(s, g, me, lo)?
     match net.join_group(s, me, lo) {
         Ok(_) => print("not a group")
-        Err(e) => print(bytes.starts_with(e.message.bytes(), sys.lit("join_group: ")))
+        Err(e) => print(bytes.starts_with(e.message.bytes(), "join_group: ".bytes()))
     }
     fd.close(s)?
     Ok(true)
@@ -212,10 +212,10 @@ fn endings() -> Result[bool, error.Failure] uses io, net, ffi, clock {
     net.connect(a, net.local_addr(b)?)?
     net.disconnect(a)?
     print(net.peer_addr(a).is_err())
-    net.send_to(a, sys.lit("to c"), net.local_addr(c)?)?
+    net.send_to(a, "to c".bytes(), net.local_addr(c)?)?
     let d = net.recv_from(c, 100)?
     show(d.data)
-    net.send_to(c, sys.lit("from c"), d.from)?
+    net.send_to(c, "from c".bytes(), d.from)?
     print(fd.wait_ready(a, fd.READY_READ, time.after_ms(10000))?)
     show(net.recv_from(a, 100)?.data)
     for s in List[a, b, c] { fd.close(s)? }
@@ -239,10 +239,10 @@ fn endings() -> Result[bool, error.Failure] uses io, net, ffi, clock {
 }
 
 fn unix_socket() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
-    let dir = sys.lit("target/tmp/std_net")
+    let dir = "target/tmp/std_net".bytes()
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?
-    let path = fs.join(dir, sys.lit("s"))
+    let path = fs.join(dir, "s".bytes())
     let ls = net.listener(net.unix(path), false)?
     show(net.text(net.local_addr(ls)?))
     let c = net.socket(net.UNIX, net.STREAM, false)?
@@ -252,14 +252,14 @@ fn unix_socket() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
         None => { return error.fail("no connection") }
     }
     show(net.text(s.peer))
-    net.send_all(c, sys.lit("over a unix socket"))?
+    net.send_all(c, "over a unix socket".bytes())?
     show(net.recv(s.fd, 100)?)
     show(net.text(net.peer_addr(c)?))
     fd.close(s.fd)?
     // the peer is gone: an error, not a SIGPIPE (on Windows the first sends can still succeed: core/ABI.md)
     let mut gone = false
     for i in 0..100 {
-        if net.send(c, sys.lit("late")).is_err() { gone = true
+        if net.send(c, "late".bytes()).is_err() { gone = true
             break }
         time.sleep_ms(1)
     }
@@ -267,7 +267,7 @@ fn unix_socket() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
     fd.close(c)?
     fd.close(ls)?
     let pr = net.pair(net.STREAM)?
-    net.send_all(pr.r, sys.lit("pair"))?
+    net.send_all(pr.r, "pair".bytes())?
     show(fd.read(pr.w, 10)?)
     fd.close(pr.r)?
     fd.close(pr.w)?
@@ -276,7 +276,7 @@ fn unix_socket() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock {
 }
 
 fn names() -> Result[bool, error.Failure] uses io, net, clock, ffi {
-    let all = net.lookup(sys.lit("localhost"), sys.lit("80"), 0, net.STREAM)?
+    let all = net.lookup("localhost".bytes(), "80".bytes(), 0, net.STREAM)?
     let mut loopback = all.len() > 0
     for a in all {
         if a.port != 80 { loopback = false }
@@ -285,27 +285,27 @@ fn names() -> Result[bool, error.Failure] uses io, net, clock, ffi {
     }
     print(loopback)
     // with a deadline: the same answer, from the thread the runtime resolves on
-    let by = net.lookup_by(sys.lit("localhost"), sys.lit("80"), 0, net.STREAM, time.after_ms(10000))?
+    let by = net.lookup_by("localhost".bytes(), "80".bytes(), 0, net.STREAM, time.after_ms(10000))?
     print(by.len() == all.len())
     // until a token is cancelled
     let tok = task.root()
-    print(net.lookup_cancellable(sys.lit("localhost"), sys.lit("80"), 0, net.STREAM, tok, time.after_ms(10000))?.len() == all.len())
+    print(net.lookup_cancellable("localhost".bytes(), "80".bytes(), 0, net.STREAM, tok, time.after_ms(10000))?.len() == all.len())
     tok.cancel()
-    match net.lookup_cancellable(sys.lit("localhost"), sys.lit("80"), 0, net.STREAM, tok, time.after_ms(10000)) {
+    match net.lookup_cancellable("localhost".bytes(), "80".bytes(), 0, net.STREAM, tok, time.after_ms(10000)) {
         Ok(_) => print("an answer")
         Err(e) => print(e.kind == ioerror.Interrupted)
     }
-    let num = net.lookup_by(sys.lit("127.0.0.1"), sys.lit("8080"), 4, net.STREAM, time.never())?
+    let num = net.lookup_by("127.0.0.1".bytes(), "8080".bytes(), 4, net.STREAM, time.never())?
     show(net.text(num[0]))
-    show(net.text(net.parse(sys.lit("10.1.2.3"), 8080)?))
-    show(net.text(net.parse(sys.lit("::1"), 443)?))
-    show(net.text(net.parse(sys.lit("2001:db8::ff00:42:8329"), 1)?))
-    match net.parse(sys.lit("not-an-address"), 1) {
+    show(net.text(net.parse("10.1.2.3".bytes(), 8080)?))
+    show(net.text(net.parse("::1".bytes(), 443)?))
+    show(net.text(net.parse("2001:db8::ff00:42:8329".bytes(), 1)?))
+    match net.parse("not-an-address".bytes(), 1) {
         Ok(_) => print("unexpected")
         Err(_) => print("not numeric")
     }
     let rev = net.reverse(net.ipv4(127, 0, 0, 1, 22), true)?
-    show(bytes.join(rev, sys.lit(" ")))
+    show(bytes.join(rev, " ".bytes()))
     Ok(true)
 }
 

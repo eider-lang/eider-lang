@@ -7,12 +7,11 @@
 // checkout and an installed <root>/bin/<anything>/eiderc finds <root>; otherwise the same
 // search from the working directory; otherwise "" (none).
 
-import core.sys
 import std.bytes
 import std.fs
 import std.env
 
-private fn has_core(dir: List[u8]) -> bool uses fs { fs.exists(fs.join(dir, sys.lit("core/eider_rt.h"))) }
+private fn has_core(dir: List[u8]) -> bool uses fs { fs.exists(fs.join(dir, "core/eider_rt.h".bytes())) }
 
 /// The nearest of `dir` and its parents that contains core/eider_rt.h ("" if none).
 private fn search_up(dir: List[u8]) -> List[u8] uses fs {
@@ -28,7 +27,7 @@ private fn search_up(dir: List[u8]) -> List[u8] uses fs {
 
 /// The value of EIDER_TOOLCHAIN when that is why this toolchain runs (`eider` takes it before the version a project asks for), else "".
 fn by_variable() -> List[u8] uses io, fs {
-    let v = env.get(sys.lit("EIDER_TOOLCHAIN")).unwrap_or(List.new())
+    let v = env.get("EIDER_TOOLCHAIN".bytes()).unwrap_or(List.new())
     if v.len() == 0 { return v }
     match fs.canonical(fs.from_native(v.copy())) {
         Ok(a) => match fs.canonical(find()) {
@@ -41,7 +40,7 @@ fn by_variable() -> List[u8] uses io, fs {
 
 /// The toolchain root (see the top of this file), or "" when there is none.
 fn find() -> List[u8] uses io, fs {
-    match env.get(sys.lit("EIDER_ROOT")) {
+    match env.get("EIDER_ROOT".bytes()) {
         Some(r) => { if r.len() > 0 { return fs.from_native(r) } }
         None => {}
     }

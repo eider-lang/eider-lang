@@ -17,7 +17,6 @@
 // `<function>.closure<n>`. The module of a package's own file `<package>.ei` is the package
 // name alone (`lib.used`). Functions outside packages keep their IR names.
 
-import core.sys
 import std.bytes
 import eiderc.ir
 
@@ -96,7 +95,7 @@ fn shown(name: List[u8]) -> List[u8] {
         while j < name.len() && ident(name[j]) { j += 1 }
         let tok = bytes.slice(name, i, j)
         i = j
-        let at = match bytes.find(tok, sys.lit("__0"), 1) {
+        let at = match bytes.find(tok, "__0".bytes(), 1) {
             Some(k) => k
             None => {
                 bytes.append(inout out, tok)
@@ -105,7 +104,7 @@ fn shown(name: List[u8]) -> List[u8] {
         }
         let stem = bytes.slice(tok, 0, at)
         let rest = bytes.slice(tok, at + 3, tok.len())
-        let end = match bytes.find(rest, sys.lit("__"), 0) {
+        let end = match bytes.find(rest, "__".bytes(), 0) {
             Some(k) => k
             None => {
                 bytes.append(inout out, tok)
@@ -113,7 +112,7 @@ fn shown(name: List[u8]) -> List[u8] {
             }
         }
         let pk = bytes.slice(rest, 0, end)
-        match bytes.find(pk, sys.lit("_s"), 0) {
+        match bytes.find(pk, "_s".bytes(), 0) {
             Some(k) => {
                 bytes.append(inout out, unescape(bytes.slice(pk, 0, k)))
                 out.push(46)
@@ -140,7 +139,7 @@ fn list(p: ir.Ir) -> List[u8] {
     for f in p.fns { seen.push(false) }
     let mut work: List[u32] = List.new()
     for i in 0..p.fns.len() {
-        if !p.fns[i].is_test && bytes.eq(p.fns[i].name, sys.lit("main")) { mark(i as u32, inout seen, inout work) }
+        if !p.fns[i].is_test && bytes.eq(p.fns[i].name, "main".bytes()) { mark(i as u32, inout seen, inout work) }
     }
     for e in p.exports { mark(e.f, inout seen, inout work) }
     for f in p.impls.values() { mark(f, inout seen, inout work) }

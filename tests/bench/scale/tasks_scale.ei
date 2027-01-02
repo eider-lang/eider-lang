@@ -4,7 +4,6 @@
 // the resident memory they hold, then releases them with N sends and joins them. The numbers
 // are measurements, not output to compare (the bench programs under tests/bench are timed whole).
 
-import core.sys
 import std.env
 import std.bytes
 import std.chan
@@ -12,7 +11,7 @@ import std.fs
 import std.time
 
 fn rss_kb() -> i64 uses fs {
-    match fs.read(sys.lit("/proc/self/status")) {
+    match fs.read("/proc/self/status".bytes()) {
         Ok(text) => {
             for l in bytes.lines(text) {
                 if l.len() > 6 && l[0] == 86 && l[1] == 109 && l[2] == 82 && l[3] == 83 && l[4] == 83 {
@@ -30,7 +29,7 @@ fn rss_kb() -> i64 uses fs {
 }
 
 fn count() -> i64 uses io {
-    match env.get(sys.lit("TASKS")) {
+    match env.get("TASKS".bytes()) {
         Some(v) => {
             let mut n: i64 = 0
             for b in v { n = n * 10 + (b - 48) as i64 }

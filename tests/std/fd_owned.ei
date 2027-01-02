@@ -16,7 +16,7 @@ import std.time
 
 fn is_open(n: i32) -> bool uses fs { fd.stat(n).is_ok() }
 
-fn scratch() -> List[u8] { sys.lit("target/tmp/std_fd_owned") }
+fn scratch() -> List[u8] { "target/tmp/std_fd_owned".bytes() }
 
 /// The descriptor number of a handle that went out of scope: closed.
 fn leaves_scope(path: List[u8]) -> i32 uses fs {
@@ -79,7 +79,7 @@ fn files(path: List[u8]) -> Result[(), ioerror.Error] uses io, fs, clock {
     rw.write_at("ONE", 0)?
     rw.truncate(7)?
     print(said(rw.read_all()))
-    print(fs.open_file(fs.join(path, sys.lit("no"))).is_err())
+    print(fs.open_file(fs.join(path, "no".bytes())).is_err())
     Ok(())
 }
 
@@ -101,7 +101,7 @@ fn pipes() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
     time.sleep(time.millis(30))
     q.reader.close()?
     print(q.reader.raw())
-    print(fs.exists(sys.lit("target/tmp")) && is_open(n))
+    print(fs.exists("target/tmp".bytes()) && is_open(n))
     q.writer.write_all("still")?
     print(reads.join())
     print(is_open(n))
@@ -114,7 +114,7 @@ fn pipes() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
     tok.cancel()
     print(waits.join())
 
-    let c = child.start(List[sys.lit("cat")], child.PIPE, child.PIPE, child.INHERIT)?
+    let c = child.start(List["cat".bytes()], child.PIPE, child.PIPE, child.INHERIT)?
     let io3 = stream.child_pipes(c)
     print(io3.stderr.is_none())
     let input = io3.stdin.unwrap()
@@ -128,7 +128,7 @@ fn pipes() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
 fn sockets() -> Result[(), ioerror.Error] uses io, net, clock, threads {
     let l = net.listen_on(net.ipv4(127, 0, 0, 1, 0))?
     let at = l.local()?
-    print(said(match l.accept_by(time.after_ms(5)) { Ok(_) => Ok(sys.lit("?")), Err(e) => Err(e) }))
+    print(said(match l.accept_by(time.after_ms(5)) { Ok(_) => Ok("?".bytes()), Err(e) => Err(e) }))
     let echo = spawn(|| -> Result[bool, ioerror.Error] {
         let c = l.accept()?
         c.write_all(c.read_all()?)?
@@ -174,7 +174,7 @@ fn main() uses io, fs, net, clock, threads, ffi {
     let dir = scratch()
     fs.remove_all(dir).unwrap()
     fs.mkdir_all(dir).unwrap()
-    let path = sys.lit("target/tmp/std_fd_owned/data")
+    let path = "target/tmp/std_fd_owned/data".bytes()
 
     let a = leaves_scope(path)
     print(is_open(a))

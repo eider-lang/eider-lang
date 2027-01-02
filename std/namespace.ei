@@ -74,7 +74,7 @@ private fn kind_name(kind: i32) -> Option[str] {
 /// here. Wait for the child with `child.wait` as for any other.
 ///
 ///     let me = env.args()[0]
-///     let c = namespace.start([me, sys.lit("--inside")], child.options(), namespace.USER | namespace.NET, true)?
+///     let c = namespace.start([me, "--inside".bytes()], child.options(), namespace.USER | namespace.NET, true)?
 ///
 /// Errors: PermissionDenied or Unsupported when the system does not let this user create user
 /// namespaces (`kernel.unprivileged_userns_clone`, `user.max_user_namespaces`, a container's
@@ -113,14 +113,14 @@ fn path(pid: i32, kind: i32) -> Result[List[u8], ioerror.Error] {
         None => { return Err(ioerror.new(ioerror.InvalidInput, "namespace: one namespace kind is needed")) }
     }
     if pid < 0 { return Err(ioerror.new(ioerror.InvalidInput, "namespace: not a process id")) }
-    let mut p = sys.lit("/proc/")
+    let mut p = "/proc/".bytes()
     if pid == 0 {
-        bytes.append(inout p, sys.lit("thread-self"))
+        bytes.append(inout p, "thread-self".bytes())
     } else {
         bytes.append(inout p, bytes.from_u64(pid as u64))
     }
-    bytes.append(inout p, sys.lit("/ns/"))
-    bytes.append(inout p, sys.lit(name))
+    bytes.append(inout p, "/ns/".bytes())
+    bytes.append(inout p, name.bytes())
     Ok(p)
 }
 
@@ -162,10 +162,10 @@ fn id_map_text(m: List[IdMap]) -> List[u8] {
 }
 
 private fn write_proc(pid: i32, file: str, text: List[u8]) -> Result[(), ioerror.Error] uses fs, io {
-    let mut p = sys.lit("/proc/")
+    let mut p = "/proc/".bytes()
     bytes.append(inout p, bytes.from_u64(pid as u64))
     p.push(47)
-    bytes.append(inout p, sys.lit(file))
+    bytes.append(inout p, file.bytes())
     let mut f = stream.open(p, 1, 0)?
     // one write: the kernel takes a map file's whole content in a single write
     let w = f.write(text)
@@ -188,7 +188,7 @@ private fn write_proc(pid: i32, file: str, text: List[u8]) -> Result[(), ioerror
 /// the writer's own id.
 fn write_id_maps(pid: i32, uids: List[IdMap], gids: List[IdMap], deny_setgroups: bool) -> Result[(), ioerror.Error] uses fs, io {
     if pid <= 0 { return Err(ioerror.new(ioerror.InvalidInput, "namespace.write_id_maps: not a process id")) }
-    if deny_setgroups { write_proc(pid, "setgroups", sys.lit("deny"))? }
+    if deny_setgroups { write_proc(pid, "setgroups", "deny".bytes())? }
     write_proc(pid, "uid_map", id_map_text(uids))?
     write_proc(pid, "gid_map", id_map_text(gids))
 }

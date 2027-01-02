@@ -4,7 +4,6 @@
 // outcome is whole (the byte is never lost).
 
 import std.ioerror
-import core.sys
 import std.fd
 import std.stream
 import std.task
@@ -28,10 +27,10 @@ fn two() -> List[String] uses io, threads, clock {
         Err(e) => "err {e}"
     }
     seen.push(wait(20))
-    fd.write(b.w, sys.lit("B")).unwrap()
+    fd.write(b.w, "B".bytes()).unwrap()
     seen.push(wait(5000))
     fd.read(b.r, 8).unwrap()
-    fd.write(a.w, sys.lit("A")).unwrap()
+    fd.write(a.w, "A".bytes()).unwrap()
     seen.push(wait(5000))
     fd.read(a.r, 8).unwrap()
     let ender = spawn(|| -> i32 {
@@ -48,7 +47,7 @@ fn two() -> List[String] uses io, threads, clock {
 fn basics() uses io, clock {
     let p = fd.pipe().unwrap()
     // ready
-    let w = fd.write(p.w, sys.lit("A"))
+    let w = fd.write(p.w, "A".bytes())
     let t1 = task.root()
     print(show(t1.wait_fd(p.r, fd.READY_READ, time.after_ms(1000))))
     let b = fd.read(p.r, 8)
@@ -128,7 +127,7 @@ fn streams() uses io, threads, clock {
     tok.cancel()
     print(reader.join())
     // the same descriptor still reads what arrives, with another token
-    let w = fd.write(p.w, sys.lit("abc"))
+    let w = fd.write(p.w, "abc".bytes())
     let mut s = stream.fd(r)
     match s.read_cancellable(16, task.root()) {
         Ok(b) => print("read {b.len()}")
@@ -158,11 +157,11 @@ fn race(rounds: i64) -> i64 uses io, threads, clock {
         let waiter = spawn(|| -> String show(tok.wait_fd(r, fd.READY_READ, time.after_ms(5000))))
         time.sleep_ns((i % 25) * 20000)
         if i % 2 == 0 {
-            let w = fd.write(wr, sys.lit("7"))
+            let w = fd.write(wr, "7".bytes())
             tok.cancel()
         } else {
             tok.cancel()
-            let w = fd.write(wr, sys.lit("7"))
+            let w = fd.write(wr, "7".bytes())
         }
         let res = waiter.join()
         if res == String.from("ok true") { ready += 1 } else if res == String.from("err cancelled") { cancelled += 1 } else { bad += 1 }
@@ -190,7 +189,7 @@ fn stale(tasks: i64, rounds: i64) -> i64 uses io, threads, clock {
             let mut bad: i64 = 0
             for i in 0..rounds {
                 let p = if i % 2 == 0 { b } else { a }
-                fd.write(p.w, sys.lit("x")).unwrap()
+                fd.write(p.w, "x".bytes()).unwrap()
                 tok.wait_fds(a.r, fd.READY_READ, b.r, fd.READY_READ, time.after_ms(20000)).unwrap()
                 fd.read(p.r, 8).unwrap()
                 let r = tok.wait_fds(a.r, fd.READY_READ, b.r, fd.READY_READ, time.after(time.nanos(50000))).unwrap()

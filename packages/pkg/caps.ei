@@ -37,19 +37,19 @@ type Use = { cap: List[u8], file: List[u8], line: u32, kind: List[u8] }
 
 /// The compiler to ask: $EIDERC, else the toolchain's `target/eiderc`.
 fn compiler(toolchain: List[u8]) -> List[u8] uses io {
-    match env.get(sys.lit("EIDERC")) {
+    match env.get("EIDERC".bytes()) {
         Some(c) => { if c.len() > 0 { return c } }
         None => {}
     }
-    fs.join(toolchain, sys.lit("target/eiderc"))
+    fs.join(toolchain, "target/eiderc".bytes())
 }
 
 /// The string or number after `"key":` in a JSON line of `eiderc caps` (strings unescaped;
 /// "" when the key is missing).
 private fn field(line: List[u8], key: str) -> List[u8] {
-    let mut pat = sys.lit("\"")
-    bytes.append(inout pat, sys.lit(key))
-    bytes.append(inout pat, sys.lit("\":"))
+    let mut pat = "\"".bytes()
+    bytes.append(inout pat, key.bytes())
+    bytes.append(inout pat, "\":".bytes())
     let mut out: List[u8] = List.new()
     let at = match bytes.find(line, pat, 0) {
         Some(i) => i + pat.len()
@@ -82,7 +82,7 @@ private fn skipped_dir(n: List[u8]) -> bool {
     if n.len() > 0 && n[0] == 46 { return true }
     let skip = ["target", "deps", "tests", "test", "examples", "bench", "benches", "scripts", "docs"]
     for i in 0..9 {
-        if bytes.eq(n, sys.lit(skip[i as usize])) { return true }
+        if bytes.eq(n, skip[i as usize].bytes()) { return true }
     }
     false
 }
@@ -97,8 +97,8 @@ private fn walk(dir: List[u8], rel: List[u8], inout out: List[List[u8]]) uses fs
         let r = if rel.len() == 0 { n.copy() } else { fs.join(rel, n) }
         if fs.is_dir(p) {
             // a directory with its own eider.toml is another package
-            if !skipped_dir(n) && !fs.exists(fs.join(p, sys.lit("eider.toml"))) { walk(p, r, inout out) }
-        } else if bytes.ends_with(n, sys.lit(".ei")) {
+            if !skipped_dir(n) && !fs.exists(fs.join(p, "eider.toml".bytes())) { walk(p, r, inout out) }
+        } else if bytes.ends_with(n, ".ei".bytes()) {
             out.push(r)
         }
     }
@@ -139,7 +139,7 @@ type Where = { name: List[u8], dir: List[u8] }
 /// the quoted `import "name/a/b"` when a segment is not an identifier (`my-mod.ei`). None for a
 /// file no import by name can load (a `.` in its path besides the extension).
 private fn import_of(name: List[u8], m: List[u8], entry: List[u8]) -> Option[List[u8]] {
-    let mut out = sys.lit("import ")
+    let mut out = "import ".bytes()
     if bytes.eq(m, entry) {
         bytes.append(inout out, name)
         return Some(out)
@@ -159,7 +159,7 @@ private fn import_of(name: List[u8], m: List[u8], entry: List[u8]) -> Option[Lis
         }
     }
     if !ident {
-        out = sys.lit("import ")
+        out = "import ".bytes()
         bytes.append(inout out, quote(fs.join(name, stem)))
     }
     Some(out)
@@ -174,10 +174,10 @@ private const PART: i64 = 4000000
 /// at most 8 (each may take some 200 MB).
 private fn jobs() -> usize uses fs {
     let mut n: usize = 0
-    match fs.read(sys.lit("/proc/cpuinfo")) {
+    match fs.read("/proc/cpuinfo".bytes()) {
         Ok(t) => {
             for l in bytes.lines(t) {
-                if bytes.starts_with(l, sys.lit("processor")) { n += 1 }
+                if bytes.starts_with(l, "processor".bytes()) { n += 1 }
             }
         }
         Err(_) => {}
@@ -221,7 +221,7 @@ private fn start(eiderc: List[u8], probe: List[u8], mods: List[List[u8]], entry:
             Some(l) => {
                 bytes.append(inout src, l)
                 // an alias of its own: two modules may share a last segment
-                bytes.append(inout src, sys.lit(" as m"))
+                bytes.append(inout src, " as m".bytes())
                 bytes.append(inout src, bytes.from_u64(n))
                 src.push(10)
                 n += 1
@@ -232,30 +232,30 @@ private fn start(eiderc: List[u8], probe: List[u8], mods: List[List[u8]], entry:
     if fs.exists(probe) { fs.remove_all(probe)? }
     fs.mkdir_all(probe)?
     // the probe's package name differs from every name it imports
-    let mut mf = sys.lit("[package]\nname = \"probe_")
+    let mut mf = "[package]\nname = \"probe_".bytes()
     bytes.append(inout mf, name)
-    bytes.append(inout mf, sys.lit("\"\nversion = \"0.0.0\"\n\n[deps."))
+    bytes.append(inout mf, "\"\nversion = \"0.0.0\"\n\n[deps.".bytes())
     bytes.append(inout mf, name)
-    bytes.append(inout mf, sys.lit("]\npath = "))
+    bytes.append(inout mf, "]\npath = ".bytes())
     bytes.append(inout mf, quote(dir))
     mf.push(10)
-    fs.write(fs.join(probe, sys.lit("eider.toml")), mf)?
-    let mut lk = sys.lit("version = 1\n")
+    fs.write(fs.join(probe, "eider.toml".bytes()), mf)?
+    let mut lk = "version = 1\n".bytes()
     for w in graph {
-        bytes.append(inout lk, sys.lit("\n[[package]]\nname = "))
+        bytes.append(inout lk, "\n[[package]]\nname = ".bytes())
         bytes.append(inout lk, quote(w.name))
-        bytes.append(inout lk, sys.lit("\nsource = "))
-        bytes.append(inout lk, quote(bytes.concat(sys.lit("path+"), w.dir)))
+        bytes.append(inout lk, "\nsource = ".bytes())
+        bytes.append(inout lk, quote(bytes.concat("path+".bytes(), w.dir)))
         lk.push(10)
     }
-    fs.write(fs.join(probe, sys.lit("eider.lock")), lk)?
-    let file = fs.join(probe, sys.lit("main.ei"))
+    fs.write(fs.join(probe, "eider.lock".bytes()), lk)?
+    let file = fs.join(probe, "main.ei".bytes())
     fs.write(file, src)?
     let mut argv: List[List[u8]] = List.new()
     argv.push(eiderc)
-    argv.push(sys.lit("caps"))
+    argv.push("caps".bytes())
     argv.push(file)
-    let sp = child.options().with_stdout(child.File(fs.join(probe, sys.lit("out")))).with_stderr(child.File(fs.join(probe, sys.lit("err"))))
+    let sp = child.options().with_stdout(child.File(fs.join(probe, "out".bytes()))).with_stderr(child.File(fs.join(probe, "err".bytes())))
     let c = child.start_with(argv, sp)?
     Ok(Probe(probe, c.pid))
 }
@@ -277,11 +277,11 @@ private fn finish(eiderc: List[u8], pr: Probe, name: List[u8], inout out: List[U
             m.append(String.from_int(x.code as i64))
         }
         m.push_str("; set EIDERC to an eiderc that has the `caps` command): ")
-        m.append(sys.to_string(bytes.trim(fs.read(fs.join(pr.dir, sys.lit("err")))?)))
+        m.append(sys.to_string(bytes.trim(fs.read(fs.join(pr.dir, "err".bytes()))?)))
         fs.remove_all(pr.dir)?
         return error.fail(m)
     }
-    for l in bytes.lines(fs.read(fs.join(pr.dir, sys.lit("out")))?) {
+    for l in bytes.lines(fs.read(fs.join(pr.dir, "out".bytes()))?) {
         if !bytes.eq(field(l, "package"), name) { continue }
         let cap = field(l, "cap")
         let mut known = false
@@ -319,7 +319,7 @@ fn of_package(eiderc: List[u8], dir: List[u8], mods: List[List[u8]], entry: List
     let mut failed: Option[String] = None
     while done < ps.len() {
         while next < ps.len() && next - done < most && failed.is_none() {
-            let mut leaf = sys.lit("caps-")
+            let mut leaf = "caps-".bytes()
             bytes.append(inout leaf, name)
             if next > 0 {
                 leaf.push(46)
@@ -365,9 +365,9 @@ type Id = { name: List[u8], hash: List[u8] }
 fn compiler_id(eiderc: List[u8]) -> List[u8] uses fs {
     if bytes.find_byte(eiderc, 47, 0).is_none() { return List.new() }
     // (Windows: a program may be named without its .exe)
-    let exe = bytes.concat(eiderc, sys.lit(".exe"))
+    let exe = bytes.concat(eiderc, ".exe".bytes())
     match fs.read(if sys.OS == "windows" && !fs.exists(eiderc) { exe } else { eiderc }) {
-        Ok(d) => if bytes.starts_with(d, sys.lit("#!")) { List.new() } else { bytes.hex(sha256.digest(sha256.new(), d)) }
+        Ok(d) => if bytes.starts_with(d, "#!".bytes()) { List.new() } else { bytes.hex(sha256.digest(sha256.new(), d)) }
         Err(_) => List.new()
     }
 }
@@ -375,7 +375,7 @@ fn compiler_id(eiderc: List[u8]) -> List[u8] uses fs {
 /// The name an answer is kept under.
 fn key(compiler: List[u8], name: List[u8], entry: List[u8], mods: List[List[u8]], ids: List[Id]) -> List[u8] {
     let mut h = sha256.start(sha256.new())
-    let mut text = sys.lit("eider-pkg caps 1\n")
+    let mut text = "eider-pkg caps 1\n".bytes()
     // every field with its length: no two inputs give one text
     part(inout text, compiler)
     part(inout text, name)
@@ -396,7 +396,7 @@ private fn part(inout out: List[u8], x: List[u8]) {
     bytes.append(inout out, x)
 }
 
-private fn kept_file(home: List[u8], k: List[u8]) -> List[u8] { fs.join(fs.join(home, sys.lit("caps")), k) }
+private fn kept_file(home: List[u8], k: List[u8]) -> List[u8] { fs.join(fs.join(home, "caps".bytes()), k) }
 
 /// The answer kept under `k`, None when there is none or the file is damaged.
 fn kept(home: List[u8], k: List[u8]) -> Option[List[Use]] uses fs {
@@ -407,7 +407,7 @@ fn kept(home: List[u8], k: List[u8]) -> Option[List[Use]] uses fs {
     let ls = bytes.lines(data)
     let mut out: List[Use] = List.new()
     for l in ls {
-        if bytes.eq(l, sys.lit("end")) { return Some(out) }
+        if bytes.eq(l, "end".bytes()) { return Some(out) }
         // `cap TAB kind TAB line TAB file`
         let f = bytes.split(l, 9)
         if f.len() != 4 { return None }
@@ -436,10 +436,10 @@ fn keep(home: List[u8], k: List[u8], uses_: List[Use]) uses io, fs {
         bytes.append(inout out, u.file)
         out.push(10)
     }
-    bytes.append(inout out, sys.lit("end\n"))
+    bytes.append(inout out, "end\n".bytes())
     let to = kept_file(home, k)
     let mut tmp = to.copy()
-    bytes.append(inout tmp, sys.lit(".tmp"))
+    bytes.append(inout tmp, ".tmp".bytes())
     tmp.push(46)
     bytes.append(inout tmp, bytes.from_u64(child.id() as u64))
     if fs.mkdir_all(fs.dirname(to)).is_err() { return }

@@ -7,7 +7,6 @@ import std.ioerror
 import std.time
 import std.task
 import std.error
-import core.sys
 import std.bytes
 import std.env
 import std.fd
@@ -19,9 +18,9 @@ import std.signal
 
 fn sh(script: str) -> List[List[u8]] uses ffi {
     let mut a: List[List[u8]] = List.new()
-    a.push(sys.lit("sh"))
-    a.push(sys.lit("-c"))
-    a.push(sys.lit(script))
+    a.push("sh".bytes())
+    a.push("-c".bytes())
+    a.push(script.bytes())
     a
 }
 
@@ -41,7 +40,7 @@ fn given() -> Result[bool, error.Failure] uses io, net {
     let asked = net.recv(5, 100)?
     let more = read_all(7)?
     fd.write_all(20, bytes.concat(bytes.concat(text, asked), more))?
-    net.send(5, sys.lit("from the child"))?
+    net.send(5, "from the child".bytes())?
     // nothing else of the parent's is open here
     print(fd.read(4, 1).is_err())
     print(fd.read(6, 1).is_err())
@@ -49,22 +48,22 @@ fn given() -> Result[bool, error.Failure] uses io, net {
 }
 
 fn further() -> Result[bool, error.Failure] uses io, fs, net {
-    let path = sys.lit("target/tmp/std_child_fd.txt")
-    fs.mkdir_all(sys.lit("target/tmp"))?
-    fs.write(path, sys.lit("skipped, a file"))?
+    let path = "target/tmp/std_child_fd.txt".bytes()
+    fs.mkdir_all("target/tmp".bytes())?
+    fs.write(path, "skipped, a file".bytes())?
     let file = fd.open(path, fd.READ, 0)?
     print(fd.read(file, 9)?.len())
     let talk = net.pair(net.STREAM)?
     let into = fd.pipe()?
     let back = fd.pipe()?
     let o = child.options().with_fd(3, file).with_fd(5, talk.w).with_fd(7, into.r).with_fd(20, back.w)
-    let c = child.start_with(List[env.args()[0], sys.lit("given")], o)?
+    let c = child.start_with(List[env.args()[0], "given".bytes()], o)?
     fd.close(file)?
     fd.close(talk.w)?
     fd.close(into.r)?
     fd.close(back.w)?
-    net.send(talk.r, sys.lit(", a socket"))?
-    fd.write_all(into.w, sys.lit(", a pipe"))?
+    net.send(talk.r, ", a socket".bytes())?
+    fd.write_all(into.w, ", a pipe".bytes())?
     fd.close(into.w)?
     // ends because the child has the only other end
     io.outln(read_all(back.r)?)
@@ -80,7 +79,7 @@ fn further() -> Result[bool, error.Failure] uses io, fs, net {
 fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock, threads {
     // all three piped: tr upper-cases stdin; a note on stderr
     let c = child.start(sh("tr a-z A-Z; echo note >&2"), child.PIPE, child.PIPE, child.PIPE)?
-    fd.write_all(c.stdin, sys.lit("streams to a child\n"))?
+    fd.write_all(c.stdin, "streams to a child\n".bytes())?
     fd.close(c.stdin)?
     io.out(read_all(c.stdout)?)
     io.out(read_all(c.stderr)?)
@@ -150,14 +149,14 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock, threads {
     fd.close(g.stdout)?
     // not startable
     let mut bad: List[List[u8]] = List.new()
-    bad.push(sys.lit("eider-no-such-program"))
+    bad.push("eider-no-such-program".bytes())
     match child.start(bad, child.INHERIT, child.PIPE, child.PIPE) {
         Ok(_) => print("unexpected")
         Err(m) => print(m)
     }
     print(child.id() > 0)
     // cmd.exe has its own rules for quotes; elsewhere there is no command line to write
-    let line = List[sys.lit("cmd.exe"), sys.lit("/d /s /c \"echo \"a  b\"&echo 100%% c^&d\"")]
+    let line = List["cmd.exe".bytes(), "/d /s /c \"echo \"a  b\"&echo 100%% c^&d\"".bytes()]
     match child.start_with(line, child.options().unquoted().with_stdout(child.Pipe)) {
         Ok(w) => {
             io.out(read_all(w.stdout)?)

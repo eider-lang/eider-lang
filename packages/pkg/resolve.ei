@@ -64,7 +64,7 @@ private fn req_of(d: manifest.Dep, base: List[u8], by: List[u8], by_git: bool) -
             Ok(Req(d.name, true, false, url, v, false, d.grants, by))
         }
         manifest.Toolchain => {
-            Ok(Req(d.name, false, true, bytes.concat(sys.lit("packages/"), d.name), none, false, d.grants, by))
+            Ok(Req(d.name, false, true, bytes.concat("packages/".bytes(), d.name), none, false, d.grants, by))
         }
     }
 }
@@ -134,7 +134,7 @@ private fn visit(o: Opts, r: Req) -> Result[lockfile.Pkg, error.Failure] uses io
         for p in o.locked {
             if p.git && bytes.eq(p.name, r.name) && bytes.eq(p.loc, r.loc) && bytes.eq(p.hash, hash) { commit = p.commit }
         }
-        if commit.len() == 0 { commit = sys.lit("override") }
+        if commit.len() == 0 { commit = "override".bytes() }
         overridden = true
     } else if r.git {
         let pinned = locked_commit(o, r)
@@ -438,7 +438,7 @@ type Found = { cs: List[PkgCaps], kept: bool }
 /// root's dependencies (`direct`) get `every` too; `home` is the store, whose tmp/ holds the
 /// probe programs and whose caps/ the answers, read back only when `use_kept`.
 fn all_caps(pkgs: List[lockfile.Pkg], direct: List[List[u8]], eiderc: List[u8], home: List[u8], use_kept: bool) -> Result[Found, error.Failure] uses io, fs, net {
-    let tmp = store.staging(home, sys.lit("caps"))?
+    let tmp = store.staging(home, "caps".bytes())?
     store.sweep(home, tmp)
     let r = caps_in(tmp, pkgs, direct, eiderc, home, use_kept)
     fs.remove_all(tmp)?
@@ -528,8 +528,8 @@ fn places(used: List[caps.Use], wanted: List[List[u8]]) -> String {
                 s.append(text(u.file))
                 s.push_str(":")
                 s.append(String.from_int(u.line as i64))
-                if bytes.eq(u.kind, sys.lit("extern")) { s.push_str(", `extern` functions: unmanaged code") }
-                if bytes.eq(u.kind, sys.lit("unsafe")) { s.push_str(", `unsafe` code: unmanaged code") }
+                if bytes.eq(u.kind, "extern".bytes()) { s.push_str(", `extern` functions: unmanaged code") }
+                if bytes.eq(u.kind, "unsafe".bytes()) { s.push_str(", `unsafe` code: unmanaged code") }
                 s.push_str(")")
                 parts.push(s)
                 break
@@ -559,7 +559,7 @@ fn check_grants(pkgs: List[lockfile.Pkg], cs: List[PkgCaps]) -> Result[bool, err
         m.push_str("` uses ")
         m.append(places(used, missing))
         m.push_str(" but is only granted [")
-        m.append(text(bytes.join(p.grants, sys.lit(", "))))
+        m.append(text(bytes.join(p.grants, ", ".bytes())))
         m.push_str("]; its dependers must grant it `uses = [")
         m.append(text(grants.quoted_list(grants.union(p.grants, missing))))
         m.push_str("]` in their [deps.")

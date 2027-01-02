@@ -28,7 +28,6 @@
 // C core's functions (env.ec_*, core/ABI.md), so a host that links core/eider_core.c runs it
 // (seed/wasm2c.c translates it to C for that: the compiler's seed, seed/README.md).
 
-import core.sys
 import std.bytes
 import std.fs
 import std.io
@@ -41,7 +40,7 @@ import eiderc.ir
 import eiderc.lower
 import eiderc.driver
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 /// Appends the text and a newline.
 private fn ln(inout o: List[u8], t: str) {

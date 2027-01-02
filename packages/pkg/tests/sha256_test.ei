@@ -1,13 +1,12 @@
-import core.sys
 import std.bytes
 import std.io
 import pkg.sha256
 
 fn main() uses io {
     let s = sha256.new()
-    io.outln(bytes.hex(sha256.digest(s, sys.lit(""))))
-    io.outln(bytes.hex(sha256.digest(s, sys.lit("abc"))))
-    io.outln(bytes.hex(sha256.digest(s, sys.lit("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))))
+    io.outln(bytes.hex(sha256.digest(s, "".bytes())))
+    io.outln(bytes.hex(sha256.digest(s, "abc".bytes())))
+    io.outln(bytes.hex(sha256.digest(s, "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".bytes())))
     // 55, 56 and 64 bytes: the padding edge cases
     let mut b: List[u8] = List.new()
     for i in 0..64 {

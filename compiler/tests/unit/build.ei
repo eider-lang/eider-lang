@@ -2,7 +2,6 @@
 // job counts (a failure, a missing program, a signal); the CPU count and its list parser; the
 // size parser and printer; the key's framing (streamed SHA-256 equals the one-shot digest of
 // the framed parts).
-import core.sys
 import std.io
 import std.bytes
 import eiderc.build
@@ -10,9 +9,9 @@ import eiderc.sha256
 
 fn sh(cmd: str) -> List[List[u8]] {
     let mut a: List[List[u8]] = List.new()
-    a.push(sys.lit("sh"))
-    a.push(sys.lit("-c"))
-    a.push(sys.lit(cmd))
+    a.push("sh".bytes())
+    a.push("-c".bytes())
+    a.push(cmd.bytes())
     a
 }
 
@@ -31,7 +30,7 @@ fn main() uses io, fs, net, clock {
     cmds.push(sh("sleep 0.05; exit 3"))
     cmds.push(sh("exit 1"))
     let mut missing: List[List[u8]] = List.new()
-    missing.push(sys.lit("/nonexistent/eiderc-test-program"))
+    missing.push("/nonexistent/eiderc-test-program".bytes())
     cmds.push(missing)
     cmds.push(sh("kill -9 $$"))
     cmds.push(sh("sleep 0.02"))
@@ -43,11 +42,11 @@ fn main() uses io, fs, net, clock {
     let none: List[List[List[u8]]] = List.new()
     print(build.run_jobs(none, here, 4).len())
     print(build.cpus() >= 1)
-    print(build.count_list(sys.lit("0-3,8,10-11\n")))
-    print(build.count_list(sys.lit("0")))
-    print(build.count_list(sys.lit("")))
+    print(build.count_list("0-3,8,10-11\n".bytes()))
+    print(build.count_list("0".bytes()))
+    print(build.count_list("".bytes()))
     for v in ["123", "64K", "500M", "5G", "2GiB", "7kB", "", "x", "12Q"] {
-        match build.parse_size(sys.lit(v)) {
+        match build.parse_size(v.bytes()) {
             Some(n) => print(String.from_int(n as i64))
             None => print("none")
         }
@@ -58,7 +57,7 @@ fn main() uses io, fs, net, clock {
     }
     // the key frames each part as <length>:<bytes>
     let mut parts: List[List[u8]] = List.new()
-    parts.push(sys.lit("ab"))
+    parts.push("ab".bytes())
     parts.push(List.new())
     let mut big: List[u8] = List.new()
     for i in 0..1000 { big.push((i % 251) as u8) }

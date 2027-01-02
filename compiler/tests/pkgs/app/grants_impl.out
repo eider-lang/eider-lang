@@ -1,5 +1,5 @@
 --- stderr
-error[E0204]: package `tagged` uses capability `fs` in `Tag.saved` (ext.ei:8) but is only granted []
+error[E0204]: package `tagged` uses capability `fs` in `Tag.saved` (ext.ei:7) but is only granted []
   --> <root>/compiler/tests/pkgs/reader2/reader2.ei:2:1
   |
 2 | import tagged

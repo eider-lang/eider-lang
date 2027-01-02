@@ -5,7 +5,6 @@
 //
 // A definition is kept as its module and its place in it: while a module's node is the same, so are the places.
 
-import core.sys
 import std.bytes
 import eiderc.build
 import eiderc.graph
@@ -14,7 +13,7 @@ import eiderc.passes
 import eiderc.track
 import eiderc.tree
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 /// `needs[i]`: what test `names[i]` depends on; `open[i]`: also on what is outside the code (inputs.ei). `asked`: what comptime code read, with the
 /// answers. `sum`: the tree that was last compiled or checked without an error (tree.text), as a hash.

@@ -40,7 +40,7 @@ type Pkg = {
     grants: List[List[u8]],
 }
 
-fn file_in(dir: List[u8]) -> List[u8] { fs.join(dir, sys.lit("eider.lock")) }
+fn file_in(dir: List[u8]) -> List[u8] { fs.join(dir, "eider.lock".bytes()) }
 
 fn find(pkgs: List[Pkg], name: List[u8]) -> Option[Pkg] {
     for p in pkgs {
@@ -64,8 +64,8 @@ private fn strs(items: List[List[u8]]) -> List[u8] {
 }
 
 private fn line(inout out: List[u8], k: str, v: List[u8]) {
-    bytes.append(inout out, sys.lit(k))
-    bytes.append(inout out, sys.lit(" = "))
+    bytes.append(inout out, k.bytes())
+    bytes.append(inout out, " = ".bytes())
     bytes.append(inout out, v)
     out.push(10)
 }
@@ -80,15 +80,15 @@ fn relative(from: List[u8], to: List[u8]) -> List[u8] {
     let mut parts: List[List[u8]] = List.new()
     let mut j = i.copy()
     while j < a.len() {
-        if a[j].len() > 0 { parts.push(sys.lit("..")) }
+        if a[j].len() > 0 { parts.push("..".bytes()) }
         j += 1
     }
     while i < b.len() {
         if b[i].len() > 0 { parts.push(b[i]) }
         i += 1
     }
-    if parts.len() == 0 { return sys.lit(".") }
-    bytes.join(parts, sys.lit("/"))
+    if parts.len() == 0 { return ".".bytes() }
+    bytes.join(parts, "/".bytes())
 }
 
 /// Lockfile text; packages sorted by name so the file is stable.
@@ -104,12 +104,12 @@ fn render(pkgs: List[Pkg], root: List[u8]) -> List[u8] {
             i -= 1
         }
     }
-    let mut out = sys.lit("# eider.lock: written by `eider-pkg`. Do not edit.\nversion = 1\n")
+    let mut out = "# eider.lock: written by `eider-pkg`. Do not edit.\nversion = 1\n".bytes()
     for p in sorted {
-        bytes.append(inout out, sys.lit("\n[[package]]\n"))
+        bytes.append(inout out, "\n[[package]]\n".bytes())
         line(inout out, "name", toml.quote(p.name))
         line(inout out, "version", toml.quote(p.version))
-        let mut src = if p.git { sys.lit("git+") } else if p.tool { sys.lit("toolchain+") } else { sys.lit("path+") }
+        let mut src = if p.git { "git+".bytes() } else if p.tool { "toolchain+".bytes() } else { "path+".bytes() }
         if p.git {
             bytes.append(inout src, p.loc)
             src.push(35)
@@ -179,7 +179,7 @@ fn load(root: List[u8]) -> Result[List[Pkg], error.Failure] uses fs {
         let deps = byte_lists(e.deps)
         let grants = byte_lists(e.grants)
         let none: List[u8] = List.new()
-        let p = if bytes.starts_with(src, sys.lit("git+")) {
+        let p = if bytes.starts_with(src, "git+".bytes()) {
             let rest = bytes.slice(src, 4, src.len())
             let hashpos = match bytes.rfind_byte(rest, 35) {
                 Some(i) => i
@@ -188,7 +188,7 @@ fn load(root: List[u8]) -> Result[List[Pkg], error.Failure] uses fs {
             let want = if rev.len() > 0 { rev } else { version.copy() }
             Pkg(name, version, true, false, bytes.slice(rest, 0, hashpos), want, rev.len() > 0,
                 bytes.slice(rest, hashpos + 1, rest.len()), e.hash.bytes(), none, deps, grants)
-        } else if bytes.starts_with(src, sys.lit("toolchain+")) {
+        } else if bytes.starts_with(src, "toolchain+".bytes()) {
             // the directory is the running toolchain's (resolve.visit sets it)
             let rel = bytes.slice(src, 10, src.len())
             Pkg(name, version, false, true, rel, none, false, none, none, none, deps, grants)

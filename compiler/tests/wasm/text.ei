@@ -4,21 +4,21 @@
 // escape written with `lit`, like the libraries do.
 import core.sys
 
-export fn lit_len() -> i64 { sys.lit("abc").len() as i64 }
+export fn lit_len() -> i64 { "abc".bytes().len() as i64 }
 
-export fn utf8_len() -> i64 { sys.lit("h\u{e9}llo").len() as i64 }
+export fn utf8_len() -> i64 { "h\u{e9}llo".bytes().len() as i64 }
 
 export fn round_trip() -> i64 {
-    let s = sys.to_string(sys.lit("hello, world"))
+    let s = sys.to_string("hello, world".bytes())
     s.len() as i64
 }
 
 export fn lit_sum() -> i64 {
     let mut t: i64 = 0
-    for b in sys.lit("AB") { t += b as i64 }
+    for b in "AB".bytes() { t += b as i64 }
     t
 }
 
 export fn shout() uses io {
-    print(sys.to_string(sys.lit("from a literal")))
+    print(sys.to_string("from a literal".bytes()))
 }

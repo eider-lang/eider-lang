@@ -71,7 +71,6 @@
 // binary). Comptime constants are evaluated by the IR interpreter, as in `check` (no C
 // compiler or work directory is involved).
 
-import core.sys
 import std.bytes
 import eiderc.intern
 import eiderc.lex
@@ -119,7 +118,7 @@ private type Expansion = { name: List[u8], file: List[u8], line: u32, col: u32, 
 
 private const NONE: u32 = 4294967295
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 // ---- analyze
 
@@ -1137,7 +1136,7 @@ private fn module_refs(inout b: B, m: u32, inout refs: Refs) {
 
 // ---- `eiderc ide`: the analysis as text
 
-private fn put(inout out: List[u8], x: str) { bytes.append(inout out, sys.lit(x)) }
+private fn put(inout out: List[u8], x: str) { bytes.append(inout out, x.bytes()) }
 private fn num(inout out: List[u8], n: u32) { bytes.append(inout out, bytes.from_u64(n as u64)) }
 
 private fn kind_name(k: u32) -> str {
@@ -1192,7 +1191,7 @@ fn dump(a: Analysis) -> List[u8] {
     put(inout out, "diags\n")
     for d in a.diags {
         put(inout out, "  ")
-        bytes.append(inout out, sys.lit(d.code))
+        bytes.append(inout out, d.code.bytes())
         out.push(32)
         if prelude.len() > 0 && bytes.eq(d.file, prelude) { put(inout out, "<prelude>") } else { bytes.append(inout out, d.file) }
         out.push(58)
@@ -1217,9 +1216,9 @@ fn dump(a: Analysis) -> List[u8] {
         put(inout out, "lints\n")
         for f in a.lints {
             put(inout out, "  ")
-            bytes.append(inout out, sys.lit(f.lint))
+            bytes.append(inout out, f.lint.bytes())
             out.push(32)
-            bytes.append(inout out, sys.lit(lint.level_text(f.level)))
+            bytes.append(inout out, lint.level_text(f.level).bytes())
             out.push(32)
             bytes.append(inout out, f.file)
             out.push(58)

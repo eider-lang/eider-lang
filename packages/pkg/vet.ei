@@ -56,15 +56,15 @@ type Record = {
 /// own records), or the reason it is not.
 type Verdict = { package: List[u8], version: List[u8], vetted: bool, from: List[u8], reason: List[u8] }
 
-private fn is(a: List[u8], s: str) -> bool { bytes.eq(a, sys.lit(s)) }
+private fn is(a: List[u8], s: str) -> bool { bytes.eq(a, s.bytes()) }
 
-private fn add(inout l: List[u8], s: str) { bytes.append(inout l, sys.lit(s)) }
+private fn add(inout l: List[u8], s: str) { bytes.append(inout l, s.bytes()) }
 
 fn usage() -> String {
     String.from("usage: eider-pkg [-C dir] vet | vet certify <package> --who <text> [--criteria <text>] [--notes <text>]")
 }
 
-fn file_in(dir: List[u8]) -> List[u8] { fs.join(dir, sys.lit("supply-chain/audits.toml")) }
+fn file_in(dir: List[u8]) -> List[u8] { fs.join(dir, "supply-chain/audits.toml".bytes()) }
 
 // audits.toml as it is read (#174): typed records through eider-toml's document tree, as
 // eider.toml is (manifest.ei, whose `Slot` and `Table` these are). A key this reader does not
@@ -187,7 +187,7 @@ fn load(dir: List[u8]) -> Result[List[Record], error.Failure] uses fs {
 fn hash_of(p: lockfile.Pkg) -> Result[List[u8], error.Failure] uses io, fs {
     if p.git { return Ok(p.hash) }
     if !p.tool { return store.tree_hash(p.dir) }
-    match env.get(sys.lit("EIDER_ROOT")) {
+    match env.get("EIDER_ROOT".bytes()) {
         Some(r) => store.tree_hash(fs.join(fs.absolute(r)?, p.loc))
         None => {
             let mut m = String.from("EIDER_ROOT is not set, so the toolchain package `")
@@ -245,7 +245,7 @@ fn check(recs: List[Record], name: List[u8], version: List[u8], hash: List[u8], 
         Some(r) => {
             let extra = grants.minus(caps, r.caps)
             add(inout why, if extra.len() == 1 { "granted capability " } else { "granted capabilities " })
-            bytes.append(inout why, bytes.join(extra, sys.lit(", ")))
+            bytes.append(inout why, bytes.join(extra, ", ".bytes()))
             add(inout why, if extra.len() == 1 { " was not part of the audit" } else { " were not part of the audit" })
             bytes.append(inout why, label(r.from))
             add(inout why, ", which covers: ")
@@ -268,7 +268,7 @@ fn check(recs: List[Record], name: List[u8], version: List[u8], hash: List[u8], 
     }
     if any {
         add(inout why, "other version audited: ")
-        bytes.append(inout why, bytes.join(others, sys.lit(", ")))
+        bytes.append(inout why, bytes.join(others, ", ".bytes()))
     } else {
         add(inout why, "no audit record")
     }
@@ -298,7 +298,7 @@ private fn vet(dir: List[u8]) -> Result[i32, error.Failure] uses io, fs {
         let v = check(recs, p.name, p.version, hash_of(p)?, granted(root, p))
         if !v.vetted {
             bad += 1
-            let mut l = sys.lit("unvetted: ")
+            let mut l = "unvetted: ".bytes()
             bytes.append(inout l, v.package)
             l.push(32)
             bytes.append(inout l, v.version)
@@ -320,7 +320,7 @@ private fn vet(dir: List[u8]) -> Result[i32, error.Failure] uses io, fs {
         }
     }
     let total = pkgs.len() as u64
-    let mut l = sys.lit("vetted ")
+    let mut l = "vetted ".bytes()
     if bad > 0 {
         bytes.append(inout l, bytes.from_u64(total - bad))
         add(inout l, " of ")
@@ -356,7 +356,7 @@ private fn line(inout out: List[u8], k: str, v: List[u8]) {
 private fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Failure] uses io, fs {
     let mut name: List[u8] = List.new()
     let mut who: List[u8] = List.new()
-    let mut criteria = sys.lit("safe-to-deploy")
+    let mut criteria = "safe-to-deploy".bytes()
     let mut notes: List[u8] = List.new()
     let mut i: usize = 0
     while i < args.len() {
@@ -402,7 +402,7 @@ private fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Fai
         text = fs.read(file)?
         own = records(parse_doc(file)?, file, List.new())?
     } else {
-        text = sys.lit("# Audit records for this project's dependencies: `eider vet` checks them,\n# `eider vet certify` adds one.\n")
+        text = "# Audit records for this project's dependencies: `eider vet` checks them,\n# `eider vet certify` adds one.\n".bytes()
     }
     let mut what = name.copy()
     what.push(32)
@@ -419,7 +419,7 @@ private fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Fai
     line(inout text, "version", toml.quote(p.version))
     line(inout text, "hash", toml.quote(hash))
     line(inout text, "criteria", toml.quote(criteria))
-    let mut u = sys.lit("[")
+    let mut u = "[".bytes()
     bytes.append(inout u, grants.quoted_list(caps))
     u.push(93)
     line(inout text, "uses", u)
@@ -429,7 +429,7 @@ private fn certify(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Fai
     records(parse_text(text, file)?, file, List.new())?
     fs.mkdir_all(fs.dirname(file))?
     fs.write(file, text)?
-    let mut l = sys.lit("certified ")
+    let mut l = "certified ".bytes()
     bytes.append(inout l, what)
     add(inout l, " (")
     bytes.append(inout l, criteria)

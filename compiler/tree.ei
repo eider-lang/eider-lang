@@ -6,7 +6,6 @@
 // inside a function: its tokens but for the bodies of its functions and tests, and the nodes of the modules that implement
 // something for its types or traits.
 
-import core.sys
 import std.bytes
 import eiderc.ast
 import eiderc.build
@@ -102,7 +101,7 @@ fn text(p: resolve.Program, t: Tree) -> List[u8] {
     let mut out: List[u8] = List.new()
     let mut at: usize = 0
     for m in 0..t.mods.len() {
-        bytes.append(inout out, sys.lit("module "))
+        bytes.append(inout out, "module ".bytes())
         bytes.append(inout out, t.mods[m])
         out.push(32)
         bytes.append(inout out, p.mods[m].path)
@@ -218,7 +217,7 @@ fn needs(t: Tree, from: List[u32], all: bool, lines: bool) -> Needs {
 
 /// The key of a test that needs `n`, from the tree as it is now; `base`: what else decides its result.
 fn key(t: Tree, n: Needs, base: List[u8]) -> List[u8] {
-    let mut parts = List[sys.lit("eiderc tree 1"), base]
+    let mut parts = List["eiderc tree 1".bytes(), base]
     if n.all {
         for h in t.mods { parts.push(h) }
         for d in t.defs { parts.push(d.hash) }

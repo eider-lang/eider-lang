@@ -6,28 +6,27 @@ import std.bytes
 import std.env
 import std.fs
 import std.io
-import core.sys
 
 fn roundtrip(dir: List[u8]) -> Result[List[u8], error.Failure] uses fs {
     fs.mkdir_all(dir)?
-    let p = fs.join(dir, sys.lit("caps.txt"))
-    fs.write(p, sys.lit("written without uses ffi\n"))?
-    fs.append(p, sys.lit("appended\n"))?
+    let p = fs.join(dir, "caps.txt".bytes())
+    fs.write(p, "written without uses ffi\n".bytes())?
+    fs.append(p, "appended\n".bytes())?
     let b = fs.read(p)?
     fs.remove_all(dir)?
     Ok(b)
 }
 
 /// Pure: no capability at all.
-fn tidy(p: str) -> List[u8] { fs.normalize(sys.lit(p)) }
+fn tidy(p: str) -> List[u8] { fs.normalize(p.bytes()) }
 
 fn main() uses io, fs {
-    match roundtrip(sys.lit("target/caps_std")) {
+    match roundtrip("target/caps_std".bytes()) {
         Ok(b) => io.out(b)
         Err(e) => print(e)
     }
     print(env.args().len() > 0)
-    print(fs.exists(sys.lit("target/caps_std")))
+    print(fs.exists("target/caps_std".bytes()))
     io.outln(tidy("a/./b/../c"))
-    print(bytes.eq(tidy("x//y/"), sys.lit("x/y")))
+    print(bytes.eq(tidy("x//y/"), "x/y".bytes()))
 }

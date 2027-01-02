@@ -3,7 +3,6 @@
 // on stdin, exits.
 //   PORT=19000 PORTS=40 TARGET=100000 idle_client
 
-import core.sys
 import std.env
 import std.fd
 import std.net
@@ -11,7 +10,7 @@ import std.stream
 import std.time
 
 fn number(name: str, dflt: i64) -> i64 uses io {
-    match env.get(sys.lit(name)) {
+    match env.get(name.bytes()) {
         Some(v) => {
             let mut n: i64 = 0
             for b in v { n = n * 10 + (b - 48) as i64 }

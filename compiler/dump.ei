@@ -5,14 +5,13 @@
 // strings escaped, operators in backticks, flags as bare words when set. The closing parens
 // follow the last child. An optional child or empty list prints nothing.
 
-import core.sys
 import std.bytes
 import eiderc.intern
 import eiderc.ast
 import eiderc.diag
 import eiderc.parse
 
-private fn put(inout out: List[u8], s: str) { bytes.append(inout out, sys.lit(s)) }
+private fn put(inout out: List[u8], s: str) { bytes.append(inout out, s.bytes()) }
 
 private fn num(inout out: List[u8], n: u64) { bytes.append(inout out, bytes.from_u64(n)) }
 

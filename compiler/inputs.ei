@@ -10,7 +10,7 @@ import std.env
 import std.fs
 import eiderc.sha256
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 /// What an input is now, as text, and when it last changed (nanoseconds since the epoch; 0 when that says nothing).
 type Value = { text: List[u8], at: i64 }

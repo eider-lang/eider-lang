@@ -17,7 +17,7 @@
 //     print(version.VERSION)
 
 // Constants only. A toolchain program's `--version`
-// line is `<tool> <VERSION>` (`eiderc 0.1.0`): `sys.lit("eiderc ")` + `sys.lit(VERSION)`.
+// line is `<tool> <VERSION>` (`eiderc 0.1.0`): `"eiderc ".bytes()` + `VERSION.bytes()`.
 
 /// The toolchain version, MAJOR.MINOR.PATCH.
 const VERSION: str = "0.14.2"

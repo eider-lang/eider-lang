@@ -15,7 +15,6 @@
 // A build that fails prints its errors and the watch waits for the next change. Ctrl-C (SIGINT) and SIGTERM
 // stop the program and end the watch.
 
-import core.sys
 import std.bytes
 import std.fs
 import std.fd
@@ -31,7 +30,7 @@ import eiderc.parse
 import eiderc.resolve
 import eiderc.driver
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 /// The `[watch]` line on stderr.
 private fn say(msg: List[u8]) uses io {

@@ -164,7 +164,7 @@ Tooling:
 Known limits of this arrangement (all need compiler work):
 
 - None open in the language: `str` has byte access and literals convert with `.bytes()` (C8.2),
-  and the bitwise operators exist, so std needs `sys.lit` only for core's own functions. What is
+  and the bitwise operators exist, so `sys.lit` is deprecated (C1043). What is
   left of #5 is API shape, not a language limit: fs, path, net, bytes and encoding still take and
   return `List[u8]` text where a `str`/`String` would do; the error types of std implement
   `error.Error`.

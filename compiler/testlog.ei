@@ -6,13 +6,12 @@
 // failure (`code <code>`) or that it ran the one it was given (`replayed`). A test without an end is the one
 // the program stopped in. The tests that failed are kept in the cache, one file per test file.
 
-import core.sys
 import std.bytes
 import std.fs
 import std.io
 import eiderc.driver
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 /// The options: `seeds` is `FROM:COUNT` (empty: the tests' own); `only`: the hashes of the tests to run, separated
 /// by commas (empty: all); `data`: the file a package run reads this file's log from (`--test-data`).

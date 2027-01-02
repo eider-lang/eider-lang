@@ -8,7 +8,6 @@
 // `lex` stops at the first error; `lex_all` (Lexed2) records every error and goes on, for
 // reporting all the syntax errors of a file. Both run the same scanner (`run`).
 
-import core.sys
 import std.bytes
 import eiderc.intern
 import eiderc.diag
@@ -71,9 +70,9 @@ private fn after_operand(toks: List[Tok], j: usize) -> bool {
 }
 
 private fn at_its_end(k: Kind) -> List[u8] {
-    let mut h = sys.lit("to continue the line above, put `")
-    bytes.append(inout h, sys.lit(kind_text(k)))
-    bytes.append(inout h, sys.lit("` at its end"))
+    let mut h = "to continue the line above, put `".bytes()
+    bytes.append(inout h, kind_text(k).bytes())
+    bytes.append(inout h, "` at its end".bytes())
     h
 }
 
@@ -355,12 +354,12 @@ private fn scalar_at(src: List[u8], i: usize) -> List[u8] {
 /// The help for the unexpected character `ch`, when another language gives it a meaning (#307).
 fn char_help(ch: List[u8]) -> List[u8] {
     if ch.len() == 1 {
-        if ch[0] == 39 { return sys.lit("text is written in double quotes: `\"a\"`; the number of a character is `\"a\".byte(0)`") }
-        if ch[0] == 96 { return sys.lit("text is written in double quotes, and `{{x}}` in it is the value of x: `\"{{x}}\"`") }
-        if ch[0] == 35 { return sys.lit("a comment starts with `//`") }
+        if ch[0] == 39 { return "text is written in double quotes: `\"a\"`; the number of a character is `\"a\".byte(0)`".bytes() }
+        if ch[0] == 96 { return "text is written in double quotes, and `{{x}}` in it is the value of x: `\"{{x}}\"`".bytes() }
+        if ch[0] == 35 { return "a comment starts with `//`".bytes() }
     }
     // the curly quotes of a word processor
-    if ch.len() == 3 && ch[0] == 226 && ch[1] == 128 && ch[2] >= 152 && ch[2] <= 159 { return sys.lit("text is written in straight double quotes: `\"a\"`") }
+    if ch.len() == 3 && ch[0] == 226 && ch[1] == 128 && ch[2] >= 152 && ch[2] <= 159 { return "text is written in straight double quotes: `\"a\"`".bytes() }
     List.new()
 }
 
@@ -402,14 +401,14 @@ fn lex_all(src: List[u8], inout names: intern.Interner) -> Lexed2 {
             quote = b.line
         }
         if b.ch.len() > 0 {
-            let mut m = sys.lit("unexpected character `")
+            let mut m = "unexpected character `".bytes()
             bytes.append(inout m, b.ch)
             m.push(96)
             let mut d = diag.new("E0001", b.line, b.col, m)
             d.help = char_help(b.ch)
             ds.push(d)
         } else {
-            ds.push(diag.new("E0001", b.line, b.col, sys.lit(b.msg)))
+            ds.push(diag.new("E0001", b.line, b.col, b.msg.bytes()))
         }
     }
     Lexed2(r.lexed, ds)

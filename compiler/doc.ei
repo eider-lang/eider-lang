@@ -25,7 +25,6 @@
 // `<package>/<module path>#<anchor>` (the prelude is `core/prelude`; a module in no
 // package is its file's stem, with no package).
 
-import core.sys
 import std.bytes
 import std.fs
 import eiderc.intern
@@ -66,7 +65,7 @@ type Api = { toolchain: List[u8], packages: List[Package], modules: List[Module]
 
 private const NONE: u32 = 4294967295
 
-private fn s(x: str) -> List[u8] { sys.lit(x) }
+private fn s(x: str) -> List[u8] { x.bytes() }
 
 private fn canon(path: List[u8]) -> List[u8] uses fs {
     match fs.canonical(path) {
@@ -335,7 +334,7 @@ private fn programs(p: resolve.Program) -> List[bool] {
         let mut main = false
         for k in 0..m.ast.items_len {
             let n = m.ast.nodes[ast.at(m.ast, m.ast.items_start, k) as usize]
-            if n.kind == ast.IFn && bytes.eq(intern.name(p.names, n.a), sys.lit("main")) { main = true }
+            if n.kind == ast.IFn && bytes.eq(intern.name(p.names, n.a), "main".bytes()) { main = true }
         }
         out.push(main)
     }
@@ -454,7 +453,7 @@ private type Sig = { out: List[u8], links: List[Link] }
 
 private fn sig() -> Sig { Sig(List.new(), List.new()) }
 
-private fn put(inout g: Sig, x: str) { bytes.append(inout g.out, sys.lit(x)) }
+private fn put(inout g: Sig, x: str) { bytes.append(inout g.out, x.bytes()) }
 private fn putb(inout g: Sig, x: List[u8]) { bytes.append(inout g.out, x) }
 
 /// Type node t of module m as source text.
@@ -1124,7 +1123,7 @@ private fn const_value(b: B, m: u32, n: ast.Node) -> List[u8] {
 
 private fn jkey(inout out: List[u8], k: str) {
     out.push(34)
-    bytes.append(inout out, sys.lit(k))
+    bytes.append(inout out, k.bytes())
     bytes.append(inout out, s("\":"))
 }
 

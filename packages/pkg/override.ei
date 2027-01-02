@@ -42,7 +42,7 @@ private fn native(dir: List[u8]) -> List[u8] {
 /// The overrides `EIDER_PKG_OVERRIDE` names (none when it is unset or empty).
 fn from_env() -> Result[List[Override], error.Failure] uses io, fs {
     let mut out: List[Override] = List.new()
-    let v = match env.get(sys.lit("EIDER_PKG_OVERRIDE")) {
+    let v = match env.get("EIDER_PKG_OVERRIDE".bytes()) {
         Some(v) => v
         None => { return Ok(out) }
     }
@@ -93,10 +93,10 @@ fn find(os: List[Override], name: List[u8]) -> Option[List[u8]] {
 /// Run git in `dir` with the space-separated `args`; its stdout when it succeeds.
 private fn git_out(dir: List[u8], args: str) -> Option[List[u8]] uses io, fs, net {
     let mut argv: List[List[u8]] = List.new()
-    argv.push(sys.lit("git"))
-    argv.push(sys.lit("-C"))
+    argv.push("git".bytes())
+    argv.push("-C".bytes())
     argv.push(dir)
-    for a in bytes.split(sys.lit(args), 32) { argv.push(a) }
+    for a in bytes.split(args.bytes(), 32) { argv.push(a) }
     match proc.output(argv) {
         Ok(o) => {
             if o.code != 0 { return None }
@@ -116,7 +116,7 @@ private fn git_files(dir: List[u8]) -> Option[List[List[u8]]] uses io, fs, net {
     for f in bytes.split(listing, 0) {
         // a tracked file deleted in the work tree is gone; a submodule is a directory
         if f.len() > 0 && fs.exists(fs.join(dir, f)) && !fs.is_dir(fs.join(dir, f)) {
-            if bytes.eq(f, sys.lit("eider.toml")) { has_manifest = true }
+            if bytes.eq(f, "eider.toml".bytes()) { has_manifest = true }
             out.push(f)
         }
     }
@@ -140,7 +140,7 @@ private fn files(dir: List[u8]) -> Result[List[List[u8]], error.Failure] uses io
         Some(listed) => Ok(listed)
         None => {
             let mut skip = store.skipped()
-            skip.push(sys.lit("target"))
+            skip.push("target".bytes())
             Ok(fs.walk(dir, skip)?)
         }
     }
@@ -156,7 +156,7 @@ fn copy_in(home: List[u8], name: List[u8], src: List[u8]) -> Result[store.Export
         m.push_str(", which is not a directory")
         return error.fail(m)
     }
-    let mut leaf = sys.lit("override-")
+    let mut leaf = "override-".bytes()
     bytes.append(inout leaf, name)
     let tmp = store.staging(home, leaf)?
     for f in files(src)? {

@@ -10,7 +10,6 @@
 // is split into the intervals its patterns' bounds make (`useful_int`, `missing_int`);
 // without one the matrix is judged as before, so its witnesses don't change.
 
-import core.sys
 import std.bytes
 import eiderc.intern
 import eiderc.types
@@ -360,7 +359,7 @@ private fn show(t: types.Types, names: intern.Interner, ty: u32, ck: u32, ca: u3
     let mut out: List[u8] = List.new()
     if ck == C_BOOL {
         let s = if ca == 1 { "true" } else { "false" }
-        return sys.lit(s)
+        return s.bytes()
     }
     if ck == C_INT {
         if ca == 1 { out.push(45) }
@@ -374,7 +373,7 @@ private fn show(t: types.Types, names: intern.Interner, ty: u32, ck: u32, ca: u3
     if types.kind(t, ty) == types.T_TUPLE {
         out.push(40)
         for i in 0..inner.len() {
-            if i > 0 { bytes.append(inout out, sys.lit(", ")) }
+            if i > 0 { bytes.append(inout out, ", ".bytes()) }
             bytes.append(inout out, inner[i])
         }
         out.push(41)
@@ -389,7 +388,7 @@ private fn show(t: types.Types, names: intern.Interner, ty: u32, ck: u32, ca: u3
     if inner.len() > 0 {
         out.push(40)
         for i in 0..inner.len() {
-            if i > 0 { bytes.append(inout out, sys.lit(", ")) }
+            if i > 0 { bytes.append(inout out, ", ".bytes()) }
             bytes.append(inout out, inner[i])
         }
         out.push(41)
@@ -432,13 +431,13 @@ fn missing(p: Pats, t: types.Types, names: intern.Interner, m: M, tys: List[u32]
         None => {}
     }
     let w = missing(p, t, names, default_rows(p, m), tail(tys))?
-    let mut head = sys.lit("_")
+    let mut head = "_".bytes()
     match s0 {
         Some(all) => {
             for s in all {
                 if !heads_have(p, hs, s.ck, s.ca) {
                     let mut inner: List[List[u8]] = List.new()
-                    for i in 0..s.fields.len() { inner.push(sys.lit("_")) }
+                    for i in 0..s.fields.len() { inner.push("_".bytes()) }
                     head = show(t, names, tys[0], s.ck, s.ca, 0, inner)
                     break
                 }
@@ -502,7 +501,7 @@ fn missing_all(p: Pats, t: types.Types, names: intern.Interner, m: M, tys: List[
                     }
                     for w in defw {
                         let mut inner: List[List[u8]] = List.new()
-                        for i in 0..n { inner.push(sys.lit("_")) }
+                        for i in 0..n { inner.push("_".bytes()) }
                         let mut one: List[List[u8]] = List.new()
                         one.push(show(t, names, tys[0], s.ck, s.ca, 0, inner))
                         for x in w { one.push(x) }
@@ -516,7 +515,7 @@ fn missing_all(p: Pats, t: types.Types, names: intern.Interner, m: M, tys: List[
     }
     for w in missing_all(p, t, names, default_rows(p, m), tail(tys), inout left) {
         let mut one: List[List[u8]] = List.new()
-        one.push(sys.lit("_"))
+        one.push("_".bytes())
         for x in w { one.push(x) }
         out.push(one)
     }

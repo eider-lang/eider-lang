@@ -1,7 +1,6 @@
 // diag: diagnostics, rendered exactly as tests/expected records them (human and --json).
 // Messages are bytes so they can go to stderr.
 
-import core.sys
 import std.bytes
 
 type Fix = { line: u32, col: u32, delete: u64, insert: List[u8] }
@@ -26,7 +25,7 @@ const MAX_ERRORS: u64 = 100
 /// Whether two diagnostics report the same error: code, place and message (the help and
 /// the fix can differ: a comptime evaluator reports a missing capability without its fix).
 private fn same(a: Diag, b: Diag) -> bool {
-    a.line == b.line && a.col == b.col && bytes.eq(sys.lit(a.code), sys.lit(b.code)) && bytes.eq(a.file, b.file) &&
+    a.line == b.line && a.col == b.col && bytes.eq(a.code.bytes(), b.code.bytes()) && bytes.eq(a.file, b.file) &&
         bytes.eq(a.msg, b.msg)
 }
 
@@ -49,25 +48,25 @@ fn dedup(ds: List[Diag]) -> List[Diag] {
 
 /// The summary after the diagnostics (human output): `error: 1 error`, `error: 3 errors`.
 fn summary(n: u64) -> List[u8] {
-    let mut s = sys.lit("error: ")
+    let mut s = "error: ".bytes()
     num(inout s, n)
-    if n == 1 { bytes.append(inout s, sys.lit(" error")) } else { bytes.append(inout s, sys.lit(" errors")) }
+    if n == 1 { bytes.append(inout s, " error".bytes()) } else { bytes.append(inout s, " errors".bytes()) }
     s
 }
 
 /// The note when only `shown` of `total` diagnostics are shown (`--max-errors`).
 fn capped_note(shown: u64, total: u64) -> List[u8] {
-    let mut s = sys.lit("only the first ")
+    let mut s = "only the first ".bytes()
     num(inout s, shown)
-    bytes.append(inout s, sys.lit(" of "))
+    bytes.append(inout s, " of ".bytes())
     num(inout s, total)
-    bytes.append(inout s, sys.lit(" errors are shown; `--max-errors N` shows N (0: all)"))
+    bytes.append(inout s, " errors are shown; `--max-errors N` shows N (0: all)".bytes())
     s
 }
 
 /// capped_note as a JSON line (`--json`).
 fn capped_json(shown: u64, total: u64) -> List[u8] {
-    let mut s = sys.lit("\x7b\"note\":")
+    let mut s = "\x7b\"note\":".bytes()
     jstr(inout s, capped_note(shown, total))
     s.push(125)
     s
@@ -86,7 +85,7 @@ fn all_codes() -> List[List[u8]] {
         "E0604", "E0605", "E0606", "E0607", "E0608",
         "E0701", "E0801", "E0802", "E0803", "E0804", "E0805", "E0806", "E0807", "E0808",
         "E0809", "E0810", "E0811", "E0812", "E0813", "E0814", "E0820", "E0821", "E0822", "E0823", "E0830", "E0831", "E0832", "E0833", "E0834",
-    ] { out.push(sys.lit(c)) }
+    ] { out.push(c.bytes()) }
     out
 }
 
@@ -158,13 +157,13 @@ fn debug_str(inout out: List[u8], s: List[u8]) {
             out.push(92)
             out.push(c)
         } else if c == 10 {
-            bytes.append(inout out, sys.lit("\\n"))
+            bytes.append(inout out, "\\n".bytes())
         } else if c == 9 {
-            bytes.append(inout out, sys.lit("\\t"))
+            bytes.append(inout out, "\\t".bytes())
         } else if c == 13 {
-            bytes.append(inout out, sys.lit("\\r"))
+            bytes.append(inout out, "\\r".bytes())
         } else if c < 32 {
-            bytes.append(inout out, sys.lit("\\u\x7b"))
+            bytes.append(inout out, "\\u\x7b".bytes())
             bytes.append(inout out, hex_min(c))
             out.push(125)
         } else {
@@ -211,11 +210,11 @@ private fn line_of(src: List[u8], n: u32) -> Option[List[u8]] {
 
 /// error[CODE]: msg / --> file:L:C / source line with a caret / help / fix
 fn render(d: Diag, file: List[u8], src: List[u8]) -> List[u8] {
-    let mut s = sys.lit("error[")
-    bytes.append(inout s, sys.lit(d.code))
-    bytes.append(inout s, sys.lit("]: "))
+    let mut s = "error[".bytes()
+    bytes.append(inout s, d.code.bytes())
+    bytes.append(inout s, "]: ".bytes())
     bytes.append(inout s, d.msg)
-    bytes.append(inout s, sys.lit("\n  --> "))
+    bytes.append(inout s, "\n  --> ".bytes())
     bytes.append(inout s, file)
     s.push(58)
     num(inout s, d.line as u64)
@@ -229,41 +228,41 @@ fn render(d: Diag, file: List[u8], src: List[u8]) -> List[u8] {
             let mut pad: List[u8] = List.new()
             for i in 0..n.len() { pad.push(32) }
             bytes.append(inout s, pad)
-            bytes.append(inout s, sys.lit(" |\n"))
+            bytes.append(inout s, " |\n".bytes())
             bytes.append(inout s, n)
-            bytes.append(inout s, sys.lit(" | "))
+            bytes.append(inout s, " | ".bytes())
             bytes.append(inout s, text)
             s.push(10)
             bytes.append(inout s, pad)
-            bytes.append(inout s, sys.lit(" | "))
+            bytes.append(inout s, " | ".bytes())
             let mut k: u32 = 1
             while k < d.col {
                 s.push(32)
                 k += 1
             }
-            bytes.append(inout s, sys.lit("^\n"))
+            bytes.append(inout s, "^\n".bytes())
         }
         None => {}
     }
     if d.help.len() > 0 {
-        bytes.append(inout s, sys.lit("  help: "))
+        bytes.append(inout s, "  help: ".bytes())
         bytes.append(inout s, d.help)
         s.push(10)
     }
     if d.note.len() > 0 {
-        bytes.append(inout s, sys.lit("  note: "))
+        bytes.append(inout s, "  note: ".bytes())
         bytes.append(inout s, d.note)
         s.push(10)
     }
     match d.fix {
         Some(f) => {
-            bytes.append(inout s, sys.lit("  fix: at "))
+            bytes.append(inout s, "  fix: at ".bytes())
             num(inout s, f.line as u64)
             s.push(58)
             num(inout s, f.col as u64)
-            bytes.append(inout s, sys.lit(" delete "))
+            bytes.append(inout s, " delete ".bytes())
             num(inout s, f.delete)
-            bytes.append(inout s, sys.lit(" insert "))
+            bytes.append(inout s, " insert ".bytes())
             debug_str(inout s, f.insert)
             s.push(10)
         }
@@ -277,15 +276,15 @@ fn jstr(inout out: List[u8], s: List[u8]) {
     out.push(34)
     for c in s {
         if c == 34 {
-            bytes.append(inout out, sys.lit("\\\""))
+            bytes.append(inout out, "\\\"".bytes())
         } else if c == 92 {
-            bytes.append(inout out, sys.lit("\\\\"))
+            bytes.append(inout out, "\\\\".bytes())
         } else if c == 10 {
-            bytes.append(inout out, sys.lit("\\n"))
+            bytes.append(inout out, "\\n".bytes())
         } else if c == 9 {
-            bytes.append(inout out, sys.lit("\\t"))
+            bytes.append(inout out, "\\t".bytes())
         } else if c < 32 {
-            bytes.append(inout out, sys.lit("\\u00"))
+            bytes.append(inout out, "\\u00".bytes())
             out.push(hex_digit(c / 16))
             out.push(hex_digit(c % 16))
         } else {
@@ -297,33 +296,33 @@ fn jstr(inout out: List[u8], s: List[u8]) {
 
 fn json(d: Diag, file: List[u8]) -> List[u8] {
     let f = if d.file.len() > 0 { d.file } else { file }
-    let mut s = sys.lit("\x7b\"error\":\"")
-    bytes.append(inout s, sys.lit(d.code))
-    bytes.append(inout s, sys.lit("\",\"span\":\x7b\"file\":"))
+    let mut s = "\x7b\"error\":\"".bytes()
+    bytes.append(inout s, d.code.bytes())
+    bytes.append(inout s, "\",\"span\":\x7b\"file\":".bytes())
     jstr(inout s, f)
-    bytes.append(inout s, sys.lit(",\"line\":"))
+    bytes.append(inout s, ",\"line\":".bytes())
     num(inout s, d.line as u64)
-    bytes.append(inout s, sys.lit(",\"col\":"))
+    bytes.append(inout s, ",\"col\":".bytes())
     num(inout s, d.col as u64)
-    bytes.append(inout s, sys.lit("\x7d,\"message\":"))
+    bytes.append(inout s, "\x7d,\"message\":".bytes())
     jstr(inout s, d.msg)
     if d.help.len() > 0 {
-        bytes.append(inout s, sys.lit(",\"help\":"))
+        bytes.append(inout s, ",\"help\":".bytes())
         jstr(inout s, d.help)
     }
     if d.note.len() > 0 {
-        bytes.append(inout s, sys.lit(",\"note\":"))
+        bytes.append(inout s, ",\"note\":".bytes())
         jstr(inout s, d.note)
     }
     match d.fix {
         Some(x) => {
-            bytes.append(inout s, sys.lit(",\"fix\":\x7b\"at\":\x7b\"line\":"))
+            bytes.append(inout s, ",\"fix\":\x7b\"at\":\x7b\"line\":".bytes())
             num(inout s, x.line as u64)
-            bytes.append(inout s, sys.lit(",\"col\":"))
+            bytes.append(inout s, ",\"col\":".bytes())
             num(inout s, x.col as u64)
-            bytes.append(inout s, sys.lit("\x7d,\"delete\":"))
+            bytes.append(inout s, "\x7d,\"delete\":".bytes())
             num(inout s, x.delete)
-            bytes.append(inout s, sys.lit(",\"insert\":"))
+            bytes.append(inout s, ",\"insert\":".bytes())
             jstr(inout s, x.insert)
             s.push(125)
         }

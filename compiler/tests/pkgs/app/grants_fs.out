@@ -1,11 +1,11 @@
 --- stderr
-error[E0204]: package `files` uses capability `io` in `Log.show` (files.ei:10) but is only granted []
+error[E0204]: package `files` uses capability `io` in `Log.show` (files.ei:9) but is only granted []
   --> compiler/tests/pkgs/app/grants_fs.ei:4:1
   |
 4 | import files
   | ^
   help: to allow it, run `eider grant files io` in <root>/compiler/tests/pkgs/app (it adds "io" to `uses` in [deps.files] of its eider.toml)
-error[E0204]: package `files` uses capability `fs` in `here` (files.ei:14) but is only granted []
+error[E0204]: package `files` uses capability `fs` in `here` (files.ei:13) but is only granted []
   --> compiler/tests/pkgs/app/grants_fs.ei:4:1
   |
 4 | import files

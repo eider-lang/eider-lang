@@ -14,7 +14,7 @@ import cache
 import std
 
 fn main() uses io {
-    std.io.outln(sys.lit(util.name()))
+    std.io.outln(util.name().bytes())
     print(gu.name())
     print(su.name())
     print(geo.area(6, 7))

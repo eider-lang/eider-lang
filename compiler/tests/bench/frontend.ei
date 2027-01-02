@@ -9,7 +9,6 @@
 // read and decoded into the same Lists (no symbol remapping, no kinds, no strings, so a real
 // cache could only be slower).
 
-import core.sys
 import std.bytes
 import std.fs
 import std.io
@@ -27,7 +26,7 @@ import eiderc.ast
 fn us(t: i64) -> List[u8] { bytes.from_u64((t / 1000) as u64) }
 
 fn line(label: str, v: List[u8]) uses io {
-    let mut m = sys.lit(label)
+    let mut m = label.bytes()
     bytes.append(inout m, v)
     io.outln(m)
 }
@@ -35,7 +34,7 @@ fn line(label: str, v: List[u8]) uses io {
 fn main() uses io, fs, net, clock {
     let args = env.args()
     if args.len() < 2 {
-        io.errln(sys.lit("usage: frontend <file.ei>"))
+        io.errln("usage: frontend <file.ei>".bytes())
         env.exit(2)
     }
     let file = args[1]
@@ -89,11 +88,11 @@ fn main() uses io, fs, net, clock {
             nt += 1
         }
     }
-    let blob_path = sys.lit("target/frontend-bench.blob")
+    let blob_path = "target/frontend-bench.blob".bytes()
     match fs.write(blob_path, buf) {
         Ok(_) => {}
         Err(_) => {
-            io.errln(sys.lit("cannot write target/frontend-bench.blob"))
+            io.errln("cannot write target/frontend-bench.blob".bytes())
             env.exit(1)
         }
     }

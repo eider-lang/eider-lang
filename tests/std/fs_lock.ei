@@ -3,7 +3,6 @@
 // Modes are written in decimal here: 384 = 0o600, 448 = 0o700, 416 = 0o640, 493 = 0o755.
 
 import std.error
-import core.sys
 import std.child
 import std.fd
 import std.fs
@@ -37,10 +36,10 @@ fn with_question(path: List[u8]) -> Result[bool, error.Failure] uses fs {
 fn mode_of(path: List[u8]) -> i32 uses fs { fd.stat_path(path, true).unwrap().mode % 512 }
 
 fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock, threads {
-    let dir = sys.lit("target/tmp/std_fs_lock")
+    let dir = "target/tmp/std_fs_lock".bytes()
     fs.remove_all(dir)?
     fs.mkdir_all(dir)?
-    let p = fs.join(dir, sys.lit("state.lock"))
+    let p = fs.join(dir, "state.lock".bytes())
 
     // exclusive: others are refused until it is dropped (the end of the block)
     {
@@ -103,7 +102,7 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock, threads {
     print(busy(dir, true))
 
     // an error says what and where
-    match fs.lock(fs.join(dir, sys.lit("no/such/dir/x.lock")), true) {
+    match fs.lock(fs.join(dir, "no/such/dir/x.lock".bytes()), true) {
         Ok(l) => print("locked?")
         Err(m) => print(strings.contains(m.message, "cannot lock "))
     }
@@ -113,8 +112,8 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock, threads {
     {
         let a = fs.lock(p, true)?
         let mut argv: List[List[u8]] = List.new()
-        argv.push(sys.lit("sleep"))
-        argv.push(sys.lit("2"))
+        argv.push("sleep".bytes())
+        argv.push("2".bytes())
         let c = child.start(argv, child.NULL, child.NULL, child.NULL)?
         kids.push(c.pid)
     }
@@ -126,29 +125,29 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net, ffi, clock, threads {
     }
 
     // chmod, also on a file nobody can read
-    let f = fs.join(dir, sys.lit("script.sh"))
-    fs.write(f, sys.lit("#!/bin/sh\n"))?
+    let f = fs.join(dir, "script.sh".bytes())
+    fs.write(f, "#!/bin/sh\n".bytes())?
     fs.chmod(f, 493)?
     print(mode_of(f))
     fs.chmod(f, 128)?
     print(mode_of(f))
     print(fs.chmod(f, 4096).is_err())
-    print(fs.chmod(fs.join(dir, sys.lit("missing")), 384).is_err())
+    print(fs.chmod(fs.join(dir, "missing".bytes()), 384).is_err())
 
     // write_mode: created with the mode, an existing file keeps its own, append_mode creates too
-    let k = fs.join(dir, sys.lit("key"))
-    fs.write_mode(k, sys.lit("secret"), 384)?
+    let k = fs.join(dir, "key".bytes())
+    fs.write_mode(k, "secret".bytes(), 384)?
     print(mode_of(k))
     fs.chmod(k, 416)?
-    fs.write_mode(k, sys.lit("secret2"), 384)?
+    fs.write_mode(k, "secret2".bytes(), 384)?
     print(mode_of(k))
-    print(fs.read(k)? == sys.lit("secret2"))
-    let g = fs.join(dir, sys.lit("log"))
-    fs.append_mode(g, sys.lit("a"), 448)?
-    fs.append_mode(g, sys.lit("b"), 384)?
+    print(fs.read(k)? == "secret2".bytes())
+    let g = fs.join(dir, "log".bytes())
+    fs.append_mode(g, "a".bytes(), 448)?
+    fs.append_mode(g, "b".bytes(), 384)?
     print(mode_of(g))
-    print(fs.read(g)? == sys.lit("ab"))
-    print(fs.write_mode(g, sys.lit("x"), 8192).is_err())
+    print(fs.read(g)? == "ab".bytes())
+    print(fs.write_mode(g, "x".bytes(), 8192).is_err())
     fs.remove_all(dir)?
     Ok(true)
 }

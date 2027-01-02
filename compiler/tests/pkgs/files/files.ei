@@ -2,7 +2,6 @@
 // capabilities per package"); app grants it nothing, wrap grants it nothing
 import std.fs
 import std.io
-import core.sys
 
 type Log = { path: List[u8] }
 
@@ -12,5 +11,5 @@ impl Log {
 
 fn here() -> bool
     uses fs {
-    fs.exists(sys.lit("."))
+    fs.exists(".".bytes())
 }

@@ -600,8 +600,8 @@ import std.io
 
 // in the argument loop, before the commands
 if is(a, "--version") {
-    let mut l = sys.lit("eider-doc ")
-    bytes.append(inout l, sys.lit(version.VERSION))
+    let mut l = "eider-doc ".bytes()
+    bytes.append(inout l, version.VERSION.bytes())
     io.outln(l)                                // eider-doc 0.1.0
     env.exit(0)
 }
