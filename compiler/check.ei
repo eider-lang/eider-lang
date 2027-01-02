@@ -3418,11 +3418,7 @@ private fn cut_cycle(inout c: C, d: types.Def, di: u32) {
     let pt = poison(inout c)
     for j in own_fields(c, d) {
         let mut seen: Map[u32, bool] = Map.new()
-        if reaches(c, c.t.fields[j as usize].ty, di, inout seen) {
-            let mut f = c.t.fields[j as usize].copy()
-            f.ty = pt
-            c.t.fields[j as usize] = f
-        }
+        if reaches(c, c.t.fields[j as usize].ty, di, inout seen) { c.t.fields[j as usize].ty = pt }
     }
 }
 
@@ -3485,11 +3481,9 @@ private fn fill_type(inout c: C, di: u32) -> Result[bool, diag.Diag] {
             let ty = item_ty(inout c, m, fnode.b)?
             fs.push(types.Field(fnode.a, ty, fnode.b, fnode.line, fnode.col, fnode.e))
         }
-        let mut d2 = c.t.defs[di as usize].copy()
-        d2.start = c.t.fields.len() as u32
-        d2.len = fs.len() as u32
+        c.t.defs[di as usize].start = c.t.fields.len() as u32
+        c.t.defs[di as usize].len = fs.len() as u32
         for f in fs { c.t.fields.push(f) }
-        c.t.defs[di as usize] = d2
         return Ok(true)
     }
     // enum: resolve every variant's fields, then store them contiguously
@@ -3517,18 +3511,13 @@ private fn fill_type(inout c: C, di: u32) -> Result[bool, diag.Diag] {
     }
     let mut at_f = c.t.fields.len() as u32
     for f in all { c.t.fields.push(f) }
-    let mut d2 = c.t.defs[di as usize].copy()
-    let mut payload = false
-    for i in 0..d2.len {
-        let mut v = c.t.variants[(d2.start + i) as usize].copy()
-        v.fstart = at_f
-        v.flen = lens[i as usize]
-        at_f += v.flen
-        if v.flen > 0 { payload = true }
-        c.t.variants[(d2.start + i) as usize] = v
+    c.t.defs[di as usize].payload = all.len() > 0
+    let start = c.t.defs[di as usize].start.copy() as usize
+    for i in 0..lens.len() {
+        c.t.variants[start + i].fstart = at_f
+        c.t.variants[start + i].flen = lens[i]
+        at_f += lens[i]
     }
-    d2.payload = payload
-    c.t.defs[di as usize] = d2
     Ok(true)
 }
 
@@ -8014,9 +8003,7 @@ private fn check_fn(inout c: C, ii: u32) -> Result[bool, diag.Diag] {
         bytes.append(inout note, req)
     }
     for i in dstart..c.diags.len() {
-        let mut d = c.diags[i].copy()
-        d.help = joined_help(d.help, note)
-        c.diags[i] = d
+        c.diags[i].help = joined_help(c.diags[i].help, note)
     }
     match r {
         Err(d) => {
@@ -12373,10 +12360,8 @@ private fn iter_of(c: C, e: u32) -> u32 {
 }
 
 private fn iter_begin(inout c: C, ii: u32) {
-    let mut it = c.rx.iters[ii as usize].copy()
-    it.active = true
-    c.rx.iters[ii as usize] = it.copy()
-    let mut b = it.bind.copy()
+    c.rx.iters[ii as usize].active = true
+    let mut b = c.rx.iters[ii as usize].bind.copy()
     b.mark = c.scopes.len() as u32
     c.rx.binds.push(b)
 }
@@ -12385,11 +12370,7 @@ private fn iter_end(inout c: C, ii: u32, from: usize) {
     let b = c.rx.binds[c.rx.binds.len() - 1].copy()
     c.rx.binds.pop()
     note_iteration(inout c, from, b)
-    if (ii as usize) < c.rx.iters.len() {
-        let mut it = c.rx.iters[ii as usize].copy()
-        it.active = false
-        c.rx.iters[ii as usize] = it
-    }
+    if (ii as usize) < c.rx.iters.len() { c.rx.iters[ii as usize].active = false }
 }
 
 private fn method_call(inout c: C, n: ast.Node, exp: u32) -> Result[V, diag.Diag] {
@@ -15293,9 +15274,7 @@ private fn note_iteration(inout c: C, from: usize, b: CtBind) {
             } else {
                 h.push(96)
             }
-            let mut d = c.diags[i].copy()
-            d.help = h
-            c.diags[i] = d
+            c.diags[i].help = h
         }
     }
 }

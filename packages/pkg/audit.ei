@@ -286,11 +286,7 @@ fn run(dir: List[u8], args: List[List[u8]]) -> Result[i32, error.Failure] uses i
                 m.append(e.to_string())
                 m.push_str("); every matching advisory counts as reachable")
                 io.errln(m.bytes())
-                for k in 0..found.len() {
-                    let mut f = found[k].copy()
-                    f.reachable = true
-                    found[k] = f
-                }
+                for k in 0..found.len() { found[k].reachable = true }
             }
         }
     }

@@ -1730,11 +1730,7 @@ private fn impl_decl(inout p: P, inout items: List[u32]) -> Result[u32, diag.Dia
     n.i = list(inout p, consts)
     n.j = consts.len() as u32
     let id = add(inout p, n)
-    for cid in consts {
-        let mut cn = p.ast.nodes[cid as usize].copy()
-        cn.h = id + 1
-        p.ast.nodes[cid as usize] = cn
-    }
+    for cid in consts { p.ast.nodes[cid as usize].h = id + 1 }
     Ok(id)
 }
 

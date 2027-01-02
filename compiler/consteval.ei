@@ -86,13 +86,10 @@ fn eval_all(p: resolve.Program) -> Evaluated uses fs {
     for x in pend {
         let n = prog.mods[x.m as usize].ast.nodes[x.id as usize].copy()
         if n.f != 1 { continue }
-        let mut md = prog.mods[x.m as usize].copy()
         let mut tn = ast.node(ast.TName, n.line, n.col)
         tn.a = s_str
-        let mut cn = n.copy()
-        cn.c = ast.add(inout md.ast, tn)
-        md.ast.nodes[x.id as usize] = cn
-        prog.mods[x.m as usize] = md
+        let ty = ast.add(inout prog.mods[x.m as usize].ast, tn)
+        prog.mods[x.m as usize].ast.nodes[x.id as usize].c = ty
     }
     let mut ment = mentions(prog)
     let mut sees = tree.seen_from(prog)
@@ -213,38 +210,31 @@ private fn cycle_help(p: resolve.Program, rest: List[Pend], d: diag.Diag) -> dia
 
 /// Constant x failed: it becomes a constant of the error type.
 private fn failed(inout prog: resolve.Program, x: Pend) {
-    let mut md = prog.mods[x.m as usize].copy()
-    let mut cn = md.ast.nodes[x.id as usize].copy()
+    let cn = prog.mods[x.m as usize].ast.nodes[x.id as usize].copy()
     if cn.f == 1 {
         // no module: names qualified by the alias are not reported as unknown, and the item is gone
-        prog.mods[x.m as usize] = md
         unlist(inout prog, x.m, x.id)
         // (a prefix no module has: `broken` holds prefixes)
         let mut bn = intern.name(prog.names, cn.a)
         bytes.append(inout bn, s("__0gfailed"))
         let bs = intern.intern(inout prog.names, bn, 0, bn.len())
-        let mut md2 = prog.mods[x.m as usize].copy()
-        md2.aliases.push(resolve.Alias(cn.a, bs + 1, cn.line, cn.col))
-        prog.mods[x.m as usize] = md2
+        prog.mods[x.m as usize].aliases.push(resolve.Alias(cn.a, bs + 1, cn.line, cn.col))
         prog.broken.push(bs + 1)
         return
     }
-    cn.e = 2
-    md.ast.nodes[x.id as usize] = cn
-    prog.mods[x.m as usize] = md
+    prog.mods[x.m as usize].ast.nodes[x.id as usize].e = 2
 }
 
 /// Take item `id` out of module m's item list.
 private fn unlist(inout p: resolve.Program, m: u32, id: u32) {
-    let mut md = p.mods[m as usize].copy()
     let mut keep: List[u32] = List.new()
-    for k in 0..md.ast.items_len {
-        let it = ast.at(md.ast, md.ast.items_start, k)
+    for k in 0..p.mods[m as usize].ast.items_len {
+        let it = ast.at(p.mods[m as usize].ast, p.mods[m as usize].ast.items_start, k)
         if it != id { keep.push(it) }
     }
-    md.ast.items_start = ast.list(inout md.ast, keep)
-    md.ast.items_len = keep.len() as u32
-    p.mods[m as usize] = md
+    let start = ast.list(inout p.mods[m as usize].ast, keep)
+    p.mods[m as usize].ast.items_start = start
+    p.mods[m as usize].ast.items_len = keep.len() as u32
 }
 
 private fn e0807(p: resolve.Program, m: u32, n: ast.Node, msg: List[u8]) -> diag.Diag {
@@ -368,12 +358,10 @@ private fn embed_all(inout p: resolve.Program, m: u32, first: u32, id: u32, bina
                     return Some(e0807(p, m, n, msg))
                 }
                 Ok(text) => {
-                    let mut md = p.mods[m as usize].copy()
-                    md.strs.push(text)
+                    p.mods[m as usize].strs.push(text)
                     let mut lit2 = ast.node(ast.EStr, n.line, n.col)
-                    lit2.a = (md.strs.len() - 1) as u32
-                    md.ast.nodes[i as usize] = lit2
-                    p.mods[m as usize] = md
+                    lit2.a = (p.mods[m as usize].strs.len() - 1) as u32
+                    p.mods[m as usize].ast.nodes[i as usize] = lit2
                 }
             }
         }
