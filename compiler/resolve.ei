@@ -39,7 +39,6 @@
 import core.version
 import std.bytes
 import std.fs
-import std.env
 import eiderc.intern
 import eiderc.lex
 import eiderc.ast

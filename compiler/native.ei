@@ -14,7 +14,6 @@ import core.sys
 import std.bytes
 import std.fs
 import std.io
-import std.env
 import std.proc
 import eiderc.build
 import eiderc.lock
