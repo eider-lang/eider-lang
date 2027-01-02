@@ -64,6 +64,34 @@ declaration. `libs` are linked as with `-l`. A package with externs and no table
 gets the `undeclared_ffi` warning from `eider lint` (group `caps`).
 What an `unsafe` call promises, and what is checked around it: [the unsafe contract](unsafe-contract.md).
 
+### C and C++ code in a package
+
+```toml
+[ffi]
+symbols = ["fast_sum"]
+sources = ["c/*.c", "c/simd/**/*.cpp"]   # compiled and linked into each program that has the package
+include = ["c/include"]                  # folders with headers (-I)
+flags = ["-DNDEBUG", "-std=c11"]
+
+[ffi.windows]                            # also [ffi.linux] and [ffi.macos]: added on that system only
+sources = ["c/windows/clock.c"]
+libs = ["ws2_32"]
+```
+
+| Key | What it takes |
+|---|---|
+| `sources` | C (`.c`), C++ (`.cc` `.cpp` `.cxx`), Objective-C (`.m` `.mm`) and assembly (`.s` `.S`) files. `*` stands for any part of a name, `**` for any folders. Files of other kinds that a pattern meets, such as headers, are left out; a pattern that finds nothing is an error |
+| `include` | Folders in which `#include` looks |
+| `flags` | Flags that begin with `-D`, `-U`, `-std=`, `-O`, `-g`, `-m`, `-f` or `-W`. Those that load a plugin, pass options to another program or name a file are errors. A C++ standard (`-std=c++17`) is used for the C++ files, and a C one for the others |
+
+- Paths start at the folder of `eider.toml`, have `/` between the names on every system, and can't leave the package.
+- A program is built with `-O0`, or `-O2` with `--release` and by `eider build`, before the package's own flags.
+- A file is compiled again only when it, a header that it includes, the flags or the compiler changed. Changes in the headers of
+  the system don't count: after an update of those, `eider cache clean` starts afresh.
+- The C compiler is `cc`, or `CC` (on Windows, clang). For C++ it is the C++ compiler of the same kind, or `CXX`. The C++ library is linked when there is C++ code.
+- A package with C code needs the grant `ffi` from each project that uses it, whatever that project imports of it.
+- A WebAssembly module, and `eider build --object`, can't have C code: the build says so.
+
 ## Calling C: `uses ffi` and `unsafe`
 
 A call to an extern function needs both:

@@ -138,6 +138,26 @@ libs = ["z"]
 `symbols` lists the C functions the package may declare. Another one is error E0814, so a reviewer sees every new C function in
 this file. `eider lint` suggests the table when it is missing.
 
+### Build C and C++ code with your package
+
+When the C code is yours, or comes as source files, put it in the package and list it. `eider build`, `run` and `test` then compile
+it. You need no Makefile, and neither does anyone who uses the package:
+
+```toml
+[ffi]
+symbols = ["fast_sum"]
+sources = ["c/*.c", "c/simd/*.cpp"]
+include = ["c/include"]
+flags = ["-DNDEBUG", "-std=c11"]
+
+[ffi.windows]
+sources = ["c/windows/clock.c"]
+libs = ["ws2_32"]
+```
+
+`[ffi.windows]`, `[ffi.linux]` and `[ffi.macos]` add what only one system needs. Eider compiles a file again only when the
+file, a header that it includes, or the flags changed. [The reference](../reference/ffi.md#c-and-c-code-in-a-package) has all the keys.
+
 ### Give a package permission to call C
 
 A package that calls C needs a grant from each project that depends on it. `eider add` writes it, and it looks like this:
@@ -335,6 +355,8 @@ What to know before you rely on it:
 | `only allowed in an unsafe block` (E0802) | Write `unsafe { abs(-42) }` |
 | `requires capability ffi` (E0201) | Add `ffi` to the function's `uses` |
 | ``undefined reference to `...` ``, then `linking the program failed` | The C function's name is misspelled, or its library isn't linked: see [Link a C library](#link-a-c-library) |
+| ``no file matches `...` in `sources` `` | The path is misspelled. It starts at the folder of `eider.toml` |
+| ``the flag `...` is not allowed in `flags` `` | Use `include` for folders with headers and `libs` for libraries; the reference has [the flags you can use](../reference/ffi.md#c-and-c-code-in-a-package) |
 | The program crashes, or gives strange results | The declaration doesn't match the C function. Compare the types with [the table](../reference/ffi.md), then run it with [`--sanitize`](debugging.md#it-crashes-in-c-code) |
 
 ## Next

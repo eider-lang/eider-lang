@@ -51,6 +51,7 @@ import eiderc.build
 import eiderc.llvm
 import eiderc.lock
 import eiderc.manifest
+import eiderc.native
 import eiderc.passes
 import eiderc.toolchain
 
@@ -600,6 +601,7 @@ private fn add_libs(inout argv: List[List[u8]], libs: List[List[u8]]) uses io, f
     // linker that leaves out what nothing needs, as Ubuntu's gcc asks for, doesn't count that
     let keep = sys.OS != "macos" && !for_windows()
     if keep { argv.push(s("-Wl,--push-state,--no-as-needed")) }
+    for l in libs { if bytes.ends_with(l, s(".o")) && l[0] != 45 && l[0] != 64 { argv.push(l) } }
     argv.push(s("-lm"))
     if keep { argv.push(s("-Wl,--pop-state")) }
     if for_windows() {
@@ -621,8 +623,8 @@ private fn lib_args(libs: List[List[u8]]) -> List[List[u8]] {
         if l.len() > 0 && l[0] == 45 {
             // a linker flag as it is (-L<dir>, -Wl,...): crypto_libs
             out.push(l)
-        } else if l.len() > 0 && l[0] == 64 {
-            // `@...` is only part of the link cache key (key_libs)
+        } else if l.len() > 0 && l[0] == 64 || bytes.ends_with(l, s(".o")) {
+            // `@...` is only part of the link cache key (key_libs); an object of a package's C code comes earlier (add_libs)
         } else {
             let mut a = s("-l")
             bytes.append(inout a, l)
@@ -1042,7 +1044,7 @@ private fn link_dll(argv: List[List[u8]], file: List[u8]) -> bool uses io, fs, n
 
 /// `eiderc build --lib`: lib<name>.a, lib<name>.so and <name>.h (see the top of this file)
 /// from the library's objects `extra` (its IR's) and the C core, in work directory `dir`.
-private fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List[List[u8]], extra: List[List[u8]], dir: List[u8], jobs: u64, release: bool) uses io, fs, net, clock {
+private fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs0: List[List[u8]], extra: List[List[u8]], dir: List[u8], jobs: u64, release: bool) uses io, fs, net, clock {
     let mut base = out.copy()
     if base.len() == 0 { base = stem(file) }
     let mut name = base.copy()
@@ -1071,6 +1073,9 @@ private fn build_lib_with(h: List[u8], file: List[u8], out: List[u8], libs: List
     if b.failed >= 0 { fail(s("compiling the C core failed"), 3) }
     let mut objs = extra.copy()
     for x in b.objs { objs.push(x) }
+    // the packages' C code is part of the library
+    let mut libs: List[List[u8]] = List.new()
+    for l in with_c(libs0, cc[0], dir, release, false, jobs, List.new(), no_cross()) { if bytes.ends_with(l, s(".o")) { objs.push(l) } else { libs.push(l) } }
     build.remove(afile)
     let mut ar: List[List[u8]] = List.new()
     ar.push(s("ar"))
@@ -1560,18 +1565,72 @@ private fn lto_flags(inout nokey: List[List[u8]], jobs: u64) uses io, fs, net {
 }
 
 /// How a program is compiled and linked, which is known before its units are (see `Plan`). A release build uses
+/// `libs` with the C code of the packages (native.ei) compiled, for the C compiler `cc`. The C++ one is $CXX, else the one that goes
+/// with it.
+private fn with_c(libs: List[List[u8]], cc: List[u8], dir: List[u8], release: bool, debug: bool, jobs: u64, tgt: List[u8], x: Cross) -> List[List[u8]] uses io, fs, net, clock {
+    if !libs.any(|l: List[u8]| -> bool bytes.starts_with(l, s(native.MARK))) { return libs }
+    let (_, other) = target_names(tgt, false)
+    let os = if other.len() > 0 { other } else { s(sys.OS) }
+    let mut flags: List[List[u8]] = List.new()
+    flags.push(s(if release { "-O2" } else { "-O0" }))
+    if debug { flags.push(s("-g")) }
+    flags.push(s("-pthread"))
+    // (a library's shared form needs it, and the program's doesn't mind)
+    if !bytes.eq(os, s("windows")) { flags.push(s("-fPIC")) }
+    target_flags(inout flags, tgt, x)
+    extra_flags(inout flags)
+    let mut cxx = env.get(s("CXX")).unwrap_or(List.new())
+    if cxx.len() == 0 { cxx = cxx_of(cc) }
+    match native.expand(libs, native.How(cc, cxx, flags, os, cache_dir(), dir, jobs_or_default(jobs))) {
+        Ok(l) => l
+        Err(m) => {
+            fail(m, 1)
+            libs
+        }
+    }
+}
+
+/// Ends the build when a package has C code for the target: a WebAssembly module or an object alone can't have it.
+fn no_c(libs: List[List[u8]], tgt: List[u8], wasm: bool) uses io, fs, net {
+    let (_, other) = target_names(tgt, wasm)
+    match native.with_code(libs, if other.len() > 0 { other } else { s(sys.OS) }) {
+        Some(p) => {
+            let what = if wasm { "a WebAssembly module" } else { "an object file (`--object`): build the program on the machine it is for" }
+            fail("{sys.to_string(p)}: this package has C code (`sources`), which can't be part of {what}".bytes(), 1)
+        }
+        None => {}
+    }
+}
+
+/// The C++ compiler beside the C compiler `cc`: `c++` for `cc`, `g++` for `gcc`, `clang++-19` for `clang-19`, in its folder.
+private fn cxx_of(cc: List[u8]) -> List[u8] {
+    let from = match bytes.rfind_byte(cc, 47) {
+        Some(i) => i + 1
+        None => 0
+    }
+    let name = bytes.slice(cc, from, cc.len())
+    for (c, cxx) in [("clang", "clang++"), ("gcc", "g++"), ("cc", "c++")] {
+        match bytes.find(name, s(c), 0) {
+            Some(i) => return bytes.concat(bytes.slice(cc, 0, from + i), bytes.concat(s(cxx), bytes.slice(name, i + c.len(), name.len())))
+            None => {}
+        }
+    }
+    s("c++")
+}
+
 /// ThinLTO when clang links with lld (thin_lto): the LLVM units are compiled to bitcode with `-flto=thin`, and
 /// clang links everything with lld, `--thinlto-jobs` the job count and lld's own cache in <cache>/lto (pruned by
 /// lld: a quarter of EIDER_CACHE_MAX, a week). Otherwise, and at -O0 (also when EIDER_CFLAGS ends with -O0),
 /// native objects linked by $CC. `prof`: the C core gets -DEI_RT_PROFILE.
 /// `said`: what clang's `--version` printed when the caller asked already (`clang_said`), so
 /// that it is not asked twice more here; `not_asked()`: ask.
-private fn plan_llvm(dir: List[u8], release: bool, libs: List[List[u8]], debug: bool, prof: bool, jobs: u64, tgt: List[u8], x: Cross, said: Said) -> Plan uses io, fs, net {
+private fn plan_llvm(dir: List[u8], release: bool, libs0: List[List[u8]], debug: bool, prof: bool, jobs: u64, tgt: List[u8], x: Cross, said: Said) -> Plan uses io, fs, net, clock {
     let core = fs.join(root(), s("core"))
     let mut cc = cc_argv(core, release, tgt, x)
     if debug { cc.push(s("-g")) }
     if prof { cc.push(s("-DEI_RT_PROFILE")) }
     let cache = cache_dir()
+    let libs = with_c(libs0, cc[0], dir, release, debug, jobs, tgt, x)
     let lcc = llvm_cc_of(if said.asked { said } else { clang_said() }, 17, tgt)
     // a cross build links without LTO (a plain clang link, no lld needed)
     let lto = tgt.len() == 0 && release && !unoptimized() && thin_lto(lcc, dir)

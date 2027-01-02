@@ -16,11 +16,12 @@ import std.bytes
 /// needs (`eider = "0.1"` under [package]; "" when absent; resolve.ei checks it, E0811).
 ///
 /// `[ffi]` (docs/site/reference/unsafe-contract.md): `ffi` says the table is there, `ffi_syms` the C symbols the
-/// package's `extern "c"` functions may bind (`symbols = [...]`), `ffi_libs` the C libraries it links (`libs = [...]`).
+/// package's `extern "c"` functions may bind (`symbols = [...]`), `ffi_libs` the C libraries it links (`libs = [...]`),
+/// `native` that it has C code of its own (`sources`) or something for one system (`[ffi.windows]`): native.ei.
 ///
 /// `sandbox`: `sandbox = true` under [package], which builds the package's programs as `--sandbox` does
 /// (docs/design/runtime-sandbox.md).
-private type Manifest = { name: List[u8], entry: List[u8], main: List[u8], deps: List[List[u8]], grants: List[List[List[u8]]], eider: List[u8], lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool, unknown: List[Unknown] }
+private type Manifest = { name: List[u8], entry: List[u8], main: List[u8], deps: List[List[u8]], grants: List[List[List[u8]]], eider: List[u8], lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], native: bool, sandbox: bool, unknown: List[Unknown] }
 
 /// A key of eider.toml that nothing reads, with its line; `table`: a whole table.
 type Unknown = { key: List[u8], line: u32, table: bool }
@@ -62,17 +63,27 @@ fn manifest(src: List[u8]) -> Result[Manifest, List[u8]] {
     let mut levels: List[List[u8]] = List.new()
     for l in lints { levels.push(text_at(doc, bytes.concat("lints.".bytes(), l))) }
     let has_ffi = children(doc, "ffi".bytes()).len() > 0
-    Ok(Manifest(name, entry, text_at(doc, "package.main".bytes()), deps, grants, text_at(doc, "package.eider".bytes()), lints, levels, has_ffi, items_at(doc, "ffi.symbols".bytes()), items_at(doc, "ffi.libs".bytes()), bytes.eq(text_at(doc, "package.sandbox".bytes()), "true".bytes()), unknown(doc)))
+    // what `[ffi.<os>]` adds: its symbols here, the rest where a program is linked (native.ei), which knows the system it is for
+    let mut syms = items_at(doc, "ffi.symbols".bytes())
+    let mut native = items_at(doc, "ffi.sources".bytes()).len() > 0
+    for os in systems() {
+        if children(doc, "ffi.{os}".bytes()).len() > 0 { native = true }
+        for x in items_at(doc, "ffi.{os}.symbols".bytes()) { syms.push(x) }
+    }
+    Ok(Manifest(name, entry, text_at(doc, "package.main".bytes()), deps, grants, text_at(doc, "package.eider".bytes()), lints, levels, has_ffi, syms, items_at(doc, "ffi.libs".bytes()), native, bytes.eq(text_at(doc, "package.sandbox".bytes()), "true".bytes()), unknown(doc)))
 }
 
 /// The keys of eider.toml, by table (packages/pkg/manifest.ei, `known`, has the same: `eider fetch` refuses others).
 private fn keys_of(table: List[u8]) -> List[str] {
     let mut out: List[str] = List.new()
-    for (t, k) in [("package", "name"), ("package", "version"), ("package", "entry"), ("package", "main"), ("package", "description"), ("package", "eider"), ("package", "sandbox"), ("crypto", "provider"), ("ffi", "symbols"), ("ffi", "libs"), ("build", "target"), ("policy", "deny"), ("policy", "allow"), ("deps", "path"), ("deps", "git"), ("deps", "version"), ("deps", "rev"), ("deps", "uses"), ("deps", "toolchain")] {
+    for (t, k) in [("package", "name"), ("package", "version"), ("package", "entry"), ("package", "main"), ("package", "description"), ("package", "eider"), ("package", "sandbox"), ("crypto", "provider"), ("ffi", "symbols"), ("ffi", "libs"), ("ffi", "sources"), ("ffi", "include"), ("ffi", "flags"), ("ffi", "linux"), ("ffi", "macos"), ("ffi", "windows"), ("build", "target"), ("policy", "deny"), ("policy", "allow"), ("deps", "path"), ("deps", "git"), ("deps", "version"), ("deps", "rev"), ("deps", "uses"), ("deps", "toolchain")] {
         if bytes.eq(table, t.bytes()) { out.push(k) }
     }
     out
 }
+
+/// The systems that `[ffi.<os>]` can name.
+fn systems() -> List[str] { List["linux", "macos", "windows"] }
 
 /// The names of the tables.
 fn tables() -> List[str] { List["package", "deps", "policy", "lints", "build", "crypto", "ffi"] }
@@ -98,7 +109,8 @@ private fn unknown(doc: List[Entry]) -> List[Unknown] {
         // [lints] is judged by lint.ei; a table's own header, and `[deps.<name>]`
         let at: usize = if bytes.eq(table, "deps".bytes()) { 2 } else { 1 }
         if bytes.eq(table, "lints".bytes()) || ks.len() <= at { continue }
-        if !keys_of(table).any(|n: str| -> bool bytes.eq(ks[at], n.bytes())) { out.push(Unknown(e.key, e.line, false)) }
+        let inner = bytes.eq(table, "ffi".bytes()) && ks.len() > 2 && !List["symbols", "libs", "sources", "include", "flags"].any(|n: str| -> bool bytes.eq(ks[2], n.bytes()))
+        if inner || !keys_of(table).any(|n: str| -> bool bytes.eq(ks[at], n.bytes())) { out.push(Unknown(e.key, e.line, false)) }
     }
     out
 }
@@ -392,7 +404,7 @@ fn text_at(doc: List[Entry], k: List[u8]) -> List[u8] {
 }
 
 /// The strings of the array at key `k` (none when absent).
-private fn items_at(doc: List[Entry], k: List[u8]) -> List[List[u8]] {
+fn items_at(doc: List[Entry], k: List[u8]) -> List[List[u8]] {
     for e in doc {
         if bytes.eq(e.key, k) { return e.items }
     }

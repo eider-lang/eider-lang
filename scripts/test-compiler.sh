@@ -690,6 +690,19 @@ cp -R compiler/tests/pkgs $pkc/pkgs
 (cd $pkc/pkgs/app && EIDER_HOME=$(pwd)/../home "$anew" emit-llvm main.ei) >$tmp/c2 2>&1
 if cmp -s $tmp/c1 $tmp/c2 && grep -q 'f_util__0geo__name' $tmp/c1; then pk_ok=$((pk_ok + 1)); else echo "FAIL packages: emit-llvm of compiler/tests/pkgs/app/main.ei differs from a copy's (or lacks the package names)"; diff $tmp/c1 $tmp/c2 | head -10; fail=1; fi
 pk_total=$((pk_total + 1))
+# a package's C code (native.ei): a changed header compiles what includes it again; a flag that could run other code and a pattern
+# that nothing matches are errors; an object alone can't have it
+pkn() { (cd $pkc/pkgs/app && EIDER_HOME=$(pwd)/../home "$anew" "$@" 2>&1); }
+sed 's/CFFI_ADD 0/CFFI_ADD 5/' compiler/tests/pkgs/cffi/c/include/cffi.h >$pkc/pkgs/cffi/c/include/cffi.h
+pkn run grants_ok.ei | tail -1 >$tmp/c1
+pkn build grants_ok.ei --object | grep -o "this package has C code" >>$tmp/c1
+sed 's/"-DCFFI_STEP=2"/"-fplugin=x.so"/' compiler/tests/pkgs/cffi/eider.toml >$pkc/pkgs/cffi/eider.toml
+pkn run grants_ok.ei | grep -o "the flag .* is not allowed" >>$tmp/c1
+sed 's#"c/\*.c"#"d/*.c"#' compiler/tests/pkgs/cffi/eider.toml >$pkc/pkgs/cffi/eider.toml
+pkn run grants_ok.ei | grep -o "no file matches .*" >>$tmp/c1
+printf '%s\n' 15101 "this package has C code" 'the flag `-fplugin=x.so` is not allowed' 'no file matches `d/*.c` in `sources`' >$tmp/c2
+if cmp -s $tmp/c1 $tmp/c2; then pk_ok=$((pk_ok + 1)); else echo "FAIL packages: a package's C code"; diff $tmp/c2 $tmp/c1; fail=1; fi
+pk_total=$((pk_total + 1))
 if [ "$pk_ok" = "$pk_total" ]; then v="ok  "; else v="FAIL"; fi
 echo "$v packages: $pk_ok/$pk_total multi-package cases (compiler/tests/pkgs) give their .out, and the same LLVM IR from a copy"
 fi

@@ -47,6 +47,7 @@ import eiderc.parse
 import eiderc.diag
 import eiderc.front
 import eiderc.lock
+import eiderc.native
 import eiderc.toolchain
 import eiderc.track
 
@@ -82,9 +83,9 @@ type Module = {
 /// identified as files in no package). `eider` is the toolchain it asks for ("" when it
 /// doesn't say; `parse_need`), `vchecked` whether that was checked yet (E0811, `check_series`). `ffi` is whether
 /// eider.toml has an `[ffi]` table: the C symbols (`ffi_syms`) its externs may bind and the C libraries
-/// (`ffi_libs`) it links (E0814, `ffi_diags`). `sandbox`: its eider.toml says `sandbox = true` under [package].
+/// (`ffi_libs`) it links (E0814, `ffi_diags`), `native` whether it has C code or something for one system (native.ei). `sandbox`: its eider.toml says `sandbox = true` under [package].
 /// `unknown`: the keys of its eider.toml, whose text is `toml`, that nothing reads.
-type Pkg = { dir: List[u8], name: List[u8], entry: List[u8], deps: List[List[u8]], err: List[u8], grants: List[List[List[u8]]], eider: List[u8], vchecked: bool, lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], sandbox: bool, unknown: List[lock.Unknown], toml: List[u8] }
+type Pkg = { dir: List[u8], name: List[u8], entry: List[u8], deps: List[List[u8]], err: List[u8], grants: List[List[List[u8]]], eider: List[u8], vchecked: bool, lints: List[List[u8]], lint_levels: List[List[u8]], ffi: bool, ffi_syms: List[List[u8]], ffi_libs: List[List[u8]], native: bool, sandbox: bool, unknown: List[lock.Unknown], toml: List[u8] }
 
 /// eider.lock in `dir` (`missing`: there is none; `err`: it doesn't parse).
 private type Lock = { dir: List[u8], missing: bool, err: List[u8], pkgs: List[lock.Locked] }
@@ -1227,7 +1228,7 @@ private fn dir_lookup(p: Program, dir: List[u8]) -> u32 {
 /// Read the eider.toml `mf` of the package in `dir`.
 private fn add_pkg(inout p: Program, dir: List[u8], mf: List[u8]) -> u32 uses fs {
     let none: List[u8] = List.new()
-    let mut pk = Pkg(dir, none, none, List.new(), none, List.new(), none, false, List.new(), List.new(), false, List.new(), List.new(), false, List.new(), none)
+    let mut pk = Pkg(dir, none, none, List.new(), none, List.new(), none, false, List.new(), List.new(), false, List.new(), List.new(), false, false, List.new(), none)
     match track.read(inout p.rec, mf) {
         Ok(t) => {
             match lock.manifest(t) {
@@ -1242,6 +1243,7 @@ private fn add_pkg(inout p: Program, dir: List[u8], mf: List[u8]) -> u32 uses fs
                     pk.ffi = x.ffi
                     pk.ffi_syms = x.ffi_syms
                     pk.ffi_libs = x.ffi_libs
+                    pk.native = x.native
                     pk.sandbox = x.sandbox
                     pk.unknown = x.unknown
                     pk.toml = t
@@ -1759,6 +1761,8 @@ private type CapUse = { pkg: u32, cap: List[u8], kind: u32, owner: u32, fname: u
 private const USE_CLAUSE: u32 = 0
 private const USE_EXTERN: u32 = 1
 private const USE_UNSAFE: u32 = 2
+/// The package compiles C code of its own, or links something for one system (`native`): `ffi`, though no module may say so.
+private const USE_NATIVE: u32 = 3
 const NOSYM: u32 = 4294967295
 
 /// The capabilities a `uses` clause can name, other than `ffi` (check.ei's list).
@@ -1856,6 +1860,9 @@ private fn caps_of(p: Program, per_module: bool) -> List[CapUse] {
             }
             lo = h.id + 1
         }
+        if !per_module && pk != NOPKG && p.pkgs[pk as usize].native && !p.mods.slice(mi + 1, p.mods.len()).any(|x: Module| -> bool x.pkg == pk) {
+            add_use(inout out, CapUse(pk, "ffi".bytes(), USE_NATIVE, NOSYM, NOSYM, m, 1, 1), false)
+        }
     }
     out
 }
@@ -1875,6 +1882,7 @@ private fn use_name(p: Program, u: CapUse) -> List[u8] {
 private fn use_file(p: Program, u: CapUse) -> List[u8] uses fs {
     let path = p.mods[u.m as usize].path
     if u.pkg == NOPKG { return path }
+    if u.kind == USE_NATIVE { return "eider.toml".bytes() }
     let canon = canonical(path)
     let mut pre = p.pkgs[u.pkg as usize].dir.copy()
     pre.push(47)
@@ -2042,6 +2050,13 @@ private fn grant_diags(p: Program) -> List[diag.Diag] uses fs {
                     out.push(in_file(grant_diag(p, u, d, grant, al.line, al.col), p.mods[mi].path))
                 }
             }
+            // its C code is part of the program whatever of it is imported
+            if p.pkgs[pk as usize].native && !contains(grant, "ffi".bytes()) && !contains(told, "ffi".bytes()) {
+                let name = p.pkgs[pk as usize].name
+                let mut dg = diag.new("E0204", al.line, al.col, quoted("package `", name, "` has C code or C libraries (`[ffi]` in its eider.toml) but is not granted `ffi`"))
+                dg.help = bytes.concat(quoted("to allow it, run `eider grant ", name, " ffi` in "), bytes.concat(p.pkgs[d as usize].dir, "; the compiler can't check C code".bytes()))
+                out.push(in_file(dg, p.mods[mi].path))
+            }
         }
     }
     out
@@ -2079,6 +2094,7 @@ fn caps_json(p: Program) -> List[u8] uses fs {
 private fn kind_text(k: u32) -> List[u8] {
     if k == USE_EXTERN { return "extern".bytes() }
     if k == USE_UNSAFE { return "unsafe".bytes() }
+    if k == USE_NATIVE { return "native".bytes() }
     "uses".bytes()
 }
 
@@ -2132,11 +2148,13 @@ private fn ffi_diags(p: Program) -> List[diag.Diag] {
     out
 }
 
-/// The C libraries the loaded packages declare in `[ffi] libs`, in package order, each once: they are linked as `-l`.
+/// The C libraries the loaded packages declare in `[ffi] libs`, in package order, each once: they are linked as `-l`;
+/// and `@c:<directory>` for a package with C code of its own (native.ei).
 fn ffi_libs(p: Program) -> List[List[u8]] {
     let mut out: List[List[u8]] = List.new()
     for pkg in p.pkgs {
         if pkg.err.len() > 0 { continue }
+        if pkg.native { out.push(bytes.concat(native.MARK.bytes(), pkg.dir)) }
         for l in pkg.ffi_libs {
             if !contains(out, l) { out.push(l) }
         }

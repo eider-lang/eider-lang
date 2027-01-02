@@ -228,7 +228,11 @@ private type DepT = { path: Slot[String], git: Slot[String], version: Slot[Strin
 private type PolicyT = { deny: Slot[List[String]] }
 
 @[derive(Deserialize), toml(unknown = "ignore")]
-private type FfiT = { symbols: Slot[List[String]], libs: Slot[List[String]] }
+private type FfiT = { symbols: Slot[List[String]], libs: Slot[List[String]], sources: Slot[List[String]], include: Slot[List[String]], flags: Slot[List[String]], linux: Slot[FfiOsT], macos: Slot[FfiOsT], windows: Slot[FfiOsT] }
+
+/// `[ffi.<os>]`: what one system adds.
+@[derive(Deserialize), toml(unknown = "ignore")]
+private type FfiOsT = { symbols: Slot[List[String]], libs: Slot[List[String]], sources: Slot[List[String]], include: Slot[List[String]], flags: Slot[List[String]] }
 
 @[derive(Deserialize), toml(unknown = "ignore")]
 private type CryptoT = { provider: Slot[String] }
@@ -363,15 +367,17 @@ private fn known(d: doc.Doc, file: List[u8], all: List[Leaf]) -> Result[bool, er
     // crypto.provider: the backend scripts/crypto-build.sh links (packages/crypto, core/crypto/README.md)
     // build.target: the default target of `eiderc build` (compiler/driver.ei manifest_target, which judges the triple)
     // package.sandbox: the package's programs are built as `--sandbox` builds them (compiler/lock.ei)
-    let top_ok = ["package.name", "package.version", "package.entry", "package.main", "package.description", "package.eider", "crypto.provider", "ffi.symbols", "ffi.libs", "build.target", "package.sandbox"]
+    let top_ok = ["package.name", "package.version", "package.entry", "package.main", "package.description", "package.eider", "crypto.provider", "build.target", "package.sandbox"]
+    let ffi_ok = ["symbols", "libs", "sources", "include", "flags"]
     let dep_ok = ["path", "git", "version", "rev", "uses", "toolchain"]
     for e in all {
         let line = doc.line(d, e.node)
         let mut ok = false
         // a quoted key with a `.` in it only looks like one of these
         let plain = bytes.eq(e.key, e.shown)
-        for i in 0..11 {
-            if bytes.eq(e.key, top_ok[i as usize].bytes()) { ok = plain }
+        for k in top_ok { if bytes.eq(e.key, k.bytes()) { ok = plain } }
+        for k in ffi_ok {
+            for t in ["ffi", "ffi.linux", "ffi.macos", "ffi.windows"] { if bytes.eq(e.key, "{t}.{k}".bytes()) { ok = plain } }
         }
         if bytes.eq(e.key, "policy.deny".bytes()) { ok = plain }
         if bytes.starts_with(e.key, "policy.allow.".bytes()) { ok = true }
@@ -408,39 +414,35 @@ private fn known(d: doc.Doc, file: List[u8], all: List[Leaf]) -> Result[bool, er
     Ok(true)
 }
 
-/// `[ffi]` (docs/site/reference/unsafe-contract.md): `symbols` is an array of C identifiers, `libs` an array of library
-/// names (what follows `-l`: letters, digits and `_-+.`).
+/// `[ffi]` and its tables for one system (docs/site/reference/ffi.md): `symbols` is an array of C identifiers, `libs` an array of
+/// library names (what follows `-l`: letters, digits and `_-+.`). The compiler judges the paths and flags (compiler/native.ei).
 private fn check_ffi(d: doc.Doc, file: List[u8], ffi: FfiT) -> Result[bool, error.Failure] {
-    for k in ["ffi.symbols", "ffi.libs"] {
-        let slot = if k == "ffi.symbols" { ffi.symbols } else { ffi.libs }
-        let line = line_of(d, k.bytes(), 1)
+    check_ffi_os(d, file, "ffi", FfiOsT(ffi.symbols, ffi.libs, ffi.sources, ffi.include, ffi.flags))?
+    for (name, slot) in [("ffi.linux", ffi.linux), ("ffi.macos", ffi.macos), ("ffi.windows", ffi.windows)] {
         match slot {
-            Has(items) => {
-                for w in byte_lists(items) {
-                    let mut ok = w.len() > 0
-                    for i in 0..w.len() {
-                        let c = w[i]
-                        if k == "ffi.symbols" {
-                            if !bytes.is_ident(c) || (i == 0 && bytes.is_digit(c)) { ok = false }
-                        } else {
-                            if !(bytes.is_ident(c) || c == 45 || c == 43 || c == 46) { ok = false }
-                        }
-                    }
-                    if !ok {
-                        let mut m = String.from("`")
-                        m.append(sys.to_string(w))
-                        m.push_str(if k == "ffi.symbols" { "` is not a C identifier (`symbols` lists the C symbols the package's externs may bind)" } else { "` is not a library name (`libs` lists what `-l` takes: letters, digits and `_-+.`)" })
-                        return error.fail(at(file, line, 1, m))
-                    }
-                }
-            }
-            Wrong => {
-                let mut m = String.from("`")
-                m.push_str(k)
-                m.push_str("` must be an array of strings")
-                return error.fail(at(file, line, 1, m))
-            }
+            Has(t) => { check_ffi_os(d, file, name, t)? }
+            Wrong => return error.fail(at(file, line_of(d, name.bytes(), 1), 1, "`{name}` must be a table"))
             Absent => {}
+        }
+    }
+    Ok(true)
+}
+
+private fn check_ffi_os(d: doc.Doc, file: List[u8], table: str, ffi: FfiOsT) -> Result[bool, error.Failure] {
+    for (k, slot) in [("symbols", ffi.symbols), ("libs", ffi.libs), ("sources", ffi.sources), ("include", ffi.include), ("flags", ffi.flags)] {
+        let line = line_of(d, "{table}.{k}".bytes(), 1)
+        let items = match slot {
+            Has(l) => l
+            Wrong => return error.fail(at(file, line, 1, "`{table}.{k}` must be an array of strings"))
+            Absent => continue
+        }
+        for w in byte_lists(items) {
+            if k == "symbols" && (w.len() == 0 || bytes.is_digit(w[0]) || !w.all(|c: u8| -> bool bytes.is_ident(c))) {
+                return error.fail(at(file, line, 1, "`{sys.to_string(w)}` is not a C identifier (`symbols` lists the C symbols the package's externs may bind)"))
+            }
+            if k == "libs" && (w.len() == 0 || !w.all(|c: u8| -> bool bytes.is_ident(c) || c == 45 || c == 43 || c == 46)) {
+                return error.fail(at(file, line, 1, "`{sys.to_string(w)}` is not a library name (`libs` lists what `-l` takes: letters, digits and `_-+.`)"))
+            }
         }
     }
     Ok(true)

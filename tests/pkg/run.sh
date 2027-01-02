@@ -441,6 +441,18 @@ added ffidep 0.1.0 — it uses: clock, ffi, net, threads (granted)
 locked 2 package(s)
 exit 0" "$(pkg capsapp add ffidep --path ../ffidep --uses clock,ffi,net,threads,io)"
 check "the narrowed grant is sorted" 'uses = ["clock", "ffi", "net", "threads"]' "$(grep -A2 '^\[deps.ffidep\]' "$T/capsapp/eider.toml" | tail -1)"
+# C code of the package's own counts, though no module has an extern (#291)
+mkdir -p "$T/csrc/c"
+manifest "$T/csrc" csrc 0.1.0
+printf '\n[ffi]\nsources = ["c/a.c"]\n\n[ffi.linux]\nlibs = ["m"]\nflag = ["-g"]\n' >> "$T/csrc/eider.toml"
+printf 'int a;\n' > "$T/csrc/c/a.c"
+printf 'fn one() -> i64 { 1 }\n' > "$T/csrc/csrc.ei"
+cp "$T/capsapp/eider.toml" "$T/csrc.keep"; cp "$T/capsapp/eider.lock" "$T/csrc.lock"
+check "a misspelled key in [ffi.linux]" "unknown key \`ffi.linux.flag\`" "$(pkg capsapp add csrc --path ../csrc | grep -o 'unknown key .*')"
+sed 's/^flag = /flags = /' "$T/csrc/eider.toml" > "$T/csrc/e" && mv "$T/csrc/e" "$T/csrc/eider.toml"
+cp "$T/csrc.keep" "$T/capsapp/eider.toml"
+check "a package with C code uses ffi" "added csrc 0.1.0 — it uses: ffi (granted)" "$(pkg capsapp add csrc --path ../csrc | head -1)"
+cp "$T/csrc.keep" "$T/capsapp/eider.toml"; cp "$T/csrc.lock" "$T/capsapp/eider.lock"
 check "uses ffi without extern, and core, need no grant" "added plain 0.1.0 — it uses nothing
 locked 3 package(s)
 exit 0" "$(pkg capsapp add plain --path ../plain --no-grant)"

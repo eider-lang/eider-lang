@@ -92,7 +92,8 @@ The table is the package's declaration of the unmanaged code it contains, kept a
 reads the list, and a new extern is an error until the list names it (`E0814: extern function `inflate` binds a C
 symbol that package `zlib_binding` does not declare in the `[ffi]` table`), so the C surface of a package cannot grow
 unnoticed in a change that only touches `.ei` files. The libraries it links are those it names, not whatever a
-build command remembered to pass with `-l`. `eider caps` reports every extern as part of the package's `ffi` use,
+build command remembered to pass with `-l`. C and C++ files that the package brings along are named there too
+([`sources`](ffi.md#c-and-c-code-in-a-package)). `eider caps` reports every extern as part of the package's `ffi` use,
 and `eider grant` records who allows it.
 
 A package with externs and no `[ffi]` table still builds: `eider lint` reports each extern with the

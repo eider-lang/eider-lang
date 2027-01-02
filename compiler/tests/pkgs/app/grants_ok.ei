@@ -12,4 +12,5 @@ fn main() uses io {
     print(ublock.twice(-4))
     let r = unsafe { cffi.raw(-5) }
     print(r)
+    print(cffi.own_code())
 }

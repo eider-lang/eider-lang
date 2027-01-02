@@ -32,7 +32,7 @@ import pkg.sha256
 import pkg.store
 
 /// A capability the package uses, at its first use: the file (relative to the package's
-/// directory) and line, and `kind`: `uses`, `extern` or `unsafe`.
+/// directory) and line, and `kind`: `uses`, `extern`, `unsafe` or `native` (C code of its own).
 type Use = { cap: List[u8], file: List[u8], line: u32, kind: List[u8] }
 
 /// The compiler to ask: $EIDERC, else the toolchain's `target/eiderc`.

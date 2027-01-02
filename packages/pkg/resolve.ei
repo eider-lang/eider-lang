@@ -530,6 +530,7 @@ fn places(used: List[caps.Use], wanted: List[List[u8]]) -> String {
                 s.append(String.from_int(u.line as i64))
                 if bytes.eq(u.kind, "extern".bytes()) { s.push_str(", `extern` functions: unmanaged code") }
                 if bytes.eq(u.kind, "unsafe".bytes()) { s.push_str(", `unsafe` code: unmanaged code") }
+                if bytes.eq(u.kind, "native".bytes()) { s.push_str(", C code: unmanaged code") }
                 s.push_str(")")
                 parts.push(s)
                 break

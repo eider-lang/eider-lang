@@ -17,9 +17,9 @@
 //   man/<k2>/<key>     a program manifest (manifest.ei): what a build's front end depended on
 //                      and the keys of the units it made, so that an unchanged program's build
 //                      is only the lookup of its linked program (docs/compiler.md "C8.118")
-//   graph, pass, tree, kept, checks, tests
+//   graph, pass, tree, kept, checks, tests, heads
 //                      what the next build and the next `eiderc test` can leave out (graph.ei,
-//                      passes.ei, links.ei, kept.ei, testlog.ei): small, with their own hash at the end (`keep`)
+//                      passes.ei, links.ei, kept.ei, testlog.ei, native.ei): small, with their own hash at the end (`keep`)
 //   lto/               the linker's own ThinLTO cache (release builds; the linker prunes it)
 //   tmp/eiderc-*/      work directories (driver.ei), one per process
 //   trimmed            stamp: when `trim` last ran
@@ -610,7 +610,7 @@ private type File = { path: List[u8], size: u64, mtime_ns: i64 }
 /// The kinds of entries (see the top): the large ones, which the size limit is for, and the small ones, which go when
 /// they were not used for KEEP_MS.
 private fn large() -> List[str] { List["obj", "bin", "man"] }
-private fn small() -> List[str] { List["graph", "pass", "tree", "kept", "checks", "tests"] }
+private fn small() -> List[str] { List["graph", "pass", "tree", "kept", "checks", "tests", "heads"] }
 
 /// All of them, and the linker's own.
 private fn kinds() -> List[str] {

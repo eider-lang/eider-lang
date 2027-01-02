@@ -1,3 +1,21 @@
 [package]
 name = "cffi"
 version = "0.1.0"
+
+# C code of its own (#291): a pattern, a folder of headers, C and C++ with one list of flags, and a file for each system
+[ffi]
+symbols = ["abs", "dup", "close", "cffi_half", "cffi_sum", "cffi_system"]
+sources = ["c/*.c", "c/**/*.cpp"]
+include = ["c/include"]
+flags = ["-DCFFI_STEP=2", "-std=c11", "-std=c++17"]
+
+[ffi.linux]
+sources = ["c/system/posix.c"]
+flags = ["-DCFFI_SYSTEM=1"]
+
+[ffi.macos]
+sources = ["c/system/posix.c"]
+flags = ["-DCFFI_SYSTEM=1"]
+
+[ffi.windows]
+sources = ["c/system/windows.c"]

@@ -5,6 +5,14 @@ share `VERSION`. eider-lsp, tree-sitter-eider and eider-profiler have the same
 MAJOR.MINOR and their own PATCH, and are released together with it. Before 1.0 a MINOR
 may break compatibility. The release process: docs/site/tooling/releases.md.
 
+## 0.14.3
+
+**To upgrade:** nothing has to change: `eider = "0.14"` uses it at once. The Eider libraries stay at 0.14.0 (eider-json and eider-toml 0.14.1).
+
+- New: a package can bring C and C++ code (#291). List the files as `sources` under `[ffi]` in `eider.toml`, with `include` and `flags`, and
+  `eider build`, `run` and `test` compile them, for everyone who uses the package. Only what changed is compiled again. `[ffi.linux]`, `[ffi.macos]` and
+  `[ffi.windows]` say what only one system needs, also for `libs`.
+
 ## 0.14.2
 
 **To upgrade:** nothing has to change: `eider = "0.14"` uses it at once. `sys.lit("...")` now gives a warning: write `"...".bytes()`. The Eider libraries stay at 0.14.0,

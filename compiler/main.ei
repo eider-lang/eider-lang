@@ -1629,6 +1629,7 @@ fn main() uses io, fs, net, clock {
             // (emit-llvm links nothing)
             if !is(a.cmd, "emit-llvm") { for x in driver.crypto_libs(paths, a.file, a.crypto) { libs.push(x) } }
         }
+        if is(a.cmd, "build") && (wt || a.object) { driver.no_c(resolve.ffi_libs(c.p), a.target, wt) }
         // the target: wasm32, else the one clang builds for (x86-64 or AArch64)
         if !wt { driver.ask(inout said) }
         let arch = if wt { abi.WASM32 } else { driver.target_arch(a.target, said) }

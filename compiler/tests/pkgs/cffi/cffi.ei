@@ -27,3 +27,10 @@ fn open() -> Handle uses ffi { Handle(unsafe { dup(1) }) }
 impl Handle {
     fn number(self) -> i32 { self.fd }
 }
+
+// The package's own C code (`sources` in eider.toml).
+private extern "c" fn cffi_half(x: i32) -> i32
+private extern "c" fn cffi_sum(n: i32) -> i32
+private extern "c" fn cffi_system() -> i32
+
+fn own_code() -> i32 uses ffi { unsafe { cffi_half(20) * 1000 + cffi_sum(4) * 10 + cffi_system() } }

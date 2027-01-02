@@ -365,6 +365,10 @@ target = "x86_64-linux-musl"
 [ffi]                         # only for a package that calls C
 symbols = ["deflate"]         # the C functions it may call
 libs = ["z"]                  # the C libraries it links
+sources = ["c/*.c"]           # C and C++ files to compile with it
+
+[ffi.windows]                 # also [ffi.linux] and [ffi.macos]: only on that system
+libs = ["ws2_32"]
 ```
 
 An unknown table or key is an error with its line, so a typing mistake is found. (`eider check`, `build` and `run` warn about it.)
