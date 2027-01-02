@@ -40,6 +40,7 @@
 /* the thread library, by its archive: a C program that links an Eider library need not name it */
 __asm__(".section .drectve,\"yni\"\n .ascii \" -defaultlib:libpthread.a\"\n .text\n");
 #else
+#include <fcntl.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #endif
@@ -3800,9 +3801,42 @@ static void test_hash(const char *name, char out[9]) {
 /* EIDER_TEST_LOG: the file the run's log goes to, from which `eiderc test` tells how to repeat a failure
    and which tests were slow (compiler/testlog.ei). A line is written before a test and one after it, so
    a run that ends in a test leaves that test without an end. */
-static FILE *test_log(void) {
+static const char *test_log(void) {
   const char *path = getenv("EIDER_TEST_LOG");
-  return path && *path ? rt_fopen(path, "a") : NULL;
+  return path && *path ? path : NULL;
+}
+
+/* Adds the line `<a> <b>` in one write at the file's end: threads of the test, and std/testing, add theirs at the same time.
+   (The C library of Windows looks for the end first and writes then, so one of two lines would be lost.) */
+static void test_log_line(const char *a, const char *b) {
+  const char *path = test_log();
+  if (!path) return;
+  size_t an = strlen(a), bn = strlen(b), n = an + bn + 2;
+  char *l = malloc(n);
+  if (!l) return;
+  memcpy(l, a, an);
+  l[an] = ' ';
+  for (size_t i = 0; i < bn; i++) l[an + 1 + i] = (unsigned char)b[i] < 32 ? ' ' : b[i];
+  l[n - 1] = '\n';
+#if defined(_WIN32)
+  wchar_t p[4096];
+  DWORD done;
+  if (MultiByteToWideChar(CP_UTF8, 0, path, -1, p, 4096)) {
+    HANDLE h = CreateFileW(p, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE) {
+      WriteFile(h, l, (DWORD)n, &done, NULL);
+      CloseHandle(h);
+    }
+  }
+#else
+  int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+  if (fd >= 0) {
+    if (write(fd, l, n) < 0) { /* the log is only missed */
+    }
+    close(fd);
+  }
+#endif
+  free(l);
 }
 
 /* `read <path>` and `wrote <path>`: what the test is about to open (eider_core.c's hook), so that `eiderc test` can tell which
@@ -3818,10 +3852,7 @@ static void test_opens(const char *path, int wrote) {
     h = (h ^ *p) * 1099511628211u;
   }
   if (atomic_exchange_explicit(&test_opened[h >> 56], h, memory_order_relaxed) == h) return;
-  FILE *f = test_log();
-  if (!f) return;
-  fprintf(f, "%s %s\n", wrote ? "wrote" : "read", path);
-  fclose(f);
+  test_log_line(wrote ? "wrote" : "read", path);
 }
 
 static void test_watch(int on) {
@@ -3842,19 +3873,15 @@ static void test_watch_program(void) {
 }
 
 static void test_log_start(const char *name, const char *hash) {
-  FILE *f = test_log();
-  if (!f) return;
-  fprintf(f, "test %s ", hash);
-  for (const unsigned char *p = (const unsigned char *)name; *p; p++) fputc(*p < 32 ? ' ' : *p, f);
-  fputc('\n', f);
-  fclose(f);
+  char a[16];
+  snprintf(a, sizeof a, "test %s", hash);
+  test_log_line(a, name);
 }
 
 static void test_log_end(const char *what, int64_t ns) {
-  FILE *f = test_log();
-  if (!f) return;
-  fprintf(f, "%s %" PRId64 "\n", what, ns);
-  fclose(f);
+  char b[24];
+  snprintf(b, sizeof b, "%" PRId64, ns);
+  test_log_line(what, b);
 }
 
 static int32_t test_run(const char *name, void (*fn)(void)) {
