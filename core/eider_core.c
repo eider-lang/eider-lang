@@ -542,6 +542,15 @@ EC_NOINLINE static int64_t sys_write(int fd, const void *b, size_t n, int64_t of
   return w < 0 ? fail() : (int64_t)w;
 }
 
+/* Who wants to know which files this process is about to open: eider_rt.c while a test runs (EIDER_TEST_LOG). `wrote`: to
+   write, make or replace it. Called before the system is asked, so a path may be one that is not there. */
+typedef void (*ec_opens_fn)(const char *path, int wrote);
+_Atomic(ec_opens_fn) ec_opens_hook;
+static void opens(const char *path, int wrote) {
+  ec_opens_fn f = atomic_load_explicit(&ec_opens_hook, memory_order_relaxed);
+  if (f && path) f(path, wrote);
+}
+
 /* open(2) of in[0] (before any ur_run: the path is still this thread's). Opening and stat
    stay system calls in a task: the kernel tries an open that comes through the ring with
    O_NONBLOCK first, which changes what opening a FIFO or a terminal does, and has no way to try
@@ -773,6 +782,7 @@ EC_NOINLINE static int64_t read_file_task(void) {
 
 EC_FN(int64_t, ec_read_file, (void)) {
   out_reset();
+  opens(arg(0), 0);
 #if defined(_WIN32)
   return read_file_task(); /* (the C library opens no UTF-8 path) */
 #else
@@ -821,6 +831,7 @@ EC_NOINLINE static int64_t write_file_task(unsigned char *b, size_t n, int32_t a
 }
 
 static int64_t write_file(int32_t append, int32_t mode) {
+  opens(arg(0), 1);
 #if !defined(_WIN32)
   if (ur_on())
 #endif
@@ -871,6 +882,7 @@ EC_FN(int64_t, ec_chmod, (int32_t mode)) {
 /* Entry names into out, each followed by NUL ("." and ".." skipped; order unspecified). */
 EC_FN(int64_t, ec_list_dir, (void)) {
   out_len = 0;
+  opens(arg(0), 0);
   DIR *d = opendir(arg(0));
   if (!d) return fail();
   struct dirent *e;
@@ -904,6 +916,7 @@ EC_FN(int64_t, ec_list_kinds, (void)) {
   size_t dn = strlen(dir), cap = 0;
   char *path = NULL;
   int64_t r = 0;
+  opens(dir, 0);
   DIR *d = opendir(dir);
   if (!d) return fail();
   struct dirent *e;
@@ -941,13 +954,24 @@ EC_FN(int64_t, ec_list_kinds, (void)) {
   return r;
 }
 
-EC_FN(int64_t, ec_mkdir, (void)) { return mkdir(arg(0), 0777) == 0 ? 0 : fail(); }
+static int64_t make_dir(int mode) {
+  if (mkdir(arg(0), (mode_t)mode) != 0) return fail();
+  opens(arg(0), 1); /* (only one that was not there: what is in it is this process's) */
+  return 0;
+}
+EC_FN(int64_t, ec_mkdir, (void)) { return make_dir(0777); }
 /* Removes a file, a symlink (never its target) or an empty directory. */
 EC_FN(int64_t, ec_remove, (void)) { return remove(arg(0)) == 0 ? 0 : fail(); }
 /* in = from NUL to */
-EC_FN(int64_t, ec_rename, (void)) { return rename(arg(0), arg(1)) == 0 ? 0 : fail(); }
+EC_FN(int64_t, ec_rename, (void)) {
+  opens(arg(1), 1);
+  return rename(arg(0), arg(1)) == 0 ? 0 : fail();
+}
 /* in = target NUL linkpath */
-EC_FN(int64_t, ec_symlink, (void)) { return symlink(arg(0), arg(1)) == 0 ? 0 : fail(); }
+EC_FN(int64_t, ec_symlink, (void)) {
+  opens(arg(1), 1);
+  return symlink(arg(0), arg(1)) == 0 ? 0 : fail();
+}
 
 /* in[0] a symlink: what it says into out, as it is. */
 EC_FN(int64_t, ec_readlink, (void)) {
@@ -969,7 +993,7 @@ EC_FN(int64_t, ec_readlink, (void)) {
 /* in[0] path: a new directory with the permission bits `mode` (before the umask). */
 EC_FN(int64_t, ec_mkdir_mode, (int32_t mode)) {
   if (mode < 0 || mode > 07777) return -EINVAL;
-  return mkdir(arg(0), (mode_t)mode) == 0 ? 0 : fail();
+  return make_dir(mode);
 }
 
 /* The system's own ways to copy what is left of a file: with the blocks shared where the file system can (btrfs, XFS and
@@ -1019,6 +1043,8 @@ static int64_t copy_file(int fresh) {
   const char *from = arg(0), *to = arg(1);
   struct stat a, b;
   int in, out;
+  opens(from, 0);
+  opens(to, 1);
   /* O_NONBLOCK: a FIFO is refused below, and not waited for */
   do in = open(from, O_RDONLY | O_CLOEXEC | O_NONBLOCK); while (in < 0 && errno == EINTR);
   if (in < 0) return fail();
@@ -1092,6 +1118,7 @@ EC_FN(int64_t, ec_fd_open, (int32_t flags, int32_t mode)) {
   if (flags & EC_O_NONBLOCK) f |= O_NONBLOCK;
   if (flags & EC_O_DIRECTORY) f |= O_DIRECTORY;
   if (flags & EC_O_NOFOLLOW) f |= O_NOFOLLOW;
+  opens(arg(0), acc != 0);
   int fd;
   do fd = open(arg(0), f, (mode_t)(mode & 07777)); while (fd < 0 && errno == EINTR);
   return fd < 0 ? fail() : fd;
@@ -1312,6 +1339,7 @@ EC_FN(int64_t, ec_chown, (int32_t fd, int32_t follow, int64_t uid, int64_t gid))
 
 /* in = a file NUL another name for it, on the same file system. A symlink gets the other name itself. */
 EC_FN(int64_t, ec_link, (void)) {
+  opens(arg(1), 1);
 #if defined(_WIN32)
   return w32_link(arg(0), arg(1)) == 0 ? 0 : fail();
 #else
@@ -1343,7 +1371,10 @@ EC_FN(int64_t, ec_temp, (int32_t dir)) {
       r = fd < 0 ? fail() : fd;
     }
   } while (r == -EEXIST && ++tries < 100);
-  if (r >= 0) out_put(p, n + 16);
+  if (r >= 0) {
+    opens(p, 1);
+    out_put(p, n + 16);
+  }
   free(p);
   return r;
 }

@@ -3454,7 +3454,9 @@ void ei_callback_leave(const ei_callback *s) {
 #endif
 }
 
+static void test_watch_program(void);
 int ei_main(int (*body)(void)) {
+  test_watch_program();
 #if defined(EI_GUARDED_STACKS)
   main_ctx m;
   m.body = body;
@@ -3803,6 +3805,42 @@ static FILE *test_log(void) {
   return path && *path ? rt_fopen(path, "a") : NULL;
 }
 
+/* `read <path>` and `wrote <path>`: what the test is about to open (eider_core.c's hook), so that `eiderc test` can tell which
+   files it uses and does not name (compiler/passes.ei). Any thread of the test calls it. The same again is left out. */
+typedef void (*ec_opens_fn)(const char *path, int wrote);
+extern _Atomic(ec_opens_fn) ec_opens_hook __attribute__((weak));
+static _Atomic(uint64_t) test_opened[256];
+
+static void test_opens(const char *path, int wrote) {
+  uint64_t h = 14695981039346656037u + (uint64_t)(wrote != 0);
+  for (const unsigned char *p = (const unsigned char *)path; *p; p++) {
+    if (*p < 32) return; /* no line can hold it */
+    h = (h ^ *p) * 1099511628211u;
+  }
+  if (atomic_exchange_explicit(&test_opened[h >> 56], h, memory_order_relaxed) == h) return;
+  FILE *f = test_log();
+  if (!f) return;
+  fprintf(f, "%s %s\n", wrote ? "wrote" : "read", path);
+  fclose(f);
+}
+
+static void test_watch(int on) {
+  if (!&ec_opens_hook) return;
+  for (int i = 0; on && i < 256; i++) atomic_store_explicit(&test_opened[i], 0, memory_order_relaxed);
+  atomic_store(&ec_opens_hook, on ? test_opens : (ec_opens_fn)NULL);
+}
+
+/* A program that is a test by itself (`x.ei` with `x.out`): all of its run is the test. Not that of programs it starts. */
+static void test_watch_program(void) {
+  if (!getenv("EIDER_TEST_PROGRAM")) return;
+#if defined(_WIN32)
+  _putenv_s("EIDER_TEST_PROGRAM", "");
+#else
+  unsetenv("EIDER_TEST_PROGRAM");
+#endif
+  test_watch(1);
+}
+
 static void test_log_start(const char *name, const char *hash) {
   FILE *f = test_log();
   if (!f) return;
@@ -3861,8 +3899,10 @@ int32_t ei_test(const char *name, void (*fn)(void)) {
     return 0;
   }
   test_log_start(name, hash);
+  test_watch(1);
   int64_t t0 = mono_ns();
   int32_t failed = test_run(name, fn);
+  test_watch(0);
   test_log_end(failed ? "fail" : ei_test_state == 2 ? "skip" : "ok", mono_ns() - t0);
   return failed;
 }

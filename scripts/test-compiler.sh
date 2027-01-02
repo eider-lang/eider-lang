@@ -1433,6 +1433,45 @@ pk_cases "another expected output" 1 "1 tests, 1 failed" "calc_2.txt"
 grep -q '1 of 5 cases failed, 4 unchanged' $tmp/pk_got || { echo "FAIL usage: one failed case gives:"; cat $tmp/pk_got; uok=0; }
 pk_cases "right again" 0 "1 tests, 0 failed" "calc_2.txt" --update
 rm -rf $pk/calc $pk/ran $pk/tests/cases_test.ei
+# a test that reads a file which it does not name: a warning, and it runs every time
+mkdir -p $pk/data && echo 1 >$pk/data/a.txt && echo 2 >$pk/data/b.txt
+cat >$pk/tests/names_test.ei <<'EI'
+import std.fs
+import std.testing
+
+test "two files" {
+    testing.input("data/a.txt")
+    let _ = fs.mkdir_all("made".bytes())
+    let _ = fs.write("made/own.txt".bytes(), "x".bytes())
+    let _ = fs.read("made/own.txt".bytes())
+    let _ = fs.read("data/none.txt".bytes())
+    let _ = fs.read("./data/a.txt".bytes())
+    let _ = fs.remove_all("made".bytes())
+    assert fs.read_text("data/b.txt".bytes()).is_ok()
+}
+
+test "a folder" {
+    testing.input("data")
+    assert fs.list("data".bytes()).unwrap().len() == 2
+    assert fs.read_text("data/b.txt".bytes()).is_ok()
+}
+EI
+pk_names() { # <what> <the last line> <how often it warns>
+  pk_test "$1" 0 "$2" tests/names_test.ei
+  [ "$(grep -c 'warning: the test "' $tmp/pk_got)" = $3 ] || { echo "FAIL usage: test ($1) gives:"; cat $tmp/pk_got; uok=0; }
+}
+pk_names "a file that is not named" "2 tests, 0 failed" 1
+[ "$(grep 'testing.input' $tmp/pk_got)" = '    testing.input("data/b.txt")' ] && grep -q 'the test "two files" reads' $tmp/pk_got || { echo "FAIL usage: a file that is not named gives:"; cat $tmp/pk_got; uok=0; }
+pk_names "it runs again" "2 tests, 0 failed, 1 unchanged" 1
+sed -i.bak 's|testing.input("data/a.txt")|testing.input("data/a.txt"); testing.input("data/b.txt")|' $pk/tests/names_test.ei && rm -f $pk/tests/names_test.ei.bak
+pk_names "now it is named" "2 tests, 0 failed, 1 unchanged" 0
+pk_names "nothing changed" "2 tests, 0 failed, 2 unchanged" 0
+# the same for a program with its expected output
+printf 'import std.fs\nimport std.testing\n\nfn main() uses io, fs {\n    testing.input("data/a.txt")\n    print(fs.read("data/b.txt".bytes()).is_ok())\n}\n' >$pk/tests/names_test.ei
+echo true >$pk/tests/names_test.out
+pk_names "a program that does not name a file" "1 tests, 0 failed" 1
+pk_names "the program runs again" "1 tests, 0 failed" 1
+rm -rf $pk/data $pk/tests/names_test.ei $pk/tests/names_test.out
 (cd $pk && $newabs test --jobs 0) >/dev/null 2>&1
 [ $? = 2 ] || { echo "FAIL usage: test --jobs 0 is not a usage error"; uok=0; }
 (cd $pk && $newabs check --jobs 2 lib.ei) >/dev/null 2>&1

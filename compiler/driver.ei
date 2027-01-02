@@ -1991,6 +1991,7 @@ private fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: Lis
             sp = with_setting(sp, x)
         }
     }
+    if prog.is_some() { sp = sp.with_env(s("EIDER_TEST_PROGRAM"), s("1")) }
     if cov { sp = sp.with_env(s("EIDER_COVERAGE"), covfile.copy()) }
     argv.push(exe)
     for x in args { argv.push(x) }
@@ -2026,7 +2027,7 @@ private fn run_exe(exe: List[u8], dir: List[u8], args: List[List[u8]], envs: Lis
             let ns = time.mono_ns() - t0
             let ok = judge(p, fs.read(outfile).unwrap_or(List.new()), code, updating(envs))
             code = if ok { 0 } else { 1 }
-            let said = bytes.split(log, 10).filter(|l: List[u8]| -> bool bytes.starts_with(l, s("input ")) || bytes.starts_with(l, s("case ")))
+            let said = bytes.split(log, 10).filter(|l: List[u8]| -> bool { passes.about_files(l) })
             log = s("test ")
             bytes.append(inout log, passes.name_hash(p.name))
             log.push(32)

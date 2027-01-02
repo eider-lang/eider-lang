@@ -17,6 +17,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - New: steps before the build, written in Eider (#361). A `build.ei` beside `eider.toml` says what each step reads, writes and does
   (`import std.build`), and `eider build`, `run` and `test` run the steps whose files changed. Never the ones of a dependency.
 - New: `fs.glob("web", "**/*.css")` gives the files that a pattern names.
+- New: `eider test` warns when a test names some of its inputs but reads another file of the project (#360). The warning has the line to add, and
+  the test runs every time until then. Before, a change of that file went unnoticed.
 - New: `libs` under `[ffi]` takes files (`lib/libfast.a`), and `[ffi.macos]` takes `frameworks`.
 
 ## 0.14.2

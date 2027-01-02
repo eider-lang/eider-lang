@@ -1015,7 +1015,8 @@ private fn depend_line(kind: str, on: String) -> String {
 
 /// Says that the running test depends on the file or folder `path` (with everything in it), so that the test runs again only when
 /// that or its code changed. A path that doesn't exist counts, too: the test runs again when there is something. Name everything
-/// that the test uses from outside, also what a program that it starts reads: what is not named is not noticed.
+/// that the test uses from outside. `eider test` warns about a file of the project that the test reads and does not name, and runs the
+/// test every time until then. It can't see what a program that the test starts reads, so name that, too.
 ///
 ///     test "the examples parse" {
 ///         testing.input("tests/examples")

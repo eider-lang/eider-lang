@@ -7198,7 +7198,10 @@ what it depends on, its result is kept, too, together with those inputs:
   right, too: while the inputs before it are the same, the test comes to the same list.
 - An input that changed after the run began is not what the test may have read: the pass isn't kept, and the test runs once more. What can't be
   read is never kept.
-- Nobody checks whether the list is complete.
+- The list is checked against what the test opened (C1048). While a test runs, the runtime adds `read <path>` and `wrote <path>` to the log
+  before a file or folder is opened (`ec_opens_hook` in eider_core.c, `test_opens` in eider_rt.c). `passes.not_named` takes the paths in the
+  project that are there after the run, and leaves out `target/`, what the test wrote before and what is equal to or in a named path. When
+  one is left, the test gets a warning and no pass, so it runs every time. What a program that the test starts reads is not seen.
 
 A test with a case for each file (`testing.cases`) is one test to the runtime. Its log has more lines:
 

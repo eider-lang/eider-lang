@@ -15,6 +15,8 @@
 
 import std.bytes
 import std.fd
+import std.fs
+import std.io
 import eiderc.build
 import eiderc.inputs
 
@@ -144,6 +146,11 @@ fn keep(cache: List[u8], run: List[u8], ts: Tests, log: List[u8], start: i64) us
         match at.get(cur) {
             // (one that can't be kept runs again)
             Some(i) if ts.open[i] => {
+                let missed = not_named(own, n.cwd)
+                if missed.len() > 0 {
+                    warn_not_named(own[0], missed)
+                    continue
+                }
                 let (qs, all) = keep_cases(cache, run, ts.keys[i], own, start, inout n)
                 if all { let _ = keep_open(cache, run, ts.keys[i], qs, start, inout n) }
             }
@@ -151,6 +158,65 @@ fn keep(cache: List[u8], run: List[u8], ts: Tests, log: List[u8], start: i64) us
             None => {}
         }
     }
+}
+
+/// Whether the line `l` of a program's log says what the program uses from outside.
+fn about_files(l: List[u8]) -> bool {
+    for w in ["input ", "case ", "read ", "wrote "] { if bytes.starts_with(l, s(w)) { return true } }
+    false
+}
+
+/// The files and folders of the project `root` that the test with the lines `log` opened (`read <path>`; `wrote <path>`: it made
+/// that itself) and did not name as an input. None for a test that names nothing: it runs every time anyway.
+private fn not_named(log: List[List[u8]], root: List[u8]) -> List[List[u8]] uses fs {
+    let mut named: List[List[u8]] = List.new()
+    let mut any = false
+    for l in log {
+        let q = if bytes.starts_with(l, s("case ")) && l.len() > 14 { bytes.slice(l, 14, l.len()) } else { l }
+        if bytes.starts_with(q, s("input ")) { any = true }
+        if bytes.starts_with(q, s("input f ")) { named.push(full(root, q, 8)) }
+    }
+    let mut out: List[List[u8]] = List.new()
+    if !any { return out }
+    // (what a build makes is no source, and a test of a package often starts one)
+    named.push(fs.join(root, s("target")))
+    for l in log {
+        if bytes.starts_with(l, s("wrote ")) { named.push(full(root, l, 6)) }
+        if !bytes.starts_with(l, s("read ")) { continue }
+        let p = full(root, l, 5)
+        if !within(p, root) || named.any(|d: List[u8]| -> bool within(p, d)) || !fs.exists(p) { continue }
+        named.push(p)
+        out.push(if p.len() > root.len() { bytes.slice(p, root.len() + 1, p.len()) } else { s(".") })
+    }
+    out
+}
+
+/// The path that the line `l` has from `from`, in full.
+private fn full(root: List[u8], l: List[u8], from: usize) -> List[u8] {
+    let p = fs.from_native(bytes.slice(l, from, l.len()))
+    fs.normalize(if fs.is_absolute(p) { p } else { fs.join(root, p) })
+}
+
+private fn within(p: List[u8], dir: List[u8]) -> bool {
+    bytes.starts_with(p, dir) && (p.len() == dir.len() || p[dir.len()] == 47)
+}
+
+private fn warn_not_named(test_line: List[u8], files: List[List[u8]]) uses io {
+    let mut m = s("warning: the test \"")
+    bytes.append(inout m, bytes.slice(test_line, 14, test_line.len()))
+    bytes.append(inout m, s("\" reads files that it does not name, so it runs every time. Add to it:\n"))
+    for i in 0..files.len() {
+        if i == 5 {
+            bytes.append(inout m, s("    (and "))
+            bytes.append(inout m, bytes.from_u64((files.len() - i) as u64))
+            bytes.append(inout m, s(" more: name a folder for everything in it)\n"))
+            break
+        }
+        bytes.append(inout m, s("    testing.input(\""))
+        bytes.append(inout m, files[i])
+        bytes.append(inout m, s("\")\n"))
+    }
+    io.err(m)
 }
 
 /// The lines `case <hash> <what>` that the test with `key` left in `log`: `ok`, it passed; `same`, it was left out; `input ...`, as a

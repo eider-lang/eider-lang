@@ -244,6 +244,15 @@ fn main() {}
 
 You can use several of them in one test. The file of `testing.recorded` is included.
 
+If you forget a file, `eider test` tells you which line to add:
+
+```text
+warning: the test "every example has a title" reads files that it does not name, so it runs every time. Add to it:
+    testing.input("titles.txt")
+```
+
+This works for the files of your project that the test reads itself. If the test starts another program, name the files that the program reads.
+
 ### A case for each file
 
 When you want to run the same check on many files, let each file be a case of its own. This test reads every `.txt` file in `tests/calc`,
