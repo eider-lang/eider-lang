@@ -175,7 +175,7 @@ libressl() {
   tgz=$src.tar.gz
   if [ ! -f "$out/inst/lib/libcrypto.a" ]; then
     mkdir -p "$root/target/crypto/fetch"
-    [ -f "$tgz" ] || curl -fsSL -o "$tgz" "https://cdn.openbsd.org/pub/OpenBSD/LibreSSL/libressl-$LIBRESSL_VERSION.tar.gz"
+    [ -f "$tgz" ] || curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$tgz" "https://cdn.openbsd.org/pub/OpenBSD/LibreSSL/libressl-$LIBRESSL_VERSION.tar.gz"
     got=$(sha256sum "$tgz" | cut -d' ' -f1)
     [ "$got" = "$LIBRESSL_SHA256" ] || { echo "crypto-build: $tgz has SHA-256 $got, expected $LIBRESSL_SHA256" >&2; exit 1; }
     rm -rf "$src"; tar -xzf "$tgz" -C "$root/target/crypto/fetch"
@@ -211,7 +211,7 @@ boringssl() {
   if [ "$(cat "$v/COMMIT" 2>/dev/null)" != "$COMMIT" ]; then
     mkdir -p "$root/target/crypto/fetch"
     if [ ! -f "$tarball" ]; then
-      curl -fsSL -o "$tarball.part" "https://github.com/google/boringssl/archive/refs/tags/$TAG.tar.gz"
+      curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$tarball.part" "https://github.com/google/boringssl/archive/refs/tags/$TAG.tar.gz"
       mv "$tarball.part" "$tarball"
     fi
     got=$(sha256sum "$tarball" | cut -d' ' -f1)
@@ -292,7 +292,7 @@ awslc_fips() {
   if [ "$(cat "$top/COMMIT" 2>/dev/null)" != "$COMMIT" ]; then
     mkdir -p "$root/target/crypto/fetch"
     if [ ! -f "$zip" ]; then
-      curl -fsSL -o "$zip.part" "https://github.com/aws/aws-lc/archive/refs/tags/$TAG.zip"
+      curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$zip.part" "https://github.com/aws/aws-lc/archive/refs/tags/$TAG.zip"
       mv "$zip.part" "$zip"
     fi
     got=$(sha256sum "$zip" | cut -d' ' -f1)
