@@ -40,6 +40,7 @@ import eiderc.llvm
 import eiderc.llvm_abi as abi
 import eiderc.wasm
 import eiderc.pkgtest
+import eiderc.steps
 import eiderc.fmtcmd
 import eiderc.expsrc
 import eiderc.cover
@@ -1385,9 +1386,11 @@ fn main() uses io, fs, net, clock {
     if is(a.cmd, "test") && (a.file.len() == 0 || fs.is_dir(a.file)) {
         let pdir = if a.file.len() == 0 { ".".bytes() } else { a.file.copy() }
         if a.uses_fn.len() > 0 { env.exit(pkgtest.name_tests(env.args()[0], a.uses_fn, pdir)) }
+        steps.run(env.args()[0], pdir)
         env.exit(pkgtest.run(env.args()[0], test_flags(a), a.rerun, a.coverage, a.lcov, pdir, a.test_jobs, a.cov_fns, a.cov_min))
         return
     }
+    if is(a.cmd, "build") || is(a.cmd, "run") || is(a.cmd, "test") && a.uses_fn.len() == 0 { steps.run(env.args()[0], a.file) }
     if a.rerun.failed {
         let hs = testlog.recorded(a.file)
         let known = hs.is_some()

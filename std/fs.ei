@@ -701,6 +701,62 @@ fn walk(root: List[u8], skip: List[List[u8]]) -> Result[List[List[u8]], ioerror.
     Ok(out)
 }
 
+/// The files under `root` that `pattern` names, as paths relative to it, each once and sorted folder by folder: `*` stands for any part
+/// of a name and `**` for any folders, also none. A `/` is between names on every system. Names that begin with a `.` are met only when
+/// the pattern writes them out. A folder is no match; `web/**` is all files in it.
+///
+///     fs.glob("src", "**/*.ei")
+fn glob[R: bytes.ToBytes, P: bytes.ToBytes](root: R, pattern: P) -> List[List[u8]] uses fs {
+    let r = root.to_bytes()
+    let mut out: List[List[u8]] = List.new()
+    glob_into(if r.len() == 0 { ".".bytes() } else { r }, List.new(), bytes.split(pattern.to_bytes(), 47), 0, inout out)
+    out
+}
+
+private fn glob_into(root: List[u8], at: List[u8], want: List[List[u8]], i: usize, inout out: List[List[u8]]) uses fs {
+    let w = want[i]
+    let last = i + 1 == want.len()
+    let under = |n: List[u8]| -> List[u8] if at.len() == 0 { n } else { join(at, n) }
+    if bytes.find_byte(w, 42, 0).is_none() {
+        let p = under(w)
+        let here = join(root, p)
+        if !last {
+            if is_dir(here) { glob_into(root, p, want, i + 1, inout out) }
+        } else if exists(here) && !is_dir(here) && !out.contains(p) { out.push(p) }
+        return
+    }
+    let deep = bytes.eq(w, "**".bytes())
+    if deep && !last { glob_into(root, at, want, i + 1, inout out) }
+    for e in list_kinds(join(root, at)).unwrap_or(List.new()) {
+        let n = e.name
+        if n[0] == 46 && w[0] != 46 || !deep && !glob_name(w, n) { continue }
+        let p = under(n)
+        let link = e.kind == Link
+        if e.kind == Dir || link && is_dir(join(root, p)) {
+            // (not through a link: it may lead back)
+            if deep {
+                if !link { glob_into(root, p, want, i, inout out) }
+            } else if !last { glob_into(root, p, want, i + 1, inout out) }
+        } else if last && !out.contains(p) { out.push(p) }
+    }
+}
+
+/// Whether the name `n` has the parts of `w` between its stars, in order.
+private fn glob_name(w: List[u8], n: List[u8]) -> bool {
+    let parts = bytes.split(w, 42)
+    let last = parts.len() - 1
+    if n.len() < w.len() - last || !bytes.starts_with(n, parts[0]) || !bytes.ends_with(n, parts[last]) { return false }
+    let end = n.len() - parts[last].len()
+    let mut at = parts[0].len()
+    for k in 1..last {
+        match bytes.find(n, parts[k], at) {
+            Some(i) => { at = i + parts[k].len() }
+            None => return false
+        }
+    }
+    at <= end
+}
+
 /// `inside`: for each link followed to get here, the real path of the folder that has it.
 private fn walk_into(root: List[u8], rel: List[u8], skip: List[List[u8]], inout inside: List[List[u8]], inout out: List[List[u8]]) -> Result[bool, ioerror.Error] uses fs {
     let here = if rel.len() == 0 { root } else { join(root, rel) }

@@ -18,6 +18,7 @@ import std.env
 import std.proc
 import eiderc.build
 import eiderc.lock
+import eiderc.toolchain
 
 private fn s(x: str) -> List[u8] { x.bytes() }
 
@@ -146,10 +147,7 @@ private fn place(pkg: List[u8], toml: List[u8], doc: List[lock.Entry], h: How, k
     let shown = bytes.concat(s("@"), bytes.concat(name, s("/")))
     let dir = fs.join(fs.join(h.home, s("store/downloads")), sum)
     if !fs.is_dir(dir) {
-        let exe = s(if sys.OS == "windows" { "eider-pkg.exe" } else { "eider-pkg" })
-        // an installed toolchain, or a checkout
-        let mut tool = fs.join(fs.join(h.root, s("bin")), exe)
-        if !fs.exists(tool) { tool = fs.join(fs.join(h.root, s("target")), exe) }
+        let tool = toolchain.pkg_tool(h.root)
         if !fs.exists(tool) { return Err(wrong(toml, "the download `{text(name)}` is not here yet: run `eider fetch`")) }
         let url = lock.text_at(doc, "download.{text(name)}.url".bytes())
         io.errln("eiderc: downloading `{text(name)}` ({text(url)})".bytes())
@@ -185,7 +183,7 @@ private fn sources(pkg: List[u8], toml: List[u8], c: Code, h: How) -> Result[Lis
     for p in c.sources {
         let at = place(pkg, toml, c.doc, h, "sources", p)?
         let mut found = false
-        for f in matching(at.root, List.new(), bytes.split(at.rel, 47), 0) {
+        for f in fs.glob(at.root, at.rel) {
             found = true
             let name = bytes.concat(at.shown, f)
             if !ends(f, List[".c", ".cc", ".cpp", ".cxx", ".m", ".mm", ".s", ".S"]) {
@@ -199,47 +197,6 @@ private fn sources(pkg: List[u8], toml: List[u8], c: Code, h: How) -> Result[Lis
         if !found { return Err(wrong(toml, "no file matches `{text(p)}` in `sources`")) }
     }
     Ok(out)
-}
-
-/// The files under `pkg`/`at` that the names `want[i..]` match: `*` is any part of a name, `**` any folders.
-private fn matching(pkg: List[u8], at: List[u8], want: List[List[u8]], i: usize) -> List[List[u8]] uses fs {
-    let mut out: List[List[u8]] = List.new()
-    let w = want[i]
-    let under = |n: List[u8]| -> List[u8] if at.len() == 0 { n } else { fs.join(at, n) }
-    if bytes.find_byte(w, 42, 0).is_none() {
-        let p = under(w)
-        let here = fs.join(pkg, p)
-        if i + 1 < want.len() {
-            if fs.is_dir(here) { return matching(pkg, p, want, i + 1) }
-        } else if fs.exists(here) && !fs.is_dir(here) { out.push(p) }
-        return out
-    }
-    let deep = w == s("**")
-    if deep && i + 1 < want.len() { out = matching(pkg, at, want, i + 1) }
-    for n in fs.sort(fs.list(fs.join(pkg, at)).unwrap_or(List.new())) {
-        if n[0] == 46 || !deep && !fits(w, n) { continue }
-        let p = under(n)
-        if fs.is_dir(fs.join(pkg, p)) {
-            if deep { for f in matching(pkg, p, want, i) { out.push(f) } } else if i + 1 < want.len() { for f in matching(pkg, p, want, i + 1) { out.push(f) } }
-        } else if i + 1 == want.len() { out.push(p) }
-    }
-    out
-}
-
-/// Whether the name `n` has the parts of `w` between its stars, in order.
-private fn fits(w: List[u8], n: List[u8]) -> bool {
-    let parts = bytes.split(w, 42)
-    let last = parts.len() - 1
-    if n.len() < w.len() - last || !bytes.starts_with(n, parts[0]) || !bytes.ends_with(n, parts[last]) { return false }
-    let end = n.len() - parts[last].len()
-    let mut at = parts[0].len()
-    for k in 1..last {
-        match bytes.find(n, parts[k], at) {
-            Some(i) => { at = i + parts[k].len() }
-            None => return false
-        }
-    }
-    at <= end
 }
 
 /// The objects of `files`, compiled when they are not in the cache.

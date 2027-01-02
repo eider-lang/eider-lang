@@ -56,6 +56,16 @@ fn run() -> Result[bool, error.Failure] uses io, fs {
         Ok(_) => print("written?")
         Err(m) => print(m)
     }
+    // glob: part of a name, folders, what begins with a dot, a name that isn't there
+    for n in ["g/a.txt", "g/b.md", "g/.c.txt", "g/in/d.txt", "g/in/deep/e.txt"] {
+        let p = fs.join(dir, n.bytes())
+        fs.mkdir_all(fs.dirname(p))?
+        fs.write_text(p, "x")?
+    }
+    for p in ["g/*.txt", "g/**", "g/**/*.txt", "g/*/d*t", "g/in/d.txt", "g/.*", "g/in", "g/*.c", "h/**"] {
+        let found = fs.glob(dir, p).map(|f: List[u8]| -> String String.from_bytes(f).unwrap())
+        print("{p}: {found}")
+    }
     fs.remove_all(dir)?
     Ok(true)
 }

@@ -14,6 +14,9 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
   `[ffi.windows]` say what only one system needs, also for `libs`.
 - New: files to download, each with its checksum (#361). `[download.zlib]` with `url` and `sha256` in `eider.toml` makes `@zlib/...` usable in
   `sources`, `include` and `libs`. It is fetched once, by the first build or by `eider fetch`.
+- New: steps before the build, written in Eider (#361). A `build.ei` beside `eider.toml` says what each step reads, writes and does
+  (`import std.build`), and `eider build`, `run` and `test` run the steps whose files changed. Never the ones of a dependency.
+- New: `fs.glob("web", "**/*.css")` gives the files that a pattern names.
 - New: `libs` under `[ffi]` takes files (`lib/libfast.a`), and `[ffi.macos]` takes `frameworks`.
 
 ## 0.14.2

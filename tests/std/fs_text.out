@@ -11,5 +11,14 @@ cannot read target/tmp/std_fs_text/bad.bin: not UTF-8 text at byte 2
 cannot read target/tmp/std_fs_text/bad.bin: not UTF-8 text at byte 1
 cannot read target/tmp/std_fs_text/missing: No such file or directory
 cannot write target/tmp/std_fs_text/no/such/dir.txt: No such file or directory
+g/*.txt: ["g/a.txt"]
+g/**: ["g/a.txt", "g/b.md", "g/in/d.txt", "g/in/deep/e.txt"]
+g/**/*.txt: ["g/a.txt", "g/in/d.txt", "g/in/deep/e.txt"]
+g/*/d*t: ["g/in/d.txt"]
+g/in/d.txt: ["g/in/d.txt"]
+g/.*: ["g/.c.txt"]
+g/in: []
+g/*.c: []
+h/**: []
 ok
 exit 0

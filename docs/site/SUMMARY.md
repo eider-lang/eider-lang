@@ -14,6 +14,7 @@
 - [Numbers](guide/numbers.md)
 - [Capabilities](guide/capabilities.md)
 - [Files and connections](guide/files-and-connections.md)
+- [Steps before the build](guide/build-steps.md)
 - [Concurrency](guide/concurrency.md)
 - [Testing](guide/testing.md)
 - [Debugging](guide/debugging.md)

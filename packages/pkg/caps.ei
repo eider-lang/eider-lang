@@ -114,6 +114,8 @@ fn modules(dir: List[u8], entry: List[u8], main: List[u8], every: bool) -> List[
     if fs.exists(fs.join(dir, entry)) { out.push(entry) }
     for m in all {
         if bytes.eq(m, entry) || bytes.eq(m, main) { continue }
+        // the package's own build program, which a depender never runs (std/build)
+        if bytes.eq(m, "build.ei".bytes()) && bytes.lines(fs.read(fs.join(dir, m)).unwrap_or(List.new())).any(|l: List[u8]| -> bool bytes.starts_with(bytes.concat(l, " ".bytes()), "import std.build ".bytes())) { continue }
         out.push(m)
     }
     if out.len() == 0 && main.len() > 0 && fs.exists(fs.join(dir, main)) { out.push(main) }

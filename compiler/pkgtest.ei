@@ -13,6 +13,7 @@ import std.io
 import std.proc
 import std.child
 import std.time
+import eiderc.steps
 import eiderc.build
 import eiderc.cover
 import eiderc.driver
@@ -112,10 +113,10 @@ private fn port_taken(out: List[u8], err: List[u8]) -> bool {
 }
 
 /// Starts `eiderc test <f>` with its output in files of `tmp` and `TMPDIR` a directory of its own there.
-private fn start_job(argv: List[List[u8]], tmp: List[u8]) -> Job uses io, fs, net {
+private fn start_job(argv: List[List[u8]], tmp: List[u8], project: List[u8]) -> Job uses io, fs, net {
     let own = fs.join(tmp.copy(), s("tmp"))
     let _z = fs.mkdir_all(own.copy())
-    let o = child.options().with_stdin(child.Null).with_stdout(child.File(fs.join(tmp.copy(), s("out")))).with_stderr(child.File(fs.join(tmp.copy(), s("err")))).with_env(s("TMPDIR"), own)
+    let o = child.options().with_stdin(child.Null).with_stdout(child.File(fs.join(tmp.copy(), s("out")))).with_stderr(child.File(fs.join(tmp.copy(), s("err")))).with_env(s("TMPDIR"), own).with_env(s(steps.DONE), project)
     match child.start_with(argv, o) {
         Ok(c) => Job(c.pid, false, 0, List.new(), tmp)
         Err(e) => Job(-1, true, 1, e.message.bytes(), tmp)
@@ -261,7 +262,7 @@ fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: bool,
                     av.push(files[next])
                     let jd = fs.join(jobdir.copy(), bytes.from_u64(next as u64))
                     let _z = fs.mkdir_all(jd.copy())
-                    running.push(start_job(av, jd))
+                    running.push(start_job(av, jd, fs.canonical(dir).unwrap_or(List.new())))
                     next += 1
                     live += 1
                 }
@@ -291,7 +292,7 @@ fn run(me: List[u8], flags: List[List[u8]], rerun: testlog.Opts, coverage: bool,
             }
             log_to(inout argv, logdir, fi)
             argv.push(f)
-            r = proc.run_with(argv, proc.captured())
+            r = proc.run_spec(argv, proc.captured(), proc.spec().with_env(s(steps.DONE), fs.canonical(dir).unwrap_or(List.new())))
         }
         if jobdir.len() > 0 { io.outln(h) }
         match r {

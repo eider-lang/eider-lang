@@ -479,6 +479,14 @@ tests/std/fs_lock.ei, tests/std/fs_lock_procs.ei (four processes, one counter).
 and `count`. Take the constant once into a `let` (each use is a copy). Bytes that are not an archive give `Err`/`None`,
 never a trap (tests/run/embed_dir.ei).
 
+## Build programs (`std/build`)
+
+`build.ei` beside a project's eider.toml is a program that the compiler runs before it builds the project (compiler/steps.ei;
+decision C1047). `build.step` keeps, in target/build-steps/, the size, time and a 64-bit hash of every file that a step read and
+wrote and of the build program itself, and runs the step when one differs. Test: compiler/tests/steps/.
+
+`fs.glob(root, pattern)` names the files that a pattern with `*` and `**` meets; `[ffi] sources` uses it too. Test: tests/std/fs_text.ei.
+
 ## Testing (`std/testing`, `time.Clock`)
 
 Decision C10: since I/O goes through interfaces, tests can replace it.

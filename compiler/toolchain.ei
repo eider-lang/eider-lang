@@ -7,6 +7,7 @@
 // checkout and an installed <root>/bin/<anything>/eiderc finds <root>; otherwise the same
 // search from the working directory; otherwise "" (none).
 
+import core.sys
 import std.bytes
 import std.fs
 import std.env
@@ -83,4 +84,11 @@ fn eider_home() -> List[u8] uses io, fs {
             None => ".eider".bytes()
         }
     }
+}
+
+/// The eider-pkg of the toolchain at `root`, an installed one or a checkout.
+fn pkg_tool(root: List[u8]) -> List[u8] uses fs {
+    let exe = if sys.OS == "windows" { "eider-pkg.exe".bytes() } else { "eider-pkg".bytes() }
+    let p = fs.join(fs.join(root, "bin".bytes()), exe)
+    if fs.exists(p) { p } else { fs.join(fs.join(root, "target".bytes()), exe) }
 }

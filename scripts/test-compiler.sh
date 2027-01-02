@@ -703,6 +703,27 @@ pkn run grants_ok.ei | grep -o "no file matches .*" >>$tmp/c1
 printf '%s\n' 15101 "this package has C code" 'the flag `-fplugin=x.so` is not allowed' 'no file matches `d/*.c` in `sources`' >$tmp/c2
 if cmp -s $tmp/c1 $tmp/c2; then pk_ok=$((pk_ok + 1)); else echo "FAIL packages: a package's C code"; diff $tmp/c2 $tmp/c1; fail=1; fi
 pk_total=$((pk_total + 1))
+# the build program of a project (steps.ei, std/build): which steps run after which change, for run, test and build, also from
+# another directory; its output isn't the program's; a failed step ends the build
+bst=target/stepscopy
+rm -rf $bst
+cp -R compiler/tests/steps $bst
+bs() { echo "== $1"; shift; (cd "${BS_IN:-$bst}" && "$anew" "$@") >$tmp/bo 2>$tmp/be; s=$?; { cat $tmp/bo; echo "-- stderr"; cat $tmp/be; echo "-- exit $s"; } | norm; }
+{
+  bs "first" run main.ei
+  bs "nothing changed" run main.ei
+  echo 'p {}' >>$bst/web/css/a.css; bs "a file changed" run main.ei
+  echo 'q {}' >$bst/web/css/b.css; bs "a new file" run main.ei
+  rm $bst/target/page.html; bs "its output is gone" run main.ei
+  touch $bst/web/index.html; rm $bst/web/css/b.css; echo 'q {}' >$bst/web/css/b.css; bs "the same again" run main.ei
+  echo 'r {}' >>$bst/web/css/b.css; bs "tests" test
+  echo 's {}' >>$bst/web/css/b.css; BS_IN=. bs "from elsewhere" build $bst/main.ei -o $bst/target/out
+  sed 's#"web/\*\*"#"wep/**"#' compiler/tests/steps/build.ei >$bst/build.ei; bs "a pattern without a file" run main.ei
+  echo 'fn main() { panic("not a build program") }' >$bst/build.ei; bs "another program of that name" run main.ei
+} >$tmp/bsout 2>&1
+if [ -n "$BLESS" ]; then cp $tmp/bsout compiler/tests/steps.out; fi
+if cmp -s $tmp/bsout compiler/tests/steps.out; then pk_ok=$((pk_ok + 1)); else echo "FAIL packages: the build program"; diff compiler/tests/steps.out $tmp/bsout | head -40; fail=1; fi
+pk_total=$((pk_total + 1))
 if [ "$pk_ok" = "$pk_total" ]; then v="ok  "; else v="FAIL"; fi
 echo "$v packages: $pk_ok/$pk_total multi-package cases (compiler/tests/pkgs) give their .out, and the same LLVM IR from a copy"
 fi

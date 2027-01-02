@@ -1,0 +1,2 @@
+// prints a module of the program: run by build.ei
+fn main() uses io { print("/// Made by tools/names.ei.\nfn names() -> List[str] {{ List[\"a\", \"b\"] }}") }

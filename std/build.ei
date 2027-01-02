@@ -1,0 +1,218 @@
+//! std/build: the steps of a project's build program.
+//!
+//! A project that has to make files before it can be compiled has a `build.ei` beside its `eider.toml`: a program that says what each
+//! step reads and writes. `eider build`, `run` and `test` run it first, and a step runs only when one of its files changed
+//! (docs/site/guide/build-steps.md).
+//!
+//!     import std.build
+//!
+//!     fn main() uses io, fs, net {
+//!         build.step("page", List["web/**"], List["target/page.html"], || {
+//!             build.run(List["npm", "run", "build"])
+//!         })
+//!     }
+//!
+//! Paths start at the folder of eider.toml. What a step did last is kept in target/build-steps/.
+
+import core.os
+import core.sys
+import std.bytes
+import std.child
+import std.env
+import std.fs
+import std.io
+import std.proc
+import std.strings
+
+private const STATE: str = "target/build-steps"
+
+/// A file of a step as it was: its size and time of change, and the hash of its contents.
+private type Seen = { path: List[u8], size: i64, at: i64, hash: u64 }
+
+/// Runs `f` when a file that it reads or writes, or the build program, is not as it was after `f` last ran. `reads` and `writes` are
+/// paths; `*` stands for any part of a name and `**` for any folders. Every step that reads what another writes comes after it. When `f`
+/// doesn't write what it says, the build ends.
+///
+/// Name all that `f` reads: what is not named is not noticed.
+fn step[N: strings.Text](name: N, reads: List[str], writes: List[str], f: fn()) uses io, fs {
+    let n = name.text()
+    let state = fs.join(STATE.bytes(), file_name(n.bytes()))
+    let was = match fs.read(state) {
+        Ok(t) => parsed(t)
+        Err(_) => List.new()
+    }
+    let mut ins: List[Seen] = List.new()
+    for p in List[program_path()] { ins.push(seen(p, was)) }
+    for p in reads {
+        let found = files(p)
+        if found.len() == 0 { stop(n, "no file matches `{p}`, which it reads") }
+        for x in found { ins.push(seen(x, was)) }
+    }
+    if was.len() > 0 && same(ins, writes, was) { return }
+    io.errln("build: {n}".bytes())
+    let _ = fs.remove(state)
+    for w in writes {
+        // a folder for what has none yet
+        let d = fs.dirname(w.bytes())
+        if d.len() > 0 && bytes.find_byte(d, 42, 0).is_none() { let _ = fs.mkdir_all(d) }
+    }
+    f()
+    let mut out = ins
+    for w in writes {
+        let found = files(w)
+        if found.len() == 0 { stop(n, "it did not write `{w}`") }
+        for x in found { out.push(seen(x, List.new())) }
+    }
+    let mut t: List[u8] = List.new()
+    for x in out { bytes.append(inout t, "{x.hash} {x.size} {x.at} {sys.to_string(x.path)}\n".bytes()) }
+    let _ = fs.mkdir_all(STATE.bytes())
+    match fs.write(state, t) {
+        Ok(_) => {}
+        Err(e) => stop(n, "{e}")
+    }
+}
+
+/// Runs a program and waits for it; what it prints is shown. The build ends when it can't start or fails.
+fn run[A: bytes.ToBytes](argv: List[A]) uses io, fs, net {
+    let a = argv.map(|x: A| -> List[u8] x.to_bytes())
+    // (the output of `eider run` is the program's alone)
+    match child.start_with(a, child.options().with_stdout(child.Fd(2))) {
+        Ok(c) => match child.wait(c.pid) {
+            Ok(e) => ended(a, e)
+            Err(e) => stop(shown(a), e.message)
+        }
+        Err(e) => stop(shown(a), e.message)
+    }
+}
+
+/// Runs a program and gives what it prints. The build ends when it can't start or fails.
+fn output[A: bytes.ToBytes](argv: List[A]) -> List[u8] uses io, fs, net {
+    let a = argv.map(|x: A| -> List[u8] x.to_bytes())
+    match proc.run_with(a, proc.Options(true, false, 0)) {
+        Ok(o) => {
+            ended(a, child.Exit(o.code, 0))
+            o.out
+        }
+        Err(e) => {
+            stop(shown(a), e.message)
+            List.new()
+        }
+    }
+}
+
+private fn shown(argv: List[List[u8]]) -> String { "`{sys.to_string(bytes.join(argv, List[32]))}`" }
+
+private fn ended(argv: List[List[u8]], e: child.Exit) uses io {
+    if e.signal != 0 { stop(shown(argv), "was ended by signal {e.signal}") }
+    if e.code != 0 { stop(shown(argv), "ended with code {e.code}") }
+}
+
+/// Writes text or bytes to the file `path`, and makes its folder. A file that has them already is left as it is.
+fn write[P: bytes.ToBytes, D: bytes.ToBytes](path: P, data: D) uses io, fs {
+    let p = path.to_bytes()
+    let d = data.to_bytes()
+    match fs.read(p) {
+        Ok(t) if t == d => return
+        _ => {}
+    }
+    let dir = fs.dirname(p)
+    if dir.len() > 0 { let _ = fs.mkdir_all(dir) }
+    match fs.write(p, d) {
+        Ok(_) => {}
+        Err(e) => stop(sys.to_string(p), e.message)
+    }
+}
+
+/// Builds the program `file` of this project, with the compiler that builds the project, and gives its path. Takes next to no time when
+/// nothing changed. For a tool that a step needs, or a first version of the program itself. The build ends when it doesn't compile.
+fn program[F: strings.Text](file: F) -> String uses io, fs, net {
+    let src = file.text()
+    let b = src.bytes()
+    let stem = if bytes.ends_with(b, ".ei".bytes()) { bytes.slice(b, 0, b.len() - 3) } else { b }
+    let mut out = "target/build/{sys.to_string(file_name(stem))}"
+    if sys.OS == "windows" { out.push_str(".exe") }
+    let _ = fs.mkdir_all("target/build".bytes())
+    let _ = output(List[tool("EIDERC", "eiderc"), "build".bytes(), b, "-o".bytes(), out.bytes()])
+    out
+}
+
+/// The folder with the files of `[download.<name>]` in eider.toml, which are fetched when they are not there.
+fn download[N: strings.Text](name: N) -> String uses io, fs, net {
+    sys.to_string(bytes.trim(output(List[tool("EIDER_PKG", "eider-pkg"), "download".bytes(), name.text().bytes()])))
+}
+
+private fn tool(name: str, other: str) -> List[u8] uses io { env.get(name.bytes()).unwrap_or(other.bytes()) }
+
+private fn stop(what: String, why: String) uses io {
+    io.errln("build: {what}: {why}".bytes())
+    env.exit(1)
+}
+
+private fn program_path() -> List[u8] uses io { env.args()[0] }
+
+/// A name as the name of a file.
+private fn file_name(n: List[u8]) -> List[u8] { n.map(|c: u8| -> u8 if bytes.is_ident(c) || c == 45 { c } else { 95 }) }
+
+private fn files(pattern: str) -> List[List[u8]] uses fs {
+    if fs.exists(pattern.bytes()) && !fs.is_dir(pattern.bytes()) { return List[pattern.bytes()] }
+    fs.glob(".", pattern)
+}
+
+/// Whether `was` has the files `ins` and then those of `writes`, all as they are now.
+private fn same(ins: List[Seen], writes: List[str], was: List[Seen]) -> bool uses fs {
+    let mut now = ins.copy()
+    for w in writes { for x in files(w) { now.push(seen(x, was)) } }
+    if now.len() != was.len() { return false }
+    for i in 0..now.len() {
+        // (the build program's path may change, as the cache keeps it)
+        if now[i].hash != was[i].hash || i > 0 && now[i].path != was[i].path { return false }
+    }
+    true
+}
+
+/// The file `path` now. One with the size and time that `was` has is not read.
+private fn seen(path: List[u8], was: List[Seen]) -> Seen uses fs {
+    let (size, at) = match fs.stat(path) {
+        Ok(i) => (i.size, i.mtime_ns)
+        Err(_) => (-1, 0)
+    }
+    for w in was { if w.size == size && w.at == at && w.path == path { return w } }
+    Seen(path, size, at, hash(fs.read(path).unwrap_or(List.new())))
+}
+
+private fn parsed(t: List[u8]) -> List[Seen] {
+    let mut out: List[Seen] = List.new()
+    for l in bytes.lines(t) {
+        let p = bytes.split(l, 32)
+        if p.len() < 4 { continue }
+        match (bytes.parse_u64(p[0]), number(p[1]), number(p[2])) {
+            (Some(h), Some(n), Some(at)) => out.push(Seen(bytes.slice(l, p[0].len() + p[1].len() + p[2].len() + 3, l.len()), n, at, h))
+            _ => {}
+        }
+    }
+    out
+}
+
+private fn number(t: List[u8]) -> Option[i64] {
+    if bytes.starts_with(t, "-".bytes()) { return Some(-1) }
+    match bytes.parse_u64(t) {
+        Some(n) => Some(n as i64)
+        None => None
+    }
+}
+
+/// A hash that tells a changed file, and is quick in a program built without optimization.
+private fn hash(t: List[u8]) -> u64 {
+    let mut h: u64 = 14695981039346656037 ^ t.len() as u64
+    let mut i: usize = 0
+    while i + 8 <= t.len() {
+        h = (h ^ os.le_u64(t, i)) *% 1099511628211
+        h = h ^ (h >> 32)
+        i += 8
+    }
+    while i < t.len() {
+        h = (h ^ t[i] as u64) *% 1099511628211
+        i += 1
+    }
+    h ^ (h >> 29)
+}

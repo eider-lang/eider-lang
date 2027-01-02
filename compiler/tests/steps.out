@@ -1,0 +1,53 @@
+== first
+2 names, 18 bytes
+-- stderr
+build: names
+build: page
+-- exit 0
+== nothing changed
+2 names, 18 bytes
+-- stderr
+-- exit 0
+== a file changed
+2 names, 23 bytes
+-- stderr
+build: page
+-- exit 0
+== a new file
+2 names, 28 bytes
+-- stderr
+build: page
+-- exit 0
+== its output is gone
+2 names, 28 bytes
+-- stderr
+build: page
+-- exit 0
+== the same again
+2 names, 28 bytes
+-- stderr
+-- exit 0
+== tests
+== tests/names.ei
+test names ... ok
+
+1 tests, 0 failed
+
+1 files, 1 tests, 0 failed
+-- stderr
+build: page
+-- exit 0
+== from elsewhere
+-- stderr
+build: page
+-- exit 0
+== a pattern without a file
+-- stderr
+build: names
+build: page: no file matches `wep/**`, which it reads
+eiderc: the build program (build.ei) failed
+-- exit 1
+== another program of that name
+2 names, 38 bytes
+-- stderr
+-- exit 0

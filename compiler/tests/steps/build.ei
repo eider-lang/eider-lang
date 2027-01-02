@@ -1,0 +1,14 @@
+// A build program (std/build, #361): a generated module, and a page put together from its parts.
+import std.build
+import std.bytes
+import std.fs
+
+fn main() uses io, fs, net {
+    let tool = build.program("tools/names.ei")
+    build.step("names", List["tools/*.ei"], List["gen/names.ei"], || build.write("gen/names.ei", build.output(List[tool])))
+    build.step("page", List["web/**"], List["target/page.html"], || {
+        let mut page: List[u8] = List.new()
+        for f in fs.glob("web", "**") { bytes.append(inout page, fs.read(fs.join("web".bytes(), f)).unwrap()) }
+        build.write("target/page.html", page)
+    })
+}

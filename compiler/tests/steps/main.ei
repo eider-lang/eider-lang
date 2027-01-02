@@ -1,0 +1,5 @@
+import "./gen/names"
+
+const PAGE: str = comptime embed("target/page.html")
+
+fn main() uses io { print("{names.names().len()} names, {PAGE.len()} bytes") }

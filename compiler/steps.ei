@@ -1,0 +1,62 @@
+// steps: the build program of the project being built (`build.ei` beside its eider.toml, std/build, #361), run before `build`, `run` and
+// `test` look at the project's files. It is the program's own affair what changed since (std/build `step`). Only a file that imports
+// std.build is one: a module of that name from before means nothing here. The build program of a dependency is never run.
+
+import std.bytes
+import std.child
+import std.env
+import std.fs
+import std.io
+import eiderc.driver
+import eiderc.toolchain
+
+private fn s(x: str) -> List[u8] { x.bytes() }
+
+/// Set, for what a build program starts and for the files of a package's test run, to the project whose steps are done.
+const DONE: str = "EIDER_BUILD_STEPS_OF"
+
+/// The project that `at` (a file, or a folder) is in, when it has a build program: its folder.
+fn project(at: List[u8]) -> Option[List[u8]] uses fs {
+    let mut d = fs.canonical(at).unwrap_or(at)
+    let file = d.copy()
+    if !fs.is_dir(d) { d = fs.dirname(d) }
+    for _ in 0..64 {
+        if fs.exists(fs.join(d, s("eider.toml"))) {
+            let p = fs.join(d, s("build.ei"))
+            if p == file || !fs.exists(p) { return None }
+            let own = bytes.lines(fs.read(p).unwrap_or(List.new())).any(|l: List[u8]| -> bool bytes.starts_with(bytes.concat(l, s(" ")), s("import std.build ")))
+            return if own { Some(d) } else { None }
+        }
+        let up = fs.dirname(d)
+        if up.len() == 0 || up == d { break }
+        d = up
+    }
+    None
+}
+
+/// Runs the build program of the project that `at` is in, if it has one and it did not run for this build. Ends the build when it fails.
+fn run(me: List[u8], at: List[u8]) uses io, fs, net {
+    let d = match project(at) {
+        Some(d) => d
+        None => return
+    }
+    if env.get(s(DONE)).unwrap_or(List.new()) == d { return }
+    let root = driver.root()
+    // a name alone was found on PATH
+    let own = if bytes.find_byte(me, 47, 0).is_some() || bytes.find_byte(me, 92, 0).is_some() { fs.absolute(me).unwrap_or(me) } else { me }
+    let o = child.options().with_cwd(d).with_stdin(child.Null).with_stdout(child.Fd(2)).with_env(s(DONE), d).with_env(s("EIDERC"), own).with_env(s("EIDER_ROOT"), root).with_env(s("EIDER_PKG"), toolchain.pkg_tool(root))
+    let code = match child.start_with(List[own, s("run"), s("build.ei")], o) {
+        Ok(c) => match child.wait(c.pid) {
+            Ok(e) => if e.signal != 0 { 1 } else { e.code }
+            Err(_) => 1
+        }
+        Err(e) => {
+            io.errln("eiderc: cannot run the build program: {e.message}".bytes())
+            1
+        }
+    }
+    if code != 0 {
+        io.errln(s("eiderc: the build program (build.ei) failed"))
+        env.exit(1)
+    }
+}
