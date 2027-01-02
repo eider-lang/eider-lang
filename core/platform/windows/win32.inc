@@ -21,6 +21,7 @@
 #include <ws2tcpip.h>
 #include <afunix.h>
 #include <mstcpip.h>
+#include <mswsock.h>
 #include <iphlpapi.h>
 #include <windows.h>
 #include <wincrypt.h>
@@ -370,6 +371,7 @@ typedef struct w32_file {
   int family, stype;   /* of a socket: Eider's numbers */
   int reuse;           /* SO_REUSEADDR as it was set */
   int listening, connecting;
+  atomic_int shared;   /* another process has it too, or had it first */
   int keep;            /* the handle is not ours to close (the standard ones) */
   int lock;            /* flock: 0, LOCK_SH, LOCK_EX */
   HANDLE dirlock;      /* flock of a directory: the file that stands for it */
@@ -509,6 +511,7 @@ static int w32_pack(int ours, HANDLE p, BOOL inherit, w32_given *g) {
       if (DuplicateHandle(GetCurrentProcess(), from[k], p, &d, 0, inherit, DUPLICATE_SAME_ACCESS)) *to[k] = (uint64_t)(uintptr_t)d;
       else r = w32_err();
     }
+    if (r == 0) atomic_store(&f->shared, 1);
     if (r != 0) {
       int e = errno;
       w32_given_close(p, g, 1);
@@ -535,6 +538,7 @@ static w32_file *w32_unpack(const w32_given *g, int known) {
     f->is_pipe = g->is_pipe;
     f->pair = g->pair;
   }
+  atomic_init(&f->shared, 1);
   if (sock) {
     BOOL on = FALSE;
     len = sizeof on;
@@ -2089,10 +2093,44 @@ static int w32_listen(int fd, int backlog) {
   if (r == 0) f->listening = 1;
   W32_SOCK_RET(f, r);
 }
+/* A connection that waits on the non-blocking listener l, or INVALID_SOCKET (WSAEWOULDBLOCK when none does). `accept` of a
+   non-blocking socket looks whether one waits and then takes the next one, so it blocks when another process takes that one
+   in between (#394). Here the system is asked for one, and when it has none at once the request is taken back: it has
+   then either not happened or brought a connection, and none is lost. */
+static SOCKET w32_accept_now(SOCKET l, struct sockaddr *a, socklen_t *n) {
+  struct sockaddr_storage ss;
+  int len = sizeof ss;
+  GUID id = WSAID_ACCEPTEX;
+  LPFN_ACCEPTEX accept_ex = NULL;
+  DWORD k = 0, fl = 0;
+  if (getsockname(l, (struct sockaddr *)&ss, &len) != 0) return INVALID_SOCKET;
+  if (WSAIoctl(l, SIO_GET_EXTENSION_FUNCTION_POINTER, &id, sizeof id, &accept_ex, sizeof accept_ex, &k, NULL, NULL) != 0) return INVALID_SOCKET;
+  SOCKET c = WSASocketW(ss.ss_family, SOCK_STREAM, 0, NULL, 0, W32_SOCK_FLAGS);
+  if (c == INVALID_SOCKET) return c;
+  char addrs[2 * (sizeof ss + 16)];
+  OVERLAPPED o;
+  memset(&o, 0, sizeof o);
+  o.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+  int e = o.hEvent ? 0 : WSAENOBUFS;
+  if (!e && !accept_ex(l, c, addrs, 0, sizeof ss + 16, sizeof ss + 16, &k, &o)) {
+    e = WSAGetLastError();
+    if (e == WSA_IO_PENDING) {
+      CancelIoEx((HANDLE)l, &o);
+      e = WSAGetOverlappedResult(l, &o, &k, TRUE, &fl) ? 0 : WSAGetLastError();
+    }
+  }
+  if (o.hEvent) CloseHandle(o.hEvent);
+  if (!e && setsockopt(c, SOL_SOCKET, SO_UPDATE_ACCEPT_CONTEXT, (const char *)&l, sizeof l) != 0) e = WSAGetLastError();
+  if (!e && getpeername(c, a, n) != 0) e = WSAEWOULDBLOCK; /* it is gone again */
+  if (!e) return c;
+  closesocket(c);
+  WSASetLastError(e == WSA_OPERATION_ABORTED ? WSAEWOULDBLOCK : e);
+  return INVALID_SOCKET;
+}
 static int w32_accept(int fd, struct sockaddr *a, socklen_t *n) {
   w32_file *f = w32_sock(fd);
   if (!f) return -1;
-  SOCKET c = accept(f->s, a, n);
+  SOCKET c = (f->fl & O_NONBLOCK) && atomic_load(&f->shared) && f->family != AF_UNIX ? w32_accept_now(f->s, a, n) : accept(f->s, a, n);
   int r;
   if (c == INVALID_SOCKET) {
     if (WSAGetLastError() == WSAEWOULDBLOCK) w32_rearm(f, 1);

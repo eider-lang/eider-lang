@@ -1,6 +1,6 @@
 // std/net send_fds and recv_fds (#354): this program starts itself as a second process and sends it an open file and a
 // connected socket, which that one uses, also when they were sent before it started; and a descriptor that nobody takes
-// does not stay open.
+// does not stay open. Two processes that take connections from one listener never wait for one that the other took (#394).
 
 import core.sys
 import std.bytes
@@ -11,6 +11,7 @@ import std.fd
 import std.fs
 import std.io
 import std.net
+import std.time
 
 /// The other process: the Unix socket is its descriptor 3.
 fn other() -> Result[bool, error.Failure] uses io, net {
@@ -103,10 +104,50 @@ fn in_turn() -> Result[bool, error.Failure] uses io, net {
     Ok(true)
 }
 
+/// One of two processes with the same non-blocking listener, its descriptor 3: a byte to each connection, until none
+/// comes for a second. One that `accept` keeps waiting never gets there.
+fn serve() -> Result[bool, error.Failure] uses io, net, clock {
+    fd.write_all(4, sys.lit("."))?
+    while fd.wait_ready(3, fd.READY_READ, time.after_ms(1000))? {
+        match net.accept(3, false)? {
+            Some(c) => {
+                fd.write_all(c.fd, sys.lit("."))?
+                fd.close(c.fd)?
+            }
+            None => {}
+        }
+    }
+    Ok(true)
+}
+
+fn two_servers() -> Result[bool, error.Failure] uses io, fs, net {
+    let l = net.listener(net.ipv4(127, 0, 0, 1, 0), true)?
+    let up = fd.pipe()?
+    let argv = List[env.args()[0], sys.lit("serve")]
+    let o = child.options().with_fd(3, l).with_fd(4, up.w)
+    let pids = List[child.start_with(argv, o)?.pid, child.start_with(argv, o)?.pid]
+    let to = net.local_addr(l)?
+    fd.close(l)?
+    fd.close(up.w)?
+    let mut running: usize = 0
+    while running < 2 { running += fd.read(up.r, 2)?.len() }
+    fd.close(up.r)?
+    let mut answers: usize = 0
+    for _ in 0..300 {
+        let c = net.socket(net.IPV4, net.STREAM, false)?
+        net.connect(c, to)?
+        answers += net.recv(c, 10)?.len()
+        fd.close(c)?
+    }
+    print("two servers: {answers} answers, {child.wait(pids[0])?.code} {child.wait(pids[1])?.code}")
+    Ok(true)
+}
+
 fn run() -> Result[bool, error.Failure] uses io, fs, net {
     ask(false)?
     ask(true)?
     in_turn()?
+    two_servers()?
 
     // received and dropped: the last end of the pipe closes, so its reader sees the end
     let p = net.pair(net.STREAM)?
@@ -130,8 +171,9 @@ fn run() -> Result[bool, error.Failure] uses io, fs, net {
     Ok(true)
 }
 
-fn main() uses io, fs, net {
-    let r = if env.args().len() > 1 { other() } else { run() }
+fn main() uses io, fs, net, clock {
+    let a = env.args()
+    let r = if a.len() == 1 { run() } else if bytes.eq(a[1], sys.lit("serve")) { serve() } else { other() }
     match r {
         Ok(_) => {}
         Err(e) => print(e)

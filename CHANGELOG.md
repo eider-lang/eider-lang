@@ -16,6 +16,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - Faster programs: sorting 500,000 Strings takes 0.42 s instead of 0.74 s, and records by a key 0.12 s instead of 0.63 s (#405). Going through a
   text byte by byte, writing numbers into text, base64, hex and JSON are up to 40% faster (#406).
 - Fixed: a function with a capability parameter (`[uses E]`) can be called with `sysadmin` (#400). It was refused with E0203.
+- Fixed on Windows: when several processes take connections from one listener, `net.accept` of a non-blocking listener no longer waits for a
+  connection that another process took (#394). It could hang a server, and a cancelled task in it.
 
 ## 0.14.0
 
