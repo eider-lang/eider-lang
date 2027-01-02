@@ -1321,7 +1321,7 @@ private fn tmp(inout c: C, ty: u32, line: u32) -> u32 { ir.temp(inout c.ir, ty, 
 private fn emit(inout c: C, kind: u32, dst: u32, a: u32, b: u32, x: u32, ty: u32, line: u32) {
     // a reference is in use where the access through it is made, not only where its name stands ("C8.121")
     // (only in a function that has bound one)
-    if c.rf.any && c.rf.refs.len() > 0 && c.rf.fns.contains(c.ir.cur) { note_access(inout c, kind, a, b, x) }
+    if c.rf.any && c.rf.refs.len() > 0 && has_refs(c, c.ir.cur) { note_access(inout c, kind, a, b, x) }
     // a write that may invalidate a reference is noted for the protection rule ("References")
     if c.rf.any && (kind == ir.S_STORE || kind == ir.S_CALL || kind == ir.S_CALLV || kind == ir.S_BUILTIN || kind == ir.S_DYNCALL) { note_writes(inout c, kind, a, b, x) }
     ir.emit(inout c.ir, kind, dst, a, b, x, ty, line)
@@ -1686,7 +1686,7 @@ private fn share_at(inout c: C, o: u32, line: u32) {
         }
         c.rf.shares.push(ShareInfo(place, line, c.rf.writes.len() as u32, NONE))
         c.rf.last_share = (c.rf.shares.len() - 1) as u32
-        c.rf.fns.insert(c.ir.cur, true)
+        note_ref_fn(inout c)
         ref_note(inout c, N_SHARE, (c.rf.shares.len() - 1) as u32)
         return
     }
@@ -1771,12 +1771,12 @@ private type WriteInfo = { place: u32, kind: u32, what: List[u8], line: u32, col
 /// its List: the writes of the loop); `whi` NONE: any later write.
 private type ShareInfo = { place: u32, line: u32, wlo: u32, whi: u32 }
 
-/// The checker's reference state: every reference and noted write of the program, the IR
-/// functions that have references, the stack of source positions writes are reported at
+/// The checker's reference state: every reference and noted write of the program, per IR
+/// function whether it has references (a list that ends at the last one that has), the stack of source positions writes are reported at
 /// (the innermost assignment or call being checked), and whether the
 /// body being checked has a reference (so other bodies note no writes).
 private type Refs = {
-    refs: List[RefInfo], writes: List[WriteInfo], fns: Map[u32, bool], wpos: List[u64], any: bool,
+    refs: List[RefInfo], writes: List[WriteInfo], fns: List[bool], wpos: List[u64], any: bool,
     /// per noted write: the pointer references live after it that it may move ("C8.54")
     refresh: Map[u32, List[u32]],
     /// per statement that may share a buffer (`retains`): the pointer references to set again
@@ -1795,11 +1795,23 @@ private type Refs = {
     took: bool,
     lent: Map[u64, bool],
     /// per place a reference stands for in the IR (a pointer reference's local as a place, or the place a
-    /// reference that is no pointer names): the reference (`place_ref`)
-    aplace: Map[u32, u32],
+    /// reference that is no pointer names): the reference (`place_ref`), NONE: none; it ends at the last that has one
+    aplace: List[u32],
 }
 
-private fn no_refs() -> Refs { Refs(List.new(), List.new(), Map.new(), List.new(), false, Map.new(), Map.new(), List.new(), Map.new(), NONE, NONE, NONE, false, Map.new(), Map.new()) }
+private fn no_refs() -> Refs { Refs(List.new(), List.new(), List.new(), List.new(), false, Map.new(), Map.new(), List.new(), Map.new(), NONE, NONE, NONE, false, Map.new(), List.new()) }
+
+private fn note_ref_fn(inout c: C) {
+    while c.rf.fns.len() <= c.ir.cur as usize { c.rf.fns.push(false) }
+    c.rf.fns[c.ir.cur as usize] = true
+}
+
+private fn has_refs(c: C, f: u32) -> bool { (f as usize) < c.rf.fns.len() && c.rf.fns[f as usize] }
+
+private fn note_place(inout c: C, place: u32, rid: u32) {
+    while c.rf.aplace.len() <= place as usize { c.rf.aplace.push(NONE) }
+    c.rf.aplace[place as usize] = rid
+}
 
 private fn ref_note(inout c: C, kind: u32, i: u32) { ir.emit(inout c.ir, ir.S_NOTE, 0, kind, i, 0, 0, 0) }
 
@@ -1904,13 +1916,13 @@ private fn new_ref(inout c: C, key: u64, ty: u32, place0: u32, mutable: bool, rk
         rl = ir.local(inout c.ir, resolve.key_sym(key), ty, ir.L_REF, line)
     }
     c.rf.refs.push(RefInfo(place, key, line, col, mutable, fix, c.am, generic_body(c), rl, c.ir.cur, ty))
-    c.rf.fns.insert(c.ir.cur, true)
+    note_ref_fn(inout c)
     c.rf.any = true
     ref_note(inout c, N_DEF, rid)
     // its indices are checked now, as reading the place would
     if has_index(c, place) { emit(inout c, ir.S_CHECK, 0, place, 0, 0, ty, line) }
     let mut alias = place.copy()
-    if rl == NONE { c.rf.aplace.insert(alias, rid) }
+    if rl == NONE { note_place(inout c, alias, rid) }
     if rl != NONE {
         // a reference through heap memory is a pointer, set here and again after each write
         // that may move the buffers it points into (protect, strip_notes). A mutable alias's
@@ -1922,7 +1934,7 @@ private fn new_ref(inout c: C, key: u64, ty: u32, place0: u32, mutable: bool, rk
         }
         ir.emit(inout c.ir, ir.S_ADDR, rl, place, if mutable { 1 } else { 0 }, 0, ty, line)
         alias = ir.place_local(inout c.ir, rl, ty)
-        c.rf.aplace.insert(alias, rid)
+        note_place(inout c, alias, rid)
     }
     Local(key, ty, mutable, false, true, line, col, NONE, line, col, line, col, alias, rid, canon(c, rk), false)
 }
@@ -2025,11 +2037,9 @@ private fn retains(c: C, st: ir.Stmt) -> bool {
 private fn place_ref(c: C, p: u32) -> u32 {
     let mut q = p.copy()
     while true {
-        match c.rf.aplace.get(q) {
-            Some(r) => {
-                if c.rf.refs[r as usize].f == c.ir.cur { return r }
-            }
-            None => {}
+        if (q as usize) < c.rf.aplace.len() {
+            let r = c.rf.aplace[q as usize]
+            if r != NONE && c.rf.refs[r as usize].f == c.ir.cur { return r }
         }
         let x = c.ir.places[q as usize]
         if x.kind == ir.P_LOCAL {
@@ -2232,7 +2242,7 @@ private fn protect(inout c: C) {
     }
     let mut seen: List[u64] = List.new()
     for f in 0..c.ir.fns.len() {
-        if !c.rf.fns.contains(f as u32) { continue }
+        if !has_refs(c, f as u32) { continue }
         let body = c.ir.fns[f].body.copy()
         if body == 0 { continue }
         let none: List[u32] = List.new()
