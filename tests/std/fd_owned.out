@@ -7,4 +7,41 @@ true
 true
 true
 true
+14
+InvalidInput: read: it is closed
+-1
+two
+one
+14
+four
+one
+two
+three
+four
+ONE
+two
+true
+through
+TimedOut: read: timed out
+0
+true
+-1
+true
+still
+false
+Interrupted: read: cancelled
+true
+from a program
+0
+TimedOut: accept: timed out
+true
+true
+hello
+true
+true
+ConnectionRefused
+pair
+Interrupted: read: cancelled
+datagram true
+TimedOut
 exit 0

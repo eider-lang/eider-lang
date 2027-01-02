@@ -124,7 +124,9 @@ past it they fail with InvalidData and leave the bytes buffered. `stream.UNLIMIT
 for input you trust; a server should always pass a number (the HTTP header-size lesson of
 docs/research/zig.md).
 
-**The streams.**
+**The streams.** What a program opens has a type of its own (#390, C1042): `fs.OpenFile`, `net.Stream` (from `net.connect_to` and
+`net.Listener.accept`), `stream.PipeReader` and `stream.PipeWriter` (`stream.pipe_ends`, `stream.child_pipes`). Each holds an
+`fd.Owned`, which closes itself with its last holder; `Fd` and the functions that take a number are what is under them.
 
 - `Fd`: any descriptor. `stream.open(path, flags, mode)` (std/fd's flags), `open_read`,
   `create`, `open_append`, `pipe()`, `stdin()`/`stdout()`/`stderr()`, `fd(n)` for anything
@@ -382,7 +384,8 @@ the system calls where io_uring is missing or forbidden, or with `EIDER_IO_URING
 tests/std/fs_tasks.ei.
 
 `fd.Owned` is a descriptor that closes itself when its last holder goes (`fd.own(n)` takes one over, `fd.open_owned(path, flags, mode)`
-opens one, `raw()` gives the number for the `fd` functions). Every copy, also a `.copy()`, is the same descriptor
+opens one, `raw()` gives the number for the `fd` functions). It can be closed before that: `close` closes it once the calls that use it at that
+moment are done, so a number that the system has given away again is never touched, and every later call is an error. Every copy, also a `.copy()`, is the same descriptor
 (`fd.dup` makes a second one); it is closed once, when the last goes. Tests: tests/std/fd_owned.ei, tests/std/fd_copies.ei.
 
 ## Starting programs (`std/child`)

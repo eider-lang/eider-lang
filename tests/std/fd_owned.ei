@@ -1,10 +1,18 @@
 // std/fd Owned: a descriptor that closes itself, exactly once, on every way out of its scope (#193).
+// And what is made of it (#390): open files, listeners, connections, UDP sockets and the ends of a pipe, which are streams too;
+// used after a close, closed while another task uses them, and made from a number.
 // "Open" is tested by asking the kernel: fstat on the number works while the descriptor is open and fails once it is closed.
 
 import std.error
 import core.sys
 import std.fd
 import std.fs
+import std.child
+import std.ioerror
+import std.net
+import std.stream
+import std.task
+import std.time
 
 fn is_open(n: i32) -> bool uses fs { fd.stat(n).is_ok() }
 
@@ -37,7 +45,131 @@ fn with_question(path: List[u8], seen: Ref[i32]) -> Result[bool, error.Failure] 
 /// A copy is the same descriptor: handing it to a function and back closes nothing.
 fn pass(f: fd.Owned) -> i32 uses fs { f.raw() }
 
-fn main() uses io, fs, ffi {
+fn said(r: Result[List[u8], ioerror.Error]) -> String {
+    match r { Ok(b) => sys.to_string(b), Err(e) => "{e.kind}: {e.message}" }
+}
+
+fn files(path: List[u8]) -> Result[(), ioerror.Error] uses io, fs, clock {
+    let f = fs.create_file(path)?
+    f.write_all(sys.lit("one\ntwo\nthree\n"))?
+    f.sync(true)?
+    print(f.info()?.size)
+    f.close()?
+    f.close()?
+    print(said(f.read(3)))
+    print(f.raw())
+    let more = fs.append_file(path)?
+    more.write_all(sys.lit("four"))?
+    more.close()?
+    let g = fs.open_file(path)?
+    print(said(g.read_at(3, 4)))
+    print(said(g.read(3)))
+    print(g.seek(-4, fd.FROM_END)?)
+    print(said(g.read_all()))
+    g.seek(0, fd.FROM_START)?
+    // a file is a stream
+    let mut lines = stream.buffered(g)
+    while true {
+        match lines.read_line(100)? {
+            Some(l) => print(sys.to_string(l))
+            None => break
+        }
+    }
+    let rw = fs.open_file_with(path, fd.READ_WRITE, 0)?
+    rw.write_at(sys.lit("ONE"), 0)?
+    rw.truncate(7)?
+    print(said(rw.read_all()))
+    print(fs.open_file(fs.join(path, sys.lit("no"))).is_err())
+    Ok(())
+}
+
+fn pipes() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
+    let p = stream.pipe_ends()?
+    let w = p.writer
+    let r = p.reader
+    w.write_all(sys.lit("through"))?
+    print(said(r.read(100)))
+    print(said(r.read_by(100, time.after_ms(5))))
+    w.close()?
+    print(r.read(100)?.len())
+    print(w.write(sys.lit("x")).is_err())
+
+    // closed by one task while another waits in it: the wait goes on, and the number is not given away meanwhile
+    let q = stream.pipe_ends()?
+    let n = q.reader.raw()
+    let reads = spawn(|| -> String said(q.reader.read(10)))
+    time.sleep(time.millis(30))
+    q.reader.close()?
+    print(q.reader.raw())
+    print(fs.exists(sys.lit("target/tmp")) && is_open(n))
+    q.writer.write_all(sys.lit("still"))?
+    print(reads.join())
+    print(is_open(n))
+
+    // and a token ends a wait
+    let s = stream.pipe_ends()?
+    let tok = task.root()
+    let waits = spawn(|| -> String said(s.reader.read_cancellable(10, tok)))
+    time.sleep(time.millis(10))
+    tok.cancel()
+    print(waits.join())
+
+    let c = child.start(List[sys.lit("cat")], child.PIPE, child.PIPE, child.INHERIT)?
+    let io3 = stream.child_pipes(c)
+    print(io3.stderr.is_none())
+    let input = io3.stdin.unwrap()
+    input.write_all(sys.lit("from a program"))?
+    input.close()?
+    print(said(io3.stdout.unwrap().read_all()))
+    print(child.wait(c.pid)?.code)
+    Ok(())
+}
+
+fn sockets() -> Result[(), ioerror.Error] uses io, net, clock, threads {
+    let l = net.listen_on(net.ipv4(127, 0, 0, 1, 0))?
+    let at = l.local()?
+    print(said(match l.accept_by(time.after_ms(5)) { Ok(_) => Ok(sys.lit("?")), Err(e) => Err(e) }))
+    let echo = spawn(|| -> Result[bool, ioerror.Error] {
+        let c = l.accept()?
+        c.write_all(c.read_all()?)?
+        Ok(true)
+    })
+    let c = net.connect_to_by(at, time.after_ms(5000))?
+    print(net.text(c.peer()?) == net.text(at))
+    c.set_option(net.NODELAY, 1)?
+    print(c.get_option(net.NODELAY)? != 0)
+    c.write_all(sys.lit("hello"))?
+    c.shutdown_write()?
+    // the other task's connection closes itself: the end
+    let mut lines = stream.buffered(c)
+    print(said(lines.read_to_end()))
+    print(echo.join().is_ok())
+    l.close()?
+    print(l.accept().is_err())
+    print(match net.connect_to(at) { Ok(_) => String.from("connected?"), Err(e) => "{e.kind}" })
+
+    // from a number, and a token
+    let p = net.pair(net.STREAM)?
+    let a = net.Stream.of(fd.own(p.r))?
+    let b = net.Stream.of(fd.own(p.w))?
+    a.write_all(sys.lit("pair"))?
+    print(said(b.read(10)))
+    let tok = task.root()
+    let waits = spawn(|| -> String said(b.read_cancellable(10, tok)))
+    time.sleep(time.millis(10))
+    tok.cancel()
+    print(waits.join())
+
+    let u = net.udp_on(net.ipv4(127, 0, 0, 1, 0))?
+    let v = net.udp_on(net.ipv4(127, 0, 0, 1, 0))?
+    v.send_to(sys.lit("datagram"), u.local()?)?
+    let d = u.recv_from(100)?
+    print("{sys.to_string(d.data)} {d.from.port == v.local()?.port}")
+    print(match u.recv_from_by(100, time.after_ms(5)) { Ok(_) => String.from("?"), Err(e) => "{e.kind}" })
+    Ok(())
+}
+
+fn main() uses io, fs, net, clock, threads, ffi {
     let dir = scratch()
     fs.remove_all(dir).unwrap()
     fs.mkdir_all(dir).unwrap()
@@ -70,5 +202,9 @@ fn main() uses io, fs, ffi {
     let raw = fd.open(path, fd.READ, 0).unwrap()
     let mine = fd.own(raw)
     print(is_open(mine.raw()))
+    files(path).unwrap()
+    pipes().unwrap()
+    sockets().unwrap()
+
     fs.remove_all(dir).unwrap()
 }

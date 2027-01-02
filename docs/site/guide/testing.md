@@ -460,18 +460,16 @@ If one side of a test has a time limit of its own, give the other side a longer 
 
 ### Let the system choose the port
 
-Two tests that listen on the same port can't run at the same time, and a port that you choose may be in use. `testing.listen_local`
-listens on a free port and tells you which:
+Two tests that listen on the same port can't run at the same time, and a port that you choose may be in use. Listen on port 0:
+the system takes a free one, and `local` tells you which:
 
 ```eider
-import std.fd
-import std.testing
+import std.net
 
 test "the server listens" {
-    let l = testing.listen_local(false).unwrap()
-    defer { let closed = fd.close(l.fd) }
-    let url = "http://127.0.0.1:{l.port}/"
-    assert l.port > 0, "no port in {url}"
+    let l = net.listen_on(net.ipv4(127, 0, 0, 1, 0)).unwrap()
+    let port = l.local().unwrap().port
+    assert port > 0, "no port in http://127.0.0.1:{port}/"
 }
 
 fn main() {}

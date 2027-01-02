@@ -130,17 +130,18 @@ import std.ioerror
 
 fn first_line(path: List[u8]) -> Result[List[u8], ioerror.Error] uses io, fs {
     let f = fd.open_owned(path, fd.READ, 0)?     // an `fd.Owned`
-    let data = fd.read(f.raw(), 4096)?           // `?` leaves: `f` is closed on the way out
+    let data = f.read(4096)?                     // `?` leaves: `f` is closed on the way out
     Ok(data)                                     // and here too
 }
 
 fn main() {}
 ```
 
-`std/fd` has this for descriptors: `fd.Owned` (made by `fd.open_owned` or `fd.own(n)`, read with `raw()`) closes the
-descriptor once, when its last holder goes. It cannot be handed to C (a record with a `Drop` is not C-safe, E0803),
-it has no `Default` (a resource is not made from nothing, E0601), it cannot be closed twice (there is no `close` to
-call: `Drop` is the only way) and a copy of it, also one made with `.copy()`, is the same descriptor, not another. What it does
+`std/fd` has this for descriptors: `fd.Owned` (made by `fd.open_owned` or `fd.own(n)`) closes the
+descriptor once, when its last holder goes or when `close` is called, and it is what `fs.OpenFile`, `net.Stream` and the other
+types for open things are made of. It cannot be handed to C (a record with a `Drop` is not C-safe, E0803),
+it has no `Default` (a resource is not made from nothing, E0601), a second `close` does nothing, a use after it is
+an error, and a copy of it, also one made with `.copy()`, is the same descriptor, not another. What it does
 not give: use after
 close of the *number* you took with `raw()` (do not keep it past the `Owned`), and release on a trap (no drops run).
 

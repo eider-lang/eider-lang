@@ -30,6 +30,9 @@
 
 import core.sys
 import core.os
+import std.child
+import std.fd as desc
+import std.fs
 import std.ioerror
 import std.strings
 import std.time
@@ -281,10 +284,6 @@ fn pipe() -> Result[Pipe, ioerror.Error] uses io {
     Ok(Pipe(Fd(os.le_fd(raw, 0)), Fd(os.le_fd(raw, 4))))
 }
 
-private const READY_READ: i32 = 1
-private const READY_WRITE: i32 = 2
-private const NO_DEADLINE: i64 = 9223372036854775807
-
 impl Fd {
     /// The descriptor number (for std/fd, std/net, std/poll).
     fn raw(self) -> i32 { self.fd }
@@ -301,68 +300,25 @@ impl Fd {
         Ok(())
     }
 
-    // Under a deadline (std/task `within`) a call that could block waits here first, where the deadline ends it.
-    fn in_time(self, interest: i32, what: str) -> Result[(), ioerror.Error] uses io {
-        if os.until() == NO_DEADLINE && !os.can_stop() { return Ok(()) }
-        let n = os.fd_wait(self.fd, interest, -1)
-        if n < 0 { return Err(ioerror.from_status(what, n)) }
-        Ok(())
-    }
+    fn in_time(self, interest: i32, what: str) -> Result[(), ioerror.Error] uses io { desc.in_time(self.fd, interest, what) }
 
     /// Waits until the descriptor is ready for `interest` (1 read, 2 write) or `dl` passes
     /// (TimedOut).
-    fn wait(self, interest: i32, dl: time.Deadline, what: str) -> Result[(), ioerror.Error] uses io, clock {
-        while true {
-            let n = os.fd_wait_ns(self.fd, interest, dl.timeout_ns())
-            if n < 0 { return Err(ioerror.from_status(what, n)) }
-            if n > 0 { return Ok(()) }
-            if dl.expired() { return Err(ioerror.timed_out(what)) }
-        }
-        Ok(())
-    }
-}
+    fn wait(self, interest: i32, dl: time.Deadline, what: str) -> Result[(), ioerror.Error] uses io, clock { desc.wait_by(self.fd, interest, dl, what) }
 
-impl Fd {
     /// `wait` that also ends when `tok` is cancelled or expires (decision C841): Err of kind
     /// `Interrupted` ("<what>: cancelled") for a cancelled token, `TimedOut` for an expired
     /// one or for `dl`.
     fn wait_cancellable(self, interest: i32, tok: task.CancellationToken, dl: time.Deadline, what: str) -> Result[(), ioerror.Error] uses io, clock {
-        match tok.wait_fd(self.fd, interest, dl) {
-            Ok(true) => Ok(())
-            Ok(false) => Err(ioerror.timed_out(what))
-            Err(e) => {
-                if e.kind == ioerror.TimedOut { return Err(ioerror.timed_out(what)) }
-                Err(ioerror.Error(e.kind, "{what}: {e.message}", e.code))
-            }
-        }
+        tok.wait_for(self.fd, interest, dl, what)
     }
 
     /// `read_by` that `tok.cancel()` interrupts: the wait ends at once with `Interrupted`, and
     /// nothing is consumed. The token's own deadline applies too.
-    fn read_cancellable(inout self, max: usize, tok: task.CancellationToken) -> Result[List[u8], ioerror.Error] uses io, clock {
-        if max == 0 { return Err(bad_max()) }
-        while true {
-            self.wait_cancellable(READY_READ, tok, time.never(), "read")?
-            let n = sys.read_fd(self.fd, max as i64)
-            if n >= 0 { return Ok(sys.take()) }
-            if os.err_kind(n) != 1 { return Err(ioerror.from_status("read", n)) }
-        }
-        Ok(List.new())
-    }
+    fn read_cancellable(inout self, max: usize, tok: task.CancellationToken) -> Result[List[u8], ioerror.Error] uses io, clock { tok.read_fd(self.fd, max) }
 
     /// `write_by` that `tok.cancel()` interrupts: `Interrupted`, and nothing is written.
-    fn write_cancellable(inout self, data: List[u8], tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock {
-        if data.len() == 0 { return Ok(0) }
-        while true {
-            self.wait_cancellable(READY_WRITE, tok, time.never(), "write")?
-            if self.fd == 1 || self.fd == 2 { return std_write(self.fd, data) }
-            sys.send(data)
-            let n = os.fd_write(self.fd)
-            if n >= 0 { return Ok(n as usize) }
-            if os.err_kind(n) != 1 { return Err(ioerror.from_status("write", n)) }
-        }
-        Ok(0)
-    }
+    fn write_cancellable(inout self, data: List[u8], tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock { tok.write_fd(self.fd, data) }
     @[deprecated("use `read_cancellable`", since = "0.12.6")]
     fn read_tok(inout self, max: usize, tok: task.CancellationToken) -> Result[List[u8], ioerror.Error] uses io, clock { self.read_cancellable(max, tok) }
     @[deprecated("use `write_cancellable`", since = "0.12.6")]
@@ -370,71 +326,130 @@ impl Fd {
 }
 
 impl Reader for Fd {
-    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io {
-        if max == 0 { return Err(bad_max()) }
-        while true {
-            self.in_time(READY_READ, "read")?
-            let n = sys.read_fd(self.fd, max as i64)
-            if n >= 0 { return Ok(sys.take()) }
-            if os.err_kind(n) != 1 { return Err(ioerror.from_status("read", n)) }
-            let w = os.fd_wait(self.fd, READY_READ, -1)
-            if w < 0 { return Err(ioerror.from_status("read", w)) }
-        }
-        Ok(List.new())
-    }
-
-    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
-        if max == 0 { return Err(bad_max()) }
-        while true {
-            self.wait(READY_READ, dl, "read")?
-            let n = sys.read_fd(self.fd, max as i64)
-            if n >= 0 { return Ok(sys.take()) }
-            if os.err_kind(n) != 1 { return Err(ioerror.from_status("read", n)) }
-        }
-        Ok(List.new())
-    }
+    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io { desc.wait_read(self.fd, max) }
+    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock { desc.wait_read_by(self.fd, max, dl) }
 }
 
 impl Writer for Fd {
-    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
-        if data.len() == 0 { return Ok(0) }
-        if self.fd == 1 || self.fd == 2 { return std_write(self.fd, data) }
-        while true {
-            self.in_time(READY_WRITE, "write")?
-            sys.send(data)
-            let n = os.fd_write(self.fd)
-            if n >= 0 { return Ok(n as usize) }
-            if os.err_kind(n) != 1 { return Err(ioerror.from_status("write", n)) }
-            let w = os.fd_wait(self.fd, READY_WRITE, -1)
-            if w < 0 { return Err(ioerror.from_status("write", w)) }
-        }
-        Ok(0)
-    }
-
-    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock {
-        if data.len() == 0 { return Ok(0) }
-        while true {
-            self.wait(READY_WRITE, dl, "write")?
-            if self.fd == 1 || self.fd == 2 { return std_write(self.fd, data) }
-            sys.send(data)
-            let n = os.fd_write(self.fd)
-            if n >= 0 { return Ok(n as usize) }
-            if os.err_kind(n) != 1 { return Err(ioerror.from_status("write", n)) }
-        }
-        Ok(0)
-    }
-
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { desc.wait_write(self.fd, data) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { desc.wait_write_by(self.fd, data, dl) }
     fn flush(inout self) -> Result[(), ioerror.Error] uses io { Ok(()) }
-
     fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock { Ok(()) }
 }
 
-// stdout and stderr: through the core's write, which flushes `print` output first.
-private fn std_write(f: i32, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
-    sys.send(data)
-    let n = sys.write_fd(f)
-    if n < 0 { return Err(ioerror.from_status("write", n)) }
-    Ok(data.len())
+// ---- what closes itself
+
+// A descriptor that closes itself, a file and a connection are streams.
+
+impl Reader for desc.Owned {
+    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io { self.read(max) }
+    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock { self.read_by(max, dl) }
+}
+
+impl Writer for desc.Owned {
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.write(data) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.write_by(data, dl) }
+    fn flush(inout self) -> Result[(), ioerror.Error] uses io { Ok(()) }
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock { Ok(()) }
+}
+
+impl Reader for fs.OpenFile {
+    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io { self.h.read(max) }
+    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock { self.h.read_by(max, dl) }
+}
+
+impl Writer for fs.OpenFile {
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.h.write_by(data, dl) }
+    fn flush(inout self) -> Result[(), ioerror.Error] uses io { Ok(()) }
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock { Ok(()) }
+}
+
+impl Reader for net.Stream {
+    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io { self.h.read(max) }
+    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock { self.h.read_by(max, dl) }
+}
+
+impl Writer for net.Stream {
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.h.write_by(data, dl) }
+    fn flush(inout self) -> Result[(), ioerror.Error] uses io { Ok(()) }
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock { Ok(()) }
+}
+
+/// The end of a pipe that is read from. It closes itself when its last holder goes, as `fd.Owned` does.
+type PipeReader = { internal h: desc.Owned }
+
+/// The end of a pipe that is written to. The reader sees the end of the stream once every holder of it is gone, or it
+/// is closed.
+type PipeWriter = { internal h: desc.Owned }
+
+impl Copy for PipeReader { fn copy(self) -> PipeReader { PipeReader(self.h) } }
+impl Copy for PipeWriter { fn copy(self) -> PipeWriter { PipeWriter(self.h) } }
+
+impl PipeReader {
+    /// The reading end `h`, for one that came from elsewhere: `stream.PipeReader.of(fd.own(n))`.
+    fn of(h: desc.Owned) -> PipeReader { PipeReader(h) }
+    /// The descriptor number, for C and for what std does not cover (-1 once it is closed).
+    fn raw(self) -> i32 { self.h.raw() }
+    /// Close it now. Every later use is an error; closing twice does nothing.
+    fn close(self) -> Result[(), ioerror.Error] uses io { self.h.close() }
+    /// Between 1 and `max` bytes, or none when every writer is gone; waits until some are there.
+    fn read(self, max: usize) -> Result[List[u8], ioerror.Error] uses io { self.h.read(max) }
+    /// `read`, or `TimedOut` once `dl` passes with nothing read.
+    fn read_by(self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock { self.h.read_by(max, dl) }
+    /// Everything until every writer is gone.
+    fn read_all(self) -> Result[List[u8], ioerror.Error] uses io { self.h.read_all() }
+    /// `read` that `tok.cancel()` ends at once, with `Interrupted` and nothing read.
+    fn read_cancellable(self, max: usize, tok: task.CancellationToken) -> Result[List[u8], ioerror.Error] uses io, clock { self.h.using("read", |n: i32| tok.read_fd(n, max)) }
+}
+
+impl Reader for PipeReader {
+    fn read(inout self, max: usize) -> Result[List[u8], ioerror.Error] uses io { self.h.read(max) }
+    fn read_by(inout self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock { self.h.read_by(max, dl) }
+}
+
+impl PipeWriter {
+    /// The writing end `h`, for one that came from elsewhere: `stream.PipeWriter.of(fd.own(n))`.
+    fn of(h: desc.Owned) -> PipeWriter { PipeWriter(h) }
+    /// The descriptor number, for C and for what std does not cover (-1 once it is closed).
+    fn raw(self) -> i32 { self.h.raw() }
+    /// Close it now: the reader sees the end of the stream. Every later use is an error; closing twice does nothing.
+    fn close(self) -> Result[(), ioerror.Error] uses io { self.h.close() }
+    /// Writes some of `data` (at least one byte of it): how many bytes were written.
+    fn write(self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
+    /// `write`, or `TimedOut` once `dl` passes with nothing written.
+    fn write_by(self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.h.write_by(data, dl) }
+    /// All of `data`.
+    fn write_all(self, data: List[u8]) -> Result[(), ioerror.Error] uses io { self.h.write_all(data) }
+    /// `write` that `tok.cancel()` ends at once, with `Interrupted` and nothing written.
+    fn write_cancellable(self, data: List[u8], tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock { self.h.using("write", |n: i32| tok.write_fd(n, data)) }
+}
+
+impl Writer for PipeWriter {
+    fn write(inout self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
+    fn write_by(inout self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.h.write_by(data, dl) }
+    fn flush(inout self) -> Result[(), ioerror.Error] uses io { Ok(()) }
+    fn flush_by(inout self, dl: time.Deadline) -> Result[(), ioerror.Error] uses io, clock { Ok(()) }
+}
+
+/// A new pipe: what is written to `writer` is read from `reader`.
+type PipeEnds = { reader: PipeReader, writer: PipeWriter }
+
+fn pipe_ends() -> Result[PipeEnds, ioerror.Error] uses io {
+    let p = desc.pipe()?
+    Ok(PipeEnds(PipeReader(desc.own(p.r)), PipeWriter(desc.own(p.w))))
+}
+
+/// Our ends of a started program's stdin, stdout and stderr; None where it has no pipe to us.
+type ChildPipes = { stdin: Option[PipeWriter], stdout: Option[PipeReader], stderr: Option[PipeReader] }
+
+/// The pipes of `c`, which close themselves from now on: call it once, and don't use `c`'s numbers any more. Close
+/// `stdin` when the program has all its input, and `child.wait(c.pid)` for it in the end.
+fn child_pipes(c: child.Child) -> ChildPipes {
+    ChildPipes(if c.stdin >= 0 { Some(PipeWriter(desc.own(c.stdin))) } else { None },
+        if c.stdout >= 0 { Some(PipeReader(desc.own(c.stdout))) } else { None },
+        if c.stderr >= 0 { Some(PipeReader(desc.own(c.stderr))) } else { None })
 }
 
 // ---- sockets
@@ -443,38 +458,7 @@ private fn std_write(f: i32, data: List[u8]) -> Result[usize, ioerror.Error] use
 /// socket closed, otherwise). The socket is non-blocking, which Fd hides, so every deadline
 /// on it is exact. Close it with `close`; std/net's functions take `.raw()`.
 fn connect_by(a: net.Addr, dl: time.Deadline) -> Result[Fd, ioerror.Error] uses net, io, clock {
-    let n = os.sock_open(a.family, 1, true)
-    if n < 0 { return Err(ioerror.from_status("socket", n)) }
-    let s = Fd(n as i32)
-    sys.send(net.encode(a))
-    let c = os.sock_connect(s.raw())
-    if c < 0 {
-        if os.err_kind(c) != 2 {
-            let _ = s.close()
-            let mut m = String.from("cannot connect to ")
-            m.append(sys.to_string(net.text(a)))
-            m.push_str(": ")
-            m.append(sys.error_text(c))
-            return Err(ioerror.of(c, m))
-        }
-        match s.wait(READY_WRITE, dl, "connect") {
-            Ok(()) => {}
-            Err(e) => {
-                let _ = s.close()
-                return Err(e)
-            }
-        }
-        let r = os.sock_error(s.raw())
-        if r < 0 {
-            let _ = s.close()
-            let mut m = String.from("cannot connect to ")
-            m.append(sys.to_string(net.text(a)))
-            m.push_str(": ")
-            m.append(sys.error_text(r))
-            return Err(ioerror.of(r, m))
-        }
-    }
-    Ok(s)
+    Ok(Fd(net.connect_new(a, |s: i32| desc.wait_by(s, desc.READY_WRITE, dl, "connect"))?))
 }
 
 /// A connection accepted on `listener` (a std/net listening socket), with its peer.
@@ -484,19 +468,8 @@ type Conn = { fd: Fd, peer: net.Addr }
 /// non-blocking, as from `connect_by`. Works with a blocking or non-blocking listener; a
 /// connection reset before it was accepted is skipped.
 fn accept_by(listener: i32, dl: time.Deadline) -> Result[Conn, ioerror.Error] uses net, io, clock {
-    let l = Fd(listener)
-    while true {
-        l.wait(READY_READ, dl, "accept")?
-        let n = os.sock_accept(listener, true)
-        if n >= 0 {
-            let raw = sys.take()
-            return Ok(Conn(Fd(n as i32), net.decode(raw, 0, raw.len())))
-        }
-        let k = os.err_kind(n)
-        // another thread took it (would block), or it was reset before we got it
-        if k != 1 && k != 7 { return Err(ioerror.from_status("accept", n)) }
-    }
-    Err(ioerror.timed_out("accept"))
+    let s = net.accept_next(listener, || desc.wait_by(listener, desc.READY_READ, dl, "accept"))?
+    Ok(Conn(Fd(s.fd), s.peer))
 }
 
 /// No more writing on socket `s`: the peer reads end of stream (reading goes on).

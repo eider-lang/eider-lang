@@ -190,15 +190,12 @@ import std.task
 import std.time
 
 // Waits for an answer. It knows nothing about a time limit.
-fn ask(server: stream.Fd) -> Result[List[u8], ioerror.Error] uses io {
-    let mut s = server.copy()
-    s.read(1024)
-}
+fn ask(server: stream.PipeReader) -> Result[List[u8], ioerror.Error] uses io { server.read(1024) }
 
 fn main() uses io, clock {
     // a "server" that never answers
-    let line = stream.pipe().unwrap()
-    match task.within(time.millis(50), || ask(line.r)) {
+    let line = stream.pipe_ends().unwrap()
+    match task.within(time.millis(50), || ask(line.reader)) {
         Ok(answer) => io.out(answer)
         Err(e) => print("no answer: {e}")
     }

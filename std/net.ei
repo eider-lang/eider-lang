@@ -405,6 +405,221 @@ fn peek(s: i32, max: i64) -> Result[List[u8], ioerror.Error] uses net {
     Ok(sys.take())
 }
 
+// ---- sockets that close themselves
+
+/// A socket that takes connections. Like the other types here it closes itself when its last holder goes, as `fd.Owned`
+/// does, and a use after `close` is an error.
+type Listener = { internal h: fd.Owned }
+
+/// A connection, TCP or over a Unix or vsock address. It reads and writes like every stream (std/stream's `Reader` and
+/// `Writer`, `stream.buffered(c)`).
+type Stream = { internal h: fd.Owned }
+
+/// A UDP socket (or another that sends whole datagrams).
+type Udp = { internal h: fd.Owned }
+
+impl Copy for Listener { fn copy(self) -> Listener { Listener(self.h) } }
+impl Copy for Stream { fn copy(self) -> Stream { Stream(self.h) } }
+impl Copy for Udp { fn copy(self) -> Udp { Udp(self.h) } }
+
+/// Listen on `a` (port 0: a free one, which `local` tells), as a server usually does: with `REUSE_ADDR`, and up to 128
+/// connections that wait to be accepted.
+fn listen_on(a: Addr) -> Result[Listener, ioerror.Error] uses net { Ok(Listener(fd.own(listener(a, true)?))) }
+
+/// Connect to `a`. Under `task.within` it ends when the time is up.
+fn connect_to(a: Addr) -> Result[Stream, ioerror.Error] uses net, io {
+    Ok(Stream(fd.own(connect_new(a, |s: i32| fd.wait_now(s, fd.READY_WRITE, "connect"))?)))
+}
+
+/// `connect_to`, or `TimedOut` once `dl` passes.
+fn connect_to_by(a: Addr, dl: time.Deadline) -> Result[Stream, ioerror.Error] uses net, io, clock {
+    Ok(Stream(fd.own(connect_new(a, |s: i32| fd.wait_by(s, fd.READY_WRITE, dl, "connect"))?)))
+}
+
+/// `connect_to` that `tok.cancel()` ends at once, with `Interrupted`.
+fn connect_to_cancellable(a: Addr, tok: task.CancellationToken) -> Result[Stream, ioerror.Error] uses net, io, clock {
+    Ok(Stream(fd.own(connect_new(a, |s: i32| tok.wait_for(s, fd.READY_WRITE, time.never(), "connect"))?)))
+}
+
+/// A UDP socket on `a` (port 0: a free one).
+fn udp_on(a: Addr) -> Result[Udp, ioerror.Error] uses net {
+    let s = fd.own(socket(a.family, DATAGRAM, true)?)
+    bind(s.raw(), a)?
+    Ok(Udp(s))
+}
+
+impl Listener {
+    /// The listening socket `h`, for one that came from elsewhere, such as `net.recv_fds` or C (`fd.own(n)`).
+    fn of(h: fd.Owned) -> Result[Listener, ioerror.Error] uses io {
+        fd.set_nonblocking(h.raw(), true)?
+        Ok(Listener(h))
+    }
+    /// The next connection; waits for one. Under `task.within` it ends when the time is up.
+    fn accept(self) -> Result[Stream, ioerror.Error] uses net, io {
+        self.h.using("accept", |l: i32| accepted(l, || fd.wait_now(l, fd.READY_READ, "accept")))
+    }
+    /// `accept`, or `TimedOut` once `dl` passes.
+    fn accept_by(self, dl: time.Deadline) -> Result[Stream, ioerror.Error] uses net, io, clock {
+        self.h.using("accept", |l: i32| accepted(l, || fd.wait_by(l, fd.READY_READ, dl, "accept")))
+    }
+    /// `accept` that `tok.cancel()` ends at once, with `Interrupted`.
+    fn accept_cancellable(self, tok: task.CancellationToken) -> Result[Stream, ioerror.Error] uses net, io, clock {
+        self.h.using("accept", |l: i32| accepted(l, || tok.wait_for(l, fd.READY_READ, time.never(), "accept")))
+    }
+    /// An option of the socket (`REUSE_PORT`, `NODELAY`, ...), as `net.set_option`.
+    fn set_option(self, opt: i32, value: i64) -> Result[(), ioerror.Error] uses net {
+        self.h.using("set an option", |s: i32| {
+            set_option(s, opt, value)?
+            Ok(())
+        })
+    }
+    fn get_option(self, opt: i32) -> Result[i64, ioerror.Error] uses net { self.h.using("get an option", |s: i32| get_option(s, opt)) }
+    /// The address of this side.
+    fn local(self) -> Result[Addr, ioerror.Error] uses net { self.h.using("local address", |s: i32| local_addr(s)) }
+    /// The descriptor number, for C and for what std does not cover (-1 once it is closed).
+    fn raw(self) -> i32 { self.h.raw() }
+    /// Stop listening now.
+    fn close(self) -> Result[(), ioerror.Error] uses io { self.h.close() }
+}
+
+private fn accepted[uses E](l: i32, wait: fn() -> Result[(), ioerror.Error] uses E) -> Result[Stream, ioerror.Error] uses E, net {
+    Ok(Stream(fd.own(accept_next(l, wait)?.fd)))
+}
+
+impl Stream {
+    /// The connected socket `h`, for one that came from elsewhere, such as `net.recv_fds`, `net.pair` or C (`fd.own(n)`).
+    fn of(h: fd.Owned) -> Result[Stream, ioerror.Error] uses io {
+        fd.set_nonblocking(h.raw(), true)?
+        Ok(Stream(h))
+    }
+    /// Between 1 and `max` bytes, or none when the other side is done; waits until some are there.
+    fn read(self, max: usize) -> Result[List[u8], ioerror.Error] uses io { self.h.read(max) }
+    /// `read`, or `TimedOut` once `dl` passes with nothing read.
+    fn read_by(self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock { self.h.read_by(max, dl) }
+    /// `read` that `tok.cancel()` ends at once, with `Interrupted` and nothing read.
+    fn read_cancellable(self, max: usize, tok: task.CancellationToken) -> Result[List[u8], ioerror.Error] uses io, clock { self.h.using("read", |s: i32| tok.read_fd(s, max)) }
+    /// Everything until the other side is done.
+    fn read_all(self) -> Result[List[u8], ioerror.Error] uses io { self.h.read_all() }
+    /// Writes some of `data` (at least one byte of it): how many bytes were written.
+    fn write(self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
+    /// `write`, or `TimedOut` once `dl` passes with nothing written.
+    fn write_by(self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.h.write_by(data, dl) }
+    /// `write` that `tok.cancel()` ends at once, with `Interrupted` and nothing written.
+    fn write_cancellable(self, data: List[u8], tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock { self.h.using("write", |s: i32| tok.write_fd(s, data)) }
+    /// All of `data`.
+    fn write_all(self, data: List[u8]) -> Result[(), ioerror.Error] uses io { self.h.write_all(data) }
+    /// We are done writing: the other side reads the end of the stream. Reading goes on.
+    fn shutdown_write(self) -> Result[(), ioerror.Error] uses net {
+        self.h.using("shutdown", |s: i32| {
+            shutdown(s, SHUT_WRITE)?
+            Ok(())
+        })
+    }
+    /// The address of the other side.
+    fn peer(self) -> Result[Addr, ioerror.Error] uses net { self.h.using("peer address", |s: i32| peer_addr(s)) }
+    /// An option of the socket (`REUSE_PORT`, `NODELAY`, ...), as `net.set_option`.
+    fn set_option(self, opt: i32, value: i64) -> Result[(), ioerror.Error] uses net {
+        self.h.using("set an option", |s: i32| {
+            set_option(s, opt, value)?
+            Ok(())
+        })
+    }
+    fn get_option(self, opt: i32) -> Result[i64, ioerror.Error] uses net { self.h.using("get an option", |s: i32| get_option(s, opt)) }
+    /// The address of this side.
+    fn local(self) -> Result[Addr, ioerror.Error] uses net { self.h.using("local address", |s: i32| local_addr(s)) }
+    /// The descriptor number, for C and for what std does not cover (-1 once it is closed).
+    fn raw(self) -> i32 { self.h.raw() }
+    /// Close it now.
+    fn close(self) -> Result[(), ioerror.Error] uses io { self.h.close() }
+}
+
+impl Udp {
+    /// The datagram socket `h`, for one that came from elsewhere, such as C (`fd.own(n)`).
+    fn of(h: fd.Owned) -> Result[Udp, ioerror.Error] uses io {
+        fd.set_nonblocking(h.raw(), true)?
+        Ok(Udp(h))
+    }
+    /// The next datagram (its first `max` bytes) and who sent it; waits for one.
+    fn recv_from(self, max: usize) -> Result[Datagram, ioerror.Error] uses net, io {
+        self.h.using("recvfrom", |s: i32| next_datagram(s, max, || fd.wait_now(s, fd.READY_READ, "recvfrom")))
+    }
+    /// `recv_from`, or `TimedOut` once `dl` passes.
+    fn recv_from_by(self, max: usize, dl: time.Deadline) -> Result[Datagram, ioerror.Error] uses net, io, clock {
+        self.h.using("recvfrom", |s: i32| next_datagram(s, max, || fd.wait_by(s, fd.READY_READ, dl, "recvfrom")))
+    }
+    /// `recv_from` that `tok.cancel()` ends at once, with `Interrupted`.
+    fn recv_from_cancellable(self, max: usize, tok: task.CancellationToken) -> Result[Datagram, ioerror.Error] uses net, io, clock {
+        self.h.using("recvfrom", |s: i32| next_datagram(s, max, || tok.wait_for(s, fd.READY_READ, time.never(), "recvfrom")))
+    }
+    /// One datagram to `to`.
+    fn send_to(self, data: List[u8], to: Addr) -> Result[(), ioerror.Error] uses net, io {
+        self.h.using("sendto", |s: i32| {
+            while try_send_to(s, data, to)?.is_none() { fd.wait_now(s, fd.READY_WRITE, "sendto")? }
+            Ok(())
+        })
+    }
+    /// An option of the socket (`REUSE_PORT`, `NODELAY`, ...), as `net.set_option`.
+    fn set_option(self, opt: i32, value: i64) -> Result[(), ioerror.Error] uses net {
+        self.h.using("set an option", |s: i32| {
+            set_option(s, opt, value)?
+            Ok(())
+        })
+    }
+    fn get_option(self, opt: i32) -> Result[i64, ioerror.Error] uses net { self.h.using("get an option", |s: i32| get_option(s, opt)) }
+    /// The address of this side.
+    fn local(self) -> Result[Addr, ioerror.Error] uses net { self.h.using("local address", |s: i32| local_addr(s)) }
+    /// The descriptor number, for C and for what std does not cover (-1 once it is closed).
+    fn raw(self) -> i32 { self.h.raw() }
+    /// Close it now.
+    fn close(self) -> Result[(), ioerror.Error] uses io { self.h.close() }
+}
+
+private fn next_datagram[uses E](s: i32, max: usize, wait: fn() -> Result[(), ioerror.Error] uses E) -> Result[Datagram, ioerror.Error] uses E, net {
+    while true {
+        match try_recv_from(s, max as i64)? {
+            Some(d) => { return Ok(d) }
+            None => wait()?
+        }
+    }
+    Err(ioerror.timed_out("recvfrom"))
+}
+
+/// A new non-blocking stream socket, connected to `a`; `wait` waits until it can be written to.
+internal fn connect_new[uses E](a: Addr, wait: fn(i32) -> Result[(), ioerror.Error] uses E) -> Result[i32, ioerror.Error] uses E, net {
+    let s = socket(a.family, STREAM, true)?
+    match connected(s, a, wait) {
+        Ok(_) => Ok(s)
+        Err(e) => {
+            os.fd_release(s)
+            Err(e)
+        }
+    }
+}
+
+private fn connected[uses E](s: i32, a: Addr, wait: fn(i32) -> Result[(), ioerror.Error] uses E) -> Result[(), ioerror.Error] uses E, net {
+    sys.send(encode(a))
+    let mut c = os.sock_connect(s)
+    if c < 0 && os.err_kind(c) == 2 {
+        wait(s)?
+        c = os.sock_error(s)
+    }
+    if c < 0 { return Err(ioerror.about("cannot connect to", text(a), c)) }
+    Ok(())
+}
+
+/// The next connection on `l`, non-blocking; `wait` waits until there may be one.
+internal fn accept_next[uses E](l: i32, wait: fn() -> Result[(), ioerror.Error] uses E) -> Result[Accepted, ioerror.Error] uses E, net {
+    while true {
+        wait()?
+        let n = os.sock_accept(l, true)
+        if n >= 0 { return Ok(Accepted(n as i32, take_addr())) }
+        let k = os.err_kind(n)
+        // another thread took it (would block), or it was reset before we got it
+        if k != 1 && k != 7 { return Err(error("accept", n)) }
+    }
+    Err(ioerror.timed_out("accept"))
+}
+
 /// What `recv_fds` got: the bytes, and the descriptors that came with them.
 type WithFds = { data: List[u8], fds: List[fd.Owned] }
 

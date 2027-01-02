@@ -198,6 +198,7 @@ Don't guess at the rest. Look it up:
 |---|---|
 | The language in running code | [tour](docs/site/guide/tour.md) |
 | Coming from Rust, Go, Zig, C or TypeScript | [coming from](docs/site/guide/coming-from.md) |
+| Files and connections | [files and connections](docs/site/guide/files-and-connections.md) |
 | Memory, errors, concurrency, tests | [memory](docs/site/guide/memory.md), [errors](docs/site/guide/errors.md), [concurrency](docs/site/guide/concurrency.md), [testing](docs/site/guide/testing.md) |
 | The standard library | the source with its doc comments: `std/` in the toolchain that `eider toolchain show` names |
 | Every command and option | `eider help`, `eider eiderc --help`, `eider eider-pkg --help` |

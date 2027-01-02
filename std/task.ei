@@ -161,6 +161,26 @@ impl CancellationToken {
         Ok(self.wait_on(f, interest, -1, 0, dl)? != 0)
     }
 
+    /// `wait_fd`, or an error that says what was done: Interrupted when the token was cancelled, TimedOut when its time or `dl` is up.
+    internal fn wait_for(self, n: i32, interest: i32, dl: time.Deadline, what: str) -> Result[(), ioerror.Error] uses io, clock {
+        match self.wait_fd(n, interest, dl) {
+            Ok(true) => Ok(())
+            Ok(false) => Err(ioerror.timed_out(what))
+            Err(e) => {
+                if e.kind == ioerror.TimedOut { return Err(ioerror.timed_out(what)) }
+                Err(ioerror.Error(e.kind, "{what}: {e.message}", e.code))
+            }
+        }
+    }
+
+    internal fn read_fd(self, n: i32, max: usize) -> Result[List[u8], ioerror.Error] uses io, clock {
+        fd.read_when(n, max, |again: bool| self.wait_for(n, fd.READY_READ, time.never(), "read"))
+    }
+
+    internal fn write_fd(self, n: i32, data: List[u8]) -> Result[usize, ioerror.Error] uses io, clock {
+        fd.write_when(n, data, |again: bool| self.wait_for(n, fd.READY_WRITE, time.never(), "write"))
+    }
+
     /// `wait_fd` for two descriptors at once, which must differ: what each is ready for, as `fd.wait_ready2` says it. Both zero:
     /// `dl` passed.
     fn wait_fds(self, a: i32, for_a: i32, b: i32, for_b: i32, dl: time.Deadline) -> Result[fd.Ready2, ioerror.Error] uses io, clock {

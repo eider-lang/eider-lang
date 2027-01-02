@@ -4,6 +4,7 @@
 
 import core.sys
 import core.os
+import std.atomic
 import std.ioerror
 import std.time
 import std.sync
@@ -119,31 +120,41 @@ fn close(fd: i32) -> Result[bool, ioerror.Error] uses io {
 }
 
 /// A descriptor that closes itself: the typed handle for a C resource (docs/site/reference/unsafe-contract.md,
-/// "Owning a C resource"). It is closed exactly once, when its last holder goes: at the end of its scope, on an early
+/// "Owning a C resource"), and what `fs.File`, `net.Listener`, `net.Stream`, `net.Udp` and the ends of a pipe are made
+/// of. It is closed exactly once: by `close`, or when its last holder goes: at the end of its scope, on an early
 /// `return` or `?`, when it is overwritten, or when the last copy goes (a copy made by binding or passing is the same
-/// descriptor, not a second one, so it cannot be closed twice or used after it was closed). Keep it in a variable
-/// (an unnamed value is dropped at once). Its `Drop` ignores the result of the close; call `sync` first for a file
-/// whose data must be safely on disk. A trap does not run drops (`Task.catch` leaks it); the kernel closes it when the
-/// process ends. Take the raw number with `raw` for the calls above; do not close that number yourself.
-type Owned = { internal fd: i32, internal own: Mutex[Closer] }
+/// descriptor, not a second one). After `close` every use through it or a copy is an error, and can't reach a descriptor
+/// that the system has given to something else since. Keep it in a variable (an unnamed value is dropped at once). Its
+/// `Drop` ignores the result of the close; sync a file first whose data must be safely on disk. A trap does not run
+/// drops (`Task.catch` leaks it); the kernel closes it when the process ends. Take the raw number with `raw` for the
+/// calls of this module; do not close that number yourself.
+type Owned = { internal fd: i32, internal st: atomic.Atomic, internal own: Mutex[Closer] }
 
-/// What the copies of an `Owned` share, so that the descriptor is closed once, when the last of
-/// them goes. Part of `Owned`'s representation, not something to make by hand (`own` makes both).
-internal type Closer = { fd: i32 }
+/// What the copies of an `Owned` share besides its state `st`, so that the descriptor is closed when the last of them
+/// goes. Part of `Owned`'s representation, not something to make by hand (`own` makes it).
+internal type Closer = { fd: i32, st: atomic.Atomic }
+
+/// `Owned.st`: how many calls use the descriptor now, and CLOSED more once `close` was called. No call is added after that,
+/// so CLOSED alone is reached once, and whoever reaches it closes the descriptor.
+private const CLOSED: i64 = 4294967296
 
 impl Drop for Closer {
     fn drop(inout self) {
-        if self.fd >= 0 { os.fd_release(self.fd) }
+        if self.fd >= 0 && self.st.load(atomic.Acquire) != CLOSED { os.fd_release(self.fd) }
     }
 }
 
 /// `f.copy()` is the same descriptor, like any other copy of the handle (`fd.dup` makes a second one).
 impl Copy for Owned {
-    fn copy(self) -> Owned { Owned(self.fd, self.own) }
+    fn copy(self) -> Owned { Owned(self.fd, self.st, self.own) }
 }
 
-/// Take ownership of descriptor `n` (a number just made by `open`, `pipe`, `dup`, ...): it closes when the `Owned` goes.
-fn own(n: i32) -> Owned { Owned(n, Mutex.new(Closer(n))) }
+/// Take ownership of descriptor `n` (a number just made by `open`, `pipe`, `dup`, ... or that came from C): it closes
+/// when the `Owned` goes.
+fn own(n: i32) -> Owned {
+    let st = atomic.new(0)
+    Owned(n, st, Mutex.new(Closer(n, st)))
+}
 
 /// `open`, as a descriptor that closes itself.
 fn open_owned(path: List[u8], flags: i32, mode: i32) -> Result[Owned, ioerror.Error] uses fs {
@@ -152,8 +163,172 @@ fn open_owned(path: List[u8], flags: i32, mode: i32) -> Result[Owned, ioerror.Er
 }
 
 impl Owned {
-    /// The descriptor number, for the functions of this module. It is valid as long as the `Owned` lives.
-    fn raw(self) -> i32 { self.fd }
+    /// The descriptor number, for the functions of this module, std/poll and C. It is valid as long as the `Owned`
+    /// lives and is not closed (-1 after that).
+    fn raw(self) -> i32 { if self.st.load(atomic.Acquire) >= CLOSED { -1 } else { self.fd } }
+
+    /// Close it now. Calls that use it in other tasks at this moment end as they would have, and the last of them closes
+    /// it (to end a wait, use a deadline or a cancellation token). Closing twice does nothing.
+    fn close(self) -> Result[(), ioerror.Error] uses io {
+        // closed before, or the last call that uses it will close it
+        if self.add(CLOSED) != 0 { return Ok(()) }
+        let r = os.fd_close(self.fd)
+        if r < 0 { return Err(error("close", r)) }
+        Ok(())
+    }
+
+    // `n` more in the state: what it was, or -1 when it is closed
+    private fn add(self, n: i64) -> i64 {
+        let mut was = self.st.load(atomic.Acquire)
+        while was < CLOSED {
+            match self.st.compare_exchange(was, was + n, atomic.AcqRel) {
+                Ok(_) => { return was }
+                Err(now) => { was = now }
+            }
+        }
+        -1
+    }
+
+    // The number, which stays this descriptor until `leave`, whoever closes it meanwhile. An error once it is closed.
+    private fn enter(self, what: str) -> Result[i32, ioerror.Error] {
+        if self.add(1) < 0 { return Err(ioerror.new(ioerror.InvalidInput, "{what}: it is closed")) }
+        Ok(self.fd)
+    }
+
+    private fn leave(self) {
+        if self.st.sub(1, atomic.AcqRel) == CLOSED + 1 { os.fd_release(self.fd) }
+    }
+
+    /// `f` with the number, which stays this descriptor until `f` is done, whoever closes it meanwhile. An error once it is closed.
+    internal fn using[T, uses E](self, what: str, f: fn(i32) -> Result[T, ioerror.Error] uses E) -> Result[T, ioerror.Error] uses E {
+        let r = f(self.enter(what)?)
+        self.leave()
+        r
+    }
+
+    /// Between 1 and `max` bytes, or none at the end; waits until some are there.
+    fn read(self, max: usize) -> Result[List[u8], ioerror.Error] uses io {
+        let r = wait_read(self.enter("read")?, max)
+        self.leave()
+        r
+    }
+
+    /// `read`, or `TimedOut` once `dl` passes with nothing read.
+    fn read_by(self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
+        let r = wait_read_by(self.enter("read")?, max, dl)
+        self.leave()
+        r
+    }
+
+    /// Everything up to the end.
+    fn read_all(self) -> Result[List[u8], ioerror.Error] uses io {
+        let mut out: List[u8] = List.new()
+        while true {
+            let b = self.read(65536)?
+            if b.len() == 0 { break }
+            for x in b { out.push(x) }
+        }
+        Ok(out)
+    }
+
+    /// Writes some of `data` (at least one byte of it): how many bytes were written.
+    fn write(self, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
+        let r = wait_write(self.enter("write")?, data)
+        self.leave()
+        r
+    }
+
+    /// `write`, or `TimedOut` once `dl` passes with nothing written.
+    fn write_by(self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock {
+        let r = wait_write_by(self.enter("write")?, data, dl)
+        self.leave()
+        r
+    }
+
+    /// All of `data`.
+    fn write_all(self, data: List[u8]) -> Result[(), ioerror.Error] uses io {
+        let mut at: usize = 0
+        while at < data.len() { at += self.write(if at == 0 { data } else { data.slice(at, data.len()) })? }
+        Ok(())
+    }
+}
+
+private const NO_DEADLINE: i64 = 9223372036854775807
+
+/// Under a deadline (std/task `within`) a call that could block waits here first, where the deadline ends it.
+internal fn in_time(n: i32, interest: i32, what: str) -> Result[(), ioerror.Error] uses io {
+    if os.until() == NO_DEADLINE && !os.can_stop() { return Ok(()) }
+    wait_now(n, interest, what)
+}
+
+/// Waits until `n` is ready for `interest`.
+internal fn wait_now(n: i32, interest: i32, what: str) -> Result[(), ioerror.Error] uses io {
+    let r = os.fd_wait(n, interest, -1)
+    if r < 0 { return Err(error(what, r)) }
+    Ok(())
+}
+
+/// `wait_now`, or TimedOut once `dl` passes.
+internal fn wait_by(n: i32, interest: i32, dl: time.Deadline, what: str) -> Result[(), ioerror.Error] uses io, clock {
+    while true {
+        let r = os.fd_wait_ns(n, interest, dl.timeout_ns())
+        if r < 0 { return Err(error(what, r)) }
+        if r > 0 { return Ok(()) }
+        if dl.expired() { return Err(ioerror.timed_out(what)) }
+    }
+    Ok(())
+}
+
+/// Reads when something is there, in either mode of the descriptor: `wait` is called before each try.
+internal fn read_when[uses E](n: i32, max: usize, wait: fn(bool) -> Result[(), ioerror.Error] uses E) -> Result[List[u8], ioerror.Error] uses E, io {
+    if max == 0 { return Err(ioerror.new(ioerror.InvalidInput, "read: max must be at least 1")) }
+    let mut again = false
+    while true {
+        wait(again)?
+        let r = sys.read_fd(n, max as i64)
+        if r >= 0 { return Ok(sys.take()) }
+        if !would_block(r) { return Err(error("read", r)) }
+        again = true
+    }
+    Ok(List.new())
+}
+
+/// Writes when there is room, as `read_when` reads. stdout and stderr go through the core's write, which flushes what
+/// `print` has buffered first.
+internal fn write_when[uses E](n: i32, data: List[u8], wait: fn(bool) -> Result[(), ioerror.Error] uses E) -> Result[usize, ioerror.Error] uses E, io {
+    if data.len() == 0 { return Ok(0) }
+    let mut again = false
+    while true {
+        wait(again)?
+        sys.send(data)
+        if n == 1 || n == 2 {
+            let r = sys.write_fd(n)
+            if r < 0 { return Err(error("write", r)) }
+            return Ok(data.len())
+        }
+        let r = os.fd_write(n)
+        if r >= 0 { return Ok(r as usize) }
+        if !would_block(r) { return Err(error("write", r)) }
+        again = true
+    }
+    Ok(0)
+}
+
+internal fn wait_read(n: i32, max: usize) -> Result[List[u8], ioerror.Error] uses io {
+    read_when(n, max, |again: bool| if again { wait_now(n, READY_READ, "read") } else { in_time(n, READY_READ, "read") })
+}
+
+internal fn wait_read_by(n: i32, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock {
+    read_when(n, max, |again: bool| wait_by(n, READY_READ, dl, "read"))
+}
+
+internal fn wait_write(n: i32, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
+    // (stdout and stderr don't wait)
+    write_when(n, data, |again: bool| if again { wait_now(n, READY_WRITE, "write") } else if n == 1 || n == 2 { Ok(()) } else { in_time(n, READY_WRITE, "write") })
+}
+
+internal fn wait_write_by(n: i32, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock {
+    write_when(n, data, |again: bool| wait_by(n, READY_WRITE, dl, "write"))
 }
 
 /// Up to `max` bytes (one read, at most 1 MiB); empty at end of file.
@@ -251,17 +426,8 @@ fn write(fd: i32, data: List[u8]) -> Result[i64, ioerror.Error] uses io {
 
 /// Write all of `data` (blocking descriptors).
 fn write_all(fd: i32, data: List[u8]) -> Result[bool, ioerror.Error] uses io {
-    let mut rest = data.copy()
-    while rest.len() > 0 {
-        let n = write(fd, rest)?
-        let mut next: List[u8] = List.new()
-        let mut i = n as usize
-        while i < rest.len() {
-            next.push(rest[i])
-            i += 1
-        }
-        rest = next
-    }
+    let mut at: usize = 0
+    while at < data.len() { at += write(fd, if at == 0 { data } else { data.slice(at, data.len()) })? as usize }
     Ok(true)
 }
 

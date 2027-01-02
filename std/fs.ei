@@ -435,6 +435,66 @@ fn temp_dir(start: List[u8]) -> Result[List[u8], ioerror.Error] uses fs {
     Ok(sys.take())
 }
 
+// ---- open files
+
+/// An open file. It closes itself when its last holder goes, as `fd.Owned` does; `close` does it earlier and says
+/// whether it worked. It is a stream too: with std/stream, `stream.buffered(f)` reads lines. To read or write a whole
+/// file at once, `fs.read` and `fs.write` are shorter.
+type OpenFile = { internal h: fd.Owned }
+
+impl Copy for OpenFile { fn copy(self) -> OpenFile { OpenFile(self.h) } }
+
+/// Open an existing file for reading.
+fn open_file(path: List[u8]) -> Result[OpenFile, ioerror.Error] uses fs { open_file_with(path, fd.READ, 0) }
+
+/// Create a file for writing, or empty one that is there.
+fn create_file(path: List[u8]) -> Result[OpenFile, ioerror.Error] uses fs { open_file_with(path, fd.WRITE | fd.CREATE | fd.TRUNCATE, 420) }
+
+/// Open a file to write at its end, created if it is missing.
+fn append_file(path: List[u8]) -> Result[OpenFile, ioerror.Error] uses fs { open_file_with(path, fd.WRITE | fd.CREATE | fd.APPEND, 420) }
+
+/// Open `path` with std/fd's flags (`fd.READ_WRITE | fd.CREATE`, ...); `mode` is the permission bits of a file that it
+/// creates, less what the umask takes away.
+fn open_file_with(path: List[u8], flags: i32, mode: i32) -> Result[OpenFile, ioerror.Error] uses fs { Ok(OpenFile(fd.open_owned(path, flags, mode)?)) }
+
+impl OpenFile {
+    /// The open file `h`, for one that came from elsewhere, such as `net.recv_fds`, `fs.temp_file` or C (`fd.own(n)`).
+    fn of(h: fd.Owned) -> OpenFile { OpenFile(h) }
+    /// Between 1 and `max` bytes, or none at the end of the file.
+    fn read(self, max: usize) -> Result[List[u8], ioerror.Error] uses io { self.h.read(max) }
+    /// Everything from here to the end.
+    fn read_all(self) -> Result[List[u8], ioerror.Error] uses io { self.h.read_all() }
+    /// Writes some of `data` (at least one byte of it): how many bytes were written.
+    fn write(self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
+    /// All of `data`.
+    fn write_all(self, data: List[u8]) -> Result[(), ioerror.Error] uses io { self.h.write_all(data) }
+    /// Up to `max` bytes at `offset`; where `read` goes on doesn't change.
+    fn read_at(self, max: usize, offset: i64) -> Result[List[u8], ioerror.Error] uses io { self.h.using("read", |n: i32| fd.read_at(n, max as i64, offset)) }
+    /// `data` at `offset`: how many bytes were written.
+    fn write_at(self, data: List[u8], offset: i64) -> Result[usize, ioerror.Error] uses io {
+        self.h.using("write", |n: i32| Ok(fd.write_at(n, data, offset)? as usize))
+    }
+    /// Go to `offset` from `origin` (`fd.FROM_START`, `fd.FROM_CURRENT`, `fd.FROM_END`): the new place from the start.
+    fn seek(self, offset: i64, origin: i32) -> Result[i64, ioerror.Error] uses io { self.h.using("seek", |n: i32| fd.seek(n, offset, origin)) }
+    /// Returns when the file is safely on disk. `data_only`: its contents, and of the rest only what is needed to read them.
+    fn sync(self, data_only: bool) -> Result[(), ioerror.Error] uses fs { self.h.using("sync", |n: i32| done(if data_only { fd.sync_data(n) } else { fd.sync(n) })) }
+    /// Cut the file off at `size` bytes, or fill it up to that with zeros.
+    fn truncate(self, size: i64) -> Result[(), ioerror.Error] uses fs { self.h.using("truncate", |n: i32| done(fd.truncate(n, size))) }
+    /// Everything the system says about it: size, permissions, owner, times.
+    fn info(self) -> Result[fd.Info, ioerror.Error] uses fs { self.h.using("info", |n: i32| fd.info(n)) }
+    /// Its permission bits.
+    fn chmod(self, mode: i32) -> Result[(), ioerror.Error] uses fs { self.h.using("chmod", |n: i32| done(fd.chmod(n, mode))) }
+    /// The descriptor number, for std/fd, std/poll and C (-1 once it is closed).
+    fn raw(self) -> i32 { self.h.raw() }
+    /// Close it now.
+    fn close(self) -> Result[(), ioerror.Error] uses io { self.h.close() }
+}
+
+private fn done(r: Result[bool, ioerror.Error]) -> Result[(), ioerror.Error] {
+    r?
+    Ok(())
+}
+
 /// A file made by `temp_file`: where it is, and the file, open for reading and writing.
 type TempFile = { path: List[u8], file: fd.Owned }
 
