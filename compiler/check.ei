@@ -2640,16 +2640,25 @@ private fn overlaps(c: C, r: u32, w: u32) -> bool {
 
 /// Remove the S_NOTEs from every block (they are the checker's own; lowering never sees them).
 private fn strip_notes(inout c: C) {
+    // per statement, whether `rf.share` has it: few are there, and every statement is asked for
+    let mut shares: List[bool] = List.filled(false, c.ir.stmts.len())
+    for sid in c.rf.share.keys() { shares[sid as usize] = true }
     for b in 0..c.ir.blocks.len() {
         let bl = c.ir.blocks[b]
+        let mut i0: u32 = 0
+        while i0 < bl.len {
+            let sid = c.ir.extra[(bl.start + i0) as usize] as usize
+            if shares[sid] || c.ir.stmts[sid].kind == ir.S_NOTE { break }
+            i0 += 1
+        }
+        if i0 == bl.len { continue }
+        // the statements before the first that changes the block stay where they are
         let mut out: List[u32] = List.new()
         let mut pend: List[u32] = List.new()
-        let mut changed = false
-        for i in 0..bl.len {
+        for i in i0..bl.len {
             let sid = c.ir.extra[(bl.start + i) as usize]
             let st = c.ir.stmts[sid as usize].copy()
             if st.kind == ir.S_NOTE {
-                changed = true
                 if st.a == N_WRITE {
                     match c.rf.refresh.get(st.b) {
                         Some(l) => {
@@ -2663,14 +2672,10 @@ private fn strip_notes(inout c: C) {
                 continue
             }
             out.push(sid)
-            match c.rf.share.get(sid) {
-                Some(l) => {
-                    changed = true
-                    for r in l {
-                        if !pend.contains(r) { pend.push(r) }
-                    }
+            if shares[sid as usize] {
+                for r in c.rf.share.get(sid).unwrap() {
+                    if !pend.contains(r) { pend.push(r) }
                 }
-                None => {}
             }
             if pend.len() > 0 {
                 // after the statement the pointer references it may have moved are set again:
@@ -2694,15 +2699,16 @@ private fn strip_notes(inout c: C) {
                 pend = List.new()
             }
         }
-        if !changed { continue }
-        if out.len() as u32 <= bl.len {
-            for i in 0..out.len() { c.ir.extra[(bl.start + i as u32) as usize] = out[i] }
-            c.ir.blocks[b] = ir.Block(bl.start, out.len() as u32)
-        } else {
-            let ns = c.ir.extra.len() as u32
+        let len = i0 + out.len() as u32
+        let mut start = bl.start.copy()
+        if len > bl.len {
+            start = c.ir.extra.len() as u32
+            for i in 0..i0 { c.ir.extra.push(c.ir.extra[(bl.start + i) as usize]) }
             for x in out { c.ir.extra.push(x) }
-            c.ir.blocks[b] = ir.Block(ns, out.len() as u32)
+        } else {
+            for i in 0..out.len() { c.ir.extra[(start + i0) as usize + i] = out[i] }
         }
+        c.ir.blocks[b] = ir.Block(start, len)
     }
 }
 
