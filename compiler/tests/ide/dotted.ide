@@ -84,10 +84,18 @@ refs
   compiler/tests/ide/lib/shapes.ei:30:36-30:41 -> 5 type Point
   compiler/tests/ide/lib/shapes.ei:30:42-30:43 -> 18 param x
   compiler/tests/ide/lib/shapes.ei:30:45-30:46 -> 19 param y
+  <prelude>:12:15-12:19 -> <prelude> param self
+  <prelude>:13:13-13:17 -> <prelude> variant Some
+  <prelude>:14:13-14:17 -> <prelude> variant None
   <prelude>:24:15-24:19 -> <prelude> param self
   <prelude>:25:13-25:17 -> <prelude> variant Some
   <prelude>:25:24-25:25 -> <prelude> local v
   <prelude>:26:13-26:17 -> <prelude> variant None
+  <prelude>:70:15-70:19 -> <prelude> param self
+  <prelude>:71:13-71:15 -> <prelude> variant Ok
+  <prelude>:71:22-71:23 -> <prelude> local v
+  <prelude>:72:13-72:16 -> <prelude> variant Err
+  <prelude>:72:23-72:30 -> <prelude> param default
 caps
   compiler/tests/ide/dotted.ei:16:17-16:23 uses fs
 types
@@ -135,4 +143,4 @@ types
   compiler/tests/ide/lib/shapes.ei:30:36-30:41 : shapes.Point
   compiler/tests/ide/lib/shapes.ei:30:42-30:43 : i32
   compiler/tests/ide/lib/shapes.ei:30:45-30:46 : i32
-  (5 types in <prelude>)
+  (13 types in <prelude>)
