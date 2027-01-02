@@ -12,7 +12,8 @@ may break compatibility. The release process: docs/site/tooling/releases.md.
 - The build cache keeps only what your programs need as they are now (#395). A build removes the version of the program that it replaces, and
   what belongs to deleted source files goes too. After ten edits of a small program the cache has 561 KB, where it had 3960 KB. Going back to an
   earlier version builds again what had changed. The size limit is now a quarter of the free space when that is less than 5 GB.
-- Faster compiler: `eider check` on a large program takes about half the time (#397, #399).
+- Faster compiler: `eider check` on a large program takes about half the time (#397, #399). Programs that compute tables
+  at compile time, as those that import `std.unicode` do, are checked faster too (#403).
 - Faster programs: sorting 500,000 Strings takes 0.42 s instead of 0.74 s, and records by a key 0.12 s instead of 0.63 s (#405). Going through a
   text byte by byte, writing numbers into text, base64, hex and JSON are up to 40% faster (#406).
 - Fixed: a function with a capability parameter (`[uses E]`) can be called with `sysadmin` (#400). It was refused with E0203.
