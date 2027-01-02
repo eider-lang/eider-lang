@@ -81,9 +81,9 @@ error[E0111]: unknown type `stream.Error`
    |               ^
   help: module `std.ioerror` has one: `ioerror.Error`; if `std.stream` had it in an earlier version, https://github.com/eider-lang/eider-lang/blob/main/CHANGELOG.md says what to write now
 error[E0401]: `?` can't convert the error type String into ioerror.Error
-  --> <root>/std/stream.ei:154:30
+  --> <root>/std/stream.ei:157:30
     |
-154 |         let n = w.write(rest)?
+157 |         let n = w.write(rest)?
     |                              ^
   help: give the text a kind: `.map_err(ioerror.invalid_input)?`, or `ioerror.invalid_data` for what was read
 error[E0401]: expected String, found ioerror.Error
