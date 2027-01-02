@@ -22,22 +22,24 @@
 //                      passes.ei, links.ei, kept.ei, testlog.ei): small, with their own hash at the end (`keep`)
 //   lto/               the linker's own ThinLTO cache (release builds; the linker prunes it)
 //   tmp/eiderc-*/      work directories (driver.ei), one per process
-//   trimmed            stamp: when the size limit was last applied
+//   trimmed            stamp: when `trim` last ran
 //
 // <k2> is the key's first two hex digits, so no directory grows large (fs.list sorts).
 //
 // Concurrency: an entry is made in the process's own work directory and renamed into place,
 // so another process sees no entry or a complete one; two processes making the same entry
 // both succeed and the last rename wins (the files are identical). A hit marks the entry used
-// (fd.touch). Eviction (`trim`) removes the least recently used entries until the cache is
-// under 90% of its limit, never one used in the last `GRACE_MS`, and re-checks an entry's time
-// just before removing it; a link that still loses an object to a concurrent `trim` or `clean`
+// (fd.touch). The cache keeps what the programs need as they are now (C1041): a build that makes a
+// new version of a program removes the one before (`replace`), and `trim` what no manifest names
+// (`sweep`), then the least recently used entries when the cache is over its limit all the same. It
+// removes none used in the last `GRACE_MS`, and re-checks an entry's time just before removing it; a link that still loses an object to a concurrent `trim` or `clean`
 // recompiles what is missing and links again (driver.ei).
 
 import core.sys
 import std.ioerror
 import std.bytes
 import std.fs
+import std.path as filepath
 import std.fd
 import std.io
 import std.env
@@ -69,6 +71,11 @@ private const GRACE_MS: i64 = 600000
 /// How long a graph or a test's pass that no run used stays.
 private const KEEP_MS: i64 = 2592000000
 
+/// An object or program that no manifest names (a library's, a compile-time program's) goes when it was not used for this
+/// long, and so does a program's manifest from another compiler than the one that built it last.
+private const UNNAMED_MS: i64 = 86400000
+/// A program is not removed this soon after its last use: another process may be about to start it.
+private const START_MS: i64 = 5000
 /// How often a build applies the size limit (`maybe_trim`).
 private const TRIM_EVERY_MS: i64 = 900000
 
@@ -701,18 +708,154 @@ fn human(n: u64) -> List[u8] {
     t
 }
 
+/// The limit for a cache of `size` bytes: `max`, and unless $EIDER_CACHE_MAX says so, at most a quarter of what is free on
+/// its disk and the cache itself.
+fn limit(cache: List[u8], size: u64, max: u64) -> u64 uses io, fs {
+    if max == 0 || env.get(s("EIDER_CACHE_MAX")).unwrap_or(List.new()).len() > 0 { return max }
+    match fs.statvfs(cache) {
+        Ok(v) => {
+            let room = (v.available_bytes as u64 + size) / 4
+            if room < max { room } else { max }
+        }
+        Err(_) => max
+    }
+}
+
+// ------------------------------------------------------------------ what the programs need
+
+/// What a manifest (manifest.ei) says about the cache: the key of its program (`bin`), those of the objects it is linked
+/// from, those of its earlier versions that are still there, and which program it is (the key of its source file and
+/// options, whatever the compiler) with the source file's full path.
+type Needs = { bin: List[u8], objs: List[List[u8]], old: List[List[u8]], prog: List[u8], src: List[u8] }
+
+/// The needs in the manifest `text`, or None when it says nothing of the kind (one of Eider 0.14.0 or before).
+fn needs(text: List[u8]) -> Option[Needs] {
+    let mut out = Needs(List.new(), List.new(), List.new(), List.new(), List.new())
+    for l in bytes.split(text, 10) {
+        if l.len() < 2 || l[1] != 9 { continue }
+        if l[0] != 117 && l[0] != 111 && l[0] != 120 && l[0] != 98 { continue }
+        let f = bytes.split(l, 9)
+        if l[0] == 117 && f.len() == 3 { out.objs.push(f[2]) }
+        if l[0] == 111 && f.len() == 2 { out.objs.push(f[1]) }
+        if l[0] == 120 && f.len() == 2 { out.old.push(f[1]) }
+        if l[0] == 98 && f.len() == 4 {
+            out.bin = f[1]
+            out.prog = f[2]
+            out.src = f[3]
+        }
+    }
+    if out.bin.len() == 0 { None } else { Some(out) }
+}
+
+/// A program has a new version, `bin`: removes the ones before it, which the manifest `before` names, and returns those
+/// that have to stay a moment longer (START_MS), for the new manifest to name.
+fn replace(cache: List[u8], before: List[u8], bin: List[u8]) -> List[List[u8]] uses fs, clock {
+    let mut left: List[List[u8]] = List.new()
+    let n = match needs(before) {
+        Some(x) => x
+        None => { return left }
+    }
+    let mut was = n.old.copy()
+    was.push(n.bin)
+    for k in was {
+        if bytes.eq(k, bin) { continue }
+        let p = entry(cache, "bin", k, "")
+        match fd.stat_path(p, false) {
+            Ok(st) => { if time.wall_ns() - st.mtime_ns < START_MS * 1000000 || fs.remove_all(p).is_err() { left.push(k) } }
+            Err(_) => {}
+        }
+    }
+    left
+}
+
+/// Removes what no program needs any more: the manifest of a program whose source file is gone, or that another compiler
+/// has built since, with what only it named; and objects and programs that no manifest names.
+private fn sweep(cache: List[u8]) -> Trimmed uses fs, clock {
+    let now = time.wall_ns()
+    let ms: i64 = 1000000
+    let mut removed: u64 = 0
+    let mut freed: u64 = 0
+    let mans = files(fs.join(cache, s("man")))
+    let mut all: List[Option[Needs]] = List.new()
+    // the manifest of each program that was used last
+    let mut last: Map[List[u8], i64] = Map.new()
+    for m in mans {
+        let n = needs(fs.read(m.path).unwrap_or(List.new()))
+        match n {
+            Some(x) => { if last.get(x.prog).unwrap_or(0) < m.mtime_ns { last.insert(x.prog, m.mtime_ns) } }
+            None => {}
+        }
+        all.push(n)
+    }
+    // by key: whether a manifest that stays names it, or only ones that go
+    let mut named: Map[List[u8], bool] = Map.new()
+    for i in 0..mans.len() {
+        let m = mans[i]
+        let age = now - m.mtime_ns
+        let mut stays = age < KEEP_MS * ms
+        match all[i] {
+            Some(x) => {
+                if x.src.len() > 0 && age > GRACE_MS * ms && !fs.exists(x.src) { stays = false }
+                if age > UNNAMED_MS * ms && last.get(x.prog).unwrap_or(0) > m.mtime_ns { stays = false }
+                for k in x.objs { if stays || !named.contains(k) { named.insert(k, stays) } }
+                if stays || !named.contains(x.bin) { named.insert(x.bin, stays) }
+                for k in x.old { if !named.contains(k) { named.insert(k, false) } }
+            }
+            None => {}
+        }
+        if stays { continue }
+        let key = filepath.file_name(m.path).unwrap_or(List.new())
+        for k in ["man", "kept", "tree", "checks"] {
+            let p = entry(cache, k, key, "")
+            match fd.stat_path(p, false) {
+                Ok(st) => {
+                    if fs.remove_all(p).is_ok() {
+                        removed += 1
+                        freed += st.size as u64
+                    }
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    for kind in ["obj", "bin"] {
+        for f in files(fs.join(cache, s(kind))) {
+            let name = filepath.file_name(f.path).unwrap_or(List.new())
+            let key = if bytes.ends_with(name, s(".o")) { bytes.slice(name, 0, name.len() - 2) } else { name }
+            let keep = match named.get(key) {
+                Some(true) => { continue }
+                Some(false) => GRACE_MS
+                None => UNNAMED_MS
+            }
+            // (looked at again: a build may have used it since)
+            if now - f.mtime_ns < keep * ms { continue }
+            let fresh = match fd.stat_path(f.path, false) {
+                Ok(st) => st.mtime_ns != f.mtime_ns
+                Err(_) => true
+            }
+            if !fresh && fs.remove_all(f.path).is_ok() {
+                removed += 1
+                freed += f.size
+            }
+        }
+    }
+    Trimmed(removed, freed, 0)
+}
+
 /// What `trim` removed.
 type Trimmed = { files: u64, bytes: u64, left: u64 }
 
-/// Apply the size limit `max` (0: none) now: remove the least recently used objects, programs
-/// and manifests until the cache is under 90% of `max`, never an entry used in the last GRACE_MS;
-/// what is small by its age; and work directories left by processes that died
-/// (older than a day). lto/ counts toward the size but is the linker's to prune.
-fn trim(cache: List[u8], max: u64) -> Trimmed uses fs, clock {
+/// Remove now what no program needs (`sweep`), what is small by its age, and work directories left by
+/// processes that died (older than a day). Then the size limit `max0` (`limit`; 0: none), for a cache
+/// that is too large all the same: the least recently used objects, programs and manifests go
+/// until it is under 90% of it, never an entry used in the last GRACE_MS. lto/ counts toward the
+/// size but is the linker's to prune.
+fn trim(cache: List[u8], max0: u64) -> Trimmed uses io, fs, clock {
     let now = time.wall_ns()
     let stale = trim_tmp_only(cache)
-    let mut removed = stale.files.copy()
-    let mut freed = stale.bytes.copy()
+    let unneeded = sweep(cache)
+    let mut removed = stale.files + unneeded.files
+    let mut freed = stale.bytes + unneeded.bytes
     let mut size: u64 = 0
     let mut cands: List[File] = List.new()
     for k in large() {
@@ -730,6 +873,7 @@ fn trim(cache: List[u8], max: u64) -> Trimmed uses fs, clock {
             }
         }
     }
+    let max = limit(cache, size, max0)
     if max == 0 || size <= max { return Trimmed(removed, freed, size) }
     let low = max / 10 * 9
     let grace = GRACE_MS * 1000000
@@ -764,7 +908,6 @@ fn maybe_trim(cache: List[u8]) uses io, fs, clock {
         Some(m) => m
         None => DEFAULT_MAX
     }
-    if max == 0 { return }
     let stamp = fs.join(cache, s("trimmed"))
     let now = time.wall_ns()
     match fd.stat_path(stamp, false) {
@@ -857,7 +1000,7 @@ fn size_report(cache: List[u8]) -> List[u8] uses io, fs {
     bytes.append(inout l, s(" (limit "))
     match max_size() {
         Some(0) => { bytes.append(inout l, s("none")) }
-        Some(m) => { bytes.append(inout l, human(m)) }
+        Some(m) => { bytes.append(inout l, human(limit(cache, sum, m))) }
         None => { bytes.append(inout l, s("EIDER_CACHE_MAX does not parse")) }
     }
     bytes.append(inout l, s(", EIDER_CACHE_MAX)"))

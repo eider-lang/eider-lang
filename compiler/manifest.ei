@@ -10,12 +10,16 @@
 //
 // A manifest is text, one line per entry, fields separated by tabs:
 //
-//   eiderc manifest 1
+//   eiderc manifest 2
 //   k <key>                     its own key: a manifest found under another name is not one
 //   q <kind> <path> <answer>    a question loading asked the file system (track.ei), in order
 //   t <arch> <f0x> <ARCH> <OS>  what the tools said: the target clang builds for, the float
 //                               spelling, the values of sys.ARCH and sys.OS ("" for the host's)
 //   u <name> <unit key>         an LLVM unit, in link order (build.unit_key)
+//   o <object key>              an object of the C core the program is linked with
+//   b <key> <program> <source>  the linked program's key; which program this is, whatever the compiler
+//                               (main.ei, program_key); its source file's full path
+//   x <key>                     an earlier version of the program that was still in the cache (build.replace)
 //   c <id>                      what the units were compiled with (driver.units_cmd)
 //   l <library>                 a C library of a package's `[ffi] libs`, in order
 //   f <crypto> <libs> <sandbox> whether core/crypto is loaded, whether any library is linked, and
@@ -38,7 +42,7 @@ import eiderc.track
 
 private fn s(x: str) -> List[u8] { sys.lit(x) }
 
-const TAG: str = "eiderc manifest 1"
+const TAG: str = "eiderc manifest 2"
 
 /// After this long without it, a hit marks the manifest and the units' objects used (the cache
 /// evicts the least recently used; five minutes, under build.GRACE_MS, so the objects of a
@@ -48,12 +52,12 @@ private const TOUCH_MS: i64 = 300000
 /// What a build in progress will record: `on` (a manifest is wanted), its `key`, and what main
 /// fills in as it goes: the recorder (track.ei), the tools' answers, the libraries.
 type Pending = {
-    on: bool, key: List[u8], rec: track.Rec,
+    on: bool, key: List[u8], prog: List[u8], src: List[u8], rec: track.Rec,
     arch: u32, f0x: bool, t_arch: List[u8], t_os: List[u8],
     ffi: List[List[u8]], crypto: bool, any_libs: bool, sandbox: u32,
 }
 
-fn none() -> Pending { Pending(false, List.new(), track.off(), 0, false, List.new(), List.new(), List.new(), false, false, 0) }
+fn none() -> Pending { Pending(false, List.new(), List.new(), List.new(), track.off(), 0, false, List.new(), List.new(), List.new(), false, false, 0) }
 
 /// A manifest as read back.
 type Stored = {
@@ -72,9 +76,10 @@ private fn field(inout out: List[u8], t: List[u8]) {
 
 private fn flag(b: bool) -> List[u8] { if b { s("1") } else { s("0") } }
 
-/// The manifest of `m` with the units `names` (keys `keys`) compiled with `cmd`, or "" when
-/// something in it can't be written down (a newline in a path).
-fn encode(m: Pending, names: List[List[u8]], keys: List[List[u8]], cmd: List[u8]) -> List[u8] {
+/// The manifest of `m` with the units `names` (keys `keys`) compiled with `cmd`, linked with the C core's objects `core`
+/// into the program `bin` (`old`: its earlier versions that are still there), or "" when something in it can't be
+/// written down (a newline in a path).
+fn encode(m: Pending, names: List[List[u8]], keys: List[List[u8]], cmd: List[u8], core: List[List[u8]], bin: List[u8], old: List[List[u8]]) -> List[u8] {
     let none: List[u8] = List.new()
     if m.rec.bad || names.len() != keys.len() { return none }
     let mut out = s(TAG)
@@ -102,6 +107,21 @@ fn encode(m: Pending, names: List[List[u8]], keys: List[List[u8]], cmd: List[u8]
         out.push(117)
         field(inout out, names[i])
         field(inout out, keys[i])
+        out.push(10)
+    }
+    for k in core {
+        out.push(111)
+        field(inout out, k)
+        out.push(10)
+    }
+    out.push(98)
+    field(inout out, bin)
+    field(inout out, m.prog)
+    field(inout out, if track.plain(m.src) { m.src } else { List.new() })
+    out.push(10)
+    for k in old {
+        out.push(120)
+        field(inout out, k)
         out.push(10)
     }
     out.push(99)
@@ -170,6 +190,11 @@ private fn decode(text: List[u8]) -> Option[Stored] {
             if f.len() != 3 || f[2].len() != 64 { return None }
             st.names.push(f[1])
             st.keys.push(f[2])
+        } else if k == 111 || k == 120 {
+            if f.len() != 2 || f[1].len() != 64 { return None }
+        } else if k == 98 {
+            // (these are for build.needs)
+            if f.len() != 4 || f[1].len() != 64 { return None }
         } else if k == 99 {
             if f.len() != 2 || seen_c || f[1].len() != 64 { return None }
             seen_c = true
