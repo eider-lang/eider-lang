@@ -7,11 +7,10 @@ because of an error.
 ## A whole file at once
 
 ```eider
-import core.sys
 import std.fs
 
 fn main() uses io, fs {
-    let path = sys.lit("target/notes.txt")
+    let path = "target/notes.txt".bytes()
     fs.write_text(path, "first\nsecond\n").unwrap()
     print(fs.read_text(path).unwrap())
 }
@@ -23,7 +22,8 @@ second
 
 ```
 
-Use this whenever the file fits in memory. Nothing stays open.
+Use this whenever the file fits in memory. Nothing stays open. These functions take the path as bytes, because a file name doesn't have to
+be text: `"...".bytes()`. The functions below take both.
 
 ## A file bit by bit
 
@@ -31,12 +31,11 @@ Use this whenever the file fits in memory. Nothing stays open.
 Each gives an `fs.OpenFile`:
 
 ```eider
-import core.sys
 import std.fs
 import std.ioerror
 import std.stream
 
-fn count_lines(path: List[u8]) -> Result[i64, ioerror.Error] uses io, fs {
+fn count_lines(path: str) -> Result[i64, ioerror.Error] uses io, fs {
     let mut lines = stream.buffered(fs.open_file(path)?)
     let mut n: i64 = 0
     while lines.read_line(10000)?.is_some() { n += 1 }
@@ -44,10 +43,10 @@ fn count_lines(path: List[u8]) -> Result[i64, ioerror.Error] uses io, fs {
 }
 
 fn main() uses io, fs {
-    let path = sys.lit("target/log.txt")
+    let path = "target/log.txt"
     let log = fs.create_file(path).unwrap()
-    log.write_all(sys.lit("started\n")).unwrap()
-    log.write_all(sys.lit("stopped\n")).unwrap()
+    log.write_all("started\n").unwrap()
+    log.write_all("stopped\n").unwrap()
     log.close().unwrap()
     print(count_lines(path).unwrap())
 }
@@ -64,13 +63,12 @@ can't fill your memory.
 you want it closed earlier, or want to know that closing worked. After that, every use is an error:
 
 ```eider
-import core.sys
 import std.fs
 
 fn main() uses io, fs {
-    let f = fs.create_file(sys.lit("target/done.txt")).unwrap()
+    let f = fs.create_file("target/done.txt").unwrap()
     f.close().unwrap()
-    match f.write(sys.lit("more")) {
+    match f.write("more") {
         Ok(_) => print("written")
         Err(e) => print(e)
     }
@@ -88,13 +86,12 @@ You can also read and write in the middle (`read_at`, `write_at`, `seek`), and c
 `net.listen_on` waits for connections, and `net.connect_to` makes one. Both sides then have a `net.Stream`, which reads and writes:
 
 ```eider
-import core.sys
 import std.ioerror
 import std.net
 
 fn serve_one(l: net.Listener) -> Result[bool, ioerror.Error] uses io, net {
     let c = l.accept()?
-    c.write_all(sys.lit("hello "))?
+    c.write_all("hello ")?
     c.write_all(c.read_all()?)?
     Ok(true)
 }
@@ -105,9 +102,9 @@ fn main() uses io, net, threads {
     let server = spawn(|| serve_one(l))
 
     let c = net.connect_to(l.local().unwrap()).unwrap()
-    c.write_all(sys.lit("Ada")).unwrap()
+    c.write_all("Ada").unwrap()
     c.shutdown_write().unwrap()
-    print(sys.to_string(c.read_all().unwrap()))
+    print(c.read_text().unwrap())
     server.join().unwrap()
 }
 ```
@@ -148,17 +145,16 @@ The same endings work for `accept`, `write`, `net.connect_to` and `recv_from`.
 `stream.child_pipes` gives you the input and output of a program that you started with pipes:
 
 ```eider
-import core.sys
 import std.child
 import std.stream
 
 fn main() uses io, fs, net {
-    let c = child.start(List[sys.lit("sort")], child.PIPE, child.PIPE, child.INHERIT).unwrap()
+    let c = child.start(List["sort".bytes()], child.PIPE, child.PIPE, child.INHERIT).unwrap()
     let pipes = stream.child_pipes(c)
     let input = pipes.stdin.unwrap()
-    input.write_all(sys.lit("pear\napple\n")).unwrap()
+    input.write_all("pear\napple\n").unwrap()
     input.close().unwrap()
-    print(sys.to_string(pipes.stdout.unwrap().read_all().unwrap()))
+    print(pipes.stdout.unwrap().read_text().unwrap())
     print(child.wait(c.pid).unwrap().code)
 }
 ```

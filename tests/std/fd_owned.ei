@@ -51,7 +51,7 @@ fn said(r: Result[List[u8], ioerror.Error]) -> String {
 
 fn files(path: List[u8]) -> Result[(), ioerror.Error] uses io, fs, clock {
     let f = fs.create_file(path)?
-    f.write_all(sys.lit("one\ntwo\nthree\n"))?
+    f.write_all("one\ntwo\nthree\n")?
     f.sync(true)?
     print(f.info()?.size)
     f.close()?
@@ -59,7 +59,7 @@ fn files(path: List[u8]) -> Result[(), ioerror.Error] uses io, fs, clock {
     print(said(f.read(3)))
     print(f.raw())
     let more = fs.append_file(path)?
-    more.write_all(sys.lit("four"))?
+    more.write_all("four")?
     more.close()?
     let g = fs.open_file(path)?
     print(said(g.read_at(3, 4)))
@@ -76,7 +76,7 @@ fn files(path: List[u8]) -> Result[(), ioerror.Error] uses io, fs, clock {
         }
     }
     let rw = fs.open_file_with(path, fd.READ_WRITE, 0)?
-    rw.write_at(sys.lit("ONE"), 0)?
+    rw.write_at("ONE", 0)?
     rw.truncate(7)?
     print(said(rw.read_all()))
     print(fs.open_file(fs.join(path, sys.lit("no"))).is_err())
@@ -87,12 +87,12 @@ fn pipes() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
     let p = stream.pipe_ends()?
     let w = p.writer
     let r = p.reader
-    w.write_all(sys.lit("through"))?
+    w.write_all("through")?
     print(said(r.read(100)))
     print(said(r.read_by(100, time.after_ms(5))))
     w.close()?
     print(r.read(100)?.len())
-    print(w.write(sys.lit("x")).is_err())
+    print(w.write("x").is_err())
 
     // closed by one task while another waits in it: the wait goes on, and the number is not given away meanwhile
     let q = stream.pipe_ends()?
@@ -102,7 +102,7 @@ fn pipes() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
     q.reader.close()?
     print(q.reader.raw())
     print(fs.exists(sys.lit("target/tmp")) && is_open(n))
-    q.writer.write_all(sys.lit("still"))?
+    q.writer.write_all("still")?
     print(reads.join())
     print(is_open(n))
 
@@ -118,9 +118,9 @@ fn pipes() -> Result[(), ioerror.Error] uses io, fs, net, clock, threads {
     let io3 = stream.child_pipes(c)
     print(io3.stderr.is_none())
     let input = io3.stdin.unwrap()
-    input.write_all(sys.lit("from a program"))?
+    input.write_all("from a program")?
     input.close()?
-    print(said(io3.stdout.unwrap().read_all()))
+    print(io3.stdout.unwrap().read_text()?)
     print(child.wait(c.pid)?.code)
     Ok(())
 }
@@ -138,7 +138,8 @@ fn sockets() -> Result[(), ioerror.Error] uses io, net, clock, threads {
     print(net.text(c.peer()?) == net.text(at))
     c.set_option(net.NODELAY, 1)?
     print(c.get_option(net.NODELAY)? != 0)
-    c.write_all(sys.lit("hello"))?
+    c.write_all(String.from("hel"))?
+    c.write_all("lo".bytes())?
     c.shutdown_write()?
     // the other task's connection closes itself: the end
     let mut lines = stream.buffered(c)
@@ -152,7 +153,7 @@ fn sockets() -> Result[(), ioerror.Error] uses io, net, clock, threads {
     let p = net.pair(net.STREAM)?
     let a = net.Stream.of(fd.own(p.r))?
     let b = net.Stream.of(fd.own(p.w))?
-    a.write_all(sys.lit("pair"))?
+    a.write_all("pair")?
     print(said(b.read(10)))
     let tok = task.root()
     let waits = spawn(|| -> String said(b.read_cancellable(10, tok)))
@@ -162,7 +163,7 @@ fn sockets() -> Result[(), ioerror.Error] uses io, net, clock, threads {
 
     let u = net.udp_on(net.ipv4(127, 0, 0, 1, 0))?
     let v = net.udp_on(net.ipv4(127, 0, 0, 1, 0))?
-    v.send_to(sys.lit("datagram"), u.local()?)?
+    v.send_to("datagram", u.local()?)?
     let d = u.recv_from(100)?
     print("{sys.to_string(d.data)} {d.from.port == v.local()?.port}")
     print(match u.recv_from_by(100, time.after_ms(5)) { Ok(_) => String.from("?"), Err(e) => "{e.kind}" })

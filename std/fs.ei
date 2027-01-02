@@ -445,17 +445,17 @@ type OpenFile = { internal h: fd.Owned }
 impl Copy for OpenFile { fn copy(self) -> OpenFile { OpenFile(self.h) } }
 
 /// Open an existing file for reading.
-fn open_file(path: List[u8]) -> Result[OpenFile, ioerror.Error] uses fs { open_file_with(path, fd.READ, 0) }
+fn open_file[P: bytes.ToBytes](path: P) -> Result[OpenFile, ioerror.Error] uses fs { open_file_with(path, fd.READ, 0) }
 
 /// Create a file for writing, or empty one that is there.
-fn create_file(path: List[u8]) -> Result[OpenFile, ioerror.Error] uses fs { open_file_with(path, fd.WRITE | fd.CREATE | fd.TRUNCATE, 420) }
+fn create_file[P: bytes.ToBytes](path: P) -> Result[OpenFile, ioerror.Error] uses fs { open_file_with(path, fd.WRITE | fd.CREATE | fd.TRUNCATE, 420) }
 
 /// Open a file to write at its end, created if it is missing.
-fn append_file(path: List[u8]) -> Result[OpenFile, ioerror.Error] uses fs { open_file_with(path, fd.WRITE | fd.CREATE | fd.APPEND, 420) }
+fn append_file[P: bytes.ToBytes](path: P) -> Result[OpenFile, ioerror.Error] uses fs { open_file_with(path, fd.WRITE | fd.CREATE | fd.APPEND, 420) }
 
 /// Open `path` with std/fd's flags (`fd.READ_WRITE | fd.CREATE`, ...); `mode` is the permission bits of a file that it
 /// creates, less what the umask takes away.
-fn open_file_with(path: List[u8], flags: i32, mode: i32) -> Result[OpenFile, ioerror.Error] uses fs { Ok(OpenFile(fd.open_owned(path, flags, mode)?)) }
+fn open_file_with[P: bytes.ToBytes](path: P, flags: i32, mode: i32) -> Result[OpenFile, ioerror.Error] uses fs { Ok(OpenFile(fd.open_owned(path.to_bytes(), flags, mode)?)) }
 
 impl OpenFile {
     /// The open file `h`, for one that came from elsewhere, such as `net.recv_fds`, `fs.temp_file` or C (`fd.own(n)`).
@@ -464,15 +464,17 @@ impl OpenFile {
     fn read(self, max: usize) -> Result[List[u8], ioerror.Error] uses io { self.h.read(max) }
     /// Everything from here to the end.
     fn read_all(self) -> Result[List[u8], ioerror.Error] uses io { self.h.read_all() }
+    /// `read_all`, as text. `InvalidData` when it isn't UTF-8.
+    fn read_text(self) -> Result[String, ioerror.Error] uses io { self.h.read_text() }
     /// Writes some of `data` (at least one byte of it): how many bytes were written.
-    fn write(self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
+    fn write[T: bytes.ToBytes](self, data: T) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
     /// All of `data`.
-    fn write_all(self, data: List[u8]) -> Result[(), ioerror.Error] uses io { self.h.write_all(data) }
+    fn write_all[T: bytes.ToBytes](self, data: T) -> Result[(), ioerror.Error] uses io { self.h.write_all(data) }
     /// Up to `max` bytes at `offset`; where `read` goes on doesn't change.
     fn read_at(self, max: usize, offset: i64) -> Result[List[u8], ioerror.Error] uses io { self.h.using("read", |n: i32| fd.read_at(n, max as i64, offset)) }
     /// `data` at `offset`: how many bytes were written.
-    fn write_at(self, data: List[u8], offset: i64) -> Result[usize, ioerror.Error] uses io {
-        self.h.using("write", |n: i32| Ok(fd.write_at(n, data, offset)? as usize))
+    fn write_at[T: bytes.ToBytes](self, data: T, offset: i64) -> Result[usize, ioerror.Error] uses io {
+        self.h.using("write", |n: i32| Ok(fd.write_at(n, data.to_bytes(), offset)? as usize))
     }
     /// Go to `offset` from `origin` (`fd.FROM_START`, `fd.FROM_CURRENT`, `fd.FROM_END`): the new place from the start.
     fn seek(self, offset: i64, origin: i32) -> Result[i64, ioerror.Error] uses io { self.h.using("seek", |n: i32| fd.seek(n, offset, origin)) }

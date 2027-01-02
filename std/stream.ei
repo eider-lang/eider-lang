@@ -30,6 +30,7 @@
 
 import core.sys
 import core.os
+import std.bytes
 import std.child
 import std.fd as desc
 import std.fs
@@ -103,18 +104,7 @@ fn read_all_by[R: Reader](inout r: R, dl: time.Deadline) -> Result[List[u8], ioe
 /// All of the stream as text: `InvalidData` if it isn't UTF-8 (or holds a NUL byte).
 fn read_text[R: Reader](inout r: R) -> Result[String, ioerror.Error] uses io {
     let all = read_all(inout r)?
-    text_of(all)
-}
-
-private fn text_of(b: List[u8]) -> Result[String, ioerror.Error] {
-    match String.from_bytes(b) {
-        Ok(s) => Ok(s)
-        Err(at) => {
-            let mut m = String.from("not UTF-8 text at byte ")
-            m.append(at.to_string())
-            Err(ioerror.new(ioerror.InvalidData, m))
-        }
-    }
+    desc.text_of(all)
 }
 
 /// Exactly `n` bytes: `UnexpectedEof` if the stream ends first.
@@ -400,6 +390,8 @@ impl PipeReader {
     fn read_by(self, max: usize, dl: time.Deadline) -> Result[List[u8], ioerror.Error] uses io, clock { self.h.read_by(max, dl) }
     /// Everything until every writer is gone.
     fn read_all(self) -> Result[List[u8], ioerror.Error] uses io { self.h.read_all() }
+    /// `read_all`, as text. `InvalidData` when it isn't UTF-8.
+    fn read_text(self) -> Result[String, ioerror.Error] uses io { self.h.read_text() }
     /// `read` that `tok.cancel()` ends at once, with `Interrupted` and nothing read.
     fn read_cancellable(self, max: usize, tok: task.CancellationToken) -> Result[List[u8], ioerror.Error] uses io, clock { self.h.using("read", |n: i32| tok.read_fd(n, max)) }
 }
@@ -417,13 +409,13 @@ impl PipeWriter {
     /// Close it now: the reader sees the end of the stream. Every later use is an error; closing twice does nothing.
     fn close(self) -> Result[(), ioerror.Error] uses io { self.h.close() }
     /// Writes some of `data` (at least one byte of it): how many bytes were written.
-    fn write(self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
+    fn write[T: bytes.ToBytes](self, data: T) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
     /// `write`, or `TimedOut` once `dl` passes with nothing written.
-    fn write_by(self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.h.write_by(data, dl) }
+    fn write_by[T: bytes.ToBytes](self, data: T, dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.h.write_by(data, dl) }
     /// All of `data`.
-    fn write_all(self, data: List[u8]) -> Result[(), ioerror.Error] uses io { self.h.write_all(data) }
+    fn write_all[T: bytes.ToBytes](self, data: T) -> Result[(), ioerror.Error] uses io { self.h.write_all(data) }
     /// `write` that `tok.cancel()` ends at once, with `Interrupted` and nothing written.
-    fn write_cancellable(self, data: List[u8], tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock { self.h.using("write", |n: i32| tok.write_fd(n, data)) }
+    fn write_cancellable[T: bytes.ToBytes](self, data: T, tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock { self.h.using("write", |n: i32| tok.write_fd(n, data.to_bytes())) }
 }
 
 impl Writer for PipeWriter {
@@ -532,7 +524,7 @@ impl Buffer {
     fn bytes(self) -> List[u8] { self.data }
     fn len(self) -> usize { self.data.len() }
     /// What was written, as text (InvalidData if it isn't UTF-8).
-    fn text(self) -> Result[String, ioerror.Error] { text_of(self.data) }
+    fn text(self) -> Result[String, ioerror.Error] { desc.text_of(self.data) }
     fn clear(inout self) { self.data.clear() }
 }
 

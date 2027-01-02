@@ -1,5 +1,14 @@
 //! std/bytes: text as List[u8]. Pure Eider, no capabilities.
 
+/// What can be given where bytes are needed: a text (`str`, `String`), which stands for its UTF-8 bytes, or bytes.
+trait ToBytes {
+    fn to_bytes(self) -> List[u8]
+}
+
+impl ToBytes for str { fn to_bytes(self) -> List[u8] { self.bytes() } }
+impl ToBytes for String { fn to_bytes(self) -> List[u8] { self.bytes() } }
+impl ToBytes for List[u8] { fn to_bytes(self) -> List[u8] { self } }
+
 fn eq(a: List[u8], b: List[u8]) -> bool {
     if a.len() != b.len() { return false }
     for i in 0..a.len() {

@@ -500,14 +500,16 @@ impl Stream {
     fn read_cancellable(self, max: usize, tok: task.CancellationToken) -> Result[List[u8], ioerror.Error] uses io, clock { self.h.using("read", |s: i32| tok.read_fd(s, max)) }
     /// Everything until the other side is done.
     fn read_all(self) -> Result[List[u8], ioerror.Error] uses io { self.h.read_all() }
+    /// `read_all`, as text. `InvalidData` when it isn't UTF-8.
+    fn read_text(self) -> Result[String, ioerror.Error] uses io { self.h.read_text() }
     /// Writes some of `data` (at least one byte of it): how many bytes were written.
-    fn write(self, data: List[u8]) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
+    fn write[T: bytes.ToBytes](self, data: T) -> Result[usize, ioerror.Error] uses io { self.h.write(data) }
     /// `write`, or `TimedOut` once `dl` passes with nothing written.
-    fn write_by(self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.h.write_by(data, dl) }
+    fn write_by[T: bytes.ToBytes](self, data: T, dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock { self.h.write_by(data, dl) }
     /// `write` that `tok.cancel()` ends at once, with `Interrupted` and nothing written.
-    fn write_cancellable(self, data: List[u8], tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock { self.h.using("write", |s: i32| tok.write_fd(s, data)) }
+    fn write_cancellable[T: bytes.ToBytes](self, data: T, tok: task.CancellationToken) -> Result[usize, ioerror.Error] uses io, clock { self.h.using("write", |s: i32| tok.write_fd(s, data.to_bytes())) }
     /// All of `data`.
-    fn write_all(self, data: List[u8]) -> Result[(), ioerror.Error] uses io { self.h.write_all(data) }
+    fn write_all[T: bytes.ToBytes](self, data: T) -> Result[(), ioerror.Error] uses io { self.h.write_all(data) }
     /// We are done writing: the other side reads the end of the stream. Reading goes on.
     fn shutdown_write(self) -> Result[(), ioerror.Error] uses net {
         self.h.using("shutdown", |s: i32| {
@@ -552,9 +554,10 @@ impl Udp {
         self.h.using("recvfrom", |s: i32| next_datagram(s, max, || tok.wait_for(s, fd.READY_READ, time.never(), "recvfrom")))
     }
     /// One datagram to `to`.
-    fn send_to(self, data: List[u8], to: Addr) -> Result[(), ioerror.Error] uses net, io {
+    fn send_to[T: bytes.ToBytes](self, data: T, to: Addr) -> Result[(), ioerror.Error] uses net, io {
+        let b = data.to_bytes()
         self.h.using("sendto", |s: i32| {
-            while try_send_to(s, data, to)?.is_none() { fd.wait_now(s, fd.READY_WRITE, "sendto")? }
+            while try_send_to(s, b, to)?.is_none() { fd.wait_now(s, fd.READY_WRITE, "sendto")? }
             Ok(())
         })
     }

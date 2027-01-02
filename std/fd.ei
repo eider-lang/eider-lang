@@ -5,6 +5,7 @@
 import core.sys
 import core.os
 import std.atomic
+import std.bytes
 import std.ioerror
 import std.time
 import std.sync
@@ -231,25 +232,41 @@ impl Owned {
         Ok(out)
     }
 
+    /// Everything up to the end, as text. `InvalidData` when it isn't UTF-8.
+    fn read_text(self) -> Result[String, ioerror.Error] uses io { text_of(self.read_all()?) }
+
     /// Writes some of `data` (at least one byte of it): how many bytes were written.
-    fn write(self, data: List[u8]) -> Result[usize, ioerror.Error] uses io {
-        let r = wait_write(self.enter("write")?, data)
+    fn write[T: bytes.ToBytes](self, data: T) -> Result[usize, ioerror.Error] uses io {
+        let r = wait_write(self.enter("write")?, data.to_bytes())
         self.leave()
         r
     }
 
     /// `write`, or `TimedOut` once `dl` passes with nothing written.
-    fn write_by(self, data: List[u8], dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock {
-        let r = wait_write_by(self.enter("write")?, data, dl)
+    fn write_by[T: bytes.ToBytes](self, data: T, dl: time.Deadline) -> Result[usize, ioerror.Error] uses io, clock {
+        let r = wait_write_by(self.enter("write")?, data.to_bytes(), dl)
         self.leave()
         r
     }
 
     /// All of `data`.
-    fn write_all(self, data: List[u8]) -> Result[(), ioerror.Error] uses io {
+    fn write_all[T: bytes.ToBytes](self, data: T) -> Result[(), ioerror.Error] uses io {
+        let b = data.to_bytes()
         let mut at: usize = 0
-        while at < data.len() { at += self.write(if at == 0 { data } else { data.slice(at, data.len()) })? }
+        while at < b.len() { at += self.write(if at == 0 { b } else { b.slice(at, b.len()) })? }
         Ok(())
+    }
+}
+
+/// `b` as text, or what is wrong with it.
+internal fn text_of(b: List[u8]) -> Result[String, ioerror.Error] {
+    match String.from_bytes(b) {
+        Ok(s) => Ok(s)
+        Err(at) => {
+            let mut m = String.from("not UTF-8 text at byte ")
+            m.append(at.to_string())
+            Err(ioerror.new(ioerror.InvalidData, m))
+        }
     }
 }
 
